@@ -1,5 +1,10 @@
 #hover-enter{border-color:#e9645e88;color:#fff0e3;background:#541b23d9}
 .corleo-actions{display:none}
+#hover-hud .hover-patrol [hidden],.hover-patrol[hidden]{display:none}
+.hover-patrol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%;padding-bottom:9px;border-bottom:1px solid #84c9ff47}
+.hover-patrol small{grid-column:1/-1;font-size:11px;color:#c6e0ee}
+#hover-hud .hover-patrol button[aria-pressed=true]{color:white;background:#164581;border-color:#91dbff}
+#hover-hud .hover-lighting:has(.hover-patrol:not([hidden])){max-height:min(60dvh,490px);overflow-y:auto;overscroll-behavior:contain}
 #hover-hud[data-vehicle=corleo] .corleo-actions{display:flex;gap:6px}
 #hover-hud[data-vehicle=corleo] .hover-actions{flex-wrap:wrap;max-width:100%}
 #hover-hud[data-vehicle=corleo] :is(label:has(#hover-drive-gear),.hover-drive-help,[data-hold=KeyC],#hover-drive){display:none}

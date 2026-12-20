@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {fitBikeRider} from './bikeRiderKit.ts';
+import {animeRider} from './referenceActors.ts';
 import {HoverControls} from './hoverControls.ts';
 import {HoverController,type HoverInput} from './hoverController.ts';
 import type {ParkTerrain} from './terrain.ts';
@@ -125,7 +127,7 @@ const assetPromise=readAsset();
 async function actualRider(fittedBars=false){
  const asset=await assetPromise,model=clone(asset.scene),mixer=new T.AnimationMixer(model),clip=asset.animations.find(c=>c.name.includes('Ride_Steer'))!;
  mixer.clipAction(clip).play();mixer.setTime(clip.duration*.5);model.updateMatrixWorld(true);
- if(fittedBars)new HoverFirstPerson(model.getObjectByName('HoverBikeRoot')!);
+ const cockpit=fittedBars?new HoverFirstPerson(model.getObjectByName('HoverBikeRoot')!):undefined;
  const rig=HoverRiderRig.create(model);assert(rig);const controls=new HoverControls(model);assert.equal(rig.diagnostics.contacts,4);
  const controller=new HoverController(terrain,{x:0,z:0,heading:0});controller.setMode('drone');assert(controller.startFlight({x:0,y:15,z:0,heading:0}));
  const bar=model.getObjectByName('HandlebarPivot')!,barRest=bar.quaternion.clone(),q=new T.Quaternion(),axis=new T.Vector3(0,1,0);let steer=0;
@@ -133,9 +135,10 @@ async function actualRider(fittedBars=false){
  place();rig.reset(controller.pose,controller.landed);
  const step=(input:HoverInput,dt=1/60,running=true,reduced=false)=>{
   if(running){controller.advance(dt,input);steer=T.MathUtils.damp(steer,input.steer,7,dt);bar.quaternion.copy(barRest).multiply(q.setFromAxisAngle(axis,-steer*.18));}
-  place();controls.update(dt,controller.drive);rig.update(dt,controller.pose,controller.landed,steer,running,reduced);
+  place();if(running)controls.update(dt,controller.drive);rig.update(dt,controller.pose,controller.landed,steer,running,reduced,controls.pressure);
+  cockpit?.update(controls,rig);
  };
- return{rig,model,controller,step,bar,barRest,place,controls};
+ return{rig,model,controller,step,bar,barRest,place,controls,cockpit};
 }
 function bones(model:T.Object3D){const result:T.Bone[]=[];model.traverse(o=>{if((o as T.Bone).isBone)result.push(o as T.Bone);});return result;}
 function boneSnapshot(model:T.Object3D){return bones(model).flatMap(b=>[...b.position.toArray(),...b.quaternion.toArray(),...b.scale.toArray()]);}
@@ -157,20 +160,38 @@ test('actual shipped gloves surround the grips and boot soles sit on the support
  for(const foot of feet){const bounds=weightedWorldBounds(model,foot),centre=bounds.getCenter(new T.Vector3()),support=supports.reduce((a,b)=>a.distanceToSquared(centre)<b.distanceToSquared(centre)?a:b);assert(Math.abs(bounds.min.y-support.y)<.025,'boot sole meets the support without sinking an ankle into it');}
 });
 
-test('the playable hero rests on the saddle and bends both arms to the fitted grips',async()=>{
+test('the seated hero contacts both sides of the cushion behind the tank and bends both arms to the grips',async()=>{
  const {rig,model}=await actualRider(true);
- const seat=model.getObjectByName('SeatAnchor')!.getWorldPosition(new T.Vector3());
+ const bike=model.getObjectByName('HoverBikeRoot')!,chassis=model.getObjectByName('Chassis_Mesh')!;
  const pelvis=model.getObjectByName('Hips') as T.Bone;
- const centre=pelvis.getWorldPosition(new T.Vector3());
- const body=weightedWorldBounds(model,pelvis);
- assert(Math.abs(body.min.y-seat.y)<.012,'the lower clothing meets the saddle');
- assert(centre.z-seat.z>.04&&centre.z-seat.z<.10,'pelvis stays over the forward saddle');
+ const body=model.getObjectByName('Hero_Body') as T.SkinnedMesh;
+ model.updateMatrixWorld(true);body.skeleton.update();
+ const centre=bike.worldToLocal(pelvis.getWorldPosition(new T.Vector3()));
+ assert(Math.abs(centre.x)<.01&&Math.abs(centre.z+.54)<.04,'hips centred over the flat seat aft of the tank');
+ // SeatAnchor is above the nose of the cushion. Sample the actual skinned
+ // clothing on each side and raycast down to the chassis directly under it.
+ const {position,skinIndex,skinWeight}=body.geometry.attributes;
+ const pelvisIndex=body.skeleton.bones.indexOf(pelvis),point=new T.Vector3();
+ const contacts=[new T.Vector3(0,Infinity,0),new T.Vector3(0,Infinity,0)];
+ for(let i=0;i<position.count;i++){
+  if(![0,1,2,3].some(j=>skinIndex.getComponent(i,j)===pelvisIndex&&skinWeight.getComponent(i,j)>.5))continue;
+  bike.worldToLocal(body.getVertexPosition(i,point).applyMatrix4(body.matrixWorld));
+  const contact=contacts[point.x<0?0:1];
+  if(Math.abs(point.x)<.12&&point.y<contact.y)contact.copy(point);
+ }
+ const down=new T.Vector3(0,-1,0).transformDirection(bike.matrixWorld);
+ for(const contact of contacts){
+  assert(contact.z>-.85&&contact.z<-.45,'pelvis clothing rests over the cushion');
+  const ray=new T.Raycaster(bike.localToWorld(new T.Vector3(contact.x,2,contact.z)),down);
+  const hit=ray.intersectObject(chassis,false)[0];
+  assert(hit&&hit.point.distanceTo(bike.localToWorld(contact))<.012,'clothing meets the actual seat surface');
+ }
  assert(rig.diagnostics.handError<.003&&rig.diagnostics.footError<.003);
  for(const side of ['L','R']){
   const joint=(name:string)=>model.getObjectByName(name+'_'+side)!.getWorldPosition(new T.Vector3());
   const elbow=joint('ForeArm');
   const flex=joint('UpperArm').sub(elbow).angleTo(joint('Hand').sub(elbow));
-  assert(flex>.65&&flex<2.65,'elbow has a natural bend for '+side);
+  assert(flex>T.MathUtils.degToRad(80)&&flex<T.MathUtils.degToRad(115),'neutral elbow bend for '+side);
  }
 });
 
@@ -212,4 +233,356 @@ test('shipped throttle and separate levers move independently without breaking h
  for(let i=0;i<60;i++)run.step(idle);
  assert(Math.abs(run.controls.clutch.rotation.y)<.001);assert(Math.abs(run.controls.brake.rotation.y)<.001);
  run.controls.dispose();
+});
+
+// Compare coincident bind-space vertices on separate shipped meshes, not just
+// the bones. A bad weight or an accidental scale can open a visible skin seam.
+function shoulderSeam(model:T.Object3D){
+ const body=model.getObjectByName('Hero_Body') as T.SkinnedMesh,arms=model.getObjectByName('Hero_UpperArms') as T.SkinnedMesh;
+ const key=(m:T.SkinnedMesh,i:number)=>new T.Vector3().fromBufferAttribute(m.geometry.attributes.position,i).toArray().join(',');
+ const torso=new Map<string,number>(),pairs:[number,number][]=[];
+ for(let i=0;i<body.geometry.attributes.position.count;i++)torso.set(key(body,i),i);
+ for(let i=0;i<arms.geometry.attributes.position.count;i++){
+  const other=torso.get(key(arms,i));if(other!==undefined)pairs.push([other,i]);
+ }
+ for(const side of [-1,1])assert(pairs.some(([,j])=>arms.geometry.attributes.position.getX(j)*side>0));
+ const v=new T.Vector3(),w=new T.Vector3();
+ return {count:pairs.length,gap(){
+  body.skeleton.update();arms.skeleton.update();let max=0;
+  for(const [i,j] of pairs){
+   body.getVertexPosition(i,v).applyMatrix4(body.matrixWorld);arms.getVertexPosition(j,w).applyMatrix4(arms.matrixWorld);
+   max=Math.max(max,v.distanceTo(w));
+  }
+  return max;
+ }};
+}
+
+function palmSightlines(model:T.Object3D,cockpit:HoverFirstPerson){
+ const ray=new T.Raycaster(),eye=new T.Vector3(),target=new T.Vector3();
+ const hands=['left','right'].map(side=>model.getObjectByName('Fitted grip '+side)!);
+ cockpit.setVisible(true);
+ return (pose:{x:number;y:number;z:number},frame:number)=>{
+  cockpit.eye(eye,pose,model.quaternion);
+  for(const hand of hands){
+   hand.localToWorld(target.set(0,.054,-.046));
+   ray.far=eye.distanceTo(target);
+   ray.set(eye,target.sub(eye).normalize());
+   const blocked=ray.intersectObject(cockpit.root,true).some(hit=>hit.object.visible);
+   assert(!blocked,hand.name+' blocked by sleeve at frame '+frame);
+  }
+ };
+}
+
+test('the seated jacket fits the rider and the forearms match the cockpit cuffs',async t=>{
+ const {model,rig,controls,cockpit,controller,place,bar,barRest}=await actualRider(true);
+ const pos=(o:T.Object3D)=>o.getWorldPosition(new T.Vector3());
+ const targets=[-1,1].map(side=>{
+  const elbow=rig.elbow(side),shoulder=elbow.parent!,hand=elbow.children.find(c=>c.name.startsWith('Hand_'))!;
+  const palm=model.getObjectByName('Fitted grip '+(side<0?'left':'right'))!;
+  const overhang=side*(pos(elbow).x-pos(shoulder).x);
+  const upper=pos(elbow).distanceTo(pos(shoulder)),forearm=pos(elbow).distanceTo(pos(hand));
+  assert(overhang>.065&&overhang<.125,'the elbow flares away from the ribs');
+  assert(pos(elbow).y<pos(shoulder).y-.17,'elbow rides too high');
+  assert(upper>.25&&upper<.26&&forearm>.22&&forearm<.23,'sleeve lengths');
+  t.diagnostic('Neutral elbow offset '+(overhang*1000).toFixed(1)+' mm');
+  return {hand,palm};
+ });
+ const up=new T.Vector3(0,1,0);
+ for(let i=0;i<=60;i++){
+  const steer=Math.sin(i*Math.PI/30);
+  controller.pose.roll=steer*Math.PI/3;place();
+  bar.quaternion.copy(barRest).multiply(new T.Quaternion().setFromAxisAngle(up,-steer*.18));
+  controls.update(1/60,{throttle:Math.max(steer,0),clutch:Math.max(-steer,0),brake:Math.max(-steer,0)});
+  rig.update(1/60,controller.pose,false,steer,true,false,controls.pressure);
+  cockpit!.update(controls,rig);
+  for(const {hand,palm} of targets){
+   const centre=palm.localToWorld(new T.Vector3(0,.021,-.164));
+   assert(centre.distanceTo(pos(hand))<1e-5,'the two views disagree on the wrist pivot');
+  }
+ }
+});
+
+test('fitted wrist IK and split shoulder skin stay continuous under opposing extreme banks',async t=>{
+ const {model,controller,rig,bar,barRest,place,controls,cockpit}=await actualRider(true);
+ const p=controller.pose,seam=shoulderSeam(model),turn=new T.Quaternion(),up=new T.Vector3(0,1,0);
+ const pos=(joint:T.Object3D)=>joint.getWorldPosition(new T.Vector3());
+ const checkPalms=palmSightlines(model,cockpit!);
+ let worstGap=0,worstGrip=0,minBend=Infinity,maxBend=0;
+ const relativeRotation=(grip:T.Object3D,hand:T.Object3D)=>grip.getWorldQuaternion(new T.Quaternion())
+  .invert().multiply(hand.getWorldQuaternion(new T.Quaternion())).normalize();
+ const arms=[-1,1].map(side=>{
+  const elbow=rig.elbow(side),shoulder=elbow.parent!,hand=elbow.children.find(c=>c.name.startsWith('Hand_'))!;
+  const grip=model.getObjectByName(side<0?'Grip_L':'Grip_R')!;
+  const upper=pos(elbow).distanceTo(pos(shoulder)),lower=pos(elbow).distanceTo(pos(hand));
+  return {elbow,shoulder,hand,upper,lower,grip,orientation:relativeRotation(grip,hand)};
+ });
+ for(let frame=0;frame<240;frame++){
+  const phase=frame*Math.PI/60;
+  p.roll=Math.sin(phase)*Math.PI/3;p.pitch=Math.sin(phase*.5)*.24;p.heading=Math.cos(phase)*.7;
+  p.speed=24;p.x+=Math.sin(p.heading)*.4;p.z+=Math.cos(p.heading)*.4;
+  const steer=Math.sin(phase+.6);
+  bar.quaternion.copy(barRest).multiply(turn.setFromAxisAngle(up,-steer*.18));place();
+  controls.update(1/60,{throttle:frame%60<40?1:0,clutch:frame%80<20?1:0,brake:frame%60>=40?1:0});
+  rig.update(1/60,p,false,steer,true,false,controls.pressure);cockpit!.update(controls,rig);
+  model.updateMatrixWorld(true);
+  checkPalms(p,frame);
+  worstGap=Math.max(worstGap,seam.gap());worstGrip=Math.max(worstGrip,rig.diagnostics.handError);
+  for(const {elbow,shoulder,hand,upper,lower,grip,orientation} of arms){
+   const wrist=grip.localToWorld(new T.Vector3(0,.021,-.164));
+   assert(pos(hand).distanceTo(wrist)<1e-5,grip.name+' wrist slipped at frame '+frame);
+   assert(relativeRotation(grip,hand).angleTo(orientation)<1e-5,grip.name+' wrist twisted at frame '+frame);
+   const e=pos(elbow),a=pos(shoulder).sub(e),b=pos(hand).sub(e);
+   assert(Math.abs(a.length()-upper)<1e-5&&Math.abs(b.length()-lower)<1e-5);
+   const angle=a.angleTo(b);minBend=Math.min(minBend,angle);maxBend=Math.max(maxBend,angle);
+  }
+ }
+ t.diagnostic(`${seam.count} shoulder pairs x 240 poses; max seam gap ${worstGap} m, grip error ${worstGrip} m; elbow ${minBend.toFixed(3)}–${maxBend.toFixed(3)} rad.`);
+ assert.equal(seam.count,120,'retain every shoulder seam pair on the shipped jacket');
+ assert(worstGap<1e-5);assert(worstGrip<.003);assert(minBend>.55&&maxBend<2.95);
+});
+
+test('both glove views respond to throttle and levers, hold on pause and release without drift',async()=>{
+ const {model,step,controls,cockpit,rig,controller}=await actualRider(true);
+ animeRider(model.getObjectByName('HeroRoot')!);
+ const gloves=model.getObjectByName('Hero_Arms') as T.SkinnedMesh;
+ const ink=gloves.children.find(o=>o.userData.referenceInk) as T.SkinnedMesh;
+ assert.equal(ink.morphTargetInfluences,gloves.morphTargetInfluences,'the glove outline follows both hands');
+ const shader={vertexShader:T.ShaderLib.basic.vertexShader};
+ (ink.material as T.Material).onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms,{} as T.WebGLRenderer);
+ assert(shader.vertexShader.indexOf('transformed+=normal*.006;')>shader.vertexShader.indexOf('#include <morphtarget_vertex>'));
+ const hand=(side:string)=>model.getObjectByName('Fitted grip '+side)!.children.find(c=>(c as T.Mesh).morphTargetInfluences?.length) as T.Mesh;
+ for(const side of ['left','right']){
+  const fp=hand(side),index=gloves.morphTargetDictionary![side];
+  for(const [mesh,key] of [[fp,0],[gloves,index]] as const){
+   let max=0;
+   const pos=mesh.geometry.attributes.position,morph=mesh.geometry.morphAttributes.position![key];
+   for(let i=0;i<pos.count;i++)max=Math.max(max,new T.Vector3().fromBufferAttribute(pos,i).distanceTo(new T.Vector3().fromBufferAttribute(morph,i)));
+   assert(max>.005&&max<.05,'fingertips move visibly without leaving the grip');
+  }
+ }
+ const check=(left:number,right:number)=>{
+  for(const side of ['left','right'] as const){
+   const expected=side==='left'?left:right;
+   assert(Math.abs(controls.pressure[side]-expected)<.001);
+   assert.equal(hand(side).morphTargetInfluences![0],controls.pressure[side]);
+   assert.equal(gloves.morphTargetInfluences![gloves.morphTargetDictionary![side]],controls.pressure[side]);
+  }
+  assert(rig.diagnostics.handError<.003);
+ };
+ cockpit!.setVisible(true);
+ for(let i=0;i<60;i++)step({...idle,throttle:1});check(0,.64);
+ for(let i=0;i<30;i++)step(idle,1/60,false);check(0,.64);
+ for(let i=0;i<60;i++)step({...idle,brake:true});check(0,1);
+ for(let i=0;i<60;i++)step({...idle,clutch:1},1/60,true,true);check(1,0);
+ for(let i=0;i<60;i++)step(idle);check(0,0);
+ rig.reset(controller.pose,false);assert.deepEqual(gloves.morphTargetInfluences,[0,0]);
+});
+
+test('bank alone flexes the inside elbow, extends the outside and drives both cockpit sleeves',async()=>{
+ const {model,rig,controller,place,controls,cockpit}=await actualRider(true);
+ const pos=(o:T.Object3D)=>o.getWorldPosition(new T.Vector3());
+ const pose=(roll:number,reduced=false)=>{
+  controller.pose.roll=roll;place();
+  for(let i=0;i<120;i++)rig.update(1/60,controller.pose,false,0,true,reduced);
+  cockpit!.update(controls,rig);
+  return [-1,1].map(side=>{
+   const joint=rig.elbow(side),e=pos(joint);
+   const wrist=joint.children.find(c=>c.name.startsWith('Hand_'))!;
+   const sleeve=model.getObjectByName('Fitted elbow '+(side<0?'left':'right'))!;
+   assert(pos(sleeve).distanceTo(e)<1e-6,'first-person elbow shares the solved pivot');
+   return pos(joint.parent!).sub(e).angleTo(pos(wrist).sub(e));
+  });
+ };
+ const neutral=pose(0),left=pose(.34),right=pose(-.34),reduced=pose(.34,true);
+ assert(left[1]-left[0]>.15&&right[0]-right[1]>.15);
+ assert(reduced.every((v,i)=>Math.abs(v-neutral[i])<.005));
+});
+
+test('fitted clutch and brake tips clear the rubber through their full stroke',async()=>{
+ const {model,controls}=await actualRider(true);
+ for(let i=0;i<=20;i++){
+  controls.update(1/60,{throttle:0,clutch:i/20,brake:i/20},true);
+  for(const [lever,name] of [[controls.clutch,'Grip_L'],[controls.brake,'Grip_R']] as const){
+   const grip=model.getObjectByName(name)!;
+   const cap=lever.children.find(o=>(o as T.Mesh).geometry instanceof T.SphereGeometry)!;
+   const local=grip.worldToLocal(cap.getWorldPosition(new T.Vector3()));
+   assert(Math.hypot(local.y,local.z)>.022+.019+.001,name+' lever tip intersects the grip');
+  }
+ }
+});
+
+test('fitted hands fill the grips and match the rider proportions',async t=>{
+ const {model,rig,cockpit,step}=await actualRider(true);
+ cockpit!.setVisible(true);step(idle);model.updateMatrixWorld(true);
+ for(const side of [-1,1]){
+  const hand=model.getObjectByName('Fitted grip '+(side<0?'left':'right'))!;
+  const glove=model.getObjectByName('Hero_Arms') as T.SkinnedMesh;
+  const skin=hand.children.find(c=>(c as T.Mesh).morphTargetInfluences?.length) as T.Mesh;
+  const elbow=rig.elbow(side),wrist=elbow.children.find(c=>c.name.startsWith('Hand_'))!;
+  const forearm=elbow.getWorldPosition(new T.Vector3()).distanceTo(wrist.getWorldPosition(new T.Vector3()));
+  const grip=new T.Vector3(),q=new T.Quaternion();
+  const index=glove.skeleton.bones.indexOf(wrist as T.Bone);
+  // The authored hand contains some sleeve vertices. Measure only the
+  // fully weighted hand in the grip frame, preserving its real-world scale.
+  const box=(mesh:T.Mesh)=>{
+   const b=new T.Box3(),p=new T.Vector3(),a=mesh.geometry.attributes;let contact=0;
+   for(let i=0;i<a.position.count;i++){
+    if(mesh===glove&&![0,1,2,3].some(j=>a.skinIndex.getComponent(i,j)===index&&a.skinWeight.getComponent(i,j)>=.999))continue;
+    b.expandByPoint(mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld).sub(grip).applyQuaternion(q));
+    if(Math.abs(Math.hypot(p.y,p.z)-.017)<.003)contact++;
+   }
+   return {contact,b};
+  };
+  for(const input of [idle,{...idle,throttle:1},{...idle,brake:true,clutch:1}]){
+   for(let frame=0;frame<45;frame++)step(input);
+   model.updateMatrixWorld(true);hand.getWorldPosition(grip);hand.getWorldQuaternion(q).invert();
+   const cockpitHand=box(skin),seated=box(glove);
+   const fp=cockpitHand.b.getSize(new T.Vector3()),tp=seated.b.getSize(new T.Vector3());
+   assert(fp.x/forearm>.44&&fp.x/forearm<.52&&fp.z/forearm>.62,'palm and fingers proportionate to sleeve');
+   assert(tp.y>.083&&tp.z>.11,'glove retains volume at full squeeze');
+   assert(Math.abs(seated.b.getCenter(new T.Vector3()).x)<.003&&tp.x<.162,'glove centred between bar ends');
+   for(const {b,contact} of [cockpitHand,seated]){
+    assert(b.containsPoint(new T.Vector3())&&contact>=6,'hand wraps the grip with surface contact');
+   }
+   if(input===idle)t.diagnostic(`Side ${side}: forearm ${(forearm*1000).toFixed(1)} mm, cockpit span ${(fp.x*1000).toFixed(1)} mm, glove thickness ${(tp.y*1000).toFixed(1)} mm.`);
+  }
+ }
+});
+
+test('the cockpit sleeves clear both palm sightlines when the bike banks',async()=>{
+ const {model,rig,bar,barRest,controller,place,cockpit,controls}=await actualRider(true);
+ const checkPalms=palmSightlines(model,cockpit!),up=new T.Vector3(0,1,0);
+ for(const bank of [0,.2,-.2,.5,-.5,Math.PI/3,-Math.PI/3]){
+  const p=controller.pose;
+  p.roll=bank;p.speed=24;p.heading=.45;p.pitch=.08;place();
+  const steer=Math.sign(bank);
+  bar.quaternion.copy(barRest).multiply(new T.Quaternion().setFromAxisAngle(up,-steer*.18));
+  for(let i=0;i<40;i++)rig.update(1/60,p,false,steer,true,false,controls.pressure);
+  cockpit!.update(controls,rig);model.updateMatrixWorld(true);
+  checkPalms(p,bank);
+ }
+});
+
+test('seated rider breathes, braces and steers with the whole body without displacing the boots',async()=>{
+ const {model,controller,rig,place,bar,barRest,controls}=await actualRider(true);
+ const p=controller.pose,up=new T.Vector3(0,1,0);
+ const bone=(name:string)=>bones(model).find(b=>b.name===name)!;
+ const hips=bone('Hips'),chest=bone('Chest'),head=bone('Head'),knees=[bone('Shin_L'),bone('Shin_R')];
+ const local=(object:T.Object3D)=>model.worldToLocal(object.getWorldPosition(new T.Vector3()));
+ const idleChest=chest.quaternion.clone(),seat=local(hips);
+ const frame=(speed:number,steer:number,roll:number)=>{
+  p.speed=speed;p.z+=speed/60;p.roll=roll;place();
+  bar.quaternion.copy(barRest).multiply(new T.Quaternion().setFromAxisAngle(up,-steer*.18));
+  controls.update(1/60,{throttle:speed>10?1:0,brake:speed<=5?.8:0,clutch:0});
+  rig.update(1/60,p,false,steer,true,false,controls.pressure);
+  assert(rig.diagnostics.handError<.003&&rig.diagnostics.footError<.003);
+  const at=local(hips);
+  assert(Math.abs(at.z-seat.z)<.01&&Math.abs(at.y-seat.y)<.006,'pelvis leaves the saddle');
+  for(const knee of knees)assert(Math.abs(local(knee).x)>.34,'knee crosses the fairing');
+ };
+ for(let i=0;i<60;i++)frame(0,0,0);
+ assert(chest.quaternion.angleTo(idleChest)>.005,'chest moving at idle');
+ const neutralHead=head.quaternion.clone(),neutralChest=chest.quaternion.clone();
+ for(let i=0;i<90;i++)frame(18,1,.34);
+ const steerKnees=knees.map(local),left=local(hips);
+ assert(neutralHead.angleTo(head.quaternion)>.13,'look into the turn');
+ assert(neutralChest.angleTo(chest.quaternion)>.05,'upper torso follows the bar');
+ for(let i=0;i<90;i++)frame(18,-1,-.34);
+ assert(Math.abs(local(hips).x-left.x)>.02,'counterweight across the seat');
+ for(let i=0;i<2;i++)assert(steerKnees[i].distanceTo(local(knees[i]))>.02,'both knees react');
+ const cruise=bone('Spine').quaternion.clone();
+ for(let i=0;i<12;i++)frame(0,-1,-.34);
+ assert(bone('Spine').quaternion.angleTo(cruise)>.03,'braking loads the torso');
+ const paused=boneSnapshot(model);
+ for(let i=0;i<30;i++)rig.update(1/60,p,false,0,false,false,controls.pressure);
+ assert.deepEqual(boneSnapshot(model),paused);
+ rig.reset(p,false);
+ assert(local(hips).distanceTo(seat)<1e-6,'reset restores the neutral contact');
+});
+
+test('officer kit follows the banked bike rig and restores the shared hero after a rider switch',async()=>{
+ const {rig,model,step}=await actualRider(true);
+ const head=model.getObjectByName('Hero_Head') as T.SkinnedMesh;
+ const body=model.getObjectByName('Hero_Body') as T.SkinnedMesh;
+ const material=body.material,original=head.geometry,coordinates=original.attributes.position.array.slice();
+ const partner=clone(model);
+ for(const rider of ['officer','hi-vis'] as const){
+  const kit=fitBikeRider(model,rider);
+  const helmet=model.getObjectByName('DPD motor helmet')!,yoke=model.getObjectByName('DPD jacket yoke') as T.SkinnedMesh;
+  const vest=model.getObjectByName(rider==='hi-vis'?'DPD high-visibility vest':'DPD patrol vest')!;
+  assert.equal(helmet.parent?.name,'Head');assert.equal(vest.parent?.name,'Chest');
+  assert.equal(yoke.skeleton,head.skeleton);assert.notEqual(yoke.geometry,original);
+  assert.notEqual(body.material,material);
+  assert.equal(partner.getObjectByName('Hero_Head')!.visible,true);
+  assert.equal(partner.getObjectByName('DPD motor helmet'),undefined);
+  for(const steer of [-1,1]){
+   for(let i=0;i<60;i++)step({...idle,steer,throttle:1});
+   assert.equal(rig.diagnostics.contacts,4);assert(rig.diagnostics.handError<.01);
+   for(const first of [true,false]){
+    kit.setFirstPerson(first);
+    assert.equal(helmet.visible,!first);assert.equal(vest.visible,!first);assert.equal(yoke.visible,!first);
+    assert.equal(head.visible,false);assert.equal(model.getObjectByName('Hero_Dreadlocks')!.visible,false);
+   }
+  }
+  kit.dispose();kit.dispose();
+  assert.equal(body.material,material);assert.equal(head.visible,true);
+  assert.equal(model.getObjectByName('Hero_Dreadlocks')!.visible,true);
+  assert.equal(head.geometry,original);assert.deepEqual(original.attributes.position.array,coordinates);
+  for(const part of [helmet,vest,yoke])assert.equal(part.parent,null);
+ }
+});
+
+test('the jacket, elbow hinge and wrist stay aligned with and without cockpit geometry',async t=>{
+ const asset=await assetPromise;
+ const pos=(node:T.Object3D)=>node.getWorldPosition(new T.Vector3());
+ for(const cockpit of [true,false]){
+  const {model,rig,controller,bar,barRest,controls,place}=await actualRider(cockpit);
+  const mesh=model.getObjectByName('Hero_UpperArms') as T.SkinnedMesh;
+  const source=asset.scene.getObjectByName(mesh.name) as T.SkinnedMesh;
+  assert.notEqual(source.skeleton.boneInverses,mesh.skeleton.boneInverses);
+  const sk=mesh.skeleton,inv=(b:T.Bone)=>sk.boneInverses[sk.bones.indexOf(b)];
+  const joints=[-1,1].map(side=>{
+   const elbow=rig.elbow(side),shoulder=elbow.parent!;
+   const wrist=elbow.children.find(c=>c.name.startsWith('Hand_')) as T.Bone;
+   const local=inv(elbow).clone().multiply(inv(wrist).clone().invert());
+   const bind=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(local));
+   const axis=new T.Vector3().setFromMatrixPosition(local).normalize().applyQuaternion(bind.invert());
+   return {elbow,shoulder,wrist,axis,bind};
+  });
+  // Seam coincidence alone misses triangles stretched *inside* a sleeve.
+  const raw=source.geometry.attributes.position,idx=source.geometry.index!;
+  const rest=Array.from({length:raw.count},(_,i)=>new T.Vector3().fromBufferAttribute(raw,i));
+  const posed=rest.map(()=>new T.Vector3());
+  const lengths=Array.from({length:idx.count},(_,i)=>rest[idx.getX(i)].distanceTo(rest[idx.getX(i%3===2?i-2:i+1)]));
+  const up=new T.Vector3(0,1,0),turn=new T.Quaternion(),q=new T.Quaternion();
+  let worstRoll=0,worstStretch=0;
+  for(let frame=0;frame<=120;frame++){
+   const bank=Math.sin(frame*Math.PI/60),steer=-bank;
+   controller.pose.roll=bank*Math.PI/3;place();
+   if(cockpit)bar.quaternion.copy(barRest).multiply(turn.setFromAxisAngle(up,-steer*.18));
+   controls.update(1/60,{throttle:Math.max(0,steer),brake:Math.max(0,-steer),clutch:0});
+   rig.update(1/60,controller.pose,false,steer,true,false,controls.pressure);
+   model.updateMatrixWorld(true);
+   for(const {elbow,shoulder,wrist,axis,bind} of joints){
+    const e=pos(elbow),angle=pos(shoulder).sub(e).angleTo(pos(wrist).sub(e));
+    assert(angle>1.25&&angle<2.4,'elbow must bend without doubling back or locking out');
+    q.copy(bind).multiply(wrist.quaternion).normalize();
+    const roll=2*Math.atan2(Math.abs(q.x*axis.x+q.y*axis.y+q.z*axis.z),Math.abs(q.w));
+    worstRoll=Math.max(worstRoll,roll);
+   }
+   if(frame%10===0){
+    mesh.skeleton.update();
+    posed.forEach((p,i)=>mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld));
+    lengths.forEach((length,i)=>{
+     if(length<.004)return;
+     const other=i%3===2?i-2:i+1;
+     worstStretch=Math.max(worstStretch,posed[idx.getX(i)].distanceTo(posed[idx.getX(other)])/length);
+    });
+   }
+  }
+  assert(worstRoll<Math.PI/6,'excessive twist at the cuff');
+  assert(worstStretch<2,'stretched upper sleeve');
+  t.diagnostic('Cockpit geometry '+cockpit+', peak wrist roll '+T.MathUtils.radToDeg(worstRoll).toFixed(2)+' degrees, peak upper sleeve edge ratio '+worstStretch.toFixed(3));
+  rig.dispose();controls.dispose();
+ }
 });

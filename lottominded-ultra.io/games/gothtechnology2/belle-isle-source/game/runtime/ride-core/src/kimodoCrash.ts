@@ -21,7 +21,15 @@ export function crashProgress(kind:CrashKind,age:number,contact:number,settle:nu
 export function crashLimb(kind:number,progress:number,index:number,side:number,leg=false){
  const mirror=side<0,source=mirror?1-index:index,row=crashSample(kind,progress),offset=(leg?9:3)+source*3;
  const result={x:row[offset]*(mirror?-1:1),y:row[offset+1],z:row[offset+2]};
- if(!leg){
+ if(leg){
+  // The source take has no wheel between its legs. Keep each ankle on
+  // its own side as it releases. Leave room between heel and thigh in a
+  // deep tuck and ease out the exaggerated forward kick in hard landings.
+  const sign=source===0?1:-1;
+  result.x=sign*(mirror?-1:1)*clamp(sign*row[offset],.055,.28);
+  result.y=Math.min(-.44,result.y);
+  result.z=clamp(result.z,-.45,.38);
+ }else{
   // Reference: EUC spills brace with bent, unequal arms. Preserve the take's
   // direction but leave elbow travel to absorb impact instead of locking both
   // hands at maximum reach. Relax this correction again as the body settles.

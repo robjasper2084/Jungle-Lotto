@@ -44,3 +44,37 @@
     max-height: calc(100dvh - 160px);
   }
 }
+
+.ride-options .boat-crew{
+ order:-1;grid-column:1/-1;align-items:center;
+ margin:0 0 6px;padding:10px 12px;background:#10252d;
+ border-radius:6px;
+}
+.ride-options .boat-crew label[hidden]{display:none}
+.ride-options .boat-crew label{min-width:min(100%,198px);font-size:13px}
+.ride-options .boat-crew select{min-width:0;font-size:16px}
+.ride-options .boat-crew .boat-passenger{display:flex;align-items:center;gap:9px;min-height:44px}
+.ride-options .boat-crew input{position:static;opacity:1;width:19px;height:19px;accent-color:#e1bd79}
+.ride-options [data-marine="race"] .ride-preview-slot svg{
+ color:var(--team-accent);fill:var(--team-base);opacity:1;
+}
+.ride-options [data-marine="race"] .ride-preview-slot path{stroke-width:1.9}
+.ride-options [data-marine="jetski"],.ride-options [data-patrol-bike]{grid-column:1/-1}
+.ride-options .boat-crew label:first-of-type{flex:2 1 272px}
+.ride-options .boat-crew .boat-passenger{flex:1 1 175px;min-width:171px}
+.ride-options .bike-rider-choice{
+ grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+ margin:3px 0 8px;z-index:3;
+}
+.bike-rider-choice label>b{
+ display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 7px;
+ height:100%;min-height:50px;padding:7px 4px;box-sizing:border-box;text-align:center;
+ border:1px solid #667f85;border-radius:6px;background:#122933;color:#c8d8d8;
+ font:600 12px/1.25 Arial,sans-serif;
+}
+.ride-options .bike-rider-choice svg{width:30px;height:25px;opacity:1;stroke-linejoin:round;stroke-linecap:round}
+.bike-rider-choice [value="officer"]+b svg{color:#85c9ff}
+.bike-rider-choice [value="hi-vis"]+b svg{color:#d6ef63}
+.bike-rider-choice input:checked+b{border-color:#e1bd79;color:#fff0d2;background:#374f50;box-shadow:inset 0 -3px #e1bd79}
+.bike-rider-choice input:focus-visible+b{outline:2px solid #f9ecc7;outline-offset:2px}
+@media(max-width:560px){.bike-rider-choice label>b{flex-direction:column;flex-wrap:nowrap;font-size:11px}}

@@ -75,6 +75,11 @@ export class CadillacHydraulics {
       body.attach(chassis);
       chassis.getWorldPosition(this.start);
       const rest=wheel.getWorldPosition(this.end).distanceTo(this.start);
+      // Use the authored length for section scaling, then seat the lower
+      // eye on the inboard knuckle so the ram clears the wheel and rotor.
+      const side=Math.sign(wheel.parent!.position.x);
+      wheel.position.set(-side*.143,-.045,0);
+      if(corner.startsWith('R'))chassis.position.x=side*.699;
       return {chassis,wheel,sections:['Barrel','Rod'].map((name,index)=>{
         const part=requirePart(prefix+name);
         return {part,scale:part.scale.y/rest,fraction:index===0?.32:.78};

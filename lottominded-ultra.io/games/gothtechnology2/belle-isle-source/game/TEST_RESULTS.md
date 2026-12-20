@@ -1,5 +1,142 @@
 # Belle Isle test evidence
 
+## Electric unicycle and hero motion, December 20, 2026
+
+The review used the [InMotion P6 road ride](https://www.youtube.com/watch?v=6dqXPzDn6GM&t=152s), [stair test](https://www.youtube.com/watch?v=6dqXPzDn6GM&t=721s), [one-foot balance test](https://www.youtube.com/watch?v=6dqXPzDn6GM&t=1218s) and [X1 suspension footage](https://www.youtube.com/watch?v=bPtmNEGTMUI&t=1139s) as movement references. The animation runs on the existing rig. The videos are not game assets.
+
+- A full-body check on the shipped armored hero measures 30° of knee flexion at 7 m/s on flat ground, compared with 56° before this revision. The static cruise and braking checks cover gaze, hips, hands, ankle targets and repeatable pose evaluation.
+- The new scripted sequence samples 942 poses at 60 Hz from the 120 Hz controller. It includes acceleration, left and right turns, braking, a ground plant and launch, the one-foot glide and a curb hop. Loaded ankles remain within 0.1 mm of the authored pedal targets and every checked arm and leg joint advances by less than 0.32 radians per sample.
+- Mirrored pickup and dismount checks measure the hand against the handle at the fingers, follow the trailing boot around the case and limit ankle rotation. Crash checks exercise four fall types on both sides of a slope with the shipped geometry. Walk and jog tests now cover changes in speed as well as steady motion.
+- Windows and Node 24.16.0 passed 25 rider tests and 84 controller, terrain query, wheel response and presentation tests. Two optional Linux timing benchmarks were skipped. TypeScript reported zero diagnostics for 900 source roots. This was isolated rig and simulation verification. No full island performance run, deployment or physical-device test was performed for this revision.
+
+## Flight controls, mirrors and watercraft, December 20, 2026
+
+The current selectable police units are the electric Mach-E GT 313 and Hoverbike 517. The retired gas Mustang selection maps to 517. The Mach-E keeps its electric tuning and regains its front guard. Unit 517 has a tapered front fairing, swept windscreen, integrated warning strips, a slim upswept tail and a front guard. Its siren operates independently of the lights. The ordinary hoverbike keeps its original tuning.
+
+### Hoverbike rider selection
+
+Unit 517 defaults to Detroit Police. The civilian hoverbike defaults to Hero. Both offer Detroit Police, High-vis officer and Hero under Choose your rider. Solo saves remember the two preferences separately. Split-screen players can use either officer or keep their selected on-foot character. Changing the rider does not grant police equipment to a civilian bike.
+
+- Chromium tested selection and saved preferences at 1100 × 760, 390 × 844, 320 × 568 and 844 × 390. It also tested 12 mounted rider changes across the bikes with repeated cockpit and chase switches in turns.
+- The real seated model retained four contact points through left and right banks. Removing the helmet, jacket and carrier restored the hero and left the source geometry unchanged.
+- Split-screen checks covered separate selections, cockpit visibility, dismount and remount. Two simulated remote players exchanged 140 updates through the client buffers and renderer. This used local simulation without a live multiplayer server.
+
+### Hoverbike arm fit
+
+- Corrected the shoulder sockets, jacket weights, elbow crease and palm angle on the seated model. The officer outfits and Hero share the same rig. Solo, split-screen officer and remote bike models now use the same physical grip positions.
+- In 240 poses through ±60° banks, the largest gap across 120 matched shoulder pairs was 0 m and the largest hand contact error was under 0.001 mm.
+- A separate 121-frame sweep checks twist between the palm and forearm and measures the length of upper sleeve edges against the original mesh. Peak wrist roll was 17.60° with cockpit geometry and 18.46° without it. The largest measured upper sleeve edge ratios were 1.729 and 1.713, respectively, for original edges at least 4 mm long.
+- A silent studio preview of the three riders played all 216 frames at 1280 × 720 in Chromium. It uses the actual skinned bike model in an isolated scene.
+
+### In-game flight measurements
+
+These are unboosted, airborne simulation results. The turn column measures heading change during the first second at full steering from a 60 mph cruise. The top speed checks cover 30, 60 and 120 Hz updates.
+
+| Vehicle | Mode | 0–60 mph | Turn | Top speed |
+| --- | --- | ---: | ---: | ---: |
+| Police hoverbike | Standard | 3.017 s | 37.06° | 198 mph |
+| Police hoverbike | High | 1.783 s | 68.09° | 225 mph |
+| Jetson ONE | Standard | 3.017 s | 37.06° | 198 mph |
+| Jetson ONE | High | 1.900 s | 75.52° | 215 mph |
+| Jetson ONE with V3 thrust | Standard | 2.358 s | 37.06° | 198 mph |
+| Jetson ONE with V3 thrust | High | 1.667 s | 75.52° | 215 mph |
+
+- 5 toggles high performance. It starts on for 517 and off for both Jetson pilots. Only Jetson ONE can roll left and right with 1 and 2 and flip forward and backward with 3 and 4. These moves require 8 m of clearance. Race locks block performance and tricks. Sport steering cannot stack with high performance.
+- Chromium verified that 517 ignores all four stunt keys and their numpad equivalents in open air. Both bikes hide the touch moves. Both Jetson pilots completed maneuvers and returned to first person. The isolated preview uses software WebGL and passed playback at 1280 × 720 for all 180 frames. The shield test sampled 180 display and mirror sightlines.
+- The latest Windows TypeScript check reported 900 roots and zero diagnostics. All 94 bundled rider, vehicle, mirror, protocol, handling and stunt checks passed, along with 76 co-op and simulation checks. The earlier pass covered 12 passenger and boat checks and 86 co-op and wingman tests. These groups overlap.
+- The ride picker passed at 320, 390 and 1100 px. All six Hydrofest team selections remained available. The standalone red and black hydroplane is excluded from production. The dog passenger option belongs only to the offshore speedboat.
+- Each mounted viewport shares one rear render across three physical mirrors. The optional HUD pair is off by default. Checked settings toggles, independent textures, door motion, throttling, state restoration and disposal.
+- Full multiplayer, public build, native desktop GPU timing, image comparisons, package size and the physical iPad remain unverified.
+
+## Historical two-Mustang comparison before the gas car was retired, December 20, 2026
+
+This comparison records the earlier version of the two-car lineup. The Mach-E GT body, cabin and livery come from the original Detroit electric patrol car. Autonomous traffic uses the Mach-E and the Interceptor Utility and retains its own speed limits.
+
+At full throttle on a level, unobstructed test road, the 120 Hz simulation produced the following gameplay results. These values describe the game tuning.
+
+| Vehicle | 0–60 mph | Quarter mile | Top speed |
+| --- | ---: | ---: | ---: |
+| Electric Mustang Mach-E GT 313 | 3.575 s | 12.508 s | 100 mph |
+| Gas Mustang GT 260517 | 5.175 s | 14.483 s | 85 mph |
+
+The result held at 30, 60 and 120 Hz. Windows passed 35 bundled vehicle and protocol tests, 70 split-screen tests, 16 traffic tests and a TypeScript check of 887 roots. These are targeted reruns with overlap against earlier results. The ride picker showed both Mustangs at widths of 320, 390 and 1100 px. Chromium played the 408-frame silent comparison using both game controllers in an isolated WebGL scene. Full gameplay, native desktop and physical iPad release checks are still outstanding.
+
+## Previous Mustang and river traffic checks, December 20, 2026
+
+The combined Windows source checks passed with 887 TypeScript roots and no diagnostics. The latest groups passed 67 companion tests, 154 vehicle, river, protocol, startup and menu tests, and 102 split-screen checks. These groups include earlier tests and replace the corresponding counts below.
+
+- The Mustang and Charger are independent choices. The patrol tests check wheel contact and drive motion, driver hand and elbow constraints, cabin and exterior views, signals and siren state. Verified the two police choices and six Hydrofest teams in an isolated Chromium picker at 1100, 390 and 320 px widths. The seven original thumbnail targets were selected with the actual revised capture function.
+- The earlier CI run exposed a constructor parameter property that could not be stripped by Node, and a thumbnail fixture that selected a non-vehicle label. Converted new parameter properties to ordinary fields and restricted capture to direct ride cards. All five companionSurface tests passed with the native Node TypeScript loader.
+- The four hull paint bands come from one original Higgsfield generation. The 4096 × 2304 WebP uses 234,144 bytes. The hull shader applies paint on masked side triangles, preserving deck, rail, glass, rain and lighting behavior. The fixed fleet still uses twelve vessels, including eight fishing boats. Checked the original geometry and collision limits, route clearance, anchor and pause behavior, and boat contact with the displayed waves.
+- Both river configurations rendered all nine moving boats in the WebGL 2 shader check with no GL errors. The four-class preview loaded one paint atlas. Chromium played 270 frames of the Mustang and 360 frames of the fleet. The videos use isolated scenes and a test water surface. They do not measure game performance.
+
+This remains a draft. Full CI, the public build, native desktop and physical iPad performance, live voice recognition, image parity and packaged size are outside these local results.
+
+## Voice, Fetch, Go swim, Boat Club and patrol controls, December 20, 2026
+
+Windows with Node 24.16.0. Strict TypeScript passed for 882 source roots. The isolated source harness resolved unchanged modules and asset paths from the pinned worktree. The following groups passed.
+
+- 67 companion tests, including the running checks below. Fetch used the actual start terrain without a teleport. Both controllers threw, retrieved, carried and dropped a ball, including 15 Hz navigation with a 60 Hz rendered pose. Mapped beach tests covered a start on sand and in the shallows, an 11 m swim, a recall, an automatic return and blocked or distant approaches.
+- 68 vehicle, boarding and online protocol tests. Seat clearance at both helms was positive and under 6 mm. Peak palm error was below 0.001 mm over 122 steering poses. Checked the dog against the offshore passenger seat and both hydroplane cradles, including the four race detail levels. Tested the Charger on the mapped road, 121 steering positions, moving tires and shocks, cabin, door, emergency signals and siren reset.
+- 49 preview, startup menu and startup integration checks. The isolated Chromium picker ran at 1100, 390 and 320 px widths. Each of six Hydrofest teams loaded its own texture, retained the driver eye, showed one detail level and kept its passenger mount on team changes. The selector fixture exercised only the requested ride assets.
+- 101 split-screen checks covering choice, simulation, wingman controls, camera and rendering, including two Chargers with independent drivers.
+- In Chromium, simulated speech dispatched Sit, Stay, Go swim, Down, Lay, Lay down, Lie down, Come and Fetch through both actual command trays. Covered microphone rejection, cancellation, low confidence, late results and closing the menu. Speech processing depends on browser support and permission. A physical microphone was not tested. With audio output muted, both siren oscillators started and stopped on cue.
+
+Chromium played the silent software-rendered Fetch (370 frames), passenger (270) and patrol (240) clips. They use isolated test scenes. The complete built-game boat smoke script, native desktop and physical iPad runs, release performance, graphics parity, packaging and live gameplay remain unverified.
+
+## Boerboel running animation, December 20, 2026
+
+Windows with Node 24.16.0. Strict TypeScript passed for 872 roots. All 55 tests across eight companion test files passed, including chase, recall, swimming, rock navigation, controller ownership and three new rig tests. The tests load the shipped Elmwood skin.
+
+- Advanced one complete stride at each of eight settled speeds from 2.35 to 7 m/s on level ground. The maximum accumulated forward slide of a planted toe was 0.52 mm. Maximum stance clearance was 14.77 mm. These samples measure steady straight strides, excluding acceleration and cornering.
+- At 5.3 m/s all four paws cleared 20 mm together in 13 of 120 samples. The skeleton completed the loop without drift or segment stretch. Tests check pause, turning in both directions, reduced motion, water entry and independent ear animation on cloned skins.
+- The High rock and water test covered 860 whole-dog contact frames with zero measured skin penetration. An offline software WebGL 2 preview used the shipped dog and textures on a marked test surface. Chromium played all 346 frames at 960 × 540, including the transition to a gallop, quarter-speed replay, turns and chase.
+
+Native desktop and physical iPad performance, High and Ultra comparisons, packaged size and live gameplay remain unverified for this change.
+
+## Hoverbike seating and both Cadillacs, December 19, 2026
+
+Windows with Node 24.16.0, using the same pinned source and asset checks below. Strict TypeScript passed for 872 roots. There were 102 focused passes across the rider, camera and controller suites (67), movement and recovery (20) and Cadillac tests (15). Two optional Linux timing tests were skipped on Windows.
+
+- Measured the actual seat under both sides of the clothing. The old seat marker sat over the nose of the cushion. Hips now rest 195 mm farther back and 67.5 mm lower in the shipped scene. The test raycasts against the chassis, checks both wrist axes and checks the whole body through idle, turning, braking, pause and reset. The lower garment is fitted in the neutral seated pose. This does not simulate cloth physics.
+- Swept 240 poses through ±60° with the moving controls. All 120 original shoulder pairs remained closed. Peak hand error was 6.84e-8 m or less. Elbow angles ranged from 1.254 to 2.382 radians with 105.9 mm neutral outward offset. The cockpit sleeves cleared 480 moving palm sightlines.
+- The gray Fleetwood retains the R14 setup. The red car retains R13. The brake faces replace solid backing discs in the wheels. The detailed liners, moving suspension and brakes share the panel draw. The isolated gray fixture has 53,624 triangles before suspension and 61,572 after installation. The red fixture gains 6,548 triangles. Mesh draws stayed at 22 gray and 29 red. These CPU fixture counts exclude the game world. They do not measure frame time.
+- Swept 85 gray and 579 red poses, including steering, reverse, compression, ride heights, three-wheel mode and front and rear hops. Verified independent clones, matching showroom geometry, restarts, anchors, steering, rotating brakes and disposal. An initial abrupt 44 cm cross-step exposed contact with the rear tub. A road-dependent visual roll limit now keeps the stance on flat roads and reserves clearance over a step. The regression checks both sides during a three-wheel lift.
+- Isolated software WebGL 2 previews used the shipped models on a test floor. The rider clip played through all 279 frames and the Cadillac clip through 209 frames in Chromium. The car cutaways hide a front wheel only in the preview. Native desktop, physical iPad, graphics equivalence and packaging remain unverified.
+
+## Gray Cadillac wheels, December 19, 2026
+
+On the same Windows setup, all 13 Cadillac tests passed against the shipped geometry. The silver Fleetwood has four 195/65 R14 tires on 355.6 mm bead seats, each with 72 chrome spokes, a three-ear gold cap and a 20 mm whitewall. Radius is 304.55 mm. The car sits 41.45 mm lower while keeping the original hub travel, door partitions and steering. The red hydraulic Cadillac keeps its 205/50 R13 setup.
+
+The new tests cover the gray wheel dimensions, material sharing, road contact, forward and reverse roll, fenders and trim at both steering locks, and clearance to the rear liners. The new tires cleared the exterior but the original flat rear liner intersected the tread. Recessing the inner liner on the gray car fixed that overlap without changing the exterior. The gray model keeps 22 mesh draws with 53,768 triangles, down from 53,880. A separate WebGL 2 render shows the fitted gray model and a close-up of its front wheel. The mesh counts exclude the rest of the game scene. No release performance claim is made.
+
+## Hero animation and EUC camera, December 19, 2026
+
+The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GPT-6 Codex tested the animation changes in isolation on Windows with Node 24.16.0. The sparse test setup read unchanged sources from Git, used the installed dependencies, and resolved the three shipped GLBs by matching their Git blob IDs. CPU geometry tests omit browser texture decoding.
+
+| Check | Result |
+| --- | --- |
+| Strict TypeScript with the game compiler settings | 871 source roots, zero diagnostics |
+| Controller, hoverbike controller and rider, camera and hero geometry tests | 66 passed, including both glove contours, 21 lever positions on each side, 480 moving palm sightlines and seven fixed bank angles and the original armored silhouette |
+| Running, rider matrix, EUC contact, camera and recovery tests | 20 passed, including the first shadow-to-cockpit frame after two view switches and both front approaches to a remount. Two optional Linux timing tests skipped on Windows |
+| Running at 5.4 m/s | 196.4 steps per minute with 0.519 m of trailing reach. Peak knee flexion was 133.2 degrees. The angle from shin to toe ranged from 94.2 to 142.1 degrees |
+| Elbow swing | The armored runner folds the forearm toward the chest. Maximum shoulder-to-wrist reach dropped from 467 mm to 388 mm with 92 to 119 degrees of flexion. Normal and reduced-motion tests keep both arm segment lengths within 1 micrometre of rest |
+| Seated reach | Both arm segments are fitted to 94% of their original lengths once at rest. Neutral elbow offset fell from 217 mm to 99 mm outside the shoulder. First- and third-person wrists share the same grip-local point. Tests check that sleeves do not block the palm, though camera pitch can put the hands outside the frame |
+| Glove fit | The armored gloves scale by 1.22 around the wrist. Cockpit hands span 111 mm. The seated grip retains contact under throttle, brake and clutch |
+| Fall joint limits | 1,440 frames covering both sides at 60 Hz across front, rear, lateral and hard-landing cases. Knee flexion stayed within 132 degrees and boot orientation stayed within 45 degrees of the bind pose relative to the shin |
+| Isolated Chromium WebGL 2 previews | The initial 402-frame preview confirmed both boots on the first cockpit frame. The 600-frame revision covers the new stride, the fall from both sides, recovery, remount, banking and the cockpit grips. A further 501-frame preview covers full-speed and half-speed running, elbow bends, both banks and cockpit grips. These offline renders use the shipped meshes on a test floor with shadows at 960 by 540 |
+| Native driver identity | The original runner is unchanged. The previously failing identity test passed separately |
+| Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.70 × 10⁻⁸ m |
+| Full-speed stance | Less than 1 mm of longitudinal ankle drift with normal and reduced motion |
+| Pickup and return | Both sides, case clearance, wrist contact, partial-roll recovery, a 10 m/s forward spill, a raised rail at 18 m/s with replay restore, blocked walks, changed ground and blocked mounts |
+| First person | Portrait and landscape projection checks through ±0.42 rad of bank. CPU geometry previews checked wheel visibility and the lower-body cut |
+
+Use V to enter first person on the EUC. Look down by dragging, using the enabled gyro, or holding Page Down. Hold Page Up to look up. F dismounts or starts a nearby pickup. R starts recovery. For a distant spill the return path must clear ground and obstacle checks. An unsafe path retains the rescue behavior.
+
+The Wintergarden desktop playtest on the preceding draft 0129c0bd timed out waiting for the welcome screen after 180 seconds. The direct hoverbike startup check passed on that revision. The local checks here do not cover that startup path.
+
+Full WebGL playback, native desktop and physical M1 iPad runs, High and Ultra visual comparisons and the Pages package size remain unverified for this change. Keep release on hold.
+
 ## Canal production integration · December 12, 2026
 
 Actual models: GPT-6 Astra Pro (integration), GPT-6.3 Astra High (architecture and

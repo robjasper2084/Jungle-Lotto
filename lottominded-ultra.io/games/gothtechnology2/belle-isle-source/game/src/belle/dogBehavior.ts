@@ -1,11 +1,11 @@
 import {dogWaterPathClear,type DogWaterEnvironment,type DogWaterPoint,type SwimmingDog} from './dogSwimming.ts';
 import {advanceDogClamber,beginDogClamber,cancelDogClamber,dogIsClambering} from './dogRockLocomotion.ts';
 
-export type PetCommand='follow'|'sit'|'stay'|'lay'|'come'|'chase'|'swim'|'shore'|'bark';
+export type PetCommand='fetch'|'follow'|'sit'|'stay'|'lay'|'come'|'chase'|'swim'|'shore'|'bark';
 export type DogBehaviorMode='follow'|'sit'|'stay'|'lay'|'come'|'chase'|'swim';
 export type PetCoordinate=DogWaterPoint&{headingY:number;speed:number;y:number};
 export const DOG_BEHAVIOR_HZ=15,DOG_CHASE_INTERVAL=.2;
-const commands=new Set<PetCommand>(['follow','sit','stay','lay','come','chase','swim','shore','bark']);
+const commands=new Set<PetCommand>(['fetch','follow','sit','stay','lay','come','chase','swim','shore','bark']);
 /** Commands carry intent only. Coordinates, targets and code cannot be supplied
  * by a DOM event; those always come from the authoritative game simulation. */
 export function readPetCommand(detail:unknown):PetCommand|null{
@@ -39,7 +39,7 @@ export class DogBehavior {
   if(this.locked&&!release)return false;
   if(release)this.anchor=null;
   cancelDogClamber(dog);
-  this.mode=command==='shore'?'come':command;this.invalidate();return true;
+  this.mode=command==='shore'?'come':command==='fetch'?'follow':command;this.invalidate();return true;
  }
  private invalidate(){this.generation++;this.targetId=null;this.path=[];this.index=0;this.blocked=false;this.nextChase=this.elapsed;}
  interruptPlanning(){this.invalidate();}

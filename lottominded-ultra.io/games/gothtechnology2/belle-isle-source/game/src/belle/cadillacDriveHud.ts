@@ -1,3 +1,4 @@
+import {isPatrol} from './carNames.mjs';
 import {hydraulicGroups} from './cadillacHydraulics.ts';
 import {HeldControls,PointerTrack} from './mobileInput.ts';
 import type {CadillacRide} from './cadillacRide.ts';
@@ -195,7 +196,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   }
   const display=active?.road?'flex':'none';if(lightBar.style.display!==display)lightBar.style.display=display;
   if(active?.road){
-   for(let i=3;i<6;i++)if(switches[i].hidden!==(active.variant!=='patrol'))switches[i].hidden=active.variant!=='patrol';
+   for(let i=3;i<6;i++)if(switches[i].hidden!==(!isPatrol(active.variant)))switches[i].hidden=!isPatrol(active.variant);
    const lamps=active.road.lamps;
    switches.forEach((b,i)=>{const on=i>3?active.road!.siren===i-3:i===3?lamps.w>0:lamps.x===[1,2,-1][i];if(b.getAttribute('aria-pressed')===String(on))return;b.style.color=on?'#ffc060':'#fff';b.setAttribute('aria-pressed',String(on))});
   }

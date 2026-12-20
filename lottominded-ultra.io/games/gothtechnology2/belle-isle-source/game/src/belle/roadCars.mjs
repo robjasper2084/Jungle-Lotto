@@ -2,10 +2,11 @@ import * as T from 'three';
 import {loadChryslerCabin,chryslerCabin,partitionChrysler} from './chryslerCabin.mjs';
 import {anchor,shadowFor} from './carShade.mjs';
 import {armSiren,sirenSound,sirenMuted} from './patrolAudio.mjs';
-import {styles} from './carNames.mjs';
+import {styles,isPatrol} from './carNames.mjs';
+import {playablePatrol} from './playablePatrol.mjs';
 const cache={},pending={};
 const bytes=async a=>new Response(new Blob([Uint8Array.from(atob(a),v=>v.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-const type=k=>k==='patrol'?k:'chrysler';
+const type=k=>isPatrol(k)?k:'chrysler';
 const chryslerAxle=new T.Vector4(.389,1.655,-1.528,1);
 // The dark discs behind the spokes share role 0 with the wheel-well liners.
 // Tag just the 264 mm radius discs once, before player and traffic share the mesh.
@@ -19,6 +20,7 @@ export function tagChryslerWheelDiscs({position,role}){
  }
 }
 export async function loadCar(id,player=false){
+ if(isPatrol(id))return; // Procedural Detroit shell, cabin and livery.
  const [data,interior]=await Promise.all([loadShell(id),player?loadChryslerCabin():undefined]);
  if(interior&&!data.cabin){
   data.parts=partitionChrysler(data.g[0],data.ranges);
@@ -28,7 +30,6 @@ export async function loadCar(id,player=false){
 }
 function loadShell(id){
  const k=type(id);
- if(k==='patrol')throw Error('Unsupported car');
  return pending[k]??=fetch(import.meta.env.VITE_REEL_BASE+'chrysler.json').then(r=>{if(!r.ok)throw Error('Car unavailable');return r.json()}).then(async data=>{
   const atlas=data.atlas?await new T.TextureLoader().loadAsync('data:image/jpeg;base64,'+data.atlas):null;
   if(atlas)atlas.colorSpace=T.SRGBColorSpace;
@@ -154,39 +155,52 @@ function pool(beam){
 const headbeam=pool(true);
 export function trafficHeadlights(){return headbeam.clone();}
 export function car(id,player=false){
- const {g,atlas,parts,cabin}=cache[type(id)],police=id==='patrol',root=new T.Group(),door=new T.Group();
- const axle=police?new T.Vector4(.3564,1.363,-1.322,0):chryslerAxle;
+ const police=isPatrol(id);
+ const unit=police?playablePatrol(headbeam.clone()):null;
+ const {g,atlas,parts,cabin}=cache[type(id)]??{};
+ const root=unit?.root??new T.Group(),door=unit?.door??new T.Group();
+ const axle=unit?.axle??chryslerAxle;
  const motion=new T.Vector4(0,0,0,0),lamps=new T.Vector4(0,0,0,0);
  const u={axle:{value:axle},sheet:{value:atlas},paint:{value:new T.Color(styles[id][1])},trim:{value:new T.Color(styles[id][2])},motion:{value:motion},lamps:{value:lamps},parked:{value:0}};
- const mesh=new T.Mesh(player?parts[0]:g[0],shell(u,player)),beam=headbeam.clone(),foot=shadowFor(axle);
- mesh.name='Chrysler '+styles[id][0]+' exterior';
- beam.visible=false;root.add(mesh,foot,beam);mesh.castShadow=false;
+ const mesh=unit?.exterior??new T.Mesh(player?parts[0]:g[0],shell(u,player));
+ const beam=unit?.beam??headbeam.clone(),foot=unit?.contact??shadowFor(axle);
+ if(!police){
+  mesh.name='Chrysler '+styles[id][0]+' exterior';
+  beam.visible=false;root.add(mesh,foot,beam);mesh.castShadow=false;
+ }
  let cab,patch,tag,inside=false,beacon=false,indicator=0,tone=0;
  const flares=[];
  if(police&&player){
   for(const s of [-1,1]){
    const m=new T.ShaderMaterial({
-    uniforms:{hue:{value:new T.Color(s>0?0xff0a18:0x126dff)}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{hue:{value:new T.Color(s>0?0x126dff:0xff0a18)}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:'varying vec2 glow;void main(){glow=uv*2.-1.;vec4 pt=modelViewMatrix*vec4(0.,0.,0.,1.);pt.xy+=glow*vec2(.59,.29);gl_Position=projectionMatrix*pt;}',
     fragmentShader:'uniform vec3 hue;varying vec2 glow;void main(){float d=dot(glow,glow);float hot=exp(-80.*d);gl_FragColor=vec4(hue+vec3(hot*.52),.74*exp(-4.*d)+.23*hot);}'
    });
-   const disk=new T.Mesh(quad,m);disk.position.set(.34*s,1.63,-.385);disk.visible=false;root.add(disk);flares.push(disk)
+   const disk=new T.Mesh(quad,m);disk.name='Patrol flare';disk.position.set(.314*s,1.68,-.28);disk.visible=false;root.add(disk);flares.push(disk)
   }
  }
- if(player){
+ if(player&&!police){
   tag=plate(id);root.add(tag);
   patch=new T.Mesh(parts[1],mesh.material);door.add(patch);root.add(door);
   door.position.set(.88,.87,.97);patch.position.copy(door.position).negate();
   cab=chryslerCabin(cabin,door,parts.slice(2));root.add(cab.root);
  }
- return {root,door,exterior:mesh,motion,lamps,
+ return {root,door,exterior:mesh,motion,lamps,contacts:unit?.contacts,
   get siren(){return sirenMuted()?0:tone},
   audio(on,remoteMode,dist=0){
    if(!police)return;
    if(sirenMuted())tone=0;
    sirenSound(root,on?(remoteMode??tone):0,dist,remoteMode!=null)
   },
-  quiet(){tone=0;beacon=false;sirenSound(root,0)},
+  quiet(){
+   tone=0;beacon=false;indicator=0;sirenSound(root,0);
+   if(unit){
+    motion.set(0,0,0,0);lamps.set(0,0,0,0);
+    for(const disk of flares)disk.visible=false;
+    unit.reset();
+   }
+  },
   action(key){if(key==='KeyB'&&police)beacon=!beacon;
    if(police&&(key==='KeyN'||key==='KeyY')){
     const value=key==='KeyN'?1:2;
@@ -194,21 +208,23 @@ export function car(id,player=false){
     if(tone)armSiren();else sirenSound(root,0)
    }
    const v={BracketLeft:1,BracketRight:-1,Backslash:2}[key];if(v)indicator=indicator===v?0:v},
-  interior(on){
-   inside=on;cab?.interior(on);
+  interior(on,driverView=true){
+   inside=on;cab?.interior(on);unit?.interior(on,driverView);
    if(tag)tag.visible=!on;
   },
   update(p,dt,night=0,brake=false,gear='D',angle=0,reduced=false,lod=0){
-   if(!player)mesh.geometry=g[lod];
+   if(!player&&!police)mesh.geometry=g[lod];
    foot.visible=lod<2;
    foot.userData.night=night;
    anchor(foot,root,p.groundPitch??p.pitch??root.rotation.x,p.groundRoll??p.roll??0);
    u.parked.value=p.parked?1:0;beam.visible=!p.parked&&night>.3&&lod<2;
-   motion.set((motion.x+dt*p.speed/axle.x)%(2*Math.PI),p.steering??0,(p.clock??performance.now()*.001)%1,night);
+   const clock=p.clock??(police?motion.z+dt:performance.now()*.001);
+   motion.set((motion.x+dt*p.speed/axle.x)%(2*Math.PI),p.steering??0,clock%1,night);
    lamps.set(p.turn??(indicator||(Math.abs(p.steering)>.18?Math.sign(p.steering):0)),+!!brake,+(gear==='R'),(p.beacon??beacon)?(reduced?2:1):0);
    if(flares.length)for(const [i,disk]of flares.entries())disk.visible=!inside&&!!lamps.w&&(reduced||((motion.z<.50)===(i===1)));
+   unit?.update(p,dt,gear,lamps,motion,reduced,angle,sirenMuted()?0:tone);
    cab?.update(p,dt,gear,lamps,motion,reduced);
   },
-  dispose(){sirenSound(root,0);for(const o of flares)o.material.dispose();mesh.material.dispose();tag?.material.map.dispose();tag?.material.dispose();cab?.dispose()}
+  dispose(){sirenSound(root,0);for(const o of flares)o.material.dispose();if(unit){unit.dispose();return}mesh.material.dispose();tag?.material.map.dispose();tag?.material.dispose();cab?.dispose()}
  }
 }

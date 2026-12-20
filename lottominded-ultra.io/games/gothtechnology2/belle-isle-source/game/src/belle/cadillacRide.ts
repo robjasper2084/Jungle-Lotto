@@ -7,12 +7,13 @@ import {carSeats,type CarSeat} from './carSeats.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
 import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
-import {fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius} from './cadillacWireWheels.ts';
+import {CadillacSuspension} from './cadillacSuspension.ts';
+import {fitHydraulicWheelWells,fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius,fitSilverCadillacWheels,fitSilverWheelWells,silverTireRadius} from './cadillacWireWheels.ts';
 import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 import {sprint,runLabel} from './roadSprint.mjs';
-import {station,roadId,roadStart,carNames,type RoadId} from './carNames.mjs';
+import {isPatrol,station,roadId,roadStart,carNames,type RoadId} from './carNames.mjs';
 import {loadCar,car} from './roadCars.mjs';
 export type CadillacVariant=RoadId|'cadillac'|'hydraulic-cadillac';
 const modelUrls={cadillac:'./belle/vehicles/silver-cadillac.glb','hydraulic-cadillac':'./belle/vehicles/hydraulics-cadillac.glb'};
@@ -26,9 +27,28 @@ export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Grou
     if(silver){
       fitCadillacWireWheels(asset.scene);
       fitHydraulicCadillacCabin(asset.scene,silver);
-    }
+    }else fitSilverCadillacWheels(asset.scene);
     return asset.scene;
   }).catch(error=>{delete source[variant];throw error;});
+}
+/** Fit a static showroom clone at neutral ride height. Leave the cached
+ * source intact so gameplay can create its own moving carriers later. */
+export function fitCadillacPreview(copy:T.Object3D,red:boolean){
+  const body=copy.getObjectByName(red?'ChassisGeometry':'SprungBody');
+  if(!body)return;
+  if(red){
+    const root=copy.getObjectByName('Cadillac_Model');
+    if(!root)return;
+    fitHydraulicWheelWells(body);
+    const hydraulic=new CadillacHydraulics(root,body);
+    hydraulic.updateCylinders();
+    return CadillacSuspension.fit(body,hydraulic.hubs,true);
+  }
+  fitSilverWheelWells(body);
+  const hubs=['FL','FR','RL','RR'].map(name=>({
+    hub:copy.getObjectByName('Hub'+name)!,spin:copy.getObjectByName('Spin'+name)!,front:name.startsWith('F'),
+  }));
+  if(hubs.every(h=>h.hub&&h.spin))return CadillacSuspension.fit(body,hubs,false);
 }
 /** One material set per visible car. Geometry and textures stay shared. */
 export function cloneCadillacModel(source:T.Group){
@@ -53,6 +73,7 @@ export class CadillacRide {
   readonly access?:CadillacAccess;
   readonly hydraulics?:CadillacHydraulics;
   private suspensionPose?:HydraulicPose;
+  private readonly runningGear?:CadillacSuspension;
   readonly trunk?:CadillacTrunk;
   readonly trunkSpeakerAnchor?:T.Object3D;
   private inspectTrunk=false;
@@ -79,6 +100,7 @@ export class CadillacRide {
   private run={best:0}; private clock=0;
   get sprint(){return runLabel(this.run,this.clock);}
   // Both camera and stereo use the fitted cabin's sprung coordinate system.
+  get mirrorDoor(){return this.door;}
   get dashboardMount(){return this.interiorEye.parent!;}
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
@@ -87,17 +109,21 @@ export class CadillacRide {
       this.road=car(variant,true);this.body=this.road.root;model.add(this.body);
       if(occupants&&variant.startsWith('chrysler'))this.passenger=chryslerPassenger(this.body,occupants.dog);
       this.door=this.road.door;this.hubs=[];
-      this.sim=controller??new CarController(terrain,roadStart());
-      this.interiorEye.position.set(.39,1.23,-.34);
-      this.seat='Driver';
-      this.interiorAim.position.set(.39,1.09,.66);
+      this.sim=controller??new CarController(terrain,roadStart(),variant);
+      this.positionSeat('Driver');
       this.body.add(this.interiorEye,this.interiorAim);model.visible=false;
       return;
     }
     const need=(name:string)=>{const item=model.getObjectByName(name);if(!item)throw Error('Cadillac part missing: '+name);return item;};
     this.body=need(variant==='cadillac'?'SprungBody':'ChassisGeometry');
-    if(variant==='cadillac')this.door=need('DriverDoor');
-    else this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
+    if(variant==='cadillac'){
+      this.door=need('DriverDoor');
+      fitSilverWheelWells(this.body);
+    }
+    else{
+      fitHydraulicWheelWells(this.body);
+      this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
+    }
     const cabinSource=variant==='cadillac'?model:model.getObjectByName('MatchedCadillacCabin');
     const cabinBody=cabinSource?.getObjectByName('SprungBody')??this.body;
     this.steeringWheel=cabinSource?.getObjectByName('SteeringWheel');
@@ -117,12 +143,13 @@ export class CadillacRide {
       this.access=new CadillacAccess(this.body);
       this.trunk=new CadillacTrunk(this.body,this.access.trunkLid);this.trunkSpeakerAnchor=this.trunk.audioAnchor;
     }
+    this.runningGear=CadillacSuspension.fit(this.body,this.hubs,!!this.hydraulics);
     this.sim=controller??new CarController(terrain,terrain.map.spawn);
     model.visible=false;
   }
   fromStation=false;
   start(atStation=this.fromStation){
-    this.fromStation=this.variant==='patrol'&&atStation;
+    this.fromStation=isPatrol(this.variant)&&atStation;
     this.road?.quiet();
     this.run={best:this.run.best};
     const spawn=this.terrain.map.spawn;
@@ -229,15 +256,18 @@ export class CadillacRide {
       }
     }
     const suspension=this.suspensionPose;
-    const wheelRadius=this.hydraulics ? lowriderRadius : radius;
+    const wheelRadius=this.hydraulics ? lowriderRadius : silverTireRadius;
     const hubHeight=this.hydraulics ? hydraulicAxleHeight : radius;
-    let mean=0;
+    let mean=0,foreAft=0,sideToSide=0,minDy=Infinity,maxDy=-Infinity;
     for(const {hub,spin,front} of this.hubs){
       const {x,z}=hub.position;
       const wheelX=p.x+x*cosine+z*sine,wheelZ=p.z-x*sine+z*cosine;
       const ground=this.terrain.height(wheelX,wheelZ,p.y);
       const surface=this.terrain.roadContact?.height(wheelX,wheelZ,ground)??ground;
       const dy=clamp(surface-p.y,-.22,.22);
+      minDy=Math.min(minDy,dy);maxDy=Math.max(maxDy,dy);
+      foreAft+=(front?-.5:.5)*dy;
+      sideToSide+=Math.sign(x)*.5*dy;
       const lift=suspension?.threeWheelLift??0;
       const clearance=front?Math.max(0,x>0?lift:-lift):0;
       hub.position.y=hubHeight+dy+clearance+(suspension?(front?suspension.front:suspension.rear):0);mean+=dy*.25;
@@ -246,12 +276,49 @@ export class CadillacRide {
       const distance=p.speed*dt*Math.hypot(arc,front?wheelbase*curvature:0);
       if(clearance<.002)spin.rotation.x=(spin.rotation.x+distance/wheelRadius)%(Math.PI*2);
     }
+    const contacts=this.road?.contacts;
+    if(contacts){
+      // The playable patrol shell rides on four independent road samples.
+      // Measure relative to the same road layer used by the car origin.
+      for(const corner of contacts){
+        const {x,z}=corner;
+        const wx=p.x+x*cosine+z*sine,wz=p.z-x*sine+z*cosine;
+        const ground=this.terrain.height(wx,wz,p.y);
+        const surface=this.terrain.roadContact?.height(wx,wz,ground)??ground;
+        corner.dy=clamp(surface-roadY,-.22,.22);
+        mean+=corner.dy*.25;
+        foreAft+=(z>0?-.5:.5)*corner.dy;
+        sideToSide+=Math.sign(x)*.5*corner.dy;
+      }
+    }
     this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
     this.body.position.y=this.heave+(suspension?.heave??0);
     const lean=clamp(Math.abs(suspension?.threeWheelLift??0)/.06,0,1);
-    this.body.rotation.set(p.pitch-this.pitch*(1-.85*lean)+(suspension?.pitch??0),0,p.roll+(suspension?.roll??0));
+    // Limit chassis sway relative to the tire contact plane, before adding
+    // intentional hydraulic lift. A steep road still pitches the entire car.
+    let pitch=p.pitch-this.pitch*(1-.85*lean),roll=p.roll;
+    if(this.runningGear){
+      const grade=Math.atan2(foreAft,wheelbase),bank=Math.atan2(sideToSide,track);
+      pitch=clamp(pitch,grade-.036,grade+.036);
+      roll=clamp(roll,bank-.04,bank+.04);
+    }
+    roll+=suspension?.roll??0;
+    if(contacts){
+      const grade=Math.atan2(foreAft,contacts[0].z-contacts[2].z);
+      const bank=Math.atan2(sideToSide,contacts[1].x-contacts[0].x);
+      pitch=clamp(pitch,grade-.012,grade+.012);
+      roll=clamp(roll,bank-.014,bank+.014);
+    }
+    if(this.runningGear&&this.hydraulics){
+      // Reserve lateral clearance in the rear tubs when the tires straddle
+      // a step. Measure the road alone so a flat three-wheel pose stays intact.
+      const limit=.065+.4*Math.max(0,.23-(maxDy-minDy));
+      roll=clamp(roll,-limit,limit);
+    }
+    this.body.rotation.set(pitch+(suspension?.pitch??0),0,roll);
     if(this.road&&this.riding){this.clock+=dt;sprint(this.run,p,this.clock)}
     this.road?.update({...p,throttle,engine:this.sim.engine,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
+    this.runningGear?.update();
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
@@ -270,7 +337,10 @@ export class CadillacRide {
   private positionSeat(next:CarSeat){
     if(next===this.seat)return;
     if(next==='Cabin'){
-      if(this.road){
+      if(isPatrol(this.variant)){
+        this.interiorEye.position.set(-.61,1.29,.28);
+        this.interiorAim.position.set(.32,1.135,.10);
+      }else if(this.road){
         this.interiorEye.position.set(.54,1.15,-.65);
         this.interiorAim.position.set(-.28,1.02,-.85);
       }else{
@@ -279,7 +349,9 @@ export class CadillacRide {
       }
     }else{
       const seat=carSeats.find(s=>s.label===next)!;
-      const [x,y,z]=this.road?seat.chrysler:seat.cadillac;
+      const [x,y,z]=isPatrol(this.variant)
+        ?next==='Driver'?[.43,1.389,.016]:next==='Passenger'?[-.43,1.37,.12]:[seat.chrysler[0],1.31,-.91]
+        :this.road?seat.chrysler:seat.cadillac;
       this.interiorEye.position.set(x,y,z);
       this.interiorAim.position.set(x+Math.sin(seat.yaw),y-.14,z+Math.cos(seat.yaw));
     }
@@ -291,7 +363,7 @@ export class CadillacRide {
     if(interior)this.positionSeat(seat);
     this.showOccupants(interior);
     const framing=cameraFraming(interior||this.inspectTrunk?'chase':view,'car');
-    this.road?.interior(interior);
+    this.road?.interior(interior,this.seat==='Driver');
     if(this.inspectTrunk){
       // Rear three-quarter view exposes the lid lettering and all three cones.
       // It shares the normal look controls and terrain obstruction clipping.
@@ -325,7 +397,7 @@ export class CadillacRide {
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
     // Make room for the wide Fleetwood receiver beside the wheel and
     // the right-hand pedals. Preserve the eye point and road heading.
-    const minFov=this.seat==='Cabin'?55:!this.road&&this.seat==='Driver'
+    const minFov=this.seat==='Cabin'?55:isPatrol(this.variant)&&this.seat==='Driver'?75:!this.road&&this.seat==='Driver'
       ?clamp(T.MathUtils.radToDeg(2*Math.atan(.96/Math.max(.1,camera.aspect-.51))),68,98):68;
     const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),minFov,110):54+framing.fovDelta;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
@@ -333,9 +405,9 @@ export class CadillacRide {
     camera.lookAt(this.aim);
   }
   diagnostics(){return {vehicle:this.variant==='cadillac'?'silver-cadillac':this.variant,gear:this.sim.gear,speedMps:this.sim.pose.speed,distanceM:this.travel,
-    steeringRad:this.sim.pose.steering,wheelPhaseRad:this.road?Array(4).fill(this.road.motion.x):this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
+    steeringRad:this.sim.pose.steering,wheelPhaseRad:this.road?(this.road.contacts?.map(c=>c.phase)??Array(4).fill(this.road.motion.x)):this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
     hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
-  dispose(){this.leave();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.leave();this.runningGear?.dispose();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }

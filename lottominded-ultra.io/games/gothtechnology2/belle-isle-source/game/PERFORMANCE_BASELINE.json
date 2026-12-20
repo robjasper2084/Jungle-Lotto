@@ -1,4 +1,292 @@
 {
+  "performanceFlightAndMirrors20261220": {
+    "date": "2026-12-20",
+    "stage": "draft",
+    "units": "game mph, seconds, degrees",
+    "testing": "Unboosted airborne 0 to 60 and one-second heading change from 60 mph",
+    "profiles": [
+      {
+        "vehicle": "patrol-hover",
+        "defaultMode": "high",
+        "aerobatics": false,
+        "standard": [
+          3.017,
+          37.06,
+          198
+        ],
+        "high": [
+          1.783,
+          68.09,
+          225
+        ]
+      },
+      {
+        "vehicle": "jetson",
+        "defaultMode": "standard",
+        "aerobatics": true,
+        "minimumClearanceM": 8,
+        "standard": [
+          3.017,
+          37.06,
+          198
+        ],
+        "high": [
+          1.9,
+          75.52,
+          215
+        ],
+        "v3Standard": [
+          2.358,
+          37.06,
+          198
+        ],
+        "v3High": [
+          1.667,
+          75.52,
+          215
+        ]
+      }
+    ],
+    "columns": [
+      "zeroTo60s",
+      "headingChangeDeg",
+      "topMph"
+    ],
+    "ratesHz": [
+      30,
+      60,
+      120
+    ],
+    "typeScriptRoots": 900,
+    "bundledChecks": 94,
+    "coopSimulationChecks": 76,
+    "boatChecks": 12,
+    "coopWingmanChecks": 86,
+    "shieldSightlines": 180,
+    "hudSideMirrorsDefault": false,
+    "nativeGpuPerformanceVerified": false
+  },
+  "mustangComparison20261220": {
+    "simulationHz": 120,
+    "displayRatesChecked": [
+      30,
+      60,
+      120
+    ],
+    "units": [
+      "mph",
+      "seconds"
+    ],
+    "electric": {
+      "id": "patrol",
+      "unit": 313,
+      "topMph": 100,
+      "zeroToSixty": 3.575,
+      "quarterMile": 12.5083
+    },
+    "gas": {
+      "id": "patrol-mustang",
+      "unit": 260517,
+      "topMph": 85,
+      "zeroToSixty": 5.175,
+      "quarterMile": 14.4833
+    },
+    "targetedReruns": {
+      "vehicleAndProtocol": 35,
+      "splitScreen": 70,
+      "autonomousTraffic": 16,
+      "typeScriptRoots": 887
+    },
+    "comparisonFrames": 408,
+    "environment": "Windows source tests and isolated software WebGL 2"
+  },
+  "mustangAndRiverFleet20261220": {
+    "platform": "Windows, Node 24.16.0, source tests and software WebGL 2",
+    "typeScriptRoots": 887,
+    "passedByGroup": {
+      "companion": 67,
+      "vehiclesFleetProtocolStartupAndMenu": 154,
+      "splitScreen": 102
+    },
+    "nativeStripCompanionSurfaceSubset": 5,
+    "pickerWidthsPx": [
+      1100,
+      390,
+      320
+    ],
+    "thumbnailTargets": 7,
+    "texture": {
+      "source": "Higgsfield",
+      "width": 4096,
+      "height": 2304,
+      "bytes": 234144,
+      "hullBands": 4,
+      "previewLoads": 1
+    },
+    "vessels": 12,
+    "movingVesselsInShaderCheck": 9,
+    "webGLConfigurations": 2,
+    "playbackFrames": {
+      "mustang": 270,
+      "riverFleet": 360
+    },
+    "releaseVerification": "Isolated checks. Full CI, package, graphics parity, native desktop, physical iPad, speech and live gameplay outstanding."
+  },
+  "boatClubPatrolAndDogCommands20261220": {
+    "platform": "Windows, Node 24.16.0, source tests and isolated software WebGL 2",
+    "typeScriptRoots": 882,
+    "passedByGroup": {
+      "companionIncludingGallop": 67,
+      "vehiclesBoardingAndOnlineProtocol": 68,
+      "previewAndStartup": 49,
+      "splitScreen": 101
+    },
+    "hydrofestTeams": [
+      "01",
+      "07",
+      "12",
+      "24",
+      "55",
+      "84"
+    ],
+    "pickerWidthsPx": [
+      1100,
+      390,
+      320
+    ],
+    "pilotSteeringPoses": 122,
+    "maxPalmErrorM": 1.98e-7,
+    "patrolSteeringPoses": 121,
+    "voice": {
+      "simulatedUtterancesPerController": 9,
+      "controllerCount": 2,
+      "physicalMicrophoneVerified": false
+    },
+    "playedFrames": {
+      "fetch": 370,
+      "boatPassenger": 270,
+      "policeCar": 240
+    },
+    "releaseVerification": "Isolated tests only. Full game browser smoke, native performance, physical iPad, visual parity, package size and live verification outstanding."
+  },
+  "boerboelGallop20261220": {
+    "platform": "Windows, Node 24.16.0, isolated companion tests and software WebGL 2",
+    "typeScriptRoots": 872,
+    "testFiles": 8,
+    "passed": 55,
+    "failed": 0,
+    "skipped": 0,
+    "levelStraightStride": {
+      "settledSpeedsMps": [
+        2.35,
+        2.75,
+        3.2,
+        3.5,
+        3.85,
+        4.23,
+        5.3,
+        7
+      ],
+      "samplesPerStride": 120,
+      "maxAccumulatedStanceToeSlideMm": 0.52,
+      "maxStanceClearanceMm": 14.77,
+      "allPawsAbove20mmSamplesAt5_3Mps": 13
+    },
+    "rockRoute": {
+      "contactFrames": 860,
+      "worstSkinPenetrationM": 0
+    },
+    "preview": {
+      "width": 960,
+      "height": 540,
+      "fps": 30,
+      "chromiumFrames": 346
+    },
+    "releaseVerification": "Native desktop and physical iPad performance, High and Ultra comparisons, package size and live gameplay remain unverified."
+  },
+  "hoverbikeAndCadillacs20261219": {
+    "platform": "Windows, Node 24.16.0, isolated CPU geometry tests and software WebGL 2",
+    "typeScriptRoots": 872,
+    "passed": 102,
+    "skippedLinuxBenchmarks": 2,
+    "hoverbike": {
+      "hipChangeMetres": [
+        0,
+        -0.0675,
+        -0.195
+      ],
+      "bankDegrees": [
+        -60,
+        60
+      ],
+      "bankFrames": 240,
+      "shoulderSeamPairs": 120,
+      "maximumGapMetres": 0,
+      "maximumGripErrorMetres": 6.832099934584264e-8,
+      "neutralElbowOffsetMetres": 0.1059,
+      "elbowAngleRadians": [
+        1.254,
+        2.382
+      ],
+      "movingPalmRays": 480,
+      "previewFrames": 279
+    },
+    "cadillacs": {
+      "gray": {
+        "poses": 85,
+        "fixtureDraws": 22,
+        "baseTriangles": 53624,
+        "addedTriangles": 7948,
+        "peakCompressionMm": 37.4
+      },
+      "red": {
+        "poses": 579,
+        "fixtureDraws": 29,
+        "addedTriangles": 6548,
+        "peakCompressionMm": 115.17
+      },
+      "previewFrames": 209
+    },
+    "releaseVerified": false
+  },
+  "grayFleetwood20261219": {
+    "platform": "Windows, Node 24.16.0, CPU vehicle and mesh tests",
+    "passed": 13,
+    "wheelSize": "195/65 R14",
+    "beadDiameterMetres": 0.3556,
+    "tireRadiusMetres": 0.30455,
+    "vehicleHeightChangeMetres": -0.04145,
+    "meshDrawsBefore": 22,
+    "meshDrawsAfter": 22,
+    "trianglesBefore": 53880,
+    "trianglesAfter": 53768,
+    "releaseVerified": false
+  },
+  "heroAnimation20261219": {
+    "model": "GPT-6 Codex",
+    "base": "0fa632cb310e8a59a08386667dffe279644d7d73",
+    "platform": "Windows with Node 24.16.0, CPU rig tests",
+    "passed": 86,
+    "peakSprintArmReachMetres": 0.388,
+    "neutralElbowOffsetMetres": 0.0994,
+    "movingPalmRays": 480,
+    "sleeveOcclusions": 0,
+    "fallContactFrames": 1440,
+    "runSpeedMetresPerSecond": 5.4,
+    "runStepsPerMinute": 196.4,
+    "isolatedWebGLPreviewFrames": 501,
+    "nativeDriverIdentityPassedSeparately": true,
+    "skippedOptionalLinuxBenchmarks": 2,
+    "bankDegrees": [
+      -60,
+      60
+    ],
+    "bankFrames": 240,
+    "shoulderSeamPairs": 120,
+    "maximumGapMetres": 0,
+    "maximumGripErrorMetres": 5.692305941872947e-8,
+    "releaseVerified": false
+  },
   "canalProductionIntegration20261212": {
     "schema": 1,
     "date": "2026-12-12",

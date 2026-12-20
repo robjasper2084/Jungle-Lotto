@@ -11,8 +11,8 @@ export const ISLAND_CHRYSLERS=CHRYSLER_TRAFFIC.length;
 export const ISLAND_CADILLACS=1;
 // Start one unit approaching the entrance and one near the eastern tip.
 const patrolStarts=[
- {kind:'dpd-utility',x:905,z:760},
- {kind:'dpd-charger',x:3440,z:430}
+ {kind:'dpd-mach-e',x:905,z:760},
+ {kind:'dpd-utility',x:3440,z:430}
 ];
 export const ISLAND_CIVILIANS=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
 export const ISLAND_TRAFFIC_TOTAL=ISLAND_CIVILIANS+patrolStarts.length;
