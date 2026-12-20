@@ -27,7 +27,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  function pickSeat(next:CarSeat){
   const ride=current();
   if(!ride?.riding||blocked())return;
-  seat=next;camera.enter();seats.value=seat;
+  ride.setSpringCamera();seat=next;camera.enter();seats.value=seat;
  }
  seats.onchange=()=>pickSeat(seats.value as CarSeat);
  seats.onkeydown=e=>e.stopPropagation();
@@ -58,6 +58,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   if(element?.hasPointerCapture(id))element.releasePointerCapture(id);
  };
  const clear=()=>{
+  owner?.setSpringCamera();
   held.clear();movement.clear();keyboardSteering=0;setSteering(0);syncHeld();
   for(const id of captures.keys())release(id);
  };
@@ -106,6 +107,16 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   return {key:group.key,button};
  });
  const status=get('cadillac-hydraulic-status'),height=get('cadillac-hydraulic-height');
+ const springCam=makeButton('Spring cam','Spring cam, inspect the front springs');
+ springCam.id='cadillac-spring-cam';
+ springCam.title='Stop to inspect the front springs, rear springs and then return to driving view.';
+ get('cadillac-rear-hop').after(springCam);
+ springCam.onclick=()=>{
+  const ride=current();if(!ride?.hydraulics||blocked())return;
+  const next=ride.springCamera==='front'?'rear':ride.springCamera==='rear'?undefined:'front';
+  ride.hydraulics.feedback=ride.setSpringCamera(next)?'':'Stop to use Spring cam.';
+  refreshSelection();
+ };
  const threeWheel=(['left','right'] as const).map(side=>{
   const button=get('cadillac-three-'+side);
   button.onclick=()=>{
@@ -120,12 +131,20 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   audio.setVehicleEffects(!audio.effectsEnabled,event);refreshSelection();
  };
  function refreshSelection(){
-  const hydraulics=current()?.hydraulics;
+  const ride=current(),hydraulics=ride?.hydraulics;
   if(!hydraulics||panel.hidden)return;
+  const lens=ride.springCamera;
+  const action=lens==='front'?'Rear cam':lens==='rear'?'Exit cam':'Spring cam';
+  if(springCam.textContent!==action){
+   panel.classList.toggle('spring-view',!!lens);
+   springCam.textContent=action;
+   springCam.setAttribute('aria-label',lens==='front'?'Rear cam, inspect the rear springs':lens==='rear'?'Exit cam, return to driving view':'Spring cam, inspect the front springs');
+  }
   const cm=Math.round(hydraulics.selectedHeight*100);
   const label=hydraulics.threeWheel?'3-wheel · '+hydraulics.threeWheel:(cm>0?'+':'')+cm+' cm';
   if(height.textContent!==label)height.textContent=label;
-  if(status.textContent!==hydraulics.feedback)status.textContent=hydraulics.feedback;
+  const hint=hydraulics.feedback||(lens?'Hold Raise or Lower to watch the coils move.':hydraulics.threeWheel?'Level all wheels before hopping.':'Tap the same hop again just before landing.');
+  if(status.textContent!==hint)status.textContent=hint;
   for(const {side,button} of threeWheel){
    const pressed=String(hydraulics.threeWheel===side);
    if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
@@ -143,6 +162,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   if(current()?.hydraulics&&current()?.riding)hop.setAttribute('aria-expanded',String(open));
   if(open)refreshSelection();
   if(!open){
+   current()?.setSpringCamera();
    for(const [id,button] of captures){
     if(panel.contains(button)){held.release(id);release(id);}
    }
@@ -195,7 +215,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   owner=active;
   if(seats.hidden===!!active)seats.hidden=!active;
   if(active){
-   const value=camera.inside()&&!active.trunkView?seat:'';
+   const value=camera.inside()&&!active.trunkView&&!active.springCamera?seat:'';
    if(seats.value!==value)seats.value=value;
   }
   const display=active?'flex':'none';if(lightBar.style.display!==display)lightBar.style.display=display;

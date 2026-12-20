@@ -62,6 +62,8 @@ export class CadillacRide {
   readonly trunk?:CadillacTrunk;
   readonly trunkSpeakerAnchor?:T.Object3D;
   private inspectTrunk=false;
+  private springView:'front'|'rear'|undefined;
+  private restoreView=false;
   private readonly body:T.Object3D;
   private readonly door?:T.Object3D;
   private readonly steeringWheel?:T.Object3D;
@@ -146,6 +148,7 @@ export class CadillacRide {
     this.trails?.dispose();this.trails=undefined;this.sim.clearSlip();
   }
   start(atStation=this.fromStation){
+    this.springView=undefined;this.restoreView=false;
     this.clearTrails();
     this.fromStation=this.variant==='patrol'&&atStation;
     this.road?.quiet();
@@ -183,6 +186,7 @@ export class CadillacRide {
     return true;
   }
   leave(){
+    this.springView=undefined;this.restoreView=false;
     this.clearTrails();
     this.showOccupants(false);
     this.road?.interior(false);
@@ -225,7 +229,8 @@ export class CadillacRide {
   accessSnapshot(){return this.access?.snapshot()??this.road?.panels?.snapshot();}
   get networkState(){
     const access=this.accessSnapshot();
-    return {steering:this.sim.pose.steering,gear:this.sim.gear,...(this.road?{road:{siren:this.road.siren,turn:this.road.lamps.x,beacon:this.road.lamps.w,door:this.doorAngle}}:{}),...(access?{panels:[access.trunk.progress,access.rearLeft.progress,access.rearRight.progress] as const}:{}),...(this.suspensionPose?{suspension:this.suspensionPose}:{})};
+    // Only the hydraulic variant can carry suspension data in a player frame.
+    return {steering:this.sim.pose.steering,gear:this.sim.gear,...(this.road?{road:{siren:this.road.siren,turn:this.road.lamps.x,beacon:this.road.lamps.w,door:this.doorAngle}}:{}),...(access?{panels:[access.trunk.progress,access.rearLeft.progress,access.rearRight.progress] as const}:{}),...(this.hydraulics&&this.suspensionPose?{suspension:this.suspensionPose}:{})};
   }
   remoteLights(q:{turn:number;beacon:number;door:number}){
     if(!this.road)return;
@@ -241,6 +246,35 @@ export class CadillacRide {
     this.inspectTrunk=enabled;return true;
   }
   get trunkView(){return this.inspectTrunk;}
+  get springCamera(){return this.springView;}
+  setSpringCamera(axle?:'front'|'rear'){
+    if(axle&&(!this.hydraulics||!this.riding||this.exiting||Math.abs(this.sim.pose.speed)>=.25))return false;
+    if(this.springView&&!axle)this.restoreView=true;
+    this.springView=axle;
+    return true;
+  }
+  private frameSpring(camera:T.PerspectiveCamera,axle:'front'|'rear'){
+    // View the outer face of each wheel, with its coil left of centre so
+    // the open switch panel can stay on screen. Follow hop travel at the hub.
+    const front=axle==='front',side=front?1:-1;
+    this.hubs[front?0:3].hub.getWorldPosition(this.aim);
+    const yaw=this.sim.pose.heading,s=Math.sin(yaw),c=Math.cos(yaw);
+    this.aim.y+=.105;
+    this.aim.x+=side*.15*s;this.aim.z+=side*.15*c;
+    this.wanted.set(side*(1.54*c+.48*s),.06,side*(.48*c-1.54*s));
+    const length=this.wanted.length();this.wanted.normalize();
+    const hit=this.terrain.raycastObstacle(this.aim,this.wanted,length,.08);
+    const distance=hit===null?length:Math.min(length,hit-.1);
+    if(distance<.85)return false;
+    this.wanted.multiplyScalar(distance).add(this.aim);
+    this.wanted.y=Math.max(this.wanted.y,this.terrain.height(this.wanted.x,this.wanted.z,this.sim.pose.y)+.22);
+    camera.position.copy(this.wanted);
+    const span=Math.max(.91,1.02/Math.max(.2,camera.aspect));
+    camera.fov=Math.min(94,T.MathUtils.radToDeg(2*Math.atan(span/(2*distance))));
+    camera.updateProjectionMatrix();
+    camera.up.copy(T.Object3D.DEFAULT_UP);camera.lookAt(this.aim);
+    return true;
+  }
   requestExit(){
     if(this.riding&&this.sim.exitPoint()&&(!this.access||this.access.closeAll(this.terrain,this.sim.pose.y))){
       this.road?.panels?.closeAll();this.exiting=this.doorOpen=true;this.inspectTrunk=false;this.parkForAccess();
@@ -266,6 +300,7 @@ export class CadillacRide {
     const roadY=this.road?(this.terrain.roadContact?.height(p.x,p.z,p.y)??p.y):p.y;
     this.model.position.set(p.x,roadY,p.z);this.model.rotation.y=p.heading;
     if(Math.abs(p.speed)>=.25)this.inspectTrunk=false;
+    if(this.springView&&(Math.abs(p.speed)>=.25||this.exiting))this.setSpringCamera();
     const acceleration=dt?clamp((p.speed-this.lastSpeed)/dt,-10,6):0;
     this.lastSpeed=p.speed;
     this.pitch=T.MathUtils.lerp(this.pitch,reduced?0:acceleration*.004,smooth);
@@ -344,6 +379,15 @@ export class CadillacRide {
   }
   camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean,view:ThirdView='chase',seat:CarSeat=this.seat){
     const p=this.sim.pose,angle=p.heading+yaw;
+    if(this.springView){
+      if(this.riding&&!this.exiting&&Math.abs(p.speed)<.25){
+        this.showOccupants(false);
+        if(this.frameSpring(camera,this.springView))return;
+        this.hydraulics!.feedback='Move away from the obstacle to use Spring cam.';
+      }
+      this.setSpringCamera();
+    }
+    if(this.restoreView){snap=true;this.restoreView=false;}
     const interior=inside&&!this.inspectTrunk;
     if(interior)this.positionSeat(seat);
     this.showOccupants(interior);
@@ -396,5 +440,5 @@ export class CadillacRide {
     hydraulics:this.switchHydraulics?.diagnostics(),access:this.access?.diagnostics()??this.road?.panels?.snapshot(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
   private followPlate(){if(this.plateMount&&this.access)this.plateMount.quaternion.copy(this.access.trunkLid.quaternion);}
-  dispose(){this.removeGlass?.();this.plateMount?.removeFromParent();this.leave();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.hydraulics?.dispose();this.removeGlass?.();this.plateMount?.removeFromParent();this.leave();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }

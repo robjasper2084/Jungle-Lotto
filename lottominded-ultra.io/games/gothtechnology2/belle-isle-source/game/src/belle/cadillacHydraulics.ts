@@ -1,11 +1,12 @@
 import * as T from 'three';
+import {CadillacHydraulicMotion} from './cadillacHydraulicMotion.ts';
+import {CadillacCoils,fitStrutMount,ramWidth,seatHubMount} from './cadillacCoils.ts';
 
 const corners=['FL','FR','RL','RR'] as const;
 // Signed clearance at a single front tire. Positive lifts the driver's side.
 export type HydraulicPose={heave:number;pitch:number;roll:number;front:number;rear:number;threeWheelLift?:number};
 export type ThreeWheelSide='left'|'right';
-export type HydraulicSoundFrame={pressure:number};
-const hopHeight=.46;
+export type HydraulicSoundFrame={pressure:number;flow?:number;valve?:number;landing?:number};
 const wheelbase=3.213,track=1.567,gravity=9.81;
 const clamp=T.MathUtils.clamp;
 // Effective corner mass (kg), spring stiffness (N/m), damping (N s/m).
@@ -46,14 +47,13 @@ export class CadillacHydraulics {
   private readonly difference=new T.Vector3();
   private readonly inverseRoot=new T.Matrix4();
   private readonly up=new T.Vector3(0,1,0);
-  private hopTime=0;
-  private hopFront=false;
-  private cooldown=0;
+  private readonly motion=new CadillacHydraulicMotion();
   group:HydraulicGroup='0';
   readonly hubs:WheelHub[];
   private held=-1;
   private readonly directions=dashSwitches.map(()=>0);
   panelActive=false;
+  private readonly coils?:CadillacCoils;
   private readonly cylinders:{chassis:T.Object3D;wheel:T.Object3D;sections:{part:T.Object3D;scale:number;fraction:number}[]}[];
   heave=0;
   pitch=0;
@@ -62,6 +62,7 @@ export class CadillacHydraulics {
   constructor(private readonly root:T.Object3D,private readonly body:T.Object3D,existing?:WheelHub[]){
     // The silver car already has steering hubs. Leave its door and audio rig intact.
     if(existing){this.hubs=existing;this.cylinders=[];return;}
+    this.audio.flow=this.audio.valve=this.audio.landing=0;
     const requirePart=(name:string)=>{
       const part=root.getObjectByName(name);
       if(!part)throw Error('Hydraulic Cadillac part missing: '+name);
@@ -78,18 +79,22 @@ export class CadillacHydraulics {
       hub.attach(requirePart('Hydraulic_'+corner+'_HubMount'));
       return {hub,spin,front:corner.startsWith('F')};
     });
-    this.cylinders=corners.map(corner=>{
+    this.cylinders=corners.map((corner,i)=>{
       const prefix='Hydraulic_'+corner+'_';
       const chassis=requirePart(prefix+'ChassisMount'),wheel=requirePart(prefix+'HubMount');
       body.attach(chassis);
-      chassis.getWorldPosition(this.start);
-      const rest=wheel.getWorldPosition(this.end).distanceTo(this.start);
+      fitStrutMount(chassis,wheel,this.hubs[i].hub,this.hubs[i].front);
       return {chassis,wheel,sections:['Barrel','Rod'].map((name,index)=>{
         const part=requirePart(prefix+name);
-        return {part,scale:part.scale.y/rest,fraction:index===0?.32:.78};
+        part.scale.x=part.scale.z=ramWidth(this.hubs[i].front);
+        return {part,scale:index===0 ? .64 : .44,fraction:index===0 ? .32 : .78};
       })};
     });
+    this.coils=new CadillacCoils(root);
+    this.updateCylinders();
   }
+
+  dispose(){this.coils?.dispose();}
 
   reset(){
     this.held=-1;this.directions.fill(0);this.panelActive=false;
@@ -98,7 +103,9 @@ export class CadillacHydraulics {
     this.lift=this.direction=this.manualMask=this.audio.pressure=0;
     this.handling.torque=this.handling.steering=1;
     this.feedback='';this.threeWheel=null;
-    this.heave=this.pitch=this.roll=this.hopTime=this.cooldown=0;
+    this.heave=this.pitch=this.roll=0;
+    this.motion.reset();
+    if(this.cylinders.length)this.audio.flow=this.audio.valve=this.audio.landing=0;
   }
 
   beginSwitch(index:number,lower=false){
@@ -137,7 +144,7 @@ export class CadillacHydraulics {
 
   toggleThreeWheel(side:ThreeWheelSide){
     if(this.threeWheel===side){this.stance('cruise');return true;}
-    if(this.hopTime||this.cooldown>0){
+    if(this.motion.active){
       this.feedback='Let the hop settle before lifting a front wheel.';
       return false;
     }
@@ -151,9 +158,10 @@ export class CadillacHydraulics {
 
   hop(front:boolean,speed:number){
     if(this.threeWheel||this.lift){this.feedback='Level all four wheels before hopping.';return false;}
-    if(Math.abs(speed)>2||this.hopTime||this.cooldown>0){this.feedback='Slow down and let the suspension settle.';return false;}
+    const offset=front?0:2;
+    const travel=(this.travel[offset]+this.travel[offset+1])*.5;
+    if(!Number.isFinite(speed)||Math.abs(speed)>2||!this.motion.start(front,travel)){this.feedback='Slow down and let the suspension settle.';return false;}
     this.feedback='';
-    this.hopFront=front;this.hopTime=1;
     return true;
   }
 
@@ -174,7 +182,7 @@ export class CadillacHydraulics {
   }
 
   update(dt:number,keys:ReadonlySet<string>,touchDirection=0,speed=0,steer=0,acceleration=0){
-    dt=clamp(dt,0,.12);
+    dt=clamp(Number.isFinite(dt)?dt:0,0,.12);
     const raise=keys.has('PageUp')||keys.has('Numpad8')||touchDirection>0;
     const lower=keys.has('PageDown')||keys.has('Numpad2')||touchDirection<0;
     const direction=this.held>=0?this.directions[this.held]:Number(raise)-Number(lower);
@@ -183,30 +191,29 @@ export class CadillacHydraulics {
     let mask=0;
     for(let i=0;i<4;i++)if(single?keys.has(cornerKeys[i]):group.includes(i))mask|=1<<i;
     if(direction!==this.direction||(direction&&mask!==this.manualMask)){
+      this.motion.close();
       this.feedback='';
       if(direction&&this.threeWheel){this.threeWheel=null;this.targets.fill(0);}
     }
     this.direction=direction;this.manualMask=mask;
-    this.cooldown=Math.max(0,this.cooldown-dt);
-    if(this.hopTime>0){
-      this.hopTime=Math.max(0,this.hopTime-dt);
-      if(!this.hopTime)this.cooldown=.45;
-    }
-    const arc=this.hopTime ? Math.sin(Math.PI*this.hopTime)**2 : 0;
-    const hop=hopHeight*arc;
+    const red=this.cylinders.length>0;
+    this.motion.advance(dt,speed);
     // Integrate at 120 Hz or faster, even on a slow display. Each ram has a
     // flow limit and its own spring, damper and load-dependent compression.
-    const steps=Math.max(1,Math.ceil(dt*120)),h=dt/steps;
+    const steps=Math.max(1,Math.ceil(dt*(red?240:120))),h=dt/steps;
     const lateral=speed*speed*Math.tan(steer)/wheelbase;
     let pump=0,dump=0;
     for(let step=0;step<steps;step++){
+      const stroke=red?this.motion.stroke(h,direction):direction*h*.28;
       for(let i=0;i<4;i++){
-        if(direction&&(mask&(1<<i)))this.targets[i]=clamp(this.targets[i]+direction*h*.28,-.11,.14);
+        if(direction&&(mask&(1<<i)))this.targets[i]=clamp(this.targets[i]+stroke,-.11,.14);
         const [mass,k,damping]=springs[i];
         // Hydraulic preload carries 80% of the change in static load.
         const sag=.2*(this.loads[i]-neutralLoad[i])*2090*gravity/k;
         const error=this.targets[i]-this.travel[i]-sag;
-        const force=k*error-damping*this.velocity[i];
+        // Quicker compression, firmer rebound on the lowrider dampers.
+        const damper=red?damping*(this.velocity[i]<0?.66:.78):damping;
+        const force=k*error-damper*this.velocity[i];
         let v=clamp(this.velocity[i]+h*force/mass,-.56,.48);
         if(Math.abs(error)<.00004&&Math.abs(v)<.001){this.travel[i]=this.targets[i]-sag;v=0;}
         this.travel[i]=clamp(this.travel[i]+v*h,-.11,.14);
@@ -223,19 +230,27 @@ export class CadillacHydraulics {
       this.lift+=clamp(desired-this.lift,-.72*h,.72*h);
       this.balance(lateral,acceleration);
     }
-    if(this.hopTime)this.audio.pressure=this.hopTime>.5?1:-.78;
-    else if(pump>dump*.5)this.audio.pressure=clamp(.24+pump/steps*.64,0,1);
+    if(red){
+      const flow=this.motion.active?this.motion.flow:clamp(pump/steps*1.28,0,1);
+      const valve=this.motion.active?this.motion.valve:clamp(dump/steps,0,1);
+      this.audio.flow=flow;
+      this.audio.valve=valve;
+      this.audio.landing=this.motion.landing;
+      this.audio.pressure=flow>valve*.5?.24+.76*flow:valve?-(.2+.8*valve):0;
+    }else if(pump>dump*.5)this.audio.pressure=clamp(.24+pump/steps*.64,0,1);
     else this.audio.pressure=dump>0?-clamp(.2+dump/steps*.48,0,1):0;
     const fl=this.travel[0]+Math.max(0,this.lift),fr=this.travel[1]+Math.max(0,-this.lift);
     const rl=this.travel[2],rr=this.travel[3];
-    // Extend the grounded axle during launch so the opposite bumper clears
-    // the road. Blend back to the selected stance on landing.
-    const front=T.MathUtils.lerp((fl+fr)*.5,this.hopFront?hopHeight+.08:.14,arc);
-    const rear=T.MathUtils.lerp((rl+rr)*.5,this.hopFront?.14:hopHeight+.08,arc);
+    const front=this.motion.axle((fl+fr)*.5,true),rear=this.motion.axle((rl+rr)*.5,false);
     this.heave=(front+rear)*.5;
     this.pitch=(rear-front)/wheelbase;
-    this.roll=(1-arc)*(fl+rl-fr-rr)/(2*track);
-    return {front:this.hopFront?hop:0,rear:this.hopFront?0:hop,...(this.lift?{threeWheelLift:this.lift}:{})};
+    this.roll=(1-this.motion.blend)*(fl+rl-fr-rr)/(2*track);
+    const hop=this.motion.lift;
+    if(hop>0){
+      if(this.motion.front)this.handling.steering=0;
+      else this.handling.torque=0;
+    }
+    return {front:this.motion.front?hop:0,rear:this.motion.front?0:hop,...(this.lift?{threeWheelLift:this.lift}:{})};
   }
 
   private balance(lateral:number,acceleration:number){
@@ -262,7 +277,8 @@ export class CadillacHydraulics {
   }
 
   diagnostics(){return {group:this.group,travelM:[...this.travel],heaveM:this.heave,threeWheel:this.threeWheel,
-    frontLiftM:this.lift,loads:[...this.loads],...this.handling};}
+    frontLiftM:this.lift,frontHopM:this.motion.front?this.motion.lift:0,rearHopM:this.motion.front?0:this.motion.lift,
+    loads:this.motion.lift?(this.motion.front?[0,0,.5,.5]:[.5,.5,0,0]):[...this.loads],...this.handling};}
 
   updateCylinders(){
     // Update the mounts without posing every occupant bone before cabin animation.
@@ -272,12 +288,14 @@ export class CadillacHydraulics {
       const {chassis,wheel,sections}=this.cylinders[i];
       const {hub}=this.hubs[i];
       // Include the hub mount and tires for bounds checks before the next render.
+      seatHubMount(wheel,hub,this.hubs[i].front);
       hub.updateWorldMatrix(hub.parent!==this.root,true);
       chassis.updateWorldMatrix(false,false);
       this.start.setFromMatrixPosition(chassis.matrixWorld).applyMatrix4(this.inverseRoot);
       this.end.setFromMatrixPosition(wheel.matrixWorld).applyMatrix4(this.inverseRoot);
       this.difference.subVectors(this.end,this.start);
       const length=this.difference.length();
+      this.coils?.pose(i,this.start,this.end,hub);
       if(length<.01)continue;
       this.difference.multiplyScalar(1/length);
       for(const {part,scale,fraction} of sections){
@@ -286,5 +304,6 @@ export class CadillacHydraulics {
         part.scale.y=scale*length;
       }
     }
+    this.coils?.upload();
   }
 }

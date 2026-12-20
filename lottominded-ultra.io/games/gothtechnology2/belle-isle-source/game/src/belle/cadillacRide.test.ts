@@ -445,13 +445,20 @@ test('hydraulic Cadillac runs shared 205/50 R13 whitewalls through tall front an
    for(const front of [true,false]){
     assert(hydraulics.hop(front,0));
     assert(!hydraulics.toggleThreeWheel('right'));
+    let peak=0,impacts=0;
     for(let frame=1;frame<=60;frame++){
      advance(1);
-     if(frame%10===0){
-      const lift=.46*Math.sin(Math.PI*frame/60)**2;
-      contact(front?lift:0,front?0:lift);
-     }
+     const {frontHopM,rearHopM}=hydraulics.diagnostics();
+     const lift=front?frontHopM:rearHopM;
+     peak=Math.max(lift,peak);
+     if(hydraulics.audio.landing)impacts++;
+     assert.equal(front?rearHopM:frontHopM,0,'the supporting axle stays planted');
+     assert(lift>=0&&lift<=.460001,'lift stays inside wheel travel limits');
+     contact(front?lift:0,front?0:lift);
     }
+    if(stance==='low')assert(peak>.183&&peak<.185,'dumped axle takes up slack');
+    else assert(peak>.459,'a full stroke still reaches the original 46 cm peak');
+    assert.equal(impacts,1,'one landing sound per hop');
     advance(40);contact();
     assert(Math.abs(body.position.y-height)<.001,'resume pre-hop stance');
    }
@@ -483,6 +490,7 @@ for(const variant of ['cadillac','hydraulic-cadillac'] as const){
      for(let k=0;k<4;k++)assert(Math.abs(travel[k]-(affected.includes(k)?.14:0))<.002);
      assert(rig.switchLevel(i)>.98);
      assert(ride.suspensionHeight!>.03);
+     assert.equal(Boolean(ride.networkState.suspension),variant==='hydraulic-cadillac');
      rig.beginSwitch(i);rig.endSwitch(true);tick(1);
      assert(rig.switchLevel(i)<.02);
      rig.beginSwitch(i);tick(.4);rig.endSwitch();tick(.8);
@@ -492,3 +500,251 @@ for(const variant of ['cadillac','hydraulic-cadillac'] as const){
   }finally{ride.dispose();}
  });
 }
+
+test('Spring cam follows the actual red axle, respects obstacles and returns to the driving camera',async()=>{
+ const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+ fitCadillacWireWheels(scene);
+ const terrain=flatTerrain(),ride=new CadillacRide(scene,terrain,undefined,'hydraulic-cadillac');
+ const camera=new T.PerspectiveCamera(54,1.6,.04,2000);
+ const look=()=>{ride.camera(camera,false,0,.1,1/60,false);camera.updateMatrixWorld(true);};
+ try{
+  assert(!ride.setSpringCamera('front'));ride.start();
+  for(const axle of ['front','rear'] as const){
+   ride.sim.pose.heading=axle==='front'?.54:-1.28;
+   ride.present(1/60,0,false);
+   assert(ride.setSpringCamera(axle));look();
+   const atRest=camera.position.y;
+   assert(ride.hydraulics!.hop(axle==='front',0));
+   let highest=0;
+   for(let i=0;i<100;i++){
+    camera.aspect=i%2?1.44:.75;
+    ride.present(1/60,0,false);look();
+    highest=Math.max(highest,camera.position.y-atRest);
+    const prefix='Hydraulic_'+(axle==='front'?'FL':'RR')+'_';
+    for(const name of ['ChassisMount','HubMount']){
+     const v=scene.getObjectByName(prefix+name)!.getWorldPosition(new T.Vector3()).project(camera);
+     assert(v.x>-.97&&v.x<.35&&Math.abs(v.y)<1&&Math.abs(v.z)<1,'visible alongside switch panel');
+    }
+   }
+   assert(highest>.45);
+  }
+  ride.sim.pose.speed=.3;ride.present(1/60,0,false);look();
+  assert.equal(ride.springCamera,undefined);assert(!ride.setSpringCamera('front'));
+  assert.equal(camera.fov,54);assert(camera.position.y>2);
+  ride.sim.pose.speed=0;assert(ride.setSpringCamera('rear'));
+  terrain.raycastObstacle=()=>.38;look();assert.equal(ride.springCamera,undefined);
+  assert.match(ride.hydraulics!.feedback,/obstacle/);
+  assert(ride.setSpringCamera('front'));ride.leave();assert.equal(ride.springCamera,undefined);
+ }finally{ride.dispose();}
+});
+
+test('red front and rear hops launch, coast, land and settle identically across display rates',async()=>{
+ const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+ fitCadillacWireWheels(scene);
+ const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+ const keys=new Set<string>();
+ try{
+  for(const front of [true,false]){
+   let baseline:number[]|undefined;
+   for(const hz of [15,30,60,120]){
+    rig.reset();
+    assert(!rig.hop(front,NaN));
+    assert(rig.hop(front,0));
+    assert(!rig.hop(!front,0));
+    const samples:number[]=[],heights:number[]=[];
+    let impacts=0,compressed=false,rebounded=false;
+    for(let frame=1;frame<=hz*2;frame++){
+     const axle=rig.update(1/hz,keys),lift=front?axle.front:axle.rear;
+     const end=rig.heave+(front?-1:1)*rig.pitch*3.213*.5;
+     heights.push(lift);
+     if(frame%(hz/15)===0)samples.push(lift,rig.heave,rig.pitch);
+     if(frame===1){
+      assert(end<0&&rig.audio.flow!>0,'pump loads the spring before takeoff');
+      assert.equal(lift,0);
+     }
+     if(lift>.01){
+      assert.equal(front?rig.handling.steering:rig.handling.torque,0);
+      assert.equal(rig.diagnostics().loads[front?0:2],0);
+      if(lift>.4)assert.equal(rig.audio.flow,0,'pump stops during free flight');
+     }
+     if(rig.audio.landing){
+      impacts++;
+      assert.equal(lift,0);
+      assert(rig.audio.valve!>0);
+     }
+     if(impacts){
+      assert.equal(lift,0,'the tires remain planted through rebound');
+      if(end<.06)compressed=true;
+      if(compressed&&end>.08)rebounded=true;
+     }
+    }
+    const peak=heights.indexOf(Math.max(...heights));
+    const acceleration=(heights[peak-1]-2*heights[peak]+heights[peak+1])*hz*hz;
+    assert(Math.abs(acceleration+9.81)<1e-8,'gravity controls the descent');
+    assert.equal(impacts,1);
+    assert(compressed&&rebounded,'the body overshoots and settles on the planted wheels');
+    assert.equal(rig.heave,0);
+    assert.deepEqual(rig.handling,{torque:1,steering:1});
+    assert.deepEqual(rig.audio,{pressure:0,flow:0,valve:0,landing:0});
+    baseline??=samples;
+    assert(samples.every((v,i)=>Math.abs(v-baseline![i])<1e-8));
+   }
+  }
+ }finally{ride.dispose();}
+});
+
+test('red corner valves spool, trap a partial stroke and settle without repeated impacts',async()=>{
+ const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+ fitCadillacWireWheels(scene);
+ const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+ const keys=new Set<string>(['PageUp','KeyU']);
+ try{
+  for(const hz of [15,30,60,120]){
+   rig.reset();
+   const step=(seconds:number,dir:number)=>{
+    for(let i=0;i<Math.round(hz*seconds);i++)rig.update(1/hz,dir>0?keys:new Set(),dir<0?-1:0);
+   };
+   step(.4,1);
+   assert(rig.audio.flow!>0&&rig.audio.pressure>0&&!rig.audio.valve);
+   step(1,0);
+   const [fl,...rest]=rig.diagnostics().travelM;
+   assert(fl>.118&&fl<.122,'manual flow includes valve delay');
+   assert.deepEqual(rest,[0,0,0]);
+   assert.equal(rig.audio.pressure,0);
+   rig.select('7');step(.2,-1);
+   assert(rig.audio.valve!>0&&rig.audio.pressure<0&&!rig.audio.flow);
+   step(1,0);
+   assert(rig.selectedHeight>.047&&rig.selectedHeight<.053,'release holds a partial dump');
+   assert.equal(rig.audio.landing,0);
+   assert(rig.hop(true,0));
+   step(.4,0);
+   rig.reset();
+   assert.deepEqual(rig.update(1/hz,new Set()),{front:0,rear:0});
+   assert.deepEqual(rig.audio,{pressure:0,flow:0,valve:0,landing:0});
+  }
+ }finally{ride.dispose();}
+});
+
+test('timing a second switch at low-rider touchdown builds a full hop without rapid-fire stacking',async()=>{
+ const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+ fitCadillacWireWheels(scene);
+ const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+ const empty=new Set<string>();
+ try{
+  for(const hz of [15,30,60,90,120]){
+   for(const rolling of [false,true]){
+    rig.reset();
+    rig.stance('low');
+    for(let i=0;i<hz;i++)rig.update(1/hz,empty);
+    assert(rig.key('NumpadAdd',false,false,0));
+    const peaks=[0,0,0],impacts:number[]=[];
+    for(let i=0;i<hz*3;i++){
+     if(i===Math.round(.55*hz)){
+      assert(!rig.hop(false,0),'cannot kick the planted axle during a hop');
+      assert(rig.hop(true,0),'a correctly timed tap should recharge the front');
+      assert(!rig.hop(true,0),'a third tap cannot stack');
+     }
+     const {front,rear}=rig.update(1/hz,empty,0,rolling&&i/hz>.55?3:0);
+     assert.equal(rear,0);
+     assert(front>=0&&front<=.460001);
+     peaks[impacts.length]=Math.max(peaks[impacts.length],front);
+     if(rig.audio.landing)impacts.push(rig.audio.landing);
+    }
+    assert(peaks[0]>.175&&peaks[0]<.185);
+    assert.equal(impacts.length,rolling?1:2);
+    if(rolling)assert.equal(peaks[1],0,'speed interlock cancels a queued stroke');
+    else{
+     assert(peaks[1]>.45,'the next impulse builds through compression');
+     assert(impacts[1]>impacts[0]);
+    }
+    assert.equal(peaks[2],0);
+    assert(Math.abs(rig.heave+.11)<.0001,'the selected ride height is restored');
+   }
+  }
+ }finally{ride.dispose();}
+});
+
+test('red Cadillac exposes four wound springs and extends the seats without rebuilding hardware',async()=>{
+  const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+  fitCadillacWireWheels(scene);
+  const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+  const root=scene.getObjectByName('Cadillac_Model')!;
+  const pack=root.getObjectByName('Hydraulic_SpringAssemblies') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+  assert(pack?.isMesh);
+  const springTriangles=pack.geometry.userData.springTriangles;
+  assert(springTriangles>0&&springTriangles<=5500);
+  const axleTriangles=pack.geometry.index!.count/3-springTriangles;
+  assert(axleTriangles>0&&axleTriangles<=1500,'the frame and axle share the spring draw');
+  const vertices=pack.geometry.getAttribute('position') as T.BufferAttribute;
+  const colors=pack.geometry.getAttribute('color');
+  const measure=(stance:'low'|'raised')=>{
+    rig.stance(stance);
+    for(let i=0;i<60;i++)ride.present(1/60,0,false);
+    scene.updateMatrixWorld(true);
+    const version=vertices.version;
+    rig.updateCylinders();
+    assert.equal(pack.geometry.getAttribute('position'),vertices);
+    assert.equal(vertices.version,version,'idle hardware should not upload');
+    return rig.hubs.map(({hub,front},i)=>{
+      const wheel=hub.position,side=Math.sign(wheel.x);
+      const prefix='Hydraulic_'+['FL','FR','RL','RR'][i]+'_';
+      const upper=root.getObjectByName(prefix+'ChassisMount')!.getWorldPosition(new T.Vector3());
+      const lower=root.getObjectByName(prefix+'HubMount')!.getWorldPosition(new T.Vector3());
+      // Side-view rays must reach the winding itself through the real fender and tire.
+      if(stance==='raised'){
+        const ray=new T.Raycaster(),direction=new T.Vector3(-side,0,0).transformDirection(root.matrixWorld);
+        let exposed=0;
+        for(let j=0;j<30;j++){
+          const origin=new T.Vector3(side*1.25,.30+j*.01,wheel.z+(front ? .345 : -.34)).applyMatrix4(root.matrixWorld);
+          ray.set(origin,direction);
+          const hit=ray.intersectObjects([root.getObjectByName('Cadillac_Body')!,hub,pack],true)[0];
+          if(hit?.object===pack&&hit.face&&colors.getX(hit.face.a)>.95&&colors.getZ(hit.face.a)<.4)exposed++;
+        }
+        assert(exposed>=2,'spring hidden at '+prefix);
+      }
+      return upper.distanceTo(lower);
+    });
+  };
+  try{
+    ride.start();
+    const low=measure('low'),raised=measure('raised');
+    for(let i=0;i<4;i++)assert(raised[i]-low[i]>.24,'independent suspension travel');
+  }finally{ride.dispose();}
+  assert(!pack.parent,'dispose detaches all four springs');
+});
+
+test('the red Cadillac has a visible plated axle and a private floor recess, with shared assets restored on disposal',async()=>{
+  const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+  fitCadillacWireWheels(scene);
+  const trim=scene.getObjectByName('Cadillac_Body')!.children.find(o=>o instanceof T.Mesh&&o.material.name==='Cadillac_Trim') as T.Mesh;
+  const original=trim.geometry,points=original.getAttribute('position'),snapshot=points.array.slice();
+  const peer=scene.clone(true).getObjectByName(trim.name) as T.Mesh;
+  const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac');
+  const root=scene.getObjectByName('Cadillac_Model')!;
+  const pack=root.getObjectByName('Hydraulic_SpringAssemblies') as T.Mesh;
+  const pan=trim.geometry;
+  assert.notEqual(pan,original);assert.equal(peer.geometry,original);
+  let freed=0;pan.addEventListener('dispose',()=>freed++);
+  try{
+    ride.start();
+    ride.hydraulics!.stance('raised');
+    for(let i=0;i<60;i++)ride.present(1/60,0,false);
+    scene.updateMatrixWorld(true);
+    const ray=new T.Raycaster();
+    const origin=new T.Vector3(0,.34,-3.3).applyMatrix4(root.matrixWorld);
+    ray.set(origin,new T.Vector3(0,0,1).transformDirection(root.matrixWorld));
+    const cover=ray.intersectObject(root,true)[0];
+    assert(cover?.object===pack&&cover.faceIndex!>=pack.geometry.userData.springTriangles,'rear cover is visible below the raised car');
+    const panPoints=pan.getAttribute('position');
+    for(let i=0;i<points.count;i++){
+      assert.equal(panPoints.getX(i),points.getX(i));
+      assert.equal(panPoints.getZ(i),points.getZ(i));
+      if(panPoints.getY(i)===points.getY(i))continue;
+      const z=points.getZ(i);
+      assert(Math.abs(points.getX(i))<=.668&&points.getY(i)<.573&&
+          ((z>=-1.98&&z<=-1.2)||(z>=1.24&&z<=1.935)),'only the inner floor can move');
+    }
+  }finally{ride.dispose();}
+  assert.equal(freed,1);assert.equal(trim.geometry,original);assert.equal(peer.geometry,original);
+  assert.deepEqual(points.array,snapshot);
+});

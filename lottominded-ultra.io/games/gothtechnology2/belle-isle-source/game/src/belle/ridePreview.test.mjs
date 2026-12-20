@@ -17,7 +17,7 @@ const compiled = await build({
 });
 const factoryScript = new Script(compiled.outputFiles[0].text, {filename: 'ridePreview.factory.cjs'});
 
-function fixture({contextUnavailable = false, rendererError, disposeError, reducedMotion = false, pickerHeight = 200} = {}) {
+function fixture({contextUnavailable = false, rendererError, disposeError, reducedMotion = false, pickerHeight = 200, cardCount = 5} = {}) {
   const canvases = [], frames = new Map(), tasks = new Map(), eventTargets = [], observers = new Set();
   const renderers = [], rendererAttempts = [], geometries = [], materials = [], contextRequests = [], requests = [];
   const contextEvents = {acquired: 0, losses: 0};
@@ -46,7 +46,7 @@ function fixture({contextUnavailable = false, rendererError, disposeError, reduc
     return {add: name => names.add(name), remove: name => names.delete(name), contains: name => names.has(name)};
   };
   const rect = (left, top, width, height) => ({left, top, right: left + width, bottom: top + height, width, height});
-  const slots = Array.from({length: 5}, (_, index) => ({
+  const slots = Array.from({length: cardCount}, (_, index) => ({
     attributes: new Map(),
     getBoundingClientRect() { return rect(index % 2 * 250, Math.floor(index / 2) * 220 - scroll, 230, 166); },
     setAttribute(name, value) { this.attributes.set(name, value); },
@@ -387,4 +387,37 @@ test('closing cancels unfinished authored preparation without treating it as a f
   const ready = trackedSource('ready-jetson');f.requests[1].resolve(ready);await f.settle();f.tick();
   assert.equal(ready.clones, 1);
   preview.dispose();assert.equal(ready.disposals, 1);assertReleased(f);
+});
+
+test('the red Cadillac preview fits the springs once on its clone and releases only its own hardware', async () => {
+  const f=fixture({reducedMotion:true,cardCount:6});
+  f.inputs[1].checked=false;f.inputs[5].checked=true;f.scrollTo(440);
+  const preview=f.create(f.host,new THREE.Group(),async()=>new THREE.Group());
+  const source=new THREE.Group();
+  const add=(name,part=new THREE.Group())=>{part.name=name;source.add(part);return part;};
+  source.name='Cadillac_Model';
+  const shell=add('ChassisGeometry',new THREE.Mesh(new THREE.BoxGeometry(2,1.5,6)));
+  shell.position.y=.75;
+  let releases=0;shell.geometry.addEventListener('dispose',()=>releases++);
+  for(const corner of ['FL','FR','RL','RR']){
+    const wheel=add('Wheel_'+corner);
+    wheel.position.set(corner[1]==='L'?.8:-.8,.365,corner[0]==='F'?1.6:-1.6);
+    for(const part of ['ChassisMount','HubMount','Barrel','Rod'])add('Hydraulic_'+corner+'_'+part);
+  }
+  preview.setActive(true);f.tick();await f.runWork();
+  assert.equal(f.requests[0].vehicle,'cadillac');
+  f.requests[0].resolve(source);await f.settle();f.tick();
+  const pack=f.renderers[0].renders.map(r=>r.scene.getObjectByName('Hydraulic_SpringAssemblies')).find(Boolean);
+  assert(pack?.isMesh);assert(!pack.castShadow&&!pack.receiveShadow);
+  assert.equal(pack.parent.parent.scale.x,2.15/6);
+  assert.equal(pack.parent.getObjectByName('HydraulicHubFL').position.y,.365);
+  assert.equal(source.getObjectByName('Hydraulic_SpringAssemblies'),undefined);
+  assert.equal(source.getObjectByName('Wheel_FL').parent,source);
+  assert.equal(source.getObjectByName('Hydraulic_FL_Barrel').scale.x,1);
+  let disposed=0;pack.geometry.addEventListener('dispose',()=>disposed++);
+  preview.setActive(false);preview.setActive(true);f.tick();
+  assert.equal(disposed,0);
+  preview.dispose();preview.dispose();assertReleased(f);
+  assert.equal(disposed,1);assert.equal(releases,0);
+  shell.geometry.dispose();shell.material.dispose();
 });

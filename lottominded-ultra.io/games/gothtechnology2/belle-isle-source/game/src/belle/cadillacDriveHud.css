@@ -76,7 +76,7 @@ body.touch-controls:is(.cadillac-alternate-steering,:has(#cadillac-hydraulic-pan
   top:max(12px,env(safe-area-inset-top));bottom:auto;left:56%;width:min(410px,55vw);
  }
  #cadillac-hydraulic-targets{grid-template-columns:repeat(7,minmax(0,1fr))}
- #cadillac-hydraulic-panel .cadillac-suspension-actions{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #cadillac-hydraulic-panel .cadillac-suspension-actions:has(#cadillac-spring-cam){grid-template-columns:repeat(6,minmax(0,1fr))}
  body.touch-controls:is(.cadillac-alternate-steering,:has(#cadillac-hydraulic-panel:not([hidden]))) .belle-comms.rideComms:not(.commsLobby):not([open]){
   top:auto!important;
   right:auto!important;
@@ -84,4 +84,23 @@ body.touch-controls:is(.cadillac-alternate-steering,:has(#cadillac-hydraulic-pan
   left:50%!important;
   transform:translateX(-50%);
  }
+}
+/* Keep the wheel on the left visible while the parked close-up is open. */
+@media (max-width:680px), (max-height:540px){
+ body #cadillac-hydraulic-panel.spring-view,
+ body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel.spring-view{
+  left:auto;right:max(8px,env(safe-area-inset-right));transform:none;
+  width:min(350px,48vw);padding:7px;
+ }
+ #cadillac-hydraulic-panel.spring-view .cadillac-suspension-actions:has(#cadillac-spring-cam){
+  grid-template-columns:repeat(3,minmax(0,1fr))
+ }
+ #cadillac-hydraulic-panel.spring-view #cadillac-hydraulic-targets{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #cadillac-hydraulic-panel.spring-view .cadillac-hydraulic-heading{flex-wrap:wrap;gap:3px}
+ #cadillac-hydraulic-panel.spring-view button{padding:2px;overflow-wrap:anywhere}
+ #cadillac-hydraulic-panel.spring-view p{display:none}
+}
+@media(max-width:430px){
+ #cadillac-hydraulic-panel.spring-view #cadillac-hydraulic-targets{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #cadillac-hydraulic-panel.spring-view h2{font-size:12px}
 }

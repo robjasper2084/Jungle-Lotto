@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {cadillacModel} from './cadillacRide.ts';
+import {CadillacHydraulics} from './cadillacHydraulics.ts';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {createVehicleModel,type VehicleModel} from './vehicles/models.ts';
 
@@ -9,6 +10,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  const canvas=document.createElement('canvas');canvas.className='ride-preview-canvas';canvas.setAttribute('aria-hidden','true');
  let alive=true,active=false,frame=0,last=0,angle=0,dirty=true;
  let work:ReturnType<typeof setTimeout>|undefined,pending=false,preparation:AbortController|undefined;
+ let ownedSuspension:CadillacHydraulics|undefined;
  let ownedContext:WebGL2RenderingContext|null=null;
  let ownedRenderer:T.WebGLRenderer|undefined,ownedGeometry:T.CylinderGeometry|undefined,ownedMaterial:T.MeshStandardMaterial|undefined;
  const ownedVehicles:VehicleModel[]=[],ownedSkeletons=new Set<T.Skeleton>(),listeners:(()=>void)[]=[];
@@ -20,6 +22,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
   // resource behind. The vehicle clones share their source geometry/textures.
   for(const release of[
    cancelScheduled,...listeners,
+   ()=>ownedSuspension?.dispose(),
    ()=>ownedRenderer?.dispose(),
    ()=>{const context=ownedContext;ownedContext=null;context?.getExtension('WEBGL_lose_context')?.loseContext();},
    ()=>ownedGeometry?.dispose(),()=>ownedMaterial?.dispose(),
@@ -48,6 +51,12 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  scenes.forEach(scene=>{scene.add(new T.HemisphereLight(0xe5f6ff,0x50646b,3));const key=new T.DirectionalLight(0xffe3b8,4);key.position.set(2,5,4);scene.add(key);const rim=new T.DirectionalLight(0x88dcff,3);rim.position.set(-3,2,-2);scene.add(rim);const stage=new T.Mesh(stageGeometry,stageMaterial);stage.position.y=-.04;scene.add(stage);});
  function add(source:T.Object3D,index:number){
   const copy=clone(source);copy.visible=true;
+  // Fit only the red car's visible clone. The rig initializes at normal ride
+  // height, so the picker needs no physics ticks or persistent model edits.
+  if(index===5){
+   const root=copy.getObjectByName('Cadillac_Model'),body=root?.getObjectByName('ChassisGeometry');
+   if(root&&body)ownedSuspension=new CadillacHydraulics(root,body);
+  }
   copy.traverse(o=>{if((o as T.SkinnedMesh).isSkinnedMesh)ownedSkeletons.add((o as T.SkinnedMesh).skeleton);});
   const remove:T.Object3D[]=[];copy.traverse(o=>{if((o as T.Light).isLight||/LCD|Headlight|ground glow|^Hero/i.test(o.name))remove.push(o);if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});remove.forEach(o=>o.removeFromParent());
   // Preserve the asset's local scale/orientation, normalize its world-sized bounds once.
