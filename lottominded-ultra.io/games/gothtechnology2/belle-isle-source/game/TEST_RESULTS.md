@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## PR #445 · measured results and chooser verification · 2026-12-19
+
+GPT-6 Codex tested `1cc0b90d592378807f69ffb493b15ec7e75433e4`. **Hold release.** The [native full Detroit River run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565194930/job/156026458122) reported 1,152 frames, 89.65 seconds of movement, 81.8 ms median, 133.3 ms p95 and 168.5 ms p99 with stalls. The [parent](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50559646887) reported 138.5 ms p95. Two hosted samples cannot establish a causal improvement. All three GPS subtests passed with zero intervals above 250 ms in those windows. The full ride still failed. The [Belle Isle comparison](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565195023/job/156024509563) captured two images with zero errors. [Direct hoverbike](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565194935) and [frame settings](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565195146) passed desktop and phone profiles.
+
+The broader Windows Node 24 pass covered 560 tests, including the optional CPU exercises. All passed. Chrome SwiftShader component checks deliberately lost the title context and observed one reload and readiness only after the replacement frame completed. In an isolated Mach-E scene, visible program links fell from two and one to zero at the one- and five-light layouts. Matched PNGs, three draws and 5,022 triangles were unchanged in each layout. Prewarming still does work. These checks cannot certify full-island speed, pixel or collision equivalence, a physical M1 iPad, or final packaging.
+
+The [chooser job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565195091/job/156024509663) failed its baseline before the candidate ran. The base and PR chooser sources matched. Both actually showed the three marine cards and wheel first. Exercise this arrangement, check that no clipped vehicle is fetched, then scroll to the hoverbike. Also run the original two-card clipping arrangement and its checks separately. Include the Chrysler in both and supply the same local model path as Vite serve. No change to the game, deadlines or quality. Six local checks passed with the two layouts, desktop baseline, candidate desktop and candidate touch profile. The local run used verified source copies, in-memory delivery of Vite modules, original CSS and GLBs, and no live reload. Confirm the normal GitHub runner separately.
+
+The separate [Live Earth desktop verification](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075/job/156025393635) at `dad7577` passed 146 focused checks and all four controlled sky captures. The real Jetson mount timed out waiting for GPU completion without a recorded canvas loss. It produced no accepted live flight. This run measures the production runtime, independent of #445.
+
 ## PR #445 · software title handoff and bridge patrol preparation · 2026-12-19
 
 GPT-6 Codex worked from `f9f2533f7277793875fabcb875a0c7515bfdb288`. Keep the draft on hold.

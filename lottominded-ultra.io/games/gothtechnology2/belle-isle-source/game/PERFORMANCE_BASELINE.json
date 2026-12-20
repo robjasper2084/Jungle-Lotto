@@ -1,4 +1,60 @@
 {
+  "belle445RiverAndChooser20261219": {
+    "model": "GPT-6 Codex",
+    "source": "1cc0b90d592378807f69ffb493b15ec7e75433e4",
+    "releaseQualified": false,
+    "local": {
+      "focusedPassed": 560,
+      "failed": 0,
+      "skipped": 0,
+      "isolatedChrome": {
+        "titleLossRecovery": {
+          "reloads": 1,
+          "falseReady": 0
+        },
+        "patrolLights": [
+          1,
+          5
+        ],
+        "newVisibleLinksBefore": [
+          2,
+          1
+        ],
+        "newVisibleLinksAfter": [
+          0,
+          0
+        ],
+        "matchedComponentPngs": true
+      }
+    },
+    "river": {
+      "run": 50565194930,
+      "job": 156026458122,
+      "device": "desktop",
+      "mode": "full",
+      "frames": 1152,
+      "movingSeconds": 89.6541,
+      "p50Ms": 81.8,
+      "p95Ms": 133.3,
+      "p99Ms": 168.5,
+      "classification": "stalls-detected",
+      "passed": false
+    },
+    "chooser": {
+      "baselineFailedRun": 50565195091,
+      "localVerificationOnlyCasesPassed": 6,
+      "hostedRecheckPending": true
+    },
+    "desktopLiveEarth": {
+      "run": 50565492075,
+      "source": "dad7577517c19880a6d41eb271b15e3058b61b29",
+      "phasePngCount": 4,
+      "canvasEvents": [],
+      "rideError": "Graphics warmup GPU completion timed out",
+      "flightMetrics": null,
+      "passed": false
+    }
+  },
   "belle445TitleAndPatrol20261219": {
     "model": "GPT-6 Codex",
     "pr": 445,
