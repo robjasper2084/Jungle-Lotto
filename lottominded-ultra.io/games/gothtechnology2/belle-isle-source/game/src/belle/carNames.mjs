@@ -1,4 +1,5 @@
 export const styles={
+ patrol:['Detroit Police Charger',0x131a23,0xf9fbff],
  chrysler:['300C · Pearl',0xe7dfd1,0xc2c9d2],
  'chrysler-blue':['300C · Midnight',0x174479,0xd8e4ed],
  'chrysler-red':['300 Sport · Ruby Red',0xa61126,0x495462],
@@ -6,7 +7,7 @@ export const styles={
  'chrysler-black':['300 Sport · Onyx Black',0x171d29,0x8591a2],
 }
 export const carNames=Object.fromEntries(Object.entries(styles).map(([id,v])=>[id,id==='patrol'?v[0]:'Chrysler '+v[0]]));
-export const driverChoices=['chrysler-black'];
+export const driverChoices=['chrysler-black','patrol'];
 export const roadId=k=>typeof k==='string'&&Object.hasOwn(styles,k);
 export const station={x:1223,z:709.05,heading:-1.89};
 export function roadStart(i=0){

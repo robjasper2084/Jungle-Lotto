@@ -109,9 +109,7 @@ export class CadillacRide {
       if(occupants&&variant.startsWith('chrysler'))this.passenger=chryslerPassenger(this.body,occupants.dog);
       this.door=this.road.door;this.hubs=[];
       this.sim=controller??new CarController(terrain,roadStart());
-      this.interiorEye.position.set(.39,1.23,-.34);
-      this.seat='Driver';
-      this.interiorAim.position.set(.39,1.09,.66);
+      this.positionSeat('Driver');
       this.body.add(this.interiorEye,this.interiorAim);model.visible=false;
       return;
     }
@@ -277,6 +275,21 @@ export class CadillacRide {
       const distance=p.speed*dt*Math.hypot(arc,front?wheelbase*curvature:0);
       if(clearance<.002)spin.rotation.x=(spin.rotation.x+distance/wheelRadius)%(Math.PI*2);
     }
+    const contacts=this.road?.contacts;
+    if(contacts){
+      // The playable patrol shell rides on four independent road samples.
+      // Measure relative to the same road layer used by the car origin.
+      for(const corner of contacts){
+        const {x,z}=corner;
+        const wx=p.x+x*cosine+z*sine,wz=p.z-x*sine+z*cosine;
+        const ground=this.terrain.height(wx,wz,p.y);
+        const surface=this.terrain.roadContact?.height(wx,wz,ground)??ground;
+        corner.dy=clamp(surface-roadY,-.22,.22);
+        mean+=corner.dy*.25;
+        foreAft+=(z>0?-.5:.5)*corner.dy;
+        sideToSide+=Math.sign(x)*.5*corner.dy;
+      }
+    }
     this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
     this.body.position.y=this.heave+(suspension?.heave??0);
     const lean=clamp(Math.abs(suspension?.threeWheelLift??0)/.06,0,1);
@@ -289,6 +302,12 @@ export class CadillacRide {
       roll=clamp(roll,bank-.04,bank+.04);
     }
     roll+=suspension?.roll??0;
+    if(contacts){
+      const grade=Math.atan2(foreAft,contacts[0].z-contacts[2].z);
+      const bank=Math.atan2(sideToSide,contacts[1].x-contacts[0].x);
+      pitch=clamp(pitch,grade-.012,grade+.012);
+      roll=clamp(roll,bank-.014,bank+.014);
+    }
     if(this.runningGear&&this.hydraulics){
       // Reserve lateral clearance in the rear tubs when the tires straddle
       // a step. Measure the road alone so a flat three-wheel pose stays intact.
@@ -317,7 +336,10 @@ export class CadillacRide {
   private positionSeat(next:CarSeat){
     if(next===this.seat)return;
     if(next==='Cabin'){
-      if(this.road){
+      if(this.variant==='patrol'){
+        this.interiorEye.position.set(-.61,1.17,.28);
+        this.interiorAim.position.set(.32,1.04,.10);
+      }else if(this.road){
         this.interiorEye.position.set(.54,1.15,-.65);
         this.interiorAim.position.set(-.28,1.02,-.85);
       }else{
@@ -326,7 +348,9 @@ export class CadillacRide {
       }
     }else{
       const seat=carSeats.find(s=>s.label===next)!;
-      const [x,y,z]=this.road?seat.chrysler:seat.cadillac;
+      const [x,y,z]=this.variant==='patrol'
+        ?next==='Driver'?[.43,1.234,.016]:next==='Passenger'?[-.43,1.22,.12]:[seat.chrysler[0],1.21,-.91]
+        :this.road?seat.chrysler:seat.cadillac;
       this.interiorEye.position.set(x,y,z);
       this.interiorAim.position.set(x+Math.sin(seat.yaw),y-.14,z+Math.cos(seat.yaw));
     }
@@ -338,7 +362,7 @@ export class CadillacRide {
     if(interior)this.positionSeat(seat);
     this.showOccupants(interior);
     const framing=cameraFraming(interior||this.inspectTrunk?'chase':view,'car');
-    this.road?.interior(interior);
+    this.road?.interior(interior,this.seat==='Driver');
     if(this.inspectTrunk){
       // Rear three-quarter view exposes the lid lettering and all three cones.
       // It shares the normal look controls and terrain obstruction clipping.
@@ -372,7 +396,7 @@ export class CadillacRide {
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
     // Make room for the wide Fleetwood receiver beside the wheel and
     // the right-hand pedals. Preserve the eye point and road heading.
-    const minFov=this.seat==='Cabin'?55:!this.road&&this.seat==='Driver'
+    const minFov=this.seat==='Cabin'?55:this.variant==='patrol'&&this.seat==='Driver'?75:!this.road&&this.seat==='Driver'
       ?clamp(T.MathUtils.radToDeg(2*Math.atan(.96/Math.max(.1,camera.aspect-.51))),68,98):68;
     const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),minFov,110):54+framing.fovDelta;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
@@ -380,7 +404,7 @@ export class CadillacRide {
     camera.lookAt(this.aim);
   }
   diagnostics(){return {vehicle:this.variant==='cadillac'?'silver-cadillac':this.variant,gear:this.sim.gear,speedMps:this.sim.pose.speed,distanceM:this.travel,
-    steeringRad:this.sim.pose.steering,wheelPhaseRad:this.road?Array(4).fill(this.road.motion.x):this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
+    steeringRad:this.sim.pose.steering,wheelPhaseRad:this.road?(this.road.contacts?.map(c=>c.phase)??Array(4).fill(this.road.motion.x)):this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
     hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}

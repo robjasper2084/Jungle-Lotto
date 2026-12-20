@@ -1,3 +1,6 @@
+import {DogFetch} from './dogFetch.ts';
+import {GoSwim} from './goSwim.ts';
+import {installDogVoice} from './dogVoice.ts';
 import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {ElmwoodCompanion,type DogCommand,type DogTarget} from '../detroit/elmwood-companion.ts';
@@ -14,6 +17,10 @@ export class LiveParkCompanion {
  readonly dog:ElmwoodCompanion;private view?:DogView;private enabled=false;private loading?:Promise<void>;private audio=new DogBarkAudio();private anchor:CompanionAnchor;private inVehicle=false;
  private tray=document.createElement('details');private summary=document.createElement('summary');private toggle=document.createElement('input');private status=document.createElement('p');private current='';
  private surface:CompanionSurface;
+ private fetch?:DogFetch;
+ private goSwim?:GoSwim;
+ private removeVoice?:()=>void;
+ get canBoardBoat(){return this.enabled&&!['sit','stay','down'].includes(this.dog.command);}
  private reduced=document.querySelector<HTMLInputElement>('#motion');
  private wet=0;
  private swimming=false;
@@ -31,16 +38,34 @@ export class LiveParkCompanion {
   this.surface=new CompanionSurface(terrain,(x,z)=>getDisplayedWater(scene)?.height(x,z)??0);
   this.dog=new ElmwoodCompanion(this.surface);this.dog.stepHeight=2.6;
   this.anchor={...terrain.map.spawn,headingY:terrain.map.spawn.heading,speed:0};
-  const field=document.createElement('fieldset');field.className='vr-settings';const legend=document.createElement('legend');legend.textContent='Boerboel companion';const label=document.createElement('label');this.toggle.type='checkbox';this.toggle.id='boerboel-enabled';label.append(this.toggle,document.createTextNode('Bring your Boerboel'));this.status.id='companion-status';this.status.setAttribute('role','status');this.status.textContent='A fawn Boerboel with a black mask. Swims with you and waits when you fly. Use Chase near birds or the deer preserve.';field.append(legend,label,this.status);document.querySelector('#settings')!.insertBefore(field,document.querySelector('#restart'));
-  this.tray.id='companion-tray';this.tray.hidden=true;this.summary.textContent='Boerboel · Following';this.tray.append(this.summary);const commands=document.createElement('div');commands.className='companion-commands';for(const [command,title] of [['follow','Follow'],['sit','Sit'],['stay','Stay'],['down','Lie down'],['come','Come'],['chase','Chase'],['bark','Bark']] as [DogCommand,string][]){const button=document.createElement('button');button.textContent=title;button.dataset.dog=command;button.onclick=()=>{this.order(command);if(command==='bark')void this.audio.bark().catch(()=>{this.status.textContent='Bark audio unavailable';});this.report();};commands.append(button);}this.tray.append(commands);document.body.append(this.tray);
+  const field=document.createElement('fieldset');field.className='vr-settings';const legend=document.createElement('legend');legend.textContent='Boerboel companion';const label=document.createElement('label');this.toggle.type='checkbox';this.toggle.id='boerboel-enabled';label.append(this.toggle,document.createTextNode('Bring your Boerboel'));this.status.id='companion-status';this.status.setAttribute('role','status');this.status.textContent='Choose Fetch on open ground or Go swim at a beach. Use Come to call your dog back.';field.append(legend,label,this.status);document.querySelector('#settings')!.insertBefore(field,document.querySelector('#restart'));
+  this.tray.id='companion-tray';this.tray.hidden=true;this.summary.textContent='Boerboel · Following';this.tray.append(this.summary);const commands=document.createElement('div');commands.className='companion-commands';for(const [command,title] of [['follow','Follow'],['sit','Sit'],['stay','Stay'],['down','Lay down'],['come','Come'],['fetch','Fetch'],['swim','Go swim'],['chase','Chase'],['bark','Bark']] as [DogCommand|'fetch'|'swim',string][]){const button=document.createElement('button');button.style.minHeight='44px';button.textContent=title;button.dataset.dog=command;button.onclick=()=>{this.order(command);if(command==='bark')void this.audio.bark().catch(()=>{this.status.textContent='Bark audio unavailable';});this.report();};commands.append(button);}this.tray.append(commands);document.body.append(this.tray);this.removeVoice=installDogVoice(commands);
   this.toggle.onchange=()=>void this.setEnabled(this.toggle.checked);try{if(localStorage.getItem('belle-boerboel')==='on'){this.toggle.checked=true;void this.setEnabled(true);}}catch{}
  }
- private async setEnabled(value:boolean){this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}if(!value){if(this.meadow){this.leaveMeadow();this.dog.reset(this.anchor);}if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();return;}this.status.textContent='Preparing your Boerboel…';try{if(!this.loading)this.loading=(async()=>{const asset=await this.loadModel();this.view=new DogView(asset);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}catch(e){this.loading=undefined;this.enabled=false;this.toggle.checked=false;this.status.textContent='Companion could not load. Try the switch again.';console.warn(e);}}
+ async setEnabled(value:boolean){this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}if(!value){this.fetch?.cancel();this.goSwim?.cancel();if(this.meadow){this.leaveMeadow();this.dog.reset(this.anchor);}if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();return;}this.status.textContent='Preparing your Boerboel…';try{if(!this.loading)this.loading=(async()=>{const asset=await this.loadModel();this.view=new DogView(asset);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}catch(e){this.loading=undefined;this.enabled=false;this.toggle.checked=false;this.status.textContent='Companion could not load. Try the switch again.';console.warn(e);}}
  private leaveMeadow(){
   this.meadow?.close();this.meadow=undefined;
   this.scene.userData.chasingDog=null;
  }
- private order(command:DogCommand){
+ private order(command:DogCommand|'fetch'|'swim'){
+  if(!this.enabled||!this.view||this.inVehicle)return;
+  const d=this.dog;
+  if(command!=='bark'){
+   if(command!=='fetch')this.fetch?.cancel();
+   if(command==='come'&&this.goSwim?.active)this.goSwim.returnToShore();
+   else if(command!=='swim')this.goSwim?.cancel();
+  }
+  if(command==='fetch'||command==='swim'){
+   if(this.meadow){this.status.textContent='Call your dog out of the meadow first.';return;}
+   if(command==='fetch'){
+    this.fetch??=new DogFetch(this.scene,this.terrain,this.view.model);
+    if(!this.fetch.start(d,this.anchor,!this.swimming))return;
+   }else{
+    this.goSwim??=new GoSwim(this.surface);
+    if(!this.goSwim.start(d,this.anchor))return;
+   }
+   command='follow';
+  }
   if(command!=='bark'){
    this.epoch++;
    this.targets=[];
@@ -85,10 +110,11 @@ export class LiveParkCompanion {
  private report(waiting=false){
   const d=this.dog;
   const held=d.command==='sit'||d.command==='down'||d.command==='stay';
-  const text=this.inVehicle?'Riding in the Cadillac':this.swimming?
+  const ride=document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac';
+  const text=this.inVehicle?ride:this.fetch?.label||this.goSwim?.label||(this.swimming?
    held?'Holding in water':d.command==='chase'?'Swimming in pursuit':'Paddling':
-   waiting?'Waiting on shore':d.note.replace('say come','choose Come');
-  this.tray.dataset.command=d.command;
+   waiting?'Waiting on shore':d.note.replace('say come','choose Come'));
+  this.tray.dataset.command=this.fetch?.active?'fetch':this.goSwim?.active?'swim':d.command;
   if(text===this.current)return;
   this.current=text;this.summary.textContent='Boerboel · '+text;this.status.textContent=text;
  }
@@ -97,6 +123,7 @@ export class LiveParkCompanion {
   const next=companionAnchor(this.anchor,rider,land||swimmer,height);
   const waiting=next.x!==rider.x||next.z!==rider.z;this.anchor=next;
   if(!waiting)this.surface.referenceY=rider.y;
+  if(vehiclePassenger||!active){this.fetch?.cancel();this.goSwim?.cancel();}
   if(vehiclePassenger&&!this.inVehicle){this.leaveMeadow();this.audio.stop();}
   if(this.inVehicle&&!vehiclePassenger)this.dog.reset(this.anchor);
   this.inVehicle=vehiclePassenger;
@@ -106,6 +133,7 @@ export class LiveParkCompanion {
   if(vehiclePassenger){if(this.enabled)this.report();return;}
   if(!this.enabled||!active)return;
   const d=this.dog,t=running?dt:0;
+  this.fetch?.advance(d,this.anchor,t);
   const period=1/15;
   this.elapsed=Math.min(this.elapsed+t,2*period);
   if(running){
@@ -117,7 +145,8 @@ export class LiveParkCompanion {
     Object.assign(this.last,{x,y,z,heading,sit:d.sit});
     if(!this.meadow?.step(d,this.anchor,this.scene.userData.herdTargets??[],period)){
      this.meadow=undefined;
-     d.update(this.anchor,period,d.command==='chase'?this.targets:undefined);
+     this.goSwim?.advance(d,this.anchor,period);
+     d.update(this.anchor,period,d.command==='chase'?this.targets:undefined,this.fetch?.goal??this.goSwim?.goal);
     }
     d.y=this.surface.floor(d.x,d.z);
     this.depth=this.surface.depth;this.rock=this.surface.rock;
@@ -130,12 +159,15 @@ export class LiveParkCompanion {
   if(this.depth>.28)d.sit=d.lie=0;
   // Physics and path queries run at 15 Hz. Render the rig every frame without
   // advancing or mutating the actual collision position.
+  const lie=d.lie;d.lie=Math.max(lie,this.fetch?.crouch??0);
   this.view.update(d,t,{paddle:this.swimming?1:0,wet:this.wet,rock:this.rock,floor:this.surface.floor,reduced:this.reduced?.checked,
    last:this.last,alpha:this.elapsed/period});
+  d.lie=lie;this.fetch?.draw();
   this.report(waiting);this.tray.dataset.gait=this.view.gait;
  }
- relocate(){this.leaveMeadow();if(this.enabled)this.dog.reset(this.anchor);}
+ relocate(){this.fetch?.cancel();this.goSwim?.cancel();this.leaveMeadow();if(this.enabled)this.dog.reset(this.anchor);}
  dispose(){
+  this.fetch?.dispose();this.goSwim?.cancel();this.removeVoice?.();
   this.leaveMeadow();this.epoch++;this.worker?.terminate();this.worker=undefined;
   this.audio.stop();this.view?.mixer.stopAllAction();
   if(this.view){this.view.mixer.uncacheRoot(this.view.model);this.view.root.removeFromParent();}

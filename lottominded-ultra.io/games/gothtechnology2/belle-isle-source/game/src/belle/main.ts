@@ -297,7 +297,8 @@ const modelTasks=[
  './exports/rigged-heroes/DS_Armored_Rider_01.glb',
  './exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb',
  './belle/vehicles/hydroplane.glb',
- ...(DETROIT_RIVER_REALISM_ENABLED?['./belle/vehicles/speedboat.glb',new URL('./jet-ski.glb',import.meta.url).href]:[])
+ './belle/vehicles/speedboat.glb',
+ ...(DETROIT_RIVER_REALISM_ENABLED?[new URL('./jet-ski.glb',import.meta.url).href]:[])
 ].map(url=>{const job=loader.loadAsync(url);void job.catch(()=>{});return job});
 startup.status('Loading island models');
 await startup.prepareGraphics();
@@ -810,11 +811,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // one. Cache those lighting layouts separately under the same deadlines.
  const riverLaunchWarmup=DETROIT_RIVER_REALISM_ENABLED?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
  const clubLaunchWarmup=riverLaunchWarmup?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
- async function prepareWater(kind:string){
-  if(kind==='race')await boat?.prepareRace();
+ async function prepareWater(kind:string,team?:string){
+  if(kind==='race')await boat?.prepareRace(team);
   const sub=kind==='red'||kind==='silver';
   const warmup=sub?riverLaunchWarmup:clubLaunchWarmup;
-  if(!sub&&(!warmup||!['race','speed','jetski'].includes(kind)))return;
+  if(!sub&&(!warmup||!['race','speed','hydroplane','jetski'].includes(kind)))return;
   await prepareSub();
   if(!warmup)return;
   status('Preparing river lighting');
@@ -825,13 +826,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
  function rideWater(kind:string,fp:boolean){
-  if(!active||!boat||!['jetski','speed','race','red','silver'].includes(kind))return;
+  if(!active||!boat||!['jetski','speed','hydroplane','race','red','silver'].includes(kind))return;
   el<HTMLDialogElement>('ride-menu').close();clear();release();paused=false;
   realLocation?.stopFollow('Avatar follow stopped for river navigation.');
   cadillac?.leave();hover?.leaveForTravel();
   if(boat.riding)jump(boatReturn.x,boatReturn.z,boatReturn.headingY);
   boat.leave();resetFrameClock=true;chooseView(fp);snap=true;
-  if(kind==='jetski'||kind==='speed'){boat.board(kind==='speed'?'offshore':kind);return}
+  if(kind==='jetski'||kind==='speed'||kind==='hydroplane'){boat.board(kind==='speed'?'offshore':kind);return}
   if(kind==='race'){boat.boardRace();return}
   seabreacherReview=fleetHost!.boardExplorerSub(data,subHost(fp),kind,()=>{
    seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;
@@ -901,7 +902,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
  }
  const [hydroplane,offshore,jetski]=await Promise.all(modelTasks.slice(2));
- boat=new BoatRide(scene,terrain,hero.rider,{view:view=>{
+ boat=new BoatRide(scene,terrain,hero.rider,{pilotClips:rider.animations,companion:()=>companion.canBoardBoat,view:view=>{
   if(view!=='center'&&(expandedViews()||view==='fpp'||view==='chase'))selectCameraView(view);
   cameraYaw=0;cameraPitch=.1;snap=true;gyro?.reset();
   canvas.focus({preventScroll:true});
@@ -1269,7 +1270,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   graphics.addEventListener('change',prepareAfterQualityChange);
  }else geometryBuffers.prepare();
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
-  if(choice.water)await prepareWater(choice.water);
+  if(choice.water){
+   await prepareWater(choice.water,choice.team);
+   if(['race','speed','hydroplane'].includes(choice.water))await companion.setEnabled(choice.boatDog);
+  }
   // Decode the exact deferred actor concurrently with existing ride-selector
   // work, only for the native OneWheel path whose cold variants were measured.
   const bridgeUnicyclist=appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
@@ -1480,7 +1484,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   const companionPose=WILDLIFE_PREVIEW&&locationFollowing?pose:slide?.active?core.current:manualPose;
   const localCompanionRunning=WILDLIFE_PREVIEW&&locationFollowing?active&&!scenePreparing&&!paused&&!online?.inputBlocked&&!hasOpenDialog()&&!trials?.active&&!golf?.active&&!race?.active&&!fishing?.active&&!coop?.active:!blocked();
-  companion.update(companionPose,dt,active&&!vr?.active&&(WILDLIFE_PREVIEW||!locationFollowing),localCompanionRunning&&renderFocused&&!document.hidden,!!cadillac?.riding,swimmer?.wet??false);
+  companion.update(companionPose,dt,active&&!vr?.active&&(WILDLIFE_PREVIEW||!locationFollowing),localCompanionRunning&&renderFocused&&!document.hidden,!!cadillac?.riding||!!boat?.dogAboard,swimmer?.wet??false);
   // The seated clone owns character presentation during a Cadillac ride.
   const swimmingView=!!heroWater?.active&&!locationFollowing;
   if(!cadillac?.riding){if(swimmingView)hero.apply(pose);else hero.apply(!hover?.riding&&!boat?.riding&&!slide?.active&&!race?.active?roadContactPresentation(pose,terrain.roadContact):pose);}

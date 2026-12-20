@@ -1,4 +1,41 @@
 {
+  "boatClubPatrolAndDogCommands20261220": {
+    "platform": "Windows, Node 24.16.0, source tests and isolated software WebGL 2",
+    "typeScriptRoots": 882,
+    "passedByGroup": {
+      "companionIncludingGallop": 67,
+      "vehiclesBoardingAndOnlineProtocol": 68,
+      "previewAndStartup": 49,
+      "splitScreen": 101
+    },
+    "hydrofestTeams": [
+      "01",
+      "07",
+      "12",
+      "24",
+      "55",
+      "84"
+    ],
+    "pickerWidthsPx": [
+      1100,
+      390,
+      320
+    ],
+    "pilotSteeringPoses": 122,
+    "maxPalmErrorM": 1.98e-7,
+    "patrolSteeringPoses": 121,
+    "voice": {
+      "simulatedUtterancesPerController": 9,
+      "controllerCount": 2,
+      "physicalMicrophoneVerified": false
+    },
+    "playedFrames": {
+      "fetch": 370,
+      "boatPassenger": 270,
+      "policeCar": 240
+    },
+    "releaseVerification": "Isolated tests only. Full game browser smoke, native performance, physical iPad, visual parity, package size and live verification outstanding."
+  },
   "boerboelGallop20261220": {
     "platform": "Windows, Node 24.16.0, isolated companion tests and software WebGL 2",
     "typeScriptRoots": 872,

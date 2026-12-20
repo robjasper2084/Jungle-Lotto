@@ -1,5 +1,17 @@
 # Belle Isle test evidence
 
+## Voice, Fetch, Go swim, Boat Club and patrol controls, December 20, 2026
+
+Windows with Node 24.16.0. Strict TypeScript passed for 882 source roots. The isolated source harness resolved unchanged modules and asset paths from the pinned worktree. The following groups passed.
+
+- 67 companion tests, including the running checks below. Fetch used the actual start terrain without a teleport. Both controllers threw, retrieved, carried and dropped a ball, including 15 Hz navigation with a 60 Hz rendered pose. Mapped beach tests covered a start on sand and in the shallows, an 11 m swim, a recall, an automatic return and blocked or distant approaches.
+- 68 vehicle, boarding and online protocol tests. Seat clearance at both helms was positive and under 6 mm. Peak palm error was below 0.001 mm over 122 steering poses. Checked the dog against the offshore passenger seat and both hydroplane cradles, including the four race detail levels. Tested the Charger on the mapped road, 121 steering positions, moving tires and shocks, cabin, door, emergency signals and siren reset.
+- 49 preview, startup menu and startup integration checks. The isolated Chromium picker ran at 1100, 390 and 320 px widths. Each of six Hydrofest teams loaded its own texture, retained the driver eye, showed one detail level and kept its passenger mount on team changes. The selector fixture exercised only the requested ride assets.
+- 101 split-screen checks covering choice, simulation, wingman controls, camera and rendering, including two Chargers with independent drivers.
+- In Chromium, simulated speech dispatched Sit, Stay, Go swim, Down, Lay, Lay down, Lie down, Come and Fetch through both actual command trays. Covered microphone rejection, cancellation, low confidence, late results and closing the menu. Speech processing depends on browser support and permission. A physical microphone was not tested. With audio output muted, both siren oscillators started and stopped on cue.
+
+Chromium played the silent software-rendered Fetch (370 frames), passenger (270) and patrol (240) clips. They use isolated test scenes. The complete built-game boat smoke script, native desktop and physical iPad runs, release performance, graphics parity, packaging and live gameplay remain unverified.
+
 ## Boerboel running animation, December 20, 2026
 
 Windows with Node 24.16.0. Strict TypeScript passed for 872 roots. All 55 tests across eight companion test files passed, including chase, recall, swimming, rock navigation, controller ownership and three new rig tests. The tests load the shipped Elmwood skin.

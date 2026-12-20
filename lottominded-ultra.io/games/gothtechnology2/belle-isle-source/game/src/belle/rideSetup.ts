@@ -1,4 +1,5 @@
 import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
+import {roster,raceTeam} from './raceTeams.mjs';
 import {carNames,roadId,driverChoices} from './carNames.mjs';
 import {normalizeRideChoice,isCadillacVariant,startupRideChoice,rideName,type RideChoice} from './rideChoice.ts';
 import {SPEED_22,SPEED_22_LABEL} from './wheelProfile.ts';
@@ -11,7 +12,8 @@ const vehicleIcons:Record<string,string>={
 };
 export function createRideSetup(screen:HTMLElement){
  let choice=startupRideChoice(null);try{choice=startupRideChoice(JSON.parse(localStorage.getItem(storageKey)||'null'));}catch{}
- const requested=new URLSearchParams(location.search).get('ride');
+ const query=new URLSearchParams(location.search);
+ const requested=query.get('ride');
  if(requested==='jetson')choice=normalizeRideChoice({...choice,vehicle:'jetson',camera:'tpp'});
  if(isCadillacVariant(requested))choice={vehicle:roadId(requested)&&!driverChoices.includes(requested)?'chrysler-black':requested,camera:'tpp'};
  const setup=document.createElement('div');setup.className='ride-setup';
@@ -22,19 +24,31 @@ export function createRideSetup(screen:HTMLElement){
  }
  for(const id of driverChoices){
   const title=carNames[id];
+  const detail=id==='patrol'?'B lights · N wail · Y yelp':'MacArthur Bridge · drive or sprint';
   const card=document.createElement('label');card.dataset.road=id;
-  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32">'+vehicleIcons.cadillac+'</svg></span><strong>'+title+'</strong><small>MacArthur Bridge · drive or sprint</small></span>';
+  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32">'+vehicleIcons.cadillac+'</svg></span><strong>'+title+'</strong><small>'+detail+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
- const marine:Record<string,string>={race:'Hydrofest race boat',red:'Seabreacher Z · No. 21',silver:'Silver exploration sub'};
- if(DETROIT_RIVER_REALISM_ENABLED)Object.assign(marine,{jetski:'Belle Isle 325 · Jet ski',speed:'Offshore speedboat'});
+ const marine:Record<string,string>={speed:'Offshore speedboat',hydroplane:'Unlimited hydroplane',race:'Hydrofest race boat'};
+ if(DETROIT_RIVER_REALISM_ENABLED)marine.jetski='Belle Isle 325 · Jet ski';
+ marine.red='Seabreacher Z · No. 21';marine.silver='Silver exploration sub';
  let water=requested&&Object.hasOwn(marine,requested)?requested:'';
  if(water)choice.vehicle='onewheel';
  for(const [id,title] of Object.entries(marine)){
   const card=document.createElement('label');card.style.order='-1';card.dataset.marine=id;
-  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+(id==='race'?'Explore and race':'Explore the river surface')+'</small></span>';
+  const detail=id==='race'?'Six Hydrofest teams':id==='speed'?'Offshore · 8.2 m':id==='hydroplane'?'Unlimited · 9.2 m':'Explore the river';
+  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+detail+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
+ const crew=document.createElement('fieldset');crew.className='fitted-ride-choice boat-crew';
+ crew.innerHTML='<legend>Boat Club</legend><label>Hydrofest team<select name="startup-team"></select></label><label class="boat-passenger"><input type="checkbox" name="startup-dog">Bring your Boerboel</label>';
+ const teams=crew.querySelector('select')!,passenger=crew.querySelector('input')!;
+ for(const team of roster)teams.add(new Option('U-'+team.number+' · '+team.name,team.id));
+ teams.value=raceTeam(query.get('team')).id;
+ // Respect an explicit opt-out and re-read the in-game preference on each return.
+ const syncPassenger=()=>{try{passenger.checked=localStorage.getItem('belle-boerboel')!=='off';}catch{passenger.checked=true;}};
+ syncPassenger();
+ setup.querySelector('[data-marine="red"]')!.before(crew);
  const fitted=document.createElement('fieldset');fitted.className='fitted-ride-choice';fitted.innerHTML='<legend>Pilot &amp; finish</legend><label>Pilot<select name="startup-pilot" aria-label="Vehicle pilot"><option value="professional">Professional · olive</option><option value="maverick">Maverick · graphite</option></select></label><label data-jetson-livery>Jetson finish<select name="startup-livery" aria-label="Jetson finish"><option value="industrial">Industrial</option><option value="sport_red">Sport red</option><option value="sport_blue">Sport blue</option></select></label>';setup.querySelector('.camera-choice')!.before(fitted);
  const wheel=document.createElement('fieldset');wheel.className='fitted-ride-choice wheel-model-choice';
  wheel.innerHTML='<legend>One wheel model</legend><select name="startup-wheel" aria-label="One wheel model"></select>';
@@ -42,9 +56,18 @@ export function createRideSetup(screen:HTMLElement){
  model.add(new Option('Classic','euc'));model.add(new Option(SPEED_22_LABEL,SPEED_22));
  setup.querySelector('[value="hoverbike"]')!.closest('label')!.after(wheel);
  const persist=()=>{try{localStorage.setItem(storageKey,JSON.stringify(choice));}catch{}};
- const sync=()=>{wheel.hidden=!!water||choice.vehicle!=='onewheel';model.value=choice.wheelModel??'euc';setup.querySelectorAll<HTMLInputElement>('input').forEach(input=>{input.checked=input.value===(input.name==='startup-vehicle'?(water||choice.vehicle):choice.camera);});fitted.hidden=choice.vehicle!=='jetson'&&choice.vehicle!=='corleo';fitted.querySelector<HTMLElement>('[data-jetson-livery]')!.hidden=choice.vehicle!=='jetson';setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')!.value=choice.pilot??'professional';setup.querySelector<HTMLSelectElement>('[name=startup-livery]')!.value=choice.livery??'industrial';screen.dataset.vehicle=water||choice.vehicle;screen.dataset.camera=choice.camera;};
+ const sync=()=>{
+  crew.hidden=!['race','speed','hydroplane'].includes(water);
+  teams.parentElement!.hidden=water!=='race';
+  const team=raceTeam(teams.value);
+  const racer=setup.querySelector<HTMLElement>('[data-marine="race"]')!;
+  racer.querySelector('small')!.textContent='U-'+team.number+' · '+team.name;
+  racer.style.setProperty('--team-accent','#'+team.accent);
+  racer.style.setProperty('--team-base','#'+team.base);
+  racer.dataset.team=team.id;
+  wheel.hidden=!!water||choice.vehicle!=='onewheel';model.value=choice.wheelModel??'euc';setup.querySelectorAll<HTMLInputElement>('input[type=radio]').forEach(input=>{input.checked=input.value===(input.name==='startup-vehicle'?(water||choice.vehicle):choice.camera);});fitted.hidden=choice.vehicle!=='jetson'&&choice.vehicle!=='corleo';fitted.querySelector<HTMLElement>('[data-jetson-livery]')!.hidden=choice.vehicle!=='jetson';setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')!.value=choice.pilot??'professional';setup.querySelector<HTMLSelectElement>('[name=startup-livery]')!.value=choice.livery??'industrial';screen.dataset.vehicle=water||choice.vehicle;screen.dataset.camera=choice.camera;};
  setup.addEventListener('change',()=>{const selected=setup.querySelector<HTMLInputElement>('input[name="startup-vehicle"]:checked')?.value||'';
  water=Object.hasOwn(marine,selected)?selected:'';
  choice=normalizeRideChoice({wheelModel:water?undefined:model.value,vehicle:water?'onewheel':selected,camera:setup.querySelector<HTMLInputElement>('input[name="startup-camera"]:checked')?.value,pilot:setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')?.value,livery:setup.querySelector<HTMLSelectElement>('[name=startup-livery]')?.value});persist();sync();});sync();
- return {get choice(){return {...choice,water,station:false};},get name(){return marine[water]||rideName(choice);},setCamera(camera:RideChoice['camera']){choice={...choice,camera};persist();sync();},disable(disabled:boolean){setup.querySelectorAll('fieldset').forEach(field=>field.disabled=disabled);}};
+ return {get choice(){return {...choice,water,station:false,team:teams.value,boatDog:!crew.hidden&&passenger.checked};},get name(){return water==='race'?'Hydrofest U-'+teams.value:marine[water]||rideName(choice);},setCamera(camera:RideChoice['camera']){choice={...choice,camera};persist();sync();},disable(disabled:boolean){if(!disabled)syncPassenger();setup.querySelectorAll('fieldset').forEach(field=>field.disabled=disabled);}};
 }

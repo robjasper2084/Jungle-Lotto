@@ -192,8 +192,14 @@ export class CoopSession{
     hold.onblur=()=>{p.wingmanHold.reset();showHeld();};p.wingmanButton=hold;root.append(hold);
    }
    if(actor.cadillac?.ride.variant==='patrol'){
-    for(const [name,k]of [['Lights','KeyB'],['Wail','KeyN'],['Yelp','KeyY']])
-     actions.append(button(name,()=>{if(canInput()&&actor.cadillac?.ride.riding)actor.cadillac.ride.road?.action(k)}));
+    const controls=document.createElement('details');controls.className='coop-drive';
+    const summary=document.createElement('summary');summary.textContent='Patrol';
+    summary.setAttribute('aria-label','Player '+(seat+1)+' patrol controls');controls.append(summary);
+    for(const [name,k]of [['Lights','KeyB'],['Wail','KeyN'],['Yelp','KeyY']]){
+     const control=button(name,()=>{if(canInput()&&actor.cadillac?.ride.riding)actor.cadillac.ride.road?.action(k);});
+     control.setAttribute('aria-label','Player '+(seat+1)+' patrol '+name.toLowerCase());controls.append(control);
+    }
+    info.append(controls);
    }
    const hydraulics=actor.cadillac?.ride.hydraulics;
    if(hydraulics){
@@ -292,7 +298,7 @@ export class CoopSession{
   const team=this.teamCamera.advance(suspended?0:seconds,this.teamCameraEnabled&&this.simulation.mounted.every(Boolean)&&this.actors.every(a=>!a.firstPerson),poses,!!reduced);
   if(this.collectDiagnostics)this.updateWingman(inputs,suspended);
   for(const seat of this.actors.map((_,i)=>i as Seat)){
-   const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds);
+   const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds,!!reduced);
    if(actor.cadillac?.ride.road){
     if(!actor.cadillac.ride.riding)actor.cadillac.ride.road.quiet();
     else actor.cadillac.ride.road.audio(!suspended)

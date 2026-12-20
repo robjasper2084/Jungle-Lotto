@@ -12,7 +12,9 @@ const uv=(x,y)=>[x/1024,1-y/768];
 // A point carries xyz and, for painted panels, its pixel on the door atlas.
 function batch(){
  const positions=[],indices=[],colors=[],uvs=[],paint=new T.Color();
+ let target;
  function grid(cols,rows,at,color){
+  if(target)return target.grid(cols,rows,at,color);
   const start=positions.length/3;
   for(let j=0;j<rows.length;j++)for(let i=0;i<cols.length;i++){
    const [x,y,z,u=.94,v=.05]=at(cols[i],rows[j]);
@@ -51,7 +53,7 @@ function batch(){
   g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
   return g;
  }
- return {grid,box,rail,finish};
+ return {grid,box,rail,finish,route(to){target=to;}};
 }
 
 function steelWheel(radius,suv){
@@ -75,7 +77,7 @@ function steelWheel(radius,suv){
  return b.finish();
 }
 
-export function detroitPoliceCar(kind){
+export function detroitPoliceCar(kind,playable=false){
  const suv=kind==='dpd-utility';
  const root=new T.Group();
  root.name=suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Charger 230841';
@@ -85,6 +87,11 @@ export function detroitPoliceCar(kind){
  const roofFront=suv?.37:.275,roofBack=suv?-2.11:-1.04;
  const paint=new T.MeshStandardMaterial({map:policeLivery(kind),vertexColors:true,side:T.DoubleSide,roughness:.34,metalness:.18});
  const windows=batch(),privacy=batch();
+ // Keep autonomous units batched. Only the driver's Charger needs movable
+ // panels, separate glazing, turning controls and reverse lamps.
+ const player=playable&&!suv;
+ const doorSkin=player&&batch(),doorGlass=player&&batch(),mirrorLed=player&&batch(),reverse=player&&batch();
+ const jamb=-.07,hinge=1.035;
  const lamps={blue:batch(),red:batch(),driving:batch(),brake:batch(),left:batch(),right:batch()};
  function coachwork(far){
   const b=batch(),{grid,box,rail}=b;
@@ -97,14 +104,29 @@ export function detroitPoliceCar(kind){
    zs.push(z-arch-.02,z+arch+.02);
    for(const t of steps(far?6:18))zs.push(z+arch*Math.cos(Math.PI*t));
   }
+  if(player)zs.push(jamb,hinge);
   const slices=[...new Set(zs)].sort((a,b)=>a-b);
   for(const s of sides){
-   grid(slices,far?[0,.6,1]:[0,.07,.22,.52,.81,.92,1],(z,t)=>{
+   const moving=player&&s===1;
+   const skin=(draw,range)=>draw.grid(range,far?[0,.6,1]:[0,.07,.22,.52,.81,.92,1],(z,t)=>{
     const dz=Math.min(...axles.map(a=>Math.abs(z-a)));
     const bottom=dz<=arch+1e-6?R+Math.sqrt(Math.max(0,arch*arch-dz*dz)):.195;
     const y=mix(bottom,belt(z),t);
     return [s*panel(z,y),y,z,...uv(clamp(512-509*s*z/L,3,1021),(s<0?256:0)+clamp((1.2-y)*212,2,253))];
    },0xffffff);
+   if(moving){
+    skin(b,slices.filter(z=>z<=jamb));
+    skin(doorSkin,slices.filter(z=>z>=jamb&&z<=hinge));
+    skin(b,slices.filter(z=>z>=hinge));
+    for(const z of [jamb,hinge]){
+     doorSkin.grid([0,1],steps(9),(u,t)=>{
+      const y=mix(.24,belt(z),t);
+      return [mix(.822,panel(z,y),u),y,z];
+     },trim);
+     rail([[.839,.235,z],[.839,belt(z),z]],.024,black);
+    }
+    doorSkin.box(.872,.269,.48,.105,.058,1.101,trim);
+   }else skin(b,slices);
    for(const z of axles){
     // Rolled fender edge and dark wheel well behind the tire.
     const arc=steps(far?7:24);
@@ -177,7 +199,19 @@ export function detroitPoliceCar(kind){
      return win(mix(back,front,(z-min)/(max-min)),f);
     },0xffffff);
     sideGlass(privacy,false,true);
-    sideGlass(windows,true,false);
+    if(player&&s===1){
+     const guide=(z,f,dx=0)=>{
+      const min=mix(back,roofBack,f),max=mix(front,roofFront,f);
+      return win(mix(back,front,(z-min)/(max-min)),f,dx);
+     };
+     const edge=f=>mix(hinge,roofFront-.068,f);
+     doorGlass.grid(steps(10),rows,(t,f)=>guide(mix(split(f),edge(f),t),f),white);
+     for(const fn of [split,edge])doorSkin.rail(rows.map(f=>guide(fn(f),f,.006)),.016,black);
+     for(const f of [.03,.963]){
+      rail(steps(9).map(t=>guide(mix(mix(back,roofBack,f),split(f),t),f,.008)),.019,black);
+      doorSkin.rail(steps(8).map(t=>guide(mix(split(f),edge(f),t),f,.008)),.019,black);
+     }
+    }else sideGlass(windows,true,false);
    }
    if(far)continue;
    const pillar=(a,b,topA,topB,color)=>grid([0,1],rows,(t,f)=>{
@@ -192,17 +226,19 @@ export function detroitPoliceCar(kind){
     pillar(-1.29,-1.17,-1.35,-1.22,white);
     pillar(back,back+.13,roofBack,roofBack+.12,black);
    }else pillar(back,-1.29,roofBack,-.865,black);
-   for(const f of [.03,.963])rail(steps(14).map(t=>win(mix(back,front,t),f,.008)),.019,black);
+   if(!player||s!==1)for(const f of [.03,.963])rail(steps(14).map(t=>win(mix(back,front,t),f,.008)),.019,black);
    for(const z of [.106,-.91]){
     const y=belt(z)-.085;
-    box(s*panel(z,y),y,z,.055,.042,.20,black);
+    (player&&s===1&&z>0?doorSkin:b).box(s*panel(z,y),y,z,.055,.042,.20,black);
    }
+   if(player&&s===1)b.route(doorSkin);
    box(s*(W+.014),base+.067,.83,.185,.067,.095,black);
    grid(steps(12),steps(6),(a,t)=>{
     const r=Math.sin(t*Math.PI);
     return [s*(W+.102+.14*Math.cos(a*2*Math.PI)*r),base+.112+.079*Math.cos(t*Math.PI),.841+.096*Math.sin(a*2*Math.PI)*r];
    },black);
    grid(steps(12),[0,1],(a,t)=>[s*(W+.103+.112*t*Math.cos(a*2*Math.PI)),base+.119+.06*t*Math.sin(a*2*Math.PI),.772],chrome);
+   b.route();
    if(suv)rail([[s*.71,H-.06,-2.03],[s*.71,H+.03,-1.88],[s*.71,H+.045,.09],[s*.71,H-.07,.31]],.026,trim);
   }
   const head=suv?.84:.739,tail=suv?.923:.834,guard=suv?.96:.825;
@@ -278,7 +314,8 @@ export function detroitPoliceCar(kind){
    for(let i=0;i<5;i++)led.box(s*(.079+.118*i),bar,-.28,.106,.054,.263,0xffffff);
    led.box(.621*s,bar,-.28,.021,.054,.232,0xffffff);
    led.box(.238*s,head-.018,L+.215,.158,.048,.035,0xffffff);
-   led.box((W+.099)*s,base+.119,.932,.121,.031,.018,0xffffff);
+   (player&&s===1?mirrorLed:led).box((W+.099)*s,base+.119,.932,.121,.031,.018,0xffffff);
+   if(player)reverse.box(.492*s,tail-.017,-L-.053,.071,.032,.01,white);
    lamps.driving.box(.647*s,head-.032,L+.061,.227,.025,.014,white);
    lamps.driving.box(.564*s,head,L+.061,.045,.073,.012,white);
    lamps.brake.box(.601*s,tail,-L-.041,.124,.033,.009,white);
@@ -311,8 +348,8 @@ export function detroitPoliceCar(kind){
   return b.finish();
  }
 
- const near=coachwork(false),far=coachwork(true);
- const cabin=patrolCabin(batch(),batch(),suv,base,H);
+ const near=coachwork(false),far=player?undefined:coachwork(true);
+ const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null);
  function glazing(parts,opacity){
   const mesh=new T.Mesh(parts.finish(),new T.MeshStandardMaterial({color:0x263e57,roughness:.135,metalness:.24,
    side:T.DoubleSide,transparent:true,opacity,depthWrite:false}));
@@ -337,6 +374,19 @@ export function detroitPoliceCar(kind){
  const blue=light(lamps.blue,0x188dff),red=light(lamps.red,0xff2434);
  const fronts=light(lamps.driving,white),tails=light(lamps.brake,0xfa1425);
  const left=light(lamps.left,0xffa417),right=light(lamps.right,0xffa417);
+ if(player){
+  const door=new T.Group();door.position.set(.908,.83,hinge);
+  door.name='DriverDoor';root.add(door);
+  const pane=glazing(doorGlass,.39),mirror=light(mirrorLed,0x188dff);
+  const panel=new T.Mesh(doorSkin.finish(),paint);
+  panel.name='Driver door with handle and mirror';panel.castShadow=true;
+  for(const item of [pane,panel,cabin.trim,mirror]){
+   door.add(item);item.position.sub(door.position);
+  }
+  exterior.castShadow=true;
+  return {root,exterior,door,contact,wheels,cabin,clear,pane,mirror,
+   blue,red,fronts,tails,left,right,reverse:light(reverse,white),radius:R};
+ }
  function update(v,time,night,reduced){
   const detailed=v.d<108;
   exterior.geometry=detailed?near:far;

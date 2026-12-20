@@ -30,13 +30,29 @@ async function capture(name){await painted();await page.screenshot({path:resolve
 try{
  const url=new URL(process.env.BELLE_GAME_URL||'http://127.0.0.1:'+server.address().port+'/');url.searchParams.set('profile','1');await page.goto(url.href,{waitUntil:'domcontentloaded'});await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
  if(await page.locator('#startup-motion').getAttribute('aria-pressed')!=='true')await tap('#startup-motion');
- await tap('.cinema-ride-picker > summary');await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');
+ await tap('.cinema-ride-picker > summary');
+ const cards=page.locator('.ride-options'),crew=cards.locator('[name=startup-dog]');
+ for(const hull of ['speed','hydroplane','race']){
+  await cards.locator('label[data-marine="'+hull+'"]').click();
+  await expect(cards.locator('[value="'+hull+'"]')).toBeChecked();
+  await expect(crew).toBeVisible();
+ }
+ const teams=cards.locator('[name=startup-team]');
+ await expect(teams.locator('option')).toHaveCount(6);
+ for(const number of ['01','07','12','24','55','84']){
+  await teams.selectOption(number);
+  await expect(cards.locator('[data-marine="race"] small')).toContainText('U-'+number);
+ }
+ await crew.uncheck();await expect(crew).not.toBeChecked();await crew.check();
+ await cards.locator('label[data-road="patrol"]').click();
+ await expect(cards.locator('[value="patrol"]')).toBeChecked();await expect(crew).toBeHidden();
+ await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');
  await settings();await page.locator('#quality').selectOption(process.env.BOAT_QUALITY||'smooth');await page.locator('#fps').selectOption('30');await tap('[data-close="settings"]');
- await expect(page.locator('#speedboat-enter')).toHaveCount(0);
- await expect(page.locator('[data-skin-boat="offshore"]')).toHaveCount(0);
- assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname.endsWith('/speedboat.glb'))),false);
- report.checks.push({offshoreBoarding:false,offshoreSkin:false,offshoreAssetRequested:false});
- for(const [kind,selector]of [['hydroplane','#boat-enter']]){
+ await expect(page.locator('#speedboat-enter')).toHaveCount(1);
+ await expect(page.locator('[data-skin-boat="offshore"]')).toHaveCount(1);
+ assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname.endsWith('/speedboat.glb'))),true);
+ report.checks.push({offshoreBoarding:true,offshoreSkin:true,offshoreAssetRequested:true});
+ for(const [kind,selector]of [['hydroplane','#boat-enter'],['offshore','#speedboat-enter']]){
   console.log('Boarding',kind);await menu();await tap(selector);await assertBoatPad(kind);
   if(await page.locator('#boat-hud').getAttribute('data-view')==='cockpit')await page.keyboard.press('v');await capture(kind+'-chase');
   // Software WebGL may deliver fewer than two frames per second. The simulation

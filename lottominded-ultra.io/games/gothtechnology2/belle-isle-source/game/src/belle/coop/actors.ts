@@ -65,7 +65,7 @@ export class CoopAssets{
  }
  dispose(){this.closed=true;for(const asset of this.assets)freeSource(asset);this.assets.clear();this.cache.clear();}
 }
-export type RenderActor=PreparedActor&{manifest:PlayerManifest;view:ThreeRiderView;root:T.Group;apply:(seconds:number)=>void;camera:T.PerspectiveCamera;firstPerson:boolean;yaw:number;pitch:number;snap:boolean;footError:()=>number;setFirstPerson:(value:boolean)=>void;vehicleModel?:VehicleModel;cadillac?:CadillacActor};
+export type RenderActor=PreparedActor&{manifest:PlayerManifest;view:ThreeRiderView;root:T.Group;apply:(seconds:number,reduced?:boolean)=>void;camera:T.PerspectiveCamera;firstPerson:boolean;yaw:number;pitch:number;snap:boolean;footError:()=>number;setFirstPerson:(value:boolean)=>void;vehicleModel?:VehicleModel;cadillac?:CadillacActor};
 export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,simulation:PairSimulation,hoverAsset?:GLTF,vehicleModel?:VehicleModel,cadillac?:CadillacActor):RenderActor{
  const ownedMaterials=new Set<T.Material>();
  // Vehicle lights mutate material values; isolate materials but reuse immutable mesh data.
@@ -95,14 +95,14 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
   return left.distanceToSquared(a)+right.distanceToSquared(b)<=left.distanceToSquared(b)+right.distanceToSquared(a)?anchors:[anchors[1],anchors[0]];
  };
  let armTargets:T.Object3D[]|undefined,legTargets:T.Object3D[]|undefined;
- const apply=(seconds:number)=>{
+ const apply=(seconds:number,reduced=false)=>{
   view.apply(core.renderPose);
   if(cadillac){
    contact.update(null);
    const mounted=simulation.mounted[manifest.seat];
    view.root.visible=!mounted;view.vehicle.visible=false;
    cadillac.ride.riding=mounted;cadillac.ride.model.visible=true;
-   cadillac.ride.present(seconds,0,false);
+   cadillac.ride.present(seconds,0,reduced);
    return;
   }
   const groundPose=core.renderPose;contact.update({x:groundPose.x,y:groundPose.y,z:groundPose.z,heading:groundPose.headingY,vehicle:hover&&simulation.mounted[manifest.seat]?'hoverbike':'onewheel'});

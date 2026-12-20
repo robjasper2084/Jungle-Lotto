@@ -19,6 +19,7 @@ export const VEHICLES = [
   { id: 'corleo:maverick', label: 'CORLEO robot horse · Maverick', adapter: 'CorleoController', profile: null },
   {id:'chrysler-red',label:'Chrysler Sport · Ruby Red',adapter:'CarController',profile:null},
   {id:'chrysler-black',label:'Chrysler Sport · Onyx Black',adapter:'CarController',profile:null},
+  { id: 'patrol', label: 'Detroit Police Charger', adapter: 'CarController', profile: null },
   { id: 'cadillac', label: 'Silver Cadillac', adapter: 'CarController', profile: null },
   { id: 'hydraulic-cadillac', label: 'Hydraulic Cadillac', adapter: 'CarController', profile: null },
   { id: 'euc', label: 'Classic electric unicycle', adapter: 'RideCore', profile: null },

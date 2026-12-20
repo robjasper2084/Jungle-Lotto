@@ -40,6 +40,23 @@ test('both Cadillac variants can drive independently, park, and remount',()=>{
  assert.equal(s.cars[0].pose.z,parked.z);
 });
 
+test('two patrol cars launch in distinct bridge lanes with independent inputs and parking',()=>{
+ const terrain=ground();terrain.bridge=()=>({active:true});
+ const pair=new PairSimulation(terrain,manifest({vehicleId:'patrol'},{vehicleId:'patrol'}),{x:10,y:2,z:10,heading:0});
+ const [one,two]=pair.cars;
+ assert.notEqual(one,two);
+ const start={...one.pose},other={...two.pose};
+ assert(Math.hypot(start.x-other.x,start.z-other.z)>pair.radius(0)+pair.radius(1));
+ assert(start.x>100&&start.z>180,'patrol spawns at the bridge');
+ for(let i=0;i<120;i++)pair.advance(1/120,[command({throttle:1}),command()]);
+ assert(Math.hypot(one.pose.x-start.x,one.pose.z-start.z)>.5);
+ assert.equal(two.pose.x,other.x);assert.equal(two.pose.z,other.z);
+ pair.advance(1/60,[command(),command({interact:true})]);
+ assert.deepEqual(pair.mounted,[true,false]);assert.equal(two.gear,'P');assert.equal(one.gear,'D');
+ pair.advance(1/60,[command(),command({interact:true})]);
+ assert.deepEqual(pair.mounted,[true,true]);assert.equal(two.gear,'D');
+});
+
 test('a Cadillac crew can start when the current location has no safe land',()=>{
  const terrain=ground();
  terrain.map.spawn={x:10,z:10,heading:0};
