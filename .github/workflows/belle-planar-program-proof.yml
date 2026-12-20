@@ -1,4 +1,4 @@
-name: Belle Isle bridge and wake engine comparison
+name: Belle Isle saved bridge and ride evidence audit
 
 on:
   pull_request:
@@ -1175,3 +1175,116 @@ jobs:
       - name: Check manifest equality independently of timing
         if: always() && steps.prepared.outcome == 'success'
         run: node -e "require('node:assert/strict').deepEqual(require('./paired-receipts/builds.json').changedAssets,[])"
+
+  audit-saved-game:
+    name: Verify saved frames and diagnose timing without another GPU run
+    runs-on: ubuntu-latest
+    if: github.run_attempt == 1 && github.event.pull_request.number == 460 && github.event.before == '98a1ddd69c90763f5096558bc410e407444db428'
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download only the pinned Metal result and verify the original ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/robjasper2084/Jungle-Lotto/actions/artifacts/17364332332/zip > metal.zip
+          test "$(wc -c < metal.zip)" = 38632954
+          echo '18c42654b325b2087f681f5c68599a590231b5fb68650bd8bc511585ef993114  metal.zip' | sha256sum -c -
+          unzip -tq metal.zip
+          unzip -q metal.zip -d saved
+          find saved -name report.json
+      - name: Validate pixels, timing populations and preceding callback costs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > engine-audit.mjs <<'AUDIT'
+          // Read the downloaded evidence in ./saved. No game or network operations.
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          const read=p=>readFileSync('saved/'+p),json=p=>JSON.parse(read(p));
+          const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+          const note='CPU and browser delivery observations only. Overlapping scopes cannot be summed. A preceding callback is associated by the game profiler. It does not establish cause or measure GPU time.';
+          const out={note,run:50619173903,profiles:[]};
+          const line=(key,o)=>console.log(key+' '+JSON.stringify(o,(_,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));
+          const dir='paired/paired-receipts/',build=json(dir+'builds.json');
+          assert.equal(build.sourceSha,'c9e8891c1d897af06818b45adde85aed49a8b2b0');
+          assert.equal(build.engineBlob,'0b6235dc8b68247d5badcdc6ebb420561ca1caab');
+          assert.equal(build.mapBlob,'88c78f0bab665829ca62b32b32ffaa4aa5a40b3f');
+          assert.equal(blob(read(dir+'Bridge_Wake_Engine.patch')),build.engineBlob);
+          assert.equal(blob(read(dir+'minimap.patch')),build.mapBlob);
+          assert.equal(build.baseline.engineBlob,null);
+          assert.equal(build.candidate.engineBlob,build.engineBlob);
+          assert.deepEqual(build.baseline.assets,build.candidate.assets);
+          assert.deepEqual(build.proof.assets,build.candidate.assets);
+          const gallery=json('ultra-quality-gallery/desktop/report.json');
+          assert.equal(gallery.passed,true);
+          assert.equal(gallery.build.variant,'proof');
+          assert.deepEqual(gallery.samples.map(s=>s.mode),['high','ultra','high-restored']);
+          for(const s of gallery.samples){
+           assert.equal(createHash('sha256').update(read('ultra-quality-gallery/desktop/'+s.filename)).digest('hex'),s.sha256);
+           const d=s.paired;
+           for(const key of ['repeat','candidate','restore'])for(const view of ['mirror','canvas'])assert.equal(d[key][view].changes,0);
+           assert.equal(d.positive.changes,1);assert.equal(d.positive.at,1);
+           assert.deepEqual(d.counts.map(c=>c.triangles),[168200,168200,94024,168200]);
+          }
+          out.gallery=true;
+          const stats=xs=>{
+           const sorted=xs.filter(Number.isFinite).sort((a,b)=>a-b);
+           if(!sorted.length)return null;
+           return {n:sorted.length,min:sorted[0],mid:sorted[Math.ceil(sorted.length/2)-1],max:sorted.at(-1)};
+          };
+          for(const variant of ['baseline','candidate']){
+           const base=variant+'-profile/full/desktop/';
+           const r=json(base+'report.json'),p=r.profile,t=json(base+'target-40ms.json');
+           assert.equal(r.renderBackend,'angle-metal');assert.equal(r.requestedSeconds,90);
+           assert.equal(r.device,'desktop');assert.equal(r.mode,'full');assert.equal(t.variant,variant);
+           assert.equal(t.source,build.sourceSha);assert.deepEqual(p.metrics.frameMs,t.frame);assert.equal(t.frames,p.frames);
+           assert.equal(r.gpsRegression.passed,true);assert.equal(p.over100ms,p.slowFrames.length);
+           const start=p.gpuFramePacing?.atStart,end=p.gpuFramePacing?.atFinish,loop=p.loopDiagnostics;
+           const pacing={mode:end?.mode,installed:end?.installed};
+           for(const k of ['animationCallbacks','executedCallbacks','renderedCallbacks','pendingFenceSkippedCallbacks','pendingFenceObservedSpanMs','contextLostSkippedCallbacks']){
+            if(Number.isFinite(start?.[k])&&Number.isFinite(end?.[k]))pacing[k]=end[k]-start[k];
+           }
+           const scheduler=r.browserSchedulerProbe,clock=scheduler?.clock;
+           const summary={variant,frames:p.frames,activeSeconds:p.activeSeconds,movingSeconds:p.movingSeconds,excluded:p.excludedSeconds,hidden:p.hiddenSeconds,
+            sampleCount:p.sampledFrames,dropped:p.droppedFrameSamples,invalid:p.invalidSamples,observedFPS:p.observedFPS,settings:{quality:p.settingsAtStart?.quality,cap:p.settingsAtStart?.cap,ratio:p.settingsAtStart?.pixelRatio},
+            over100:p.over100ms,over250:p.over250ms,rendererPacing:pacing,clock:{callbacks:clock?.rafCallbacks,maxGapMs:clock?.maxGapMs,over250:clock?.over250ms},
+            tasks:scheduler?.longTasks,loop:loop?{status:loop.status,complete:loop.completedCallbacks,gap:loop.allCallbacks?.wallGap,wrapper:loop.allCallbacks?.scopes?.totalWrapperCpuMs}:null,
+            gps:r.gpsRegression?.passed,passed:t.gate,errors:r.errors?.length,probeErrors:r.probeErrors?.length};
+           const slow=p.slowFrames.map(f=>{
+            const prior=f.phaseTiming?.previousCallback,interval=loop?.slowIntervals?.find(row=>row.sample===prior?.sample+1);
+            const prev=interval?.previousEligibleCallback;
+            const associated=prev&&prev.acceptedSample===prior?.sample&&Math.abs(interval.frameMs-f.frameMs)<.01;
+            return {place:f.place,x:f.x,z:f.z,ms:f.frameMs,prior,wrapper:associated?prev.scopes?.totalWrapperCpuMs?.cpuMs:null};
+           });
+           const places=Array.from(new Set(slow.map(s=>s.place)));
+           const groups=['All',...places].map(place=>{
+            const batch=slow.filter(s=>place==='All'||s.place===place);
+            return {place,n:batch.length,interval:stats(batch.map(s=>s.ms)),previousSubmit:stats(batch.map(s=>s.prior?.renderSubmitCpuMs)),
+             previousWorld:stats(batch.map(s=>s.prior?.worldAndActivityCpuMs)),previousWrapper:stats(batch.map(s=>s.wrapper)),slowest:batch[0]};
+           });
+           line('TIMING_AUDIT',summary);
+           line('SLOW_AUDIT',{variant,groups:groups.map(({slowest,...g})=>({...g,x:slowest.x,z:slowest.z}))});
+           line('WORK_AUDIT',{variant,metrics:p.metrics,cdp:r.cdpCpuProbe});
+           out.profiles.push({summary,metrics:p.metrics,groups,slow,cdp:r.cdpCpuProbe});
+          }
+          writeFileSync('engine-audit.json',JSON.stringify(out,null,2));
+          AUDIT
+          node engine-audit.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge-ride-audit-${{ github.run_id }}
+          path: engine-audit.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Preserve the strict ride decision
+        run: |
+          node -e "const r=require('./engine-audit.json');require('node:assert/strict')(r.gallery&&r.profiles.length===2&&r.profiles.every(p=>p.summary.passed),'Keep the 40 ms requirement and both saved results')"
