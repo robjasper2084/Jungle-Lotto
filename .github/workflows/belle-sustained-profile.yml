@@ -90,7 +90,7 @@ jobs:
   # Supplemental CPU attribution; the four release profile lanes above are
   # unchanged. Instrumentation overhead means no result here can qualify release.
   render-submission-attribution:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'belle-lossless-repair-')
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 445 || startsWith(github.head_ref, 'belle-lossless-repair-')
     needs: build
     runs-on: macos-15
     timeout-minutes: 35
