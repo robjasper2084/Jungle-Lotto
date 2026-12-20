@@ -110,7 +110,7 @@ test('color observation refuses missing, duplicate, mixed and malformed render a
 
 function fixture(observed,scenario,source=warmup){
  let clock=0,polls=0,lost=false;
- const log=[],coveredScreenCalls=[],handles={program:{tag:'program'},sync:{tag:'sync'},texture:{tag:'texture'},buffer:{tag:'buffer'}};
+ const log=[],coveredScreenCalls=[],handles={program:{tag:'program'},sync:{tag:'sync'},texture:{tag:'texture'},buffer:{tag:'buffer'},framebuffer:{tag:'framebuffer'},renderbuffer:{tag:'renderbuffer'}};
  const encode=value=>value&&typeof value==='object'?(value.tag??(ArrayBuffer.isView(value)?'bytes:'+value.byteLength:'object')):value;
  class NativeGL{}
  const gl=new NativeGL();Object.assign(gl,{ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,CONDITION_SATISFIED:3,SYNC_GPU_COMMANDS_COMPLETE:4,LINK_STATUS:5,RENDERER:6});
@@ -125,6 +125,10 @@ function fixture(observed,scenario,source=warmup){
    return polls===1?2:1;
   },
   activeTexture(){},bindTexture(){},generateMipmap(){},bindBuffer(){},bufferSubData(){},useProgram(){},
+  createFramebuffer(){return handles.framebuffer;},bindFramebuffer(){},deleteFramebuffer(){},
+  createRenderbuffer(){return handles.renderbuffer;},bindRenderbuffer(){},deleteRenderbuffer(){},
+  renderbufferStorage(){},renderbufferStorageMultisample(){},framebufferTexture2D(){},framebufferTextureLayer(){},
+  framebufferRenderbuffer(){if(scenario==='scratch-bind-error')throw Error('original target bind failed');},
   texImage2D(){},texImage3D(){},texSubImage3D(){},compressedTexImage2D(){},compressedTexSubImage2D(){},
   texSubImage2D(){if(scenario==='texture-error')throw Error('original texture upload failed');return 91;},
   drawElements(){if(scenario==='draw-error')throw Error('original draw failed');},
@@ -171,7 +175,14 @@ function fixture(observed,scenario,source=warmup){
  let target=null,scissor=new Vector4(2,3,640,480),scissorEnabled=false;
  const renderer={shadowMap:{enabled:true,needsUpdate:false},properties:{has:value=>properties.has(value),get:value=>properties.get(value)},info:{programs:[{program:handles.program,getUniforms(){gl.getActiveUniform(handles.program,0);return {};}}]},
   getContext:()=>gl,getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
-  setRenderTarget(next){target=next;log.push(['target',next?'scratch':'screen']);},
+  setRenderTarget(next){target=next;log.push(['target',next?'scratch':'screen']);
+   if(next){
+    const framebuffer=gl.createFramebuffer(),renderbuffer=gl.createRenderbuffer();
+    gl.bindFramebuffer(36160,framebuffer);gl.framebufferTexture2D(36160,36064,3553,handles.texture,0);
+    gl.bindRenderbuffer(36161,renderbuffer);gl.renderbufferStorage(36161,33189,next.width,next.height);
+    gl.framebufferRenderbuffer(36160,36096,36161,renderbuffer);
+   }
+  },
   getScissor:value=>value.copy(scissor),getScissorTest:()=>scissorEnabled,
   setScissor(x,y,z,w){if(typeof x==='number')scissor.set(x,y,z,w);else scissor.copy(x);},setScissorTest(value){scissorEnabled=value;},
   initTexture(texture,...extra){
@@ -224,6 +235,7 @@ for(const [shape,source] of Object.entries(colorSources))for(const scenario of [
   assert.ok(Object.values(row.targets).some(value=>value.states[0].width===1&&value.states[0].height===1&&value.states[0].samples===0));
   assert.ok(row.operationTail.some(value=>value.name==='renderBufferDirect'&&value.materialSide===0));
   assert.ok(row.phases.explicitReflection.count);assert.ok(row.phases.depthPreparationRender.count);
+  assert.equal(row.phases.scratchTargetCreate.count,1);assert.equal(row.phases.scratchTargetBind.count,1);
   assert.ok(row.phases.scissoredScreenRender.count);assert.ok(row.phases.restoreRenderTarget.count);assert.ok(row.phases.disposeScratchTarget.count);
   const before=observed.log.length;const backend=observed.context.__belleWarmupProbe.backendAfterCapture();assert.match(backend.renderer,/Metal/);
   assert.ok(observed.log.length>before,'identity is explicitly queried only after capture');
@@ -267,9 +279,17 @@ for(const scenario of ['timeout','late'])test('software pre-depth gate rejects '
   const snapshot=observed.context.__belleWarmupProbe.snapshot();
   assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.records.length,1);
   assert.equal(snapshot.records[0].fences.length,1);
-  const fence=snapshot.records[0].fences[0];
+  const row=snapshot.records[0],fence=row.fences[0];
   assert.equal(fence.deadlineMs-fence.startedMs,3000);
   assert.ok(fence.finishedMs>fence.deadlineMs);
+  assert.equal(row.phases.scratchTargetCreate.count,1);
+  assert.equal(row.phases.scratchTargetBind.count,1);
+  const operations=['createFramebuffer','createRenderbuffer','bindFramebuffer','framebufferTexture2D','bindRenderbuffer','renderbufferStorage','framebufferRenderbuffer'];
+  for(const name of operations)assert.equal(row.gl['scratchTargetBind/'+name].count,1);
+  const tail=row.operationTail.filter(item=>item.phase==='scratchTargetBind');
+  assert.deepEqual(Array.from(tail,item=>item.name),operations);
+  assert.ok(tail.every(item=>item.returned&&item.endMs<=fence.startedMs));
+  assert.deepEqual(Array.from(tail.find(item=>item.name==='renderbufferStorage').args),[36161,33189,1,1]);
  }
 });
 
@@ -598,4 +618,83 @@ test('bridge prepass remains separate from original prepared views and uses thei
  const snapshot=probe.snapshot();assert.equal(snapshot.records.length,63);assert.equal(snapshot.bridgePrepasses.length,1);
  assert.equal(snapshot.recordLimit,64);assert.equal(snapshot.records[0].index,1);assert.equal(snapshot.records[62].index,63);
  assert.equal(snapshot.errors.length,1);assert.equal(snapshot.active,false);f.restored();
+});
+
+test('scratch binding exception is observed without adding a fence, draw or changing restoration',async()=>{
+ const baseline=fixture(false,'scratch-bind-error'),observed=fixture(true,'scratch-bind-error');
+ for(const f of [baseline,observed]){
+  await assert.rejects(f.run(true),/original target bind failed/);
+  f.restored();
+ }
+ assert.deepEqual(observed.log,baseline.log);
+ const row=observed.context.__belleWarmupProbe.snapshot().records[0];
+ assert.equal(row.outcome,'failed');assert.equal(row.fences.length,0);
+ assert.equal(row.gl['scratchTargetBind/framebufferRenderbuffer'].count,1);
+ assert.equal(row.operationTail.find(item=>item.name==='framebufferRenderbuffer').returned,false);
+ assert.ok(!observed.log.some(([name])=>name==='fenceSync'||name==='drawElements'));
+});
+
+test('scratch, asset and displayed-water observations retain exact original anchors',()=>{
+ const taggedWarmup=instrumentWarmup(warmup),taggedMain=instrumentMain(main);
+ const scratch=[
+  ['const target=light?new WebGLRenderTarget(1,1):undefined;','const target=light?warmupDiagnostic.measure("scratchTargetCreate",()=>new WebGLRenderTarget(1,1)):undefined;'],
+  ['renderer.setRenderTarget(target);','warmupDiagnostic.measure("scratchTargetBind",()=>renderer.setRenderTarget(target));'],
+ ];
+ const selection=[
+  ['else await world.prepareNearbyBerths(x,z,view);','else await warmupDiagnostic.measureAsync("nearbyBerths",()=>world.prepareNearbyBerths(x,z,view));'],
+  ['await world.prepareDetroitArt(x,z,view);','await warmupDiagnostic.measureAsync("detroitArt",()=>world.prepareDetroitArt(x,z,view));'],
+  ['if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);','if(primeGameplay)warmupDiagnostic.measure("displayedWaterSelection",()=>prepareDisplayedWaterFrame(scene,view,clock));'],
+ ];
+ for(const [source,transform,tagged,pairs] of [[warmup,instrumentWarmup,taggedWarmup,scratch],[main,instrumentMain,taggedMain,selection]]){
+  for(const [original,observed] of pairs){
+   assert.equal(source.split(original).length,2);assert.equal(tagged.split(observed).length,2);
+   assert.throws(()=>transform(source.replace(original,original+original)),/anchor/);
+   assert.throws(()=>transform(source.replace(original,original.replace(/\b(?:renderer|world|prepareDisplayedWaterFrame|WebGLRenderTarget)\b/,'changed'))),/anchor/);
+   assert.throws(()=>transform(source.replace(original,'')),/anchor/);
+  }
+ }
+});
+function heldCameraBlock(source){
+ const begin='  const holdWheelPreview=softwareStartup&&!choice.water&&choice.vehicle===\'onewheel\'&&!active&&!vr?.active;';
+ const end='\n  setWheelProfile(core,choice.wheelModel);';
+ assert.equal(source.split(begin).length,2);assert.equal(source.split(end).length,2);
+ return source.slice(source.indexOf(begin),source.indexOf(end,source.indexOf(begin)));
+}
+
+test('software carried-camera transform is exact and retains strict existing hold guard',()=>{
+ const original=heldCameraBlock(main),observed=heldCameraBlock(instrumentMain(main));
+ const undo=observed.replace('try{if(holdWheelPreview)await warmupDiagnostic.capture([renderer,scene,hero.root,core.current.x,core.current.z,camera,false,false],()=>photo?.prepareCarriedCamera(renderer,camera),"carriedCamera");else await photo?.prepareCarriedCamera(renderer,camera);}',
+  'try{await photo?.prepareCarriedCamera(renderer,camera);}');
+ assert.equal(undo,original);assert.equal(digest(undo),digest(original));
+ for(const anchor of ['softwareStartup&&!choice.water','if(holdWheelPreview)scenePreparing=true;','try{await photo?.prepareCarriedCamera(renderer,camera);}','finally{if(holdWheelPreview){scenePreparing=wasPreparing;resetFrameClock=true;}}'])
+  assert.throws(()=>instrumentMain(main.replace(original,original.replace(anchor,'changed'+anchor))),/anchor/);
+});
+
+for(const scenario of ['software','native','absent','throw'])test('covered carried camera preserves original invocation and cleanup: '+scenario,async()=>{
+ const run=async observed=>{
+  const f=fixture(observed,'success'),{context,log,renderer,scene,rider,view,gl}=f;
+  Object.assign(context,{warmupDiagnostic:context.__belleWarmupProbe,renderer,scene,hero:{root:rider},camera:view,
+   core:{current:{x:0,z:0}},softwareStartup:scenario!=='native',choice:{water:'',vehicle:'onewheel'},active:false,vr:null,scenePreparing:false,resetFrameClock:false,photo:undefined});
+  if(scenario!=='absent')context.photo={async prepareCarriedCamera(...args){
+   log.push(['cameraPrep',context.scenePreparing,args[0]===renderer,args[1]===view]);
+   gl.bindBuffer(34962,f.handles.buffer);gl.bufferSubData(34962,0,new Float32Array([1,2]));
+   if(scenario==='throw')throw Error('original camera prep failed');
+  }};
+  const block=heldCameraBlock(observed?instrumentMain(main):main);
+  let outcome;
+  try{await vm.runInContext('(async()=>{'+block+'})()',context);outcome='complete';}
+  catch(error){outcome=error.message;}
+  f.restored();assert.equal(context.scenePreparing,false);assert.equal(context.resetFrameClock,scenario!=='native');
+  return {outcome,log,report:observed?context.__belleWarmupProbe.snapshot():null};
+ };
+ const baseline=await run(false),observed=await run(true);
+ assert.equal(observed.outcome,baseline.outcome);assert.deepEqual(observed.log,baseline.log);
+ assert.equal(observed.report.records.length,0);assert.equal(observed.report.bridgePrepasses.length,0);
+ assert.deepEqual(Array.from(observed.report.errors),[]);
+ assert.equal(observed.report.cameraPreparations.length,scenario==='native'?0:1);
+ if(scenario!=='native'){
+  const row=observed.report.cameraPreparations[0];assert.equal(row.outcome,scenario==='throw'?'failed':'complete');
+  assert.equal(row.fences.length,0);
+  if(scenario!=='absent')assert.equal(row.gl['carriedCameraPreparation/bufferSubData'].count,1);
+ }
 });
