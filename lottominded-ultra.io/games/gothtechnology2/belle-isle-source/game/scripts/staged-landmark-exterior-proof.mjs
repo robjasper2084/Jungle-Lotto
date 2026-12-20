@@ -4,6 +4,7 @@ import {readStagedRoute} from './staged-landmark-route-transport.mjs';
 import assert from 'node:assert/strict';
 import {createExteriorViewScorer,scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
 import {selectExteriorTurn} from './staged-landmark-aligned-turn.mjs';
+import {projectSettledHeading,assertProjectedHeadingReceipt} from './staged-landmark-heading-projection.mjs';
 import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
 import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';
 import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as stopSafeExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
@@ -303,9 +304,12 @@ export async function turnExteriorHeading({heading,name,receipt,legLength,maxLat
  await phase(name+'-tpp');await setFirstPerson(false);await focusCanvas();
  let current=await settleHeading(name+'-initial-settled');
  for(let attempt=0;attempt<18;attempt++){
-  const delta=angle(heading-current.actor.headingY);if(Math.abs(delta)<=headingAllowance(geometry,current.headingSettlement))break;
+  const projection=projectSettledHeading(heading,current,headingAllowance(geometry,current.headingSettlement));
+  if(projection.within)break;
+  const delta=projection.correctionDeltaRadians;
+  assert(delta!==0,'No signed corrective direction for projected exterior heading');
   const key=delta>0?'a':'d',milliseconds=Math.min(240,Math.max(8,Math.abs(delta)*1000/2.7*.75));
-  const correction={name:name+'-pulse-'+attempt,key,milliseconds,before:current,after:null};receipt.pulses.push(correction);
+  const correction={name:name+'-pulse-'+attempt,key,milliseconds,before:current,beforeProjection:projection,after:null};receipt.pulses.push(correction);
   await phase(correction.name);await pulse(key,milliseconds);
   current=await settleHeading(correction.name+'-settled');correction.after=current;
   correction.observedTurnRadians=angle(current.actor.headingY-correction.before.actor.headingY);
@@ -315,6 +319,8 @@ export async function turnExteriorHeading({heading,name,receipt,legLength,maxLat
  receipt.toleranceDerivation={desiredRadians:.04,originalLimitRadians:.15,turnRateRadiansPerSecond:2.7,originalMainStepLimitSeconds:.05,halfFrameQuantumRadians:Math.min(.05,current.headingSettlement.meanFrameSeconds)*2.7/2,
   settlingBoundRadians:.002,corridorLimitRadians:Math.atan2(maxLateral-.015,legLength+maxForward)};
  assert(Math.abs(angle(heading-current.actor.headingY))<=receipt.tolerance,'Native exterior pulse turn did not reach its recorded heading');
+ receipt.headingProjection=projectSettledHeading(heading,current,receipt.tolerance);
+ assert(receipt.headingProjection.within,'Native exterior pulse turn did not reach its projected settled heading');
  await phase(name+'-fpp');await setFirstPerson(true);current=await settleHeading(name+'-final-settled');receipt.after=current;
  receipt.finalErrorRadians=Math.abs(angle(heading-current.actor.headingY));receipt.cadenceAllowanceUsed=receipt.finalErrorRadians>.04;
  assert(current.actor.onFoot&&current.actor.firstPerson,'Exterior turning changed out of the real walking camera');
@@ -337,6 +343,7 @@ export function assertExteriorEvidence(report){
  assert(report.exteriorTurns?.length===report.exteriorLegs.length,'Missing per-leg actual native heading receipts');
  for(const turn of report.exteriorTurns){
   assert(turn.complete&&turn.after.actor.onFoot&&turn.after.actor.firstPerson&&turn.tolerance===headingAllowance(turn.geometry,turn.acceptanceCadence),'Native exterior turn did not finish');
+  if(report.headingProjectionVersion===1)assertProjectedHeadingReceipt(turn,report.nativeEvidence.traces);
   const derivation=turn.toleranceDerivation;assert(derivation?.desiredRadians===.04&&derivation.originalLimitRadians===.15&&derivation.turnRateRadiansPerSecond===2.7&&derivation.originalMainStepLimitSeconds===.05&&derivation.settlingBoundRadians===.002&&
    derivation.halfFrameQuantumRadians===Math.min(.05,turn.acceptanceCadence.meanFrameSeconds)*2.7/2&&derivation.corridorLimitRadians===Math.atan2(turn.geometry.maxLateral-.015,turn.geometry.legLength+turn.geometry.maxForward),'Native turn tolerance derivation changed');
   assert(turn.finalErrorRadians===Math.abs(angle(turn.heading-turn.after.actor.headingY))&&turn.cadenceAllowanceUsed===(turn.finalErrorRadians>.04),'Missing actual final heading error');
@@ -384,6 +391,7 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
  const createExteriorPlanner=createStopSafeExteriorPlanner;
  const exteriorLegProposals=stopSafeExteriorLegProposals;
  report.exteriorViews=[];report.exteriorLegs=[];report.exteriorTurns=[];report.exteriorPlans=[];
+ report.headingProjectionVersion=1;
  report.exteriorProspectiveRoutes=[];report.exteriorPlanning=[];
  report.manualVisualReviewRequired=true;report.appearanceAccepted=null;report.occlusionAccepted=null;report.collisionAccepted=null;
  report.groundFit=await page.evaluate(()=>window.__stagedLandmarkProof.groundFit());assert(report.groundFit.structuralReceiptPassed,'Actual original terrain and loaded walking surfaces disagree');
@@ -403,7 +411,7 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
    const rows=e.traces[name]??=[];if(!rows.length||rows.at(-1).frames!==row.frames){if(rows.length>=4096){e.overflow=true;throw Error('Exterior turn trace overflow');}rows.push(row);}
    const tail=rows.filter(r=>row.time-r.time<=.22);if(tail.length<4||row.time-tail[0].time<.18)return false;
    if(!tail.every(r=>Math.abs(Math.atan2(Math.sin(row.actor.headingY-r.actor.headingY),Math.cos(row.actor.headingY-r.actor.headingY)))<.002&&Math.hypot(row.actor.x-r.actor.x,row.actor.z-r.actor.z)<.015))return false;
-   return{...row,headingSettlement:{phase:name,firstFrame:tail[0].frames,lastFrame:row.frames,timeSpan:row.time-tail[0].time,
+   return{...row,headingSettlement:{phase:name,headingStartY:tail[0].actor.headingY,firstFrame:tail[0].frames,lastFrame:row.frames,timeSpan:row.time-tail[0].time,
     intervals:tail.slice(1).map((r,i)=>({frames:r.frames-tail[i].frames,seconds:r.time-tail[i].time})),
     meanFrameSeconds:(row.time-tail[0].time)/(row.frames-tail[0].frames),maximumHeadingDifference:Math.max(...tail.map(r=>Math.abs(Math.atan2(Math.sin(row.actor.headingY-r.actor.headingY),Math.cos(row.actor.headingY-r.actor.headingY)))))}};
   },name,{polling:'raf',timeout:90_000});

@@ -3,6 +3,7 @@
  * walking camera can avoid the original two V toggles. Both real stationary
  * observations and the original cadence/corridor calculation remain required. */
 import assert from 'node:assert/strict';
+import {projectSettledHeading} from './staged-landmark-heading-projection.mjs';
 
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -41,7 +42,9 @@ export function selectExteriorTurn(layout,originalTurn,headingAllowance){
   assert(distance(before.actor,initial.actor)<.015,'A stationary exterior turn moved the actual actor');
   const tolerance=headingAllowance(geometry,initial.headingSettlement);
   if(!initial.actor.onFoot||!initial.actor.firstPerson||Math.abs(angle(heading-initial.actor.headingY))>Math.min(.04,tolerance))return originalTurn(options);
-  Object.assign(receipt,{name,heading,desiredTolerance:.04,tolerance,geometry,acceptanceCadence:initial.headingSettlement,
+  const projection=projectSettledHeading(heading,initial,Math.min(.04,tolerance));
+  if(!projection.within)return originalTurn(options);
+  Object.assign(receipt,{name,heading,desiredTolerance:.04,tolerance,geometry,acceptanceCadence:initial.headingSettlement,headingProjection:projection,
    before,pulses:[],after:null,complete:false,alignedTurn:{version:1,initial,strictLimit}});
   receipt.toleranceDerivation={desiredRadians:.04,originalLimitRadians:.15,turnRateRadiansPerSecond:2.7,originalMainStepLimitSeconds:.05,
    halfFrameQuantumRadians:Math.min(.05,initial.headingSettlement.meanFrameSeconds)*2.7/2,
