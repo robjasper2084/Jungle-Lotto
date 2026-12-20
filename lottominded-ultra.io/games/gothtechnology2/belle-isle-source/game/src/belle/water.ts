@@ -214,7 +214,12 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
     // perimeter stays anchored; the inner ring follows every near edge.
     near.scale.set(scale,1,scale);
     const pos=farGeometry.getAttribute('position') as T.BufferAttribute;
-    for(let i=0;i<4*RIVER_PATCH_SEGMENTS;i++)pos.setXYZ(i,ring.positions[i*3]*scale,0,ring.positions[i*3+2]*scale);
+    const innerCount=4*RIVER_PATCH_SEGMENTS;
+    for(let i=0;i<innerCount;i++)pos.setXYZ(i,ring.positions[i*3]*scale,0,ring.positions[i*3+2]*scale);
+    // This attribute owns both rings. Only the inner positions change,
+    // even when several camera updates precede the next draw.
+    pos.clearUpdateRanges();
+    pos.addUpdateRange(0,innerCount*pos.itemSize);
     pos.needsUpdate=true;
    }
    shelf(waterEye,t,near.material===nearShader);heights?.update(frame);coastWash?.(frame,waterEye);breaks?.(frame,waterEye);shallow.update(waterEye.x,waterEye.z,t);

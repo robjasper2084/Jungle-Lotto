@@ -13,9 +13,9 @@ import {verifyWarmDrawPrograms,newWarmProgramDiagnostics} from './landmarkProgra
 
 type WarmupPass={stage:'depth'|'screen';nested:boolean;target:string;wallMs:number;calls:number|null;triangles:number|null};
 type FenceMetrics={fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number};
-type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string;failedBatch?:SoftwareBatch;failedBatchFence?:FenceMetrics};
+type WarmupReceipt={prelink?:{drawables:number;wallMs:number;programsBefore:number;programsAfter:number};x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string;failedBatch?:SoftwareBatch;failedBatchFence?:FenceMetrics};
 const warmupReceipts=new WeakMap<WebGLRenderer,WarmupReceipt[]>();
-export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},...(receipt.failedBatch?{failedBatch:{...receipt.failedBatch}}:{}),...(receipt.failedBatchFence?{failedBatchFence:{...receipt.failedBatchFence}}:{}),passes:receipt.passes.map(pass=>({...pass}))}));}
+export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},...(receipt.prelink?{prelink:{...receipt.prelink}}:{}),...(receipt.failedBatch?{failedBatch:{...receipt.failedBatch}}:{}),...(receipt.failedBatchFence?{failedBatchFence:{...receipt.failedBatchFence}}:{}),passes:receipt.passes.map(pass=>({...pass}))}));}
 function retainWarmupReceipt(renderer:WebGLRenderer,receipt:WarmupReceipt){const rows=warmupReceipts.get(renderer)??[];rows.push(receipt);if(rows.length>32)rows.shift();warmupReceipts.set(renderer,rows);}
 // CPU wall times include synchronous driver work, not GPU execution times.
 // The original fence remains the sole readiness proof.
@@ -210,7 +210,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(!target)rider.traverseVisible(o=>{if('material' in o&&launchView.layers.test(o.layers))prelink.add(o);});
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
-    await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);
+    const started=performance.now(),before=renderer.info?.programs?.length??0;
+    try{await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);}
+    finally{
+     receipt.prelink={drawables:prelink.size,wallMs:performance.now()-started,
+      programsBefore:before,programsAfter:renderer.info?.programs?.length??0};
+    }
     // Keep the longer bounded helper software-only. Native cold views submit
     // their covered bindings without waiting; the original final fence owns
     // completion, including these submissions.

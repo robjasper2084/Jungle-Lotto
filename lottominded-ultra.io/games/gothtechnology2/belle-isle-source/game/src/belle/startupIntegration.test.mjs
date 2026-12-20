@@ -276,7 +276,7 @@ test('vehicle preparation preserves GPU failure types, cancellation and original
 });
 
 // Execute the real flight and return paths. Only the renderer and world are fixtures.
-for(const cameraMode of ['fpp','tpp'])test('Jetson awaits each Metal view and exactly one spawn fence in '+cameraMode,async()=>{
+for(const desktopMetal of [true,false])for(const cameraMode of ['fpp','tpp'])test('Jetson awaits each Metal view and exactly one spawn fence in '+cameraMode+(desktopMetal?' on desktop':' on touch'),async()=>{
  const main=read('main.ts');
  const source=stripTypeScriptTypes(main.slice(main.indexOf('async function prepareRideViews'),main.indexOf('const headlamp=new VehicleHeadlamp')),{mode:'strip'});
  const owners=new ScenePreparationOwners(()=>{}),model=new Group(),draws=[],updates=[],lights=[];
@@ -285,9 +285,9 @@ for(const cameraMode of ['fpp','tpp'])test('Jetson awaits each Metal view and ex
  // The title camera prepared this very same clock tick before the launch lock.
  water.prepare(3,-400,-600,3,false,true,90);
  const failure=Error('Graphics warmup GPU completion timed out');
- let failAt=0,returnFence;
+ let failAt=0,returnFence,queuedView;
  const context={T,camera:{aspect:1.6},startup:{choice:{camera:cameraMode}},scenePreparationOwners:owners,
-  renderer:{},scene,prepareDisplayedWaterFrame,appleMetal:true,desktopMetal:true,appleTablet:false,softwareStartup:false,SUNSET_REFERENCE:false,
+  renderer:{},scene,prepareDisplayedWaterFrame,appleMetal:true,desktopMetal,appleTablet:false,softwareStartup:false,SUNSET_REFERENCE:false,
   reduced:cameraMode==='tpp',graphics:{value:'high'},gameGl:{isContextLost:()=>false},clock:3,
   data:{spawn:{x:0,z:0}},core:{current:{y:1,headingY:.51}},terrain:{height:()=>1},status(){},
   cadillac:null,world:{sky:{preview(value){lights.push(value);},tick(){}},
@@ -300,18 +300,25 @@ for(const cameraMode of ['fpp','tpp'])test('Jetson awaits each Metal view and ex
     assert.equal(frame.scale,.64+.36*T.MathUtils.smoothstep(eye.y,5,40));
     updates.push([x,z]);
    }},
-  async warmRideShadows(renderer,scene,rider,x,z,view,full,force){
+  queueLaunchPrelink(view,cold=false){
+   assert(owners.busy);assert.equal(cold,false);assert.equal(queuedView,undefined);
+   assert.deepEqual(updates.at(-1),[421,628]);queuedView=view;
+  },
+  async warmRideShadows(renderer,scene,rider,x,z,view,full,force,software,desktop){
    assert(owners.busy);assert.equal(rider,model);assert.equal(force,true);
+   assert.equal(software,false);assert.equal(desktop,desktopMetal);
+   assert.equal(queuedView,desktopMetal&&full&&x===421&&z===628?view:undefined);
+   queuedView=undefined;
    draws.push([x,z,view.fov,full]);
    if(draws.length===failAt)throw failure;
    if(!full&&returnFence){returnFence.entered.resolve();await returnFence.done.promise;}
   }};
  const prepare=new Function(...Object.keys(context),'let jetsonBridgeWarmup;\n'+source+'\nreturn prepareRideViews;')(...Object.values(context));
  const launch=()=>prepare(model,0,0,{aerialCrossing:true,forceFlightRoot:true});
- for(failAt of [3,7]){
+ for(failAt of [2,3,7]){
   await assert.rejects(launch(),error=>error===failure);
   assert.equal(owners.busy,false);
-  assert.equal(draws.length,failAt===3?4:7);
+  assert.equal(draws.length,Math.min(failAt+1,7));
   assert.deepEqual(draws.at(-1),[0,0,60,false]);
   assert.deepEqual(lights,[false,true]);
   draws.length=updates.length=lights.length=0;
@@ -336,7 +343,7 @@ test('Jetson bridge warmup submits the selected elevated full-quality views befo
  assert.match(aerial,/new T\.PerspectiveCamera\(fp\?72:63,camera\.aspect,\.08,22000\)/);
  assert.match(aerial,/for\(const offset of \[-28,0,14,32,190,250\]\)/);
  assert.match(aerial,/world\.sky\.preview\(false\);\s*try\{[\s\S]*?world\.sky\.tick\(0,false,reduced\);/);
- assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot\);[\s\S]*?stations\.push/);
+ assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot,softwareStartup,desktopMetal\);[\s\S]*?stations\.push/);
  assert.match(aerial,/finally\{\s*world\.sky\.preview\(!SUNSET_REFERENCE\);\s*world\.sky\.tick\(0,false,reduced\);[\s\S]*?await prepareView\(x,y,z,headingY,true,false\);/);
  assert.doesNotMatch(aerial,/core\.(?:reset|advance)|\.sim\.|setQuality\(|setBudget\(|setPixelRatio\(/);
  assert.match(main,/if\(!active&&!signal\?\.aborted\)await prepareRideShadows\(model,core\.current\.x,core\.current\.z,\{aerialCrossing:hover\?\.vehicle==='jetson',forceFlightRoot:verticalFlightPreview\(window\.location\.search\)&&\(hover\?\.vehicle==='jetson'\|\|hover\?\.vehicle==='hoverbike'\)\}\)/);

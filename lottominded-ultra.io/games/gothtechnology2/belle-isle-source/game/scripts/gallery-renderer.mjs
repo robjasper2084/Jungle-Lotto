@@ -21,6 +21,23 @@ export async function galleryRenderer(page){
  return renderer;
 }
 
+// Guide travel can finish before the separate Yacht Club dock load. Count
+// frames only after that dock is visible, within the existing arrival wait.
+export function yachtClubFrames(page){
+ let first;
+ return async()=>{
+  const frame=await page.locator('#game').evaluate(canvas=>{
+   const gl=canvas.getContext('webgl2');
+   if(!gl||gl.isContextLost())throw Error('Yacht Club WebGL context lost during dock verification');
+   if(document.documentElement.dataset.berth0!=='moored')return null;
+   return Number(document.querySelector('#profile')?.dataset.activeFrames);
+  });
+  if(!Number.isFinite(frame)){first=undefined;return 0;}
+  if(first===undefined||frame<first)first=frame;
+  return frame-first;
+ };
+}
+
 // Playwright serializes this function into the game page. Poll the fence
 // independently of Chrome's paint schedule, then require two real paints.
 export function waitForGalleryFrame(canvas){

@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## PR #445 · Jetson bridge preparation, river recovery and dock verification · 2026-12-20
+
+GPT-6 Codex. **Hold release.** On parent `42575defdcb8ab9dcde0bc93355b7e7e0857e0fb`, the [desktop environment check](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50629054749/job/156223459150) captured seven of eight views. At the Yacht Club in High overcast sunset, WebGL lost its context after 5,586 ms, 65 polls and zero paints. The river tests below cover recovery after loss. The cause of this hardware failure remains open.
+
+The [desktop Jetson run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50629054797/job/156223462216) captured four skies. At (421, 628), the depth pass took 74 ms and the full screen submission took 25,177.2 ms for 482 calls and 1,687,533 triangles. The program count rose from 478 to 565. Verification took 1.5 ms and the fence timed out after 150 polls in 3,006.5 ms. WebGL context loss was also recorded. No flight timing was produced. The [phone profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50629054797/job/156223462415) completed flight with 68.5 ms p95 and 14 intervals above 250 ms. Its worst interval was 683.1 ms.
+
+At that desktop Metal arrival only, the original depth traversal now selects the objects for batched shader compilation before the full draw. The receipt records object count, program counts and elapsed time for this step. A fixture with 87 objects verified batches of 48 and 39, one full screen draw without intermediate flushes and one final fence. Object count does not predict shader count. First- and third-person tests retain all six views and the return to spawn. The native impact requires a new run.
+
+The [desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50629054755/job/156226854451) failed at 116.2 ms p95 over 1,620 frames. GPS preparation lost WebGL during texture upload. [Desktop Metal captures](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50629054839/job/156229397249) succeeded in High, Ultra and restored High. They establish capture availability only.
+
+The [phone layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50629054749/job/156223458934) completed all eight views on that parent. The Guide can close before the Yacht Club dock is published. The gallery now requires the Yacht Club vessels to be moored for three fresh active frames before the original fence and two paints. It checks the dock again after the screenshot. This uses the existing arrival timeout and leaves player navigation unchanged. A simulated eight-stop trip gated only the Yacht Club and fenced all eight stops.
+
+Local fixtures reproduced stale displacement after restoration, a failed draw that left the original view at scale 0.68 instead of 1, and a failed render target restore that left XR disabled. The river now redraws once for a replacement context, rejects a loss during drawing, restores XR and shadow flags on error and reuses only a completed pass. Twenty repeated views added no draws or context queries.
+
+In High and Ultra at (402, 717), Three.js WebGLAttributes with a recording WebGL stub uploaded 12,288 bytes initially. Each altitude-driven far-ring position update fell from 12,288 to 6,144 bytes. Unchanged scale sent zero bytes. Four uploads per preset included three camera changes before one draw. All 1,024 positions matched the full-buffer reference and each of the 512 inner X/Z pairs matched the scaled near grid.
+
+Local TypeScript 5.9.3 checked 901 files with zero errors. All 919 tests in 104 selected files passed with no skips, using existing local game assets. Two separate trace packaging tests were blocked by Windows permissions for symlink creation and temporary Git initialization. Native 90-second rides, Jetson readiness under the original three-second deadline, physical iPad verification and matched High and Ultra pixel and collision checks remain open. Upload byte counts alone do not establish a frame-time improvement.
+
 ## PR #445 · Island lighting and iPad launch · 2026-12-20
 
 GPT-6 Codex. **Hold release.** On parent `bd887c759a9ab61a3ede66881a78f323476d68dc`, the [desktop flight check](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50624824931/job/156210428364) saved four sky images. The game canvas lost its context 24,977 ms into the fresh flight page while warming island lighting. The vehicle was idle with zero flight frames. No GPU timeout was recorded. This repeated the earlier lighting failure even with an independent browser process.

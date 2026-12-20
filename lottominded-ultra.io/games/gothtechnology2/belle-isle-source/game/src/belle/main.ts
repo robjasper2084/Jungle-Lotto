@@ -724,7 +724,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        prepareDisplayedWaterFrame(scene,flightView,clock);
        world.update(clock,stationX,stationZ,flightView,false,false);
        const submitted=performance.now();
-       await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot);
+       // The bridge arrival first exposed 87 new programs on desktop Metal.
+       // Reuse its depth traversal to prelink the selected color materials
+       // before the full draw. No extra camera pass or intermediate fence.
+       if(desktopMetal&&offset===0)queueLaunchPrelink(flightView);
+       await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot,softwareStartup,desktopMetal);
        stations.push({x:stationX,z:stationZ,wallMs:performance.now()-submitted});
       });
      }

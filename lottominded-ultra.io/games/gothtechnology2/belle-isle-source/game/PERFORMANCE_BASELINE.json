@@ -1,4 +1,146 @@
 {
+  "belle445RiverRecovery20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "42575defdcb8ab9dcde0bc93355b7e7e0857e0fb",
+    "releaseQualified": false,
+    "parentEvidence": {
+      "merge": "f547fe9e05b83e3c9f41d226deddcdd43f7eb2b9",
+      "desktopZones": {
+        "job": 156223459150,
+        "completed": 7,
+        "expected": 8,
+        "view": "eastern-recreation-yacht-club high overcast-sunset",
+        "contextLossMs": 5586,
+        "polls": 65,
+        "paints": 0,
+        "passed": false
+      },
+      "phoneLayoutZones": {
+        "job": 156223458934,
+        "completed": 8,
+        "expected": 8,
+        "passed": true,
+        "physicalIPad": false
+      },
+      "desktopJetson": {
+        "job": 156223462216,
+        "skyCaptures": 4,
+        "position": [
+          421,
+          628
+        ],
+        "fullLaunchDraw": true,
+        "depthWallMs": 74,
+        "screenWallMs": 25177.2,
+        "screenCalls": 482,
+        "screenTriangles": 1687533,
+        "programsBefore": 478,
+        "programsAfter": 565,
+        "programCheckWallMs": 1.5,
+        "fenceWallMs": 3006.5,
+        "polls": 150,
+        "gpuTimeout": true,
+        "contextLost": true,
+        "flightMetrics": null,
+        "passed": false
+      },
+      "phoneLayoutJetson": {
+        "job": 156223462415,
+        "physicalIPad": false,
+        "p95Ms": 68.5,
+        "maxFrameMs": 683.1,
+        "over250ms": 14,
+        "gpuTimeouts": 0,
+        "passed": false
+      },
+      "desktopRide": {
+        "job": 156226854451,
+        "backend": "angle-metal",
+        "frames": 1620,
+        "distanceMetres": 1164.9,
+        "p95Ms": 116.2,
+        "p99Ms": 149.5,
+        "classification": "stalls-detected",
+        "gpsPassed": false,
+        "gpsFailure": "WebGL context lost during GPU preparation while uploading scene textures",
+        "passed": false
+      },
+      "desktopPresetCaptures": {
+        "job": 156229397249,
+        "passed": true,
+        "modes": [
+          "high",
+          "ultra",
+          "high-restored"
+        ],
+        "beforeAfterEquivalenceVerified": false
+      }
+    },
+    "localChecks": {
+      "typeScript": "5.9.3",
+      "files": 901,
+      "errors": 0,
+      "selectedTestFiles": 104,
+      "passed": 919,
+      "failed": 0,
+      "skipped": 0,
+      "riverDisplacement": {
+        "drawsAfterRestoreAtIdenticalView": {
+          "before": 1,
+          "after": 2
+        },
+        "failedDrawThenOriginalScale": {
+          "before": 0.68,
+          "after": 1
+        },
+        "lostDuringPassRejected": true,
+        "targetRestoreFailureRestoresXrAndShadowFlags": true
+      },
+      "riverFarPositionBuffer": {
+        "method": "Three.js WebGLAttributes with recording WebGL stub",
+        "qualities": [
+          "high",
+          "ultra"
+        ],
+        "positionCount": 1024,
+        "changedPositions": 512,
+        "uploadsPerQuality": 4,
+        "initialBytes": 12288,
+        "bytesPerChangedUploadBefore": 12288,
+        "bytesPerChangedUploadAfter": 6144,
+        "unchangedBytes": 0,
+        "fullPositionBufferMatches": true,
+        "perimeterXZMatchesNearGrid": true,
+        "nativeTimingMeasured": false
+      },
+      "gallery": {
+        "simulatedStops": 8,
+        "dockChecksEnabledAt": [
+          "eastern-recreation-yacht-club"
+        ],
+        "fencesRequested": 8,
+        "activeFramesRequiredAfterMooring": 3,
+        "requiresDockAfterScreenshot": true
+      },
+      "jetson": {
+        "fixtureDrawables": 87,
+        "prelinkBatchSizes": [
+          48,
+          39
+        ],
+        "fullScreenPasses": 1,
+        "fencesAtArrival": 1,
+        "fullViewsPerFlight": 6,
+        "spawnFencesPerFlight": 1,
+        "hardwareRetestPending": true
+      },
+      "separateTraceChecksBlocked": [
+        "Windows symlink permission",
+        "Temporary Git initialization permission"
+      ]
+    },
+    "gpuDeadlineMs": 3000
+  },
   "belle445IslandLightingAndTabletLaunch20261220": {
     "model": "GPT-6 Codex",
     "parent": "bd887c759a9ab61a3ede66881a78f323476d68dc",

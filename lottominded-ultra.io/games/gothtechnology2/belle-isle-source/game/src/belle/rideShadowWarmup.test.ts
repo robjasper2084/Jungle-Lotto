@@ -478,6 +478,49 @@ for(const [scenario,title] of [
  assert.equal(polls,2);assert.equal(deletes,1);
 });
 
+test('Jetson bridge arrival prelinks the selected objects before one complete screen draw and one fence',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),sun=new DirectionalLight();
+ sun.castShadow=true;scene.add(rider,sun,sun.target);
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial();
+ const objects=Array.from({length:87},()=>new Mesh(geometry,material));
+ scene.add(...objects);
+ const batches:number[]=[],selected:Object3D[]=[],drawn:Object3D[]=[];
+ let target:WebGLRenderTarget|null=null,passes=0,fences=0,clipped=false;
+ const gl={isContextLost:()=>false,getExtension:()=>null,
+  flush(){assert.ok(drawn.length===0||drawn.length===objects.length,'no partial screen flush on desktop');},
+  deleteSync(){},ALREADY_SIGNALED:1,
+  fenceSync(){assert.equal(drawn.length,objects.length);fences++;return {};},clientWaitSync:()=>1};
+ const draw:WebGLRenderer['renderBufferDirect']=(_camera,_world,buffer,_material,object)=>{
+  assert.equal(target,null);assert.equal(clipped,false);assert.equal(buffer.drawRange.count,Infinity);
+  assert.equal(selected.length,objects.length);drawn.push(object);
+ };
+ const renderer={
+  shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect:draw,getContext:()=>gl,
+  getRenderTarget:()=>target,setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},
+  getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,getScissor:(v:Vector4)=>v,
+  getScissorTest:()=>clipped,setScissorTest:(flag:boolean)=>{clipped=flag;},setScissor(){},
+  compile(batch:Group,camera:PerspectiveCamera,world:Scene){
+   assert.equal(camera,view);assert.equal(world,scene);assert.equal(target,null);assert.equal(drawn.length,0);
+   const start=selected.length;batch.traverse(o=>selected.push(o));batches.push(selected.length-start);
+  },
+  render(){
+   passes++;
+   for(const object of objects)renderer.renderBufferDirect(view,scene,geometry,material,object,geometry.groups[0]);
+  }
+ } as unknown as WebGLRenderer;
+ try{
+  queueLaunchPrelink(view);
+  await warmRideShadows(renderer,scene,rider,421,628,view,true,false,false,true);
+  assert.deepEqual(batches,[48,39]);assert.deepEqual(selected,objects);assert.deepEqual(drawn,objects);
+  assert.equal(passes,2);assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
+  const [receipt]=rideShadowWarmupReceipts(renderer);
+  assert.equal(receipt.prelink?.drawables,87);assert.ok(receipt.prelink.wallMs>=0);
+  receipt.prelink.drawables=0;
+  assert.equal(rideShadowWarmupReceipts(renderer)[0].prelink?.drawables,87);
+  assert.equal(receipt.status,'complete');
+ }finally{geometry.dispose();material.dispose();}
+});
+
 test('tablet bridge view flushes bounded submissions in one full render and still fences the tail',async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();scene.add(rider);
  const draws:number[]=[],flushes:number[]=[];let renders=0,fences=0;

@@ -1,7 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {waitForGalleryFrame} from './gallery-renderer.mjs';
+import {waitForGalleryFrame,yachtClubFrames} from './gallery-renderer.mjs';
+
+test('Yacht Club evidence requires three fresh frames with its own boats moored',async()=>{
+ const canvas=new EventTarget(),dataset={berth1:'moored'},profile={dataset:{activeFrames:'11'}};
+ const gl={isContextLost:()=>false};
+ canvas.getContext=()=>gl;
+ const document={documentElement:{dataset},querySelector:selector=>selector==='#profile'?profile:null};
+ const page={locator(selector){
+  assert.equal(selector,'#game');
+  return {evaluate:fn=>runInNewContext('('+fn.toString()+')(canvas)',{canvas,document})};
+ }};
+ const progress=yachtClubFrames(page);
+ assert.equal(await progress(),0);
+ dataset.berth0='moored';profile.dataset.activeFrames='85';
+ assert.equal(await progress(),0);
+ profile.dataset.activeFrames='87';assert.equal(await progress(),2);
+ delete dataset.berth0;assert.equal(await progress(),0);
+ dataset.berth0='moored';profile.dataset.activeFrames='91';
+ assert.equal(await progress(),0);
+ profile.dataset.activeFrames='94';assert.equal(await progress(),3);
+ gl.isContextLost=()=>true;
+ await assert.rejects(progress(),/Yacht Club.*context lost/);
+});
 
 // Exercise the serialized browser function with separate GPU and paint clocks.
 function fixture(results){
