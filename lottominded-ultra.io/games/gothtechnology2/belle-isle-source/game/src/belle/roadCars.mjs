@@ -177,7 +177,7 @@ export function car(id,player=false){
     vertexShader:'varying vec2 glow;void main(){glow=uv*2.-1.;vec4 pt=modelViewMatrix*vec4(0.,0.,0.,1.);pt.xy+=glow*vec2(.59,.29);gl_Position=projectionMatrix*pt;}',
     fragmentShader:'uniform vec3 hue;varying vec2 glow;void main(){float d=dot(glow,glow);float hot=exp(-80.*d);gl_FragColor=vec4(hue+vec3(hot*.52),.74*exp(-4.*d)+.23*hot);}'
    });
-   const disk=new T.Mesh(quad,m);disk.name='Patrol flare';disk.position.set(gt?.28*s:.34*s,gt?1.49:1.57,gt?-.313:-.28);disk.visible=false;root.add(disk);flares.push(disk)
+   const disk=new T.Mesh(quad,m);disk.name='Patrol flare';disk.position.set(gt?.28*s:.314*s,gt?1.49:1.68,gt?-.313:-.28);disk.visible=false;root.add(disk);flares.push(disk)
   }
  }
  if(player&&!police){

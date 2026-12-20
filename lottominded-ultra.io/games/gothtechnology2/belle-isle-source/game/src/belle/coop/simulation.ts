@@ -79,7 +79,7 @@ export class PairSimulation{
  constructor(terrain:CoopTerrainSource,manifests:readonly PlayerManifest[],anchor:Spawn,thrustPreview=false){
   if(manifests.length<2||manifests.length>4||manifests.some((m,i)=>m.seat!==i))throw new Error('Use two to four ordered player manifests.');
   this.terrain=terrain;this.manifests=manifests;
-  this.cars=manifests.map((m,i)=>m.controller==='CarController'?new CarController(this.carGround(i),anchor):undefined);
+  this.cars=manifests.map((m,i)=>m.controller==='CarController'?new CarController(this.carGround(i),anchor,m.vehicleId):undefined);
   const radius=Math.max(...manifests.map((_,i)=>this.radius(i))),airborne=manifests.some(m=>m.controller==='HoverController');
   const ground:Ground=(x,z)=>({height:terrain.height(x,z),land:terrain.land(x,z),blocked:this.spawnBlocked(x,z,radius,airborne)});
   const radii=manifests.map((_,i)=>this.radius(i));

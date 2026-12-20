@@ -48,7 +48,7 @@ test('hydraulic stances and hops survive the network with bounded body and axle 
  assert.equal(explorerFrame({...car,vehicle:'cadillac'}),undefined);
 });
 
-test('both Detroit patrol cars can signal online without granting other cars a siren',()=>{
+test('both police Mustangs can signal online without granting other cars a siren',()=>{
  const road={siren:2,turn:-1,beacon:1,door:.4};
  const update={...frame(1),cadillac:{road,steering:.13,gear:'D'}};
  for(const vehicle of ['patrol','patrol-mustang']){

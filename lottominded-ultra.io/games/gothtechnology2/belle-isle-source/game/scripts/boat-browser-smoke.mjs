@@ -44,8 +44,11 @@ try{
   await expect(cards.locator('[data-marine="race"] small')).toContainText('U-'+number);
  }
  await crew.uncheck();await expect(crew).not.toBeChecked();await crew.check();
- for(const id of ['patrol','patrol-mustang']){
-  await cards.locator('label[data-road="'+id+'"]').click();
+ await expect(cards.locator('label[data-road^="patrol"]')).toHaveCount(2);
+ for(const [id,model] of [['patrol','Mustang Mach-E GT'],['patrol-mustang','Mustang GT']]){
+  const police=cards.locator('label[data-road="'+id+'"]');
+  await expect(police).toContainText(model);
+  await police.click();
   await expect(cards.locator('[value="'+id+'"]')).toBeChecked();await expect(crew).toBeHidden();
  }
  await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');

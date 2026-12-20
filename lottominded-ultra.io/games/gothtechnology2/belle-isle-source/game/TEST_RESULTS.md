@@ -1,6 +1,19 @@
 # Belle Isle test evidence
 
-## Detroit Police Mustang and river traffic, December 20, 2026
+## Detroit Police Mustangs, December 20, 2026
+
+Unit 313 and the gas Mustang GT are the two selectable police cars. This supersedes the previous police lineup. The Mach-E GT body, cabin and livery come from the original Detroit electric patrol car. Autonomous traffic uses the Mach-E and the Interceptor Utility and retains its own speed limits.
+
+At full throttle on a level, unobstructed test road, the 120 Hz simulation produced the following gameplay results. These values describe the game tuning.
+
+| Vehicle | 0–60 mph | Quarter mile | Top speed |
+| --- | ---: | ---: | ---: |
+| Electric Mustang Mach-E GT 313 | 3.575 s | 12.508 s | 100 mph |
+| Gas Mustang GT 260517 | 5.175 s | 14.483 s | 85 mph |
+
+The result held at 30, 60 and 120 Hz. Windows passed 35 bundled vehicle and protocol tests, 70 split-screen tests, 16 traffic tests and a TypeScript check of 887 roots. These are targeted reruns with overlap against earlier results. The ride picker showed both Mustangs at widths of 320, 390 and 1100 px. Chromium played the 408-frame silent comparison using both game controllers in an isolated WebGL scene. Full gameplay, native desktop and physical iPad release checks are still outstanding.
+
+## Previous Mustang and river traffic checks, December 20, 2026
 
 The combined Windows source checks passed with 887 TypeScript roots and no diagnostics. The latest groups passed 67 companion tests, 154 vehicle, river, protocol, startup and menu tests, and 102 split-screen checks. These groups include earlier tests and replace the corresponding counts below.
 

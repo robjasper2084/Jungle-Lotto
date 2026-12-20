@@ -24,7 +24,7 @@ export function createRideSetup(screen:HTMLElement){
  }
  for(const id of driverChoices){
   const title=carNames[id];
-  const detail=isPatrol(id)?'B lights · N wail · Y yelp':'MacArthur Bridge · drive or sprint';
+  const detail=isPatrol(id)?(id==='patrol'?'Electric · 313':'Gas · 260517')+' · B lights · N wail · Y yelp':'MacArthur Bridge · drive or sprint';
   const card=document.createElement('label');card.dataset.road=id;
   card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32">'+vehicleIcons.cadillac+'</svg></span><strong>'+title+'</strong><small>'+detail+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);

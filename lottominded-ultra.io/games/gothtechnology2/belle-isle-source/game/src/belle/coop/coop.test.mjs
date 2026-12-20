@@ -15,7 +15,7 @@ test('quick keyboard actions survive between render frames without repeating or 
  b.keyDown('Period');assert.equal(b.read(new Set(),[]).interact,true);assert.equal(b.read(new Set(),[]).interact,false);
 });
 
-test('five heroes can use every supported vehicle, including both Cadillacs and both patrol cars',()=>{
+test('five heroes can use every supported vehicle, including both Cadillacs and both police Mustangs',()=>{
  assert.equal(RIDERS.length,5);assert.equal(VEHICLES.length,16);
  const patrol=VEHICLES.filter(v=>isPatrol(v.id));
  assert.deepEqual(patrol.map(v=>v.id),driverChoices.filter(isPatrol));

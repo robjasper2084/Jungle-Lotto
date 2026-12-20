@@ -1,4 +1,38 @@
 {
+  "mustangComparison20261220": {
+    "simulationHz": 120,
+    "displayRatesChecked": [
+      30,
+      60,
+      120
+    ],
+    "units": [
+      "mph",
+      "seconds"
+    ],
+    "electric": {
+      "id": "patrol",
+      "unit": 313,
+      "topMph": 100,
+      "zeroToSixty": 3.575,
+      "quarterMile": 12.5083
+    },
+    "gas": {
+      "id": "patrol-mustang",
+      "unit": 260517,
+      "topMph": 85,
+      "zeroToSixty": 5.175,
+      "quarterMile": 14.4833
+    },
+    "targetedReruns": {
+      "vehicleAndProtocol": 35,
+      "splitScreen": 70,
+      "autonomousTraffic": 16,
+      "typeScriptRoots": 887
+    },
+    "comparisonFrames": 408,
+    "environment": "Windows source tests and isolated software WebGL 2"
+  },
   "mustangAndRiverFleet20261220": {
     "platform": "Windows, Node 24.16.0, source tests and software WebGL 2",
     "typeScriptRoots": 887,

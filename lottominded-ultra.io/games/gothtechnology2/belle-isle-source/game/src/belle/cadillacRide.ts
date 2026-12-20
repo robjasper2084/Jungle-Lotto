@@ -108,7 +108,7 @@ export class CadillacRide {
       this.road=car(variant,true);this.body=this.road.root;model.add(this.body);
       if(occupants&&variant.startsWith('chrysler'))this.passenger=chryslerPassenger(this.body,occupants.dog);
       this.door=this.road.door;this.hubs=[];
-      this.sim=controller??new CarController(terrain,roadStart());
+      this.sim=controller??new CarController(terrain,roadStart(),variant);
       this.positionSeat('Driver');
       this.body.add(this.interiorEye,this.interiorAim);model.visible=false;
       return;
@@ -337,8 +337,9 @@ export class CadillacRide {
     if(next===this.seat)return;
     if(next==='Cabin'){
       if(isPatrol(this.variant)){
-        this.interiorEye.position.set(-.61,this.variant==='patrol-mustang'?1.11:1.17,.28);
-        this.interiorAim.position.set(.32,1.04,.10);
+        const gas=this.variant==='patrol-mustang';
+        this.interiorEye.position.set(-.61,gas?1.11:1.29,.28);
+        this.interiorAim.position.set(.32,gas?1.04:1.135,.10);
       }else if(this.road){
         this.interiorEye.position.set(.54,1.15,-.65);
         this.interiorAim.position.set(-.28,1.02,-.85);
@@ -351,7 +352,7 @@ export class CadillacRide {
       const [x,y,z]=this.variant==='patrol-mustang'
         ?next==='Driver'?[.43,1.166,.016]:next==='Passenger'?[-.43,1.16,.072]:[seat.chrysler[0],1.09,-.904]
         :isPatrol(this.variant)
-        ?next==='Driver'?[.43,1.234,.016]:next==='Passenger'?[-.43,1.22,.12]:[seat.chrysler[0],1.21,-.91]
+        ?next==='Driver'?[.43,1.389,.016]:next==='Passenger'?[-.43,1.37,.12]:[seat.chrysler[0],1.31,-.91]
         :this.road?seat.chrysler:seat.cadillac;
       this.interiorEye.position.set(x,y,z);
       this.interiorAim.position.set(x+Math.sin(seat.yaw),y-.14,z+Math.cos(seat.yaw));

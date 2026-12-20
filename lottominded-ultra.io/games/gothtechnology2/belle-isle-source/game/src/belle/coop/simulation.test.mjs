@@ -40,7 +40,7 @@ test('both Cadillac variants can drive independently, park, and remount',()=>{
  assert.equal(s.cars[0].pose.z,parked.z);
 });
 
-for(const type of ['patrol','patrol-mustang'])test(type+' can drive independently beside a second patrol car on the bridge',()=>{
+for(const type of ['patrol','patrol-mustang'])test(type+' can drive independently beside an electric Mustang on the bridge',()=>{
  const terrain=ground();terrain.bridge=()=>({active:true});
  const pair=new PairSimulation(terrain,manifest({vehicleId:type},{vehicleId:'patrol'}),{x:10,y:2,z:10,heading:0});
  const [one,two]=pair.cars;
@@ -55,6 +55,16 @@ for(const type of ['patrol','patrol-mustang'])test(type+' can drive independentl
  assert.deepEqual(pair.mounted,[true,false]);assert.equal(two.gear,'P');assert.equal(one.gear,'D');
  pair.advance(1/60,[command(),command({interact:true})]);
  assert.deepEqual(pair.mounted,[true,true]);assert.equal(two.gear,'D');
+});
+
+test('split-screen applies the faster electric tune to the vehicle regardless of player slot',()=>{
+ for(const ev of [0,1]){
+  const fleet=['patrol-mustang','patrol-mustang'];fleet[ev]='patrol';
+  const pair=sim({vehicleId:fleet[0]},{vehicleId:fleet[1]});
+  assert(pair.cars[ev].topSpeed>pair.cars[1-ev].topSpeed);
+  for(let i=0;i<60;i++)pair.advance(1/120,[command({throttle:1}),command({throttle:1})]);
+  assert(pair.cars[ev].pose.speed>pair.cars[1-ev].pose.speed);
+ }
 });
 
 test('a Cadillac crew can start when the current location has no safe land',()=>{

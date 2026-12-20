@@ -31,9 +31,9 @@ async function fixture(terrain?:ParkTerrain){
   else Reflect.deleteProperty(globalThis,'document');
  }
 }
-test('Detroit Police Charger is selectable and drives on the mapped start road',async()=>{
+test('Detroit Police Mustang Mach-E GT is selectable and drives on the mapped start road',async()=>{
  assert(roadId('patrol')&&driverChoices.includes('patrol'));
- assert.match(carNames.patrol,/Detroit Police Charger/);
+ assert.match(carNames.patrol,/Detroit Police Mustang Mach-E GT/);
  assert.deepEqual(normalizeRideChoice({vehicle:'patrol',camera:'fpp'}),{vehicle:'patrol',camera:'fpp'});
  const terrain=new ParkTerrain(JSON.parse(readFileSync('public/belle/map.json','utf8')));
  const ride=await fixture(terrain);
@@ -41,7 +41,7 @@ test('Detroit Police Charger is selectable and drives on the mapped start road',
   for(let i=0;i<120;i++)ride.update(1/60,{gas:1,brake:0,steer:0,handbrake:false},0,false);
   assert(ride.sim.pose.speed>2&&!ride.sim.collided);
   assert(ride.diagnostics().distanceM>2);
-  assert(ride.road!.root.name.includes('230841'));
+  assert(ride.road!.root.name.includes('Mach-E GT 313'));
   ride.start(true);
   assert(ride.fromStation&&ride.riding);
  }finally{ride.dispose();}
@@ -61,7 +61,7 @@ test('patrol steering, independent tire contact, steering arms and seated viewpo
   const shift=new T.Vector3();
   for(const [corner,name] of [[fl,'Front left'],[fr,'Front right'],[rl,'Rear left'],[rr,'Rear right']] as const){
    const position=get(name+' patrol wheel').getWorldPosition(shift);
-   assert(Math.abs(position.y-.355-corner.dy)<.0001,'wheel detached from level road during body roll');
+   assert(Math.abs(position.y-.365-corner.dy)<.0001,'wheel detached from level road during body roll');
   }
   for(let i=0;i<=120;i++){
    const steer=-.43+.86*i/120;
@@ -70,7 +70,7 @@ test('patrol steering, independent tire contact, steering arms and seated viewpo
     const arm=get('Forearm '+s),upper=get('Sleeve '+s);
     const wrist=shift.set(s*.175,.02,-.006).applyQuaternion(wheel.quaternion).add(wheel.position);
     assert(Math.abs(arm.position.distanceTo(wrist)-Math.hypot(.082,.152,.270))<1e-6);
-    assert(Math.abs(arm.position.distanceTo(upper.position)-Math.hypot(.065,.2,.174))<1e-6);
+    assert(Math.abs(arm.position.distanceTo(upper.position)-Math.hypot(.065,.313,.174))<1e-6);
    }
   }
   ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');

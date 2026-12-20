@@ -9,7 +9,7 @@ const sides=[-1,1];
 
 // One screen texture also supplies the instrument cluster and the smaller
 // radio head. Only change pixels when a nearby vehicle's readout changes.
-function patrolDisplays(b,suv,base,gt){
+function patrolDisplays(b,suv,base,ev,gt){
  const canvas=document.createElement('canvas');
  canvas.width=512;canvas.height=256;
  const c=canvas.getContext('2d');
@@ -36,8 +36,9 @@ function patrolDisplays(b,suv,base,gt){
   lastSpeed=mph;lastRoad=road;lastBlock=block;
   c.fillStyle='#071727';c.fillRect(0,0,512,256);
   c.fillStyle='#154477';c.fillRect(0,0,319,33);
-  text('DETROIT POLICE',11,23,18);text(gt?'260517':suv?'235026':'230841',240,22,15);
-  text(gt?'MUSTANG GT   /   TRAFFIC':'BELLE ISLE   /   FIELD UNIT',13,58,14,'#73a4bb');text(road.toUpperCase(),12,85,20);
+  text('DETROIT POLICE',11,23,18);text(gt?'260517':suv?'235026':'313',240,22,15);
+  const assignment=gt?'MUSTANG GT   /   TRAFFIC':ev&&v.gear?'MUSTANG MACH-E GT   /   EV':'BELLE ISLE   /   FIELD UNIT';
+  text(assignment,13,58,14,'#73a4bb');text(road.toUpperCase(),12,85,20);
   c.fillStyle='#102f45';c.fillRect(12,97,294,89);
   const project=p=>[28+p.x*.076,118+p.z*.041];
   c.beginPath();
@@ -68,7 +69,7 @@ function patrolDisplays(b,suv,base,gt){
  return {mesh,update};
 }
 
-export function patrolCabin(b,screenBatch,suv,base,H,batch,gt=false){
+export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false,gt=false){
  const trim=batch?.(),wheel=batch?.(),driver=batch?.(),face=batch?.(),limbs=[];
  const {box,grid,rail}=b;
  function pad(x,y,z,w,h,d,color,exponent=.42,tilt=0,n=12){
@@ -79,8 +80,8 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,gt=false){
   },color);
  }
  const seatY=base-(suv?.437:.515),head=H-(gt?.25:suv?.268:.219);
- box(0,.351,-.35,1.77,.116,2.73,rubber);
- box(0,base-.326,gt?.859:.946,1.74,.62,.114,rubber);
+ box(0,.351,-.35,gt?1.77:1.637,gt?.116:.103,gt?2.73:2.52,rubber);
+ box(0,base-.326,gt?.859:.946,gt?1.74:1.651,.62,.114,rubber);
  box(0,base-.16,-1.412,1.72,.266,.24,rubber);
  for(const s of sides){
   const x=s*.43;
@@ -96,22 +97,24 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,gt=false){
   }
   pad(x,head-.035,-.281,.15,.122,.079,vinyl);
   pad(x,head-(gt?.116:.051),-1.243,.143,.098,.071,vinyl);
-  const lining=(to,moving)=>{
-   b.route(to);
-   const strip=(x,y,z,w,h,d,tint)=>{
-    if(!batch||s<0)box(x,y,z,w,h,d,tint);
-    else{
-     const jamb=gt?fastback.jamb:-.07;
-     const rear=moving?jamb:z-d*.5,front=moving?(gt?fastback.hinge:z+d*.5):jamb;
-     box(x,y,(rear+front)*.5,w,h,front-rear,tint);
-    }
-   };
-   strip(s*(gt?.829:.856),base-.29,-.245,gt?.083:.103,.575,2.375,vinyl);
-   strip(s*.824,base-.07,-.225,.123,.045,2.227,rubber);
-   strip(s*.805,base-.091,-.225,.039,.009,2.227,metal);
+  // Split the lining at each model's B-pillar. The armrest and latch
+  // move with the front panel, while the rear quarter stays fixed.
+  const moving=trim&&s>0;
+  const strip=(x,y,z,w,h,d,tint)=>{
+   if(!moving)return box(x,y,z,w,h,d,tint);
+   const jamb=gt?fastback.jamb:-.07,rear=z-d*.5,front=gt?fastback.hinge:z+d*.5;
+   box(x,y,(rear+jamb)*.5,w,h,jamb-rear,tint);
+   trim.box(x,y,(jamb+front)*.5,w,h,front-jamb,tint);
   };
-  lining(null,false);
-  if(batch&&s>0)lining(trim,true);
+  if(gt){
+   strip(s*.829,base-.29,-.245,.083,.575,2.375,vinyl);
+   strip(s*.824,base-.07,-.225,.123,.045,2.227,rubber);
+  }else{
+   strip(s*.816,base-.294,-.247,.077,.53,2.247,vinyl);
+   strip(s*.804,base-.09,-.225,.093,.045,2.227,rubber);
+  }
+  strip(s*.805,base-.091,-.225,.039,.009,2.227,metal);
+  if(moving)b.route(trim);
   box(s*.787,base-.216,.094,.058,.042,.348,leather);
   box(s*.798,base-.137,.235,.041,.025,.115,metal);
   b.route();
@@ -175,8 +178,8 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,gt=false){
  box(0,mirrorY+.051,mirrorZ+.016,.017,.085,.017,vinyl);
  if(batch){
   rail([[0,mirrorY+.062,mirrorZ+.016],[0,H-.067,gt?.073:.238]],.011,rubber);
-  box(0,base-.054,gt?.813:1.02,1.76,.109,gt?.16:.245,rubber);
-  for(const s of sides)box(.864*s,base-.121,gt?.854:.905,.104,.188,gt?.096:.285,vinyl);
+  box(0,base-.054,gt?.813:1.02,gt?1.76:1.651,.109,gt?.16:.235,rubber);
+  for(const s of sides)box(s*(gt?.864:.814),base-.121,gt?.854:.969,gt?.104:.076,.188,gt?.096:.141,vinyl);
  }
  // Driver sits behind the rim with elbows bent and hands at 9 and 3.
  b.route(driver);
@@ -216,7 +219,7 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,gt=false){
  rail([[.645,head-.17,.09],[.24,seatY+.103,.155]],.024,0x0b121a);
  const shell=new T.Mesh(b.finish(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.65}));
  shell.name='Patrol cabin • driver, seating, dashboard and console';
- const screens=patrolDisplays(screenBatch,suv,base,gt);
+ const screens=patrolDisplays(screenBatch,suv,base,ev,gt);
  if(!batch)return {shell,...screens};
  const part=(source,name,origin=new T.Vector3())=>{
   const g=source.finish().translate(-origin.x,-origin.y,-origin.z);
@@ -238,7 +241,8 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,gt=false){
    wrist.copy(grip).applyQuaternion(rim.quaternion).add(hub);
    const span=along.subVectors(wrist,a).length();along.normalize();
    const reach=(length*length+span*span-fore*fore)/(2*span);
-   pole.set(.49*s,-1,-.24);pole.addScaledVector(along,-pole.dot(along)).normalize();
+   // Leave room for the dispatch unit inboard and the door pull outboard.
+   pole.set(gt?.49*s:s>0?.25:-.02,-1,-.24);pole.addScaledVector(along,-pole.dot(along)).normalize();
    bottom.position.copy(a).addScaledVector(along,reach).addScaledVector(pole,Math.sqrt(Math.max(0,length*length-reach*reach)));
    top.quaternion.setFromUnitVectors(u,dir.subVectors(bottom.position,a).normalize());
    bottom.quaternion.setFromUnitVectors(v,dir.subVectors(wrist,bottom.position).normalize());
