@@ -43,6 +43,12 @@ export function instrumentWarmup(source){
  if(colors.length!==1||colors[0].count!==1)throw Error('Diagnostic color preparation call must occur once in one recognized shape');
  const colorCall=colors[0].call;
  source=once(source,'else '+colorCall+';','else warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>'+colorCall.replace('launchView)','launchView!)')+',launchView);');
+ // Observe the constructor and the existing bind separately. Binding can
+ // submit framebuffer/attachment allocations; neither CPU timing proves retirement.
+ source=once(source,'const target=light?new WebGLRenderTarget(1,1):undefined;',
+  'const target=light?warmupDiagnostic.measure("scratchTargetCreate",()=>new WebGLRenderTarget(1,1)):undefined;');
+ source=once(source,'renderer.setRenderTarget(target);',
+  'warmupDiagnostic.measure("scratchTargetBind",()=>renderer.setRenderTarget(target));');
  source=once(source,'renderer.setRenderTarget(previousTarget,cube,mip);','warmupDiagnostic.measure("restoreRenderTarget",()=>renderer.setRenderTarget(previousTarget,cube,mip));');
  source=once(source,'target?.dispose();','warmupDiagnostic.measure("disposeScratchTarget",()=>target?.dispose());');
  source=observeOne(source,['',',receipt.programs'].map(extra=>{
@@ -105,6 +111,31 @@ export function instrumentMain(source){
  if(starts.length!==1)throw Error('Unrecognized diagnostic prepareView source anchor');
  const begin=starts[0];
  source=once(source,begin,begin.slice(0,-1)+'warmupDiagnostic.capture([renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot],async()=>{');
+ const berth='else await world.prepareNearbyBerths(x,z,view);';
+ source=once(source,berth,berth);
+ const berthObserved='else await warmupDiagnostic.measureAsync("nearbyBerths",()=>world.prepareNearbyBerths(x,z,view));';
+ // Historical source loads the nearby berths directly in the selected view.
+ // Current source completes both asset loaders before acquiring its GPU lane.
+ const legacyBerth=berth+'\n     if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);';
+ const queuedBerth=berth+'\n     await world.prepareDetroitArt(x,z,view);\n    }\n    await world.prepareScene(async()=>{';
+ const art='await world.prepareDetroitArt(x,z,view);';
+ if(source.includes(queuedBerth))source=once(source,art,art);
+ else if(source.includes(art))throw Error('Unrecognized diagnostic art preparation anchor');
+ source=observeOne(source,[
+  [legacyBerth,legacyBerth.replace(berth,berthObserved)],
+  [queuedBerth,queuedBerth.replace(berth,berthObserved).replace('await world.prepareDetroitArt(x,z,view);',
+   'await warmupDiagnostic.measureAsync("detroitArt",()=>world.prepareDetroitArt(x,z,view));')],
+ ]);
+ source=once(source,'if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);',
+  'if(primeGameplay)warmupDiagnostic.measure("displayedWaterSelection",()=>prepareDisplayedWaterFrame(scene,view,clock));');
+ // Only the original covered software OneWheel path owns the renderer during
+ // this asynchronous stage. Other rides and native devices remain unchanged.
+ const heldCamera='  if(holdWheelPreview)scenePreparing=true;\n  try{await photo?.prepareCarriedCamera(renderer,camera);}' +
+  '\n  finally{if(holdWheelPreview){scenePreparing=wasPreparing;resetFrameClock=true;}}';
+ source=once(source,'const holdWheelPreview=softwareStartup&&!choice.water&&choice.vehicle===\'onewheel\'&&!active&&!vr?.active;',
+  'const holdWheelPreview=softwareStartup&&!choice.water&&choice.vehicle===\'onewheel\'&&!active&&!vr?.active;');
+ source=once(source,heldCamera,heldCamera.replace('try{await photo?.prepareCarriedCamera(renderer,camera);}',
+  'try{if(holdWheelPreview)await warmupDiagnostic.capture([renderer,scene,hero.root,core.current.x,core.current.z,camera,false,false],()=>photo?.prepareCarriedCamera(renderer,camera),"carriedCamera");else await photo?.prepareCarriedCamera(renderer,camera);}'));
  source=once(source,'world.update(clock,x,z,view,false,false);',
   'warmupDiagnostic.measure("viewSelectionAndReflection",()=>world.update(clock,x,z,view,false,false),view);');
  source=once(source,'   };\n   const warmApproach=warmCrossing&&appleMetal;',
@@ -161,7 +192,7 @@ export async function prepare(directory,expected){
   return {path,original:content,transformed:transform(content)};
  }));
  const provenance={diagnosticOnly:true,releaseAcceptance:false,sourceHead:head,
-  scope:'Guarded source transforms in an isolated worktree, including existing early native bridge prepass when present. Original graphics, simulation, bridge policy and completion deadlines retained. Texture attribution uses CPU material ownership and native upload forwarding. Instrumentation adds CPU overhead.',
+  scope:'Guarded source transforms in an isolated worktree, including existing early native bridge prepass when present, covered software carried-camera preparation and scratch target requests. Original graphics, simulation, bridge policy and completion deadlines retained. Texture attribution uses CPU material ownership and native upload forwarding. Instrumentation adds CPU overhead.',
   files:originals.map(({path,original,transformed})=>({path,originalSha256:digest(original),transformedSha256:digest(transformed)})),
   depthPreparationView:originals[0].original.includes('renderer.render(scene,launchView??camera);')?'launchView??camera':'camera',
   authoringHead:execFileSync('git',['-C',resolve(import.meta.dirname,'..'),'rev-parse','HEAD'],{encoding:'utf8'}).trim(),
