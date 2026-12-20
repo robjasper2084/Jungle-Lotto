@@ -1,5 +1,6 @@
 # Isolated verification only. This workflow does not deploy or certify physical devices.
-# Trigger once, when this file is committed after the candidate repairs are saved.
+# Re-run exact verification after restoring the historical source/test-runner projections.
+# The original ride drivers, thresholds, graphics and proof receipts remain unchanged.
 name: Belle Isle isolated optimization verification
 
 on:

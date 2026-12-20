@@ -218,16 +218,24 @@ test('only the declared evidence reader and verifier selection change in the act
   assert(source.includes(from));assert.throws(()=>assert.equal(hash(originalHarnessProjection(source.replace(from,to))),'b90add2c8244c2d3b829ce993443a0753a68dd6b0fe59668fccbe5f728241eea'));
  }
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
- // Project out the registered hover test while still hashing the original
- // runner, including all of its landmark evidence checks.
+ // Project out only explicitly registered additive tests while still hashing
+ // the original runner, including every original landmark evidence check.
  const additions=[
   ",'scripts/staged-landmark-walk-contact-identity.test.mjs'",
   ",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",
   ",'src/belle/hoverThrustProfile.test.ts'",
+  ",'src/belle/macArthurSpanGroups.test.mjs'",
+  ",'src/belle/spanMirror.test.mjs'",
  ];
  let originalRunner=projectRecoveryRunner(runner);
  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
+ for(const added of additions.slice(-2)){
+  const reverse=current=>{let result=projectRecoveryRunner(current);for(const entry of additions){assert.equal(result.split(entry).length-1,1);result=result.replace(entry,'');}return result;};
+  assert.throws(()=>reverse(runner.replace(added,'')));
+  assert.throws(()=>reverse(runner.replace(added,added+added)));
+  assert.throws(()=>reverse(runner.replace(added,added.replace('.test.mjs','.other.mjs'))));
+ }
 });
 
 test('additive UUID registrations cannot hide changed, missing or duplicated original runner entries',async()=>{

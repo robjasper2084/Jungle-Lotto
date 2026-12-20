@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "src/belle/sharedGeometryBuffers.ts": {
+      "integratedBlob": "a6835a82b82ed4f2552bc660f7abb382c7418f26",
+      "previousBlob": "c9de8b9170f394ec996949156ca47d3ec3fc2928",
+      "edits": [
+        {
+          "offset": 26656,
+          "length": 264,
+          "currentText": "    // Entries are published only after traversal. Count the exact successfully\n    // grouped candidates, including peers later rejected by page construction.\n    // This replaces a full map traversal and temporary array for every mesh.\n    let groupedEntries=0;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 27057,
+          "length": 90,
+          "currentText": "      if (entries.length+groupedEntries>=limits.entries) {reject('entry-budget');return;}\n",
+          "previousText": "      if (entries.length+[...groups.values()].reduce((n,g)=>n+g.length,0)>=limits.entries) {reject('entry-budget');return;}\n"
+        },
+        {
+          "offset": 27350,
+          "length": 26,
+          "currentText": "        groupedEntries++;\n",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}

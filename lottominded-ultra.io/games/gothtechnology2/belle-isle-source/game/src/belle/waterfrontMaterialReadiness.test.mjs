@@ -18,7 +18,8 @@ import woodland from '../../scripts/woodland-source-projection-20261212.json' wi
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
 import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
-import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
+import {reviewedExplorationSource,reviewedIpadStartupSource,reviewedLosslessGeometrySource} from './productionSourceProjection.test-support.ts';
+import losslessGeometry from '../../scripts/lossless-geometry-source-projection-20261219.json' with {type:'json'};
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -384,6 +385,33 @@ test('autonomous additions reconstruct exact original world and reject every unp
   assert.notEqual(collisionSourceBlob(candidate),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
   assert.throws(()=>mergedParentSource('src/belle/world.ts',candidate,'main'),/Exact reviewed merged source/);
  }
+});
+
+test('lossless grouped-entry accounting reconstructs the exact reviewed production source and rejects unknown bytes',async()=>{
+ const file='src/belle/sharedGeometryBuffers.ts',pin=losslessGeometry.inputs[file];
+ const current=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(current);
+ assert.equal(pin.integratedBlob,'a6835a82b82ed4f2552bc660f7abb382c7418f26');
+ assert.equal(pin.previousBlob,'c9de8b9170f394ec996949156ca47d3ec3fc2928');
+ assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob);
+ assert.equal(collisionSourceBlob(current),pin.integratedBlob);
+ let cursor=0;const sections=[];
+ for(const edit of pin.edits){
+  assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>0&&edit.offset>=cursor&&edit.offset+edit.length<=current.length);
+  assert.deepEqual(current.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText));
+  sections.push(current.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+ }
+ sections.push(current.subarray(cursor));const restored=Buffer.concat(sections);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(reviewedLosslessGeometrySource(file,current),restored);
+ assert.deepEqual(reviewedLosslessGeometrySource(file,restored),restored);
+ for(const offset of [0,...pin.edits.flatMap(e=>[e.offset,e.offset+e.length-1]),current.length-1]){
+  const mutated=Buffer.from(current);mutated[offset]^=1;
+  assert.deepEqual(reviewedLosslessGeometrySource(file,mutated),mutated);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated);
+ }
+ const extra=Buffer.concat([current,Buffer.from('\n')]);
+ assert.deepEqual(reviewedLosslessGeometrySource(file,extra),extra);
+ assert.deepEqual(current,original);
 });
 
 test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{

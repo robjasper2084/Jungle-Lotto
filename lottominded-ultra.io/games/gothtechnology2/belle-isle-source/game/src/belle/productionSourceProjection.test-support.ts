@@ -14,6 +14,7 @@ import shore from '../../scripts/shore-source-projection-20261212.json' with {ty
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
+import losslessGeometry from '../../scripts/lossless-geometry-source-projection-20261219.json' with {type:'json'};
 type Projection={integratedBlob:string;previousBlob:string;edits:{offset:number;length:number;currentText:string;previousText:string}[]};
 const inputs:Readonly<Partial<Record<string,Projection>>>={...fixture.inputs,...landmarkFlight.inputs};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
@@ -37,8 +38,12 @@ const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
 const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
 const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
+const losslessGeometryInputs:Readonly<Partial<Record<string,Projection>>>=losslessGeometry.inputs;
+export function reviewedLosslessGeometrySource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,losslessGeometryInputs[file]);
+}
 export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,reviewedUltraWorldSource(file,bytes),ipadStartupInputs[file]);
+ return reverseExact(file,reviewedUltraWorldSource(file,reviewedLosslessGeometrySource(file,bytes)),ipadStartupInputs[file]);
 }
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);
