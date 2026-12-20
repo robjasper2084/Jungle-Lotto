@@ -1,0 +1,392 @@
+name: Belle Isle tablet traffic verification
+
+on:
+  pull_request:
+    paths:
+      - '.github/belle-planar-program-proof/**'
+      - '.github/workflows/belle-planar-program-proof.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-isolated-metal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-game-pair:
+    name: Build and verify tablet traffic candidate
+    if: github.run_attempt == 1 && github.event.pull_request.number == 460 && github.event.before == '9052f90bc5c0440501712af1994badbf6c50fab7'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GAME_DIR: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+      CHECKED_REVISION: c6f148fce3c44b8645cb9bb0a20efc7527876645
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKED_REVISION }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify base and apply only the traffic fix and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p lab
+          test "$(git rev-parse HEAD)" = "$CHECKED_REVISION"
+          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = a9b044589ff6e4d0e4a57072333da410c0df7a89
+          node <<'PATCH'
+          require('node:fs').writeFileSync('lab/iPad_Traffic_Warmup.patch',"diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts\nindex a9b044589ff6e4d0e4a57072333da410c0df7a89..5ca585dde31a6adfd225a82f0727a10e8e5f996f 100644\n--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts\n+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts\n@@ -536,6 +536,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen\n       // without advancing the simulation or changing the chosen quality.\n       if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);\n       world.update(clock,x,z,view,false,false);\n+      // The selector can change Automatic to High after the loading views.\n+      // Use the retained police and civilian exteriors with the launch lights,\n+      // even when the road pool has hidden them again at the rider's spawn.\n+      if(primeGameplay&&appleTablet&&rider===hero.root&&!fullLaunchDraw&&graphics.value==='high'){\n+       const roadExteriors=[...new Set(bridgeChryslerExteriors(scene))];\n+       if(roadExteriors.length)await warmTrafficPrograms(renderer,roadExteriors,view,scene,true);\n+      }\n       if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){\n        sceneWarmup.primeIsland();\n        const [jetson,cadillac,hoodie]=await Promise.all([\ndiff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/iPadRoadLaunch.test.mjs b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/iPadRoadLaunch.test.mjs\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..37be9ed4e64c5cde8bf329a62ad115ac2abca4c7\n--- /dev/null\n+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/iPadRoadLaunch.test.mjs\n@@ -0,0 +1,76 @@\n+import assert from 'node:assert/strict';\n+import {test} from 'node:test';\n+import {readFileSync} from 'node:fs';\n+import {Group,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SpotLight} from 'three';\n+import {bridgeChryslerExteriors} from './bridgeTrafficDraws.ts';\n+import {warmTrafficPrograms} from './sceneWarmup.ts';\n+\n+// Exercise the exact launch block with the real fleet selector, warmup root,\n+// native program verifier and an instrumented renderer. Do not import the UI.\n+const source=readFileSync(new URL('./main.ts',import.meta.url),'utf8');\n+const start='      world.update(clock,x,z,view,false,false);';\n+const end='      if(boatClubWarmup&&x===boatClubWarmup.x';\n+assert.equal(source.split(start).length,2);\n+const begin=source.indexOf(start)+start.length;\n+assert(source.indexOf(end,begin)>begin);\n+const block=source.slice(begin,source.indexOf(end,begin));\n+const launch=new (Object.getPrototypeOf(async function(){}).constructor)(\n+ 'primeGameplay','appleTablet','rider','hero','fullLaunchDraw','graphics','scene','renderer','view',\n+ 'bridgeChryslerExteriors','warmTrafficPrograms',block);\n+\n+function fixture(spots=1){\n+ const scene=new Scene(),view=new PerspectiveCamera(),hero={root:new Group()};\n+ const fleet=['dpd-mach-e body','Chrysler 2010 300S · Onyx Black exterior'].map(name=>{\n+  const root=new Group(),exterior=new Mesh(undefined,new MeshStandardMaterial());\n+  exterior.name=name;root.visible=false;root.add(exterior);scene.add(root);return {model:{root,exterior}};\n+ });\n+ scene.userData.roadFleetEnabled=true;\n+ scene.userData.roadFleetVehicles=[...fleet,fleet[0],{patrol:true},{}];\n+ for(let i=0;i<spots;i++)scene.add(new SpotLight());\n+ const calls=[],info={programs:[]};\n+ const flags={linked:true,lost:false};\n+ const gl={LINK_STATUS:0x8b82,isContextLost:()=>flags.lost,getExtension:()=>null,\n+  flush(){calls.push('flush');},getProgramParameter(h,k){assert.equal(k,this.LINK_STATUS);calls.push('link:'+h.id);return flags.linked;}};\n+ const renderer={info,getContext:()=>gl,compile(batch,camera,lighting){\n+  assert.equal(camera,view);assert.equal(lighting,scene);\n+  const visible=[];lighting.traverseVisible(o=>{if(o.isSpotLight&&o.layers.test(view.layers))visible.push(o);});\n+  assert.equal(visible.length,spots);\n+  batch.traverse(o=>{calls.push(o);if(!info.programs.some(p=>p.mesh===o)){\n+   const id=info.programs.length;info.programs.push({mesh:o,program:{id},getUniforms(){calls.push('reflect:'+id);}});\n+  }});\n+ }};\n+ const run=({prime=true,tablet=true,rider=hero.root,full=false,quality='high'}={})=>\n+  launch(prime,tablet,rider,hero,full,{value:quality},scene,renderer,view,bridgeChryslerExteriors,warmTrafficPrograms);\n+ return {run,calls,flags,scene,info,fleet};\n+}\n+for(const spots of [1,5])test('prepare retained exterior handles with '+spots+' live spotlights after quality selection',async()=>{\n+ const {run,calls,fleet,scene}=fixture(spots);\n+ const meshes=fleet.map(v=>v.model.exterior),children=[...scene.children];\n+ await run({prime:false,full:true,quality:'automatic'});assert.deepEqual(calls,[]);\n+ await run();\n+ assert.deepEqual(calls,[...meshes,'flush','link:0','reflect:0','link:1','reflect:1']);\n+ assert.deepEqual(scene.children,children);\n+ for(const {model} of fleet){assert.equal(model.root.visible,false);assert.equal(model.exterior.parent,model.root);}\n+ // Cached handles are still submitted for variant selection. Native status\n+ // and reflection work is not repeated for already verified handles.\n+ calls.length=0;await run();assert.deepEqual(calls,meshes);\n+});\n+test('preserve unrelated paths, including full-screen views and other quality choices',async()=>{\n+ const {run,calls}=fixture();\n+ for(const options of [{prime:false},{tablet:false},{rider:new Group()},{full:true},{quality:'smooth'},{quality:'automatic'},{quality:'ultra'}])await run(options);\n+ assert.deepEqual(calls,[]);\n+});\n+test('disabled or still-loading traffic cannot trigger shader preparation',async()=>{\n+ const {run,scene,calls}=fixture();\n+ scene.userData.roadFleetEnabled=false;await run();\n+ scene.userData.roadFleetEnabled=true;scene.userData.roadFleetVehicles=[{}, {patrol:true}];await run();\n+ assert.deepEqual(calls,[]);\n+});\n+test('a failed link blocks the handoff',async()=>{\n+ const {run,flags}=fixture();flags.linked=false;\n+ await assert.rejects(run(),/failed to link/);\n+});\n+test('a lost context cannot satisfy readiness',async()=>{\n+ const {run,flags}=fixture();flags.lost=true;\n+ await assert.rejects(run(),/context lost/i);\n+});\n");
+          PATCH
+          test "$(git hash-object lab/iPad_Traffic_Warmup.patch)" = 5b4422a6d228d828e0788eeb87ff33a6e293e9af
+          git apply --check --whitespace=error lab/iPad_Traffic_Warmup.patch
+          git apply --whitespace=error lab/iPad_Traffic_Warmup.patch
+          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = 5ca585dde31a6adfd225a82f0727a10e8e5f996f
+      - name: Check types and traffic contracts and build without instrumentation
+        shell: bash
+        working-directory: ${{ env.GAME_DIR }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run check
+          node --test src/belle/iPadRoadLaunch.test.mjs src/belle/bridgeTrafficDraws.test.mjs src/belle/berthLampView.test.ts src/belle/sceneWarmup.test.ts src/belle/sceneWarmupRecovery.test.ts src/belle/rideShadowWarmup.test.ts src/belle/rideProfileStats.test.ts src/belle/rideProfileSubmission.test.ts
+          GITHUB_SHA="$CHECKED_REVISION" BELLE_PAGES_DISTRICT_ASSETS=1 npm run build
+          mv dist "$GITHUB_WORKSPACE/original-dist"
+      - name: Build isolated tablet diagnostic and verify runtime assets
+        shell: bash
+        working-directory: ${{ env.GAME_DIR }}
+        run: |
+          set -euo pipefail
+          cat > "$GITHUB_WORKSPACE/lab/prepare.cjs" <<'PREP'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const file='src/belle/main.ts';
+          let source=fs.readFileSync(file,'utf8');
+          const edit=(needle,body)=>{
+           assert.equal(source.split(needle).length,2,needle);
+           source=source.replace(needle,()=>body);
+          };
+          // Diagnostic adapters are separate from the checked runtime diff.
+          const ipad="const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');";
+          edit(ipad,`const lab=(window as any).__trafficLab;
+          const simulateTablet=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).get('tabletProbe')==='1'&&matchMedia('(pointer:coarse)').matches;
+          const ipad=simulateTablet||(navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel'));`);
+          edit("const appleMetal=nativeAppleMetalRenderer(gpuName);","const appleMetal=!simulateTablet&&nativeAppleMetalRenderer(gpuName);");
+          edit("const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';","const appleTouchGpu=aaDevice.coarsePointer&&(simulateTablet||gpuName==='Apple GPU');");
+          edit('const appleTablet=ipad&&appleTouchGpu;',`const appleTablet=ipad&&appleTouchGpu;
+           if(lab)lab.route={gpuName,appleTablet,appleMetal,simulateTablet,coarsePointer:aaDevice.coarsePointer};`);
+          edit("build:createRideProfileBuildReader(mode)", "build:lab?()=>({status:'available',source:'isolated traffic test',marker:lab.meta}):createRideProfileBuildReader(mode)");
+          const job='if(roadExteriors.length)await warmTrafficPrograms(renderer,roadExteriors,view,scene,true);';
+          edit(job,`const at=performance.now(),lights:string[]=[];
+                 scene.traverseVisible(obj=>{if((obj as any).isSpotLight&&obj.layers.test(view.layers))lights.push(obj.name||String(obj.id));});
+                 const receipt={quality:graphics.value,lights,models:roadExteriors.map(m=>m.name),before:renderer.info.programs?.length,after:0,done:false,elapsed:0};
+                 lab?.receipts.push(receipt);
+                 try{${job}
+                  receipt.done=true;
+                 }finally{receipt.elapsed=performance.now()-at;receipt.after=renderer.info.programs?.length??0;}`);
+          const warn="console.warn('Selected ride preparation failed',error);";
+          edit(warn,`if(lab){lab.rideError={message:String(error),phase:(window as any).__belleStartupProfile?.()?.currentPhase,stack:String((error as any)?.stack||'').slice(-1700),lost:gameGl.isContextLost()};}
+          ${warn}`);
+          const river='if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();';
+          edit(river,`if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle))){if(lab)lab.deferredRiver='pending';await ensureRiverOptics();if(lab)lab.deferredRiver='ready';}`);
+          fs.writeFileSync(file,source);
+          const build='vite.config.ts';
+          const vite=fs.readFileSync(build,'utf8');
+          assert(vite.includes("build:{outDir:'dist'"));
+          fs.writeFileSync(build,vite.replace("build:{outDir:'dist'", "build:{modulePreload:false,outDir:'dist'"));
+          PREP
+          node "$GITHUB_WORKSPACE/lab/prepare.cjs"
+          GITHUB_SHA="$CHECKED_REVISION" BELLE_PAGES_DISTRICT_ASSETS=1 npm run build
+          node --input-type=module <<'PACK'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import {gzipSync} from 'node:zlib';
+          const base=process.env.GITHUB_WORKSPACE,lab=base+'/lab/',original=base+'/original-dist/';
+          const sha=value=>createHash('sha256').update(value).digest('hex');
+          const patchSha256=sha(fs.readFileSync(lab+'iPad_Traffic_Warmup.patch'));
+          assert.equal(patchSha256,'467359ed96b7852de65028756d184667affca0323cf7343b88a07147e0fbff94');
+          const inventory=fs.readFileSync('dist/asset-manifest.json','utf8');
+          assert.equal(inventory,fs.readFileSync(original+'asset-manifest.json','utf8'));
+          const assets=JSON.parse(inventory);
+          assert(assets.length>200);
+          for(const name of assets){
+           assert(!name.startsWith('/')&&!name.includes('..'));
+           assert.equal(sha(fs.readFileSync('dist/'+name)),sha(fs.readFileSync(original+name)),name);
+          }
+          const html=fs.readFileSync('dist/index.html','utf8'),files={};
+          for(const name of fs.readdirSync('dist/assets',{recursive:true}).sort()){
+           if(/\.(?:m?js|css)$/.test(name))files['assets/'+name]=fs.readFileSync('dist/assets/'+name,'utf8');
+          }
+          assert(Object.keys(files).some(k=>k.endsWith('.css')));
+          assert(Object.keys(files).some(k=>k.endsWith('.js')));
+          const meta={version:1,repository:'robjasper2084/Jungle-Lotto',candidate:'ipad-traffic-460',sourceState:'base-plus-verified-patch',patchSha256,commit:process.env.CHECKED_REVISION,baseCommit:process.env.CHECKED_REVISION,buildId:'traffic-460-'+process.env.GITHUB_RUN_ID,builtAt:new Date().toISOString(),indexSha256:sha(html),assetManifestSha256:sha(inventory)};
+          const buffer=gzipSync(Buffer.from(JSON.stringify({html,files,meta})),{level:9});
+          fs.writeFileSync(lab+'traffic.json.gz',buffer);
+          const info={sha256:sha(buffer),compressed:buffer.length,html:html.length,modules:Object.keys(files).length,unchangedAssets:assets.length,meta};
+          fs.writeFileSync(lab+'payload.json',JSON.stringify(info,null,2));
+          console.log('LAB_PACK '+JSON.stringify(info));
+          PACK
+      - name: Assemble private test bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > lab/loader.js <<'LOADER'
+          (payload)=>{
+           const required=(value,why)=>{if(!value)throw new Error('Belle Isle test: '+why);};
+           const base=new URL('./',location.href);
+           const hosted='https://robjasper2084.github.io/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/arcade/belle-isle-explorer/';
+           required(window===window.top&&!window.__trafficLab,'expected a fresh test tab');
+           required((base.href===hosted||(base.hostname==='127.0.0.1'&&['http:','https:'].includes(base.protocol)))&&
+            location.pathname===base.pathname+'asset-manifest.json','unexpected origin or path');
+           required(typeof HTMLScriptElement.supports==='function'&&HTMLScriptElement.supports('importmap'),'import maps unavailable');
+           required(document.head&&document.body&&!document.querySelector('script[type="module"],script[type="importmap"],base'),'unexpected document');
+           required(payload&&typeof payload.html==='string'&&payload.files&&typeof payload.files==='object'&&
+            !Array.isArray(payload.files)&&payload.meta&&typeof payload.meta==='object','missing HTML, modules or metadata');
+           const files=payload.files,keys=Object.keys(files);
+           const valid=/^assets\/(?:[a-zA-Z0-9_@+.-]+\/)*[a-zA-Z0-9_@+.-]+\.(?:m?js|css)$/;
+           for(const key of keys)required(valid.test(key)&&new URL(key,base).href===base.href+key&&
+            typeof files[key]==='string'&&files[key].length>0,'invalid packaged asset');
+           function resolve(name,relative,kind){
+            const url=new URL(name,relative);
+            required(url.href.startsWith(base.href),'module or stylesheet is not local');
+            const path=url.href.slice(base.href.length);
+            required(Object.hasOwn(files,path)&&kind.test(path),'missing packaged '+path.slice(0,110));
+            return path;
+           }
+           const parsed=new DOMParser().parseFromString(payload.html,'text/html');
+           required(!parsed.querySelector('base,iframe,object,embed,meta[http-equiv]'),'unexpected active markup');
+           const scripts=[...parsed.querySelectorAll('script')];
+           required(scripts.length===1&&scripts[0].type==='module'&&scripts[0].hasAttribute('src'),'expected one bundled entry module');
+           const entry=resolve(scripts[0].getAttribute('src'),base,/\.m?js$/);
+           scripts[0].remove();
+           for(const item of parsed.querySelectorAll('*'))for(const attr of item.attributes)
+            required(!/^on/i.test(attr.name)&&!/^\s*javascript:/i.test(attr.value),'unexpected inline code');
+           let styleCount=0;
+           for(const link of parsed.querySelectorAll('link')){
+            const rel=link.rel.toLowerCase();
+            if(rel==='modulepreload'||link.getAttribute('as')==='script'){link.remove();continue;}
+            const url=new URL(link.getAttribute('href'),base);
+            required(url.href.startsWith(base.href),'unexpected external link');
+            if(rel!=='stylesheet'){
+             required(['icon','preload','apple-touch-icon'].includes(rel),'unexpected link type');
+             continue;
+            }
+            const css=files[resolve(url.href,base,/\.css$/)];
+            required(!/@import\b/i.test(css),'unbundled CSS import');
+            const style=parsed.createElement('style');
+            if(link.media)style.media=link.media;
+            style.textContent=css.replace(/url\(\s*(["']?)([^"'()]+?)\1\s*\)/gi,(all,_q,reference)=>{
+             if(/^(data:|#)/i.test(reference))return all;
+             const asset=new URL(reference,url);
+             required(asset.href.startsWith(base.href),'unexpected CSS asset');
+             return 'url('+JSON.stringify(asset.href)+')';
+            });
+            link.replaceWith(style);styleCount++;
+           }
+           // All Vite modules are known before any execute, including cyclic dependencies.
+           const prefix='belle-lab/',sources=new Map(),imports=Object.create(null);
+           for(const key of keys.filter(k=>/\.m?js$/.test(k))){
+            const self=new URL(key,base);
+            const source=files[key].replace(/(\b(?:from\s*|import\s*(?:\(\s*)?))(["'])(\.{1,2}\/[^"'\s]+?\.m?js)\2/g,
+             (_all,start,q,name)=>start+q+prefix+resolve(name,self,/\.m?js$/)+q)
+             .replace(/\bimport\.meta\.url\b/g,()=>JSON.stringify(self.href));
+            sources.set(key,source);
+           }
+           const lab=window.__trafficLab={meta:payload.meta,errors:[],receipts:[]};
+           const record=reason=>{if(lab.errors.length<12)lab.errors.push(reason);};
+           const revoke=()=>{for(const u of Object.values(imports))URL.revokeObjectURL(u);};
+           try{
+            for(const [key,source] of sources)imports[prefix+key]=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+            required(imports[prefix+entry]&&Object.keys(imports).length===sources.size,'incomplete module map');
+            const map=document.createElement('script');
+            map.type='importmap';map.textContent=JSON.stringify({imports});
+            map.onerror=()=>record('Import map rejected');
+            const main=document.createElement('script');
+            main.type='module';main.src=imports[prefix+entry];
+            main.onerror=()=>record('Entry module failed');
+            const adopt=(target,original)=>{
+             for(const attr of [...target.attributes])target.removeAttribute(attr.name);
+             for(const attr of original.attributes)target.setAttribute(attr.name,attr.value);
+            };
+            adopt(document.documentElement,parsed.documentElement);
+            adopt(document.head,parsed.head);adopt(document.body,parsed.body);
+            document.head.replaceChildren(...parsed.head.childNodes,map);
+            document.body.replaceChildren(...parsed.body.childNodes);
+            window.addEventListener('pagehide',e=>{if(!e.persisted)revoke();});
+            document.body.append(main);
+            return {moduleCount:sources.size,styleCount,entry};
+           }catch(error){revoke();record('Module setup failed');throw error;}
+          }
+          LOADER
+          cat > lab/ride.mjs <<'RIDE'
+          import {createRequire} from 'node:module';
+          import {mkdir,writeFile,readFile} from 'node:fs/promises';
+          import {resolve} from 'node:path';
+          import {gunzipSync} from 'node:zlib';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import {createCoopStaticServer} from './coop-static-server.mjs';
+          const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
+          const {chromium}=require('@playwright/test');
+          const dir=resolve(process.env.GITHUB_WORKSPACE,'lab'),output=resolve(game,'output/traffic');
+          await mkdir(output,{recursive:true});
+          const compressed=await readFile(resolve(dir,'traffic.json.gz'));
+          const input=JSON.parse(gunzipSync(compressed));
+          const proof={hardware:'Hosted Chrome on Apple Metal, tablet route selected for this diagnostic. Not physical iPad results.',sha256:createHash('sha256').update(compressed).digest('hex'),errors:[],warnings:[],failures:[],canceledMedia:0,summary:{},releaseApproved:false};
+          const server=createCoopStaticServer(resolve(game,'dist'));
+          await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+          let browser,page;
+          const begin=Date.now();
+          const click=selector=>page.locator(selector).evaluate(e=>e.click());
+          const phase=label=>{proof.stage=label;console.log('LAB_STAGE '+label);};
+          const wait=async(callback,timeout=180000)=>{const handle=await page.waitForFunction(callback,null,{timeout});await handle.dispose();};
+          try{
+           browser=await chromium.launch({channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']});
+           page=await browser.newPage({viewport:{width:1194,height:740},isMobile:true,hasTouch:true,deviceScaleFactor:1.25,reducedMotion:'reduce'});
+           page.setDefaultTimeout(30000);
+           page.on('pageerror',e=>proof.errors.push(String(e).slice(0,500)));
+           page.on('console',m=>{if(['error','warning'].includes(m.type())&&/warmup|preparation failed|context lost|error/i.test(m.text())&&proof.warnings.length<15)proof.warnings.push(m.text().slice(0,1600));});
+           page.on('requestfailed',r=>{if(r.resourceType()==='media'&&r.failure()?.errorText==='net::ERR_ABORTED'){proof.canceledMedia++;return;}if(proof.failures.length<12)proof.failures.push([r.url().split('?')[0].slice(-115),r.failure()?.errorText]);});
+           page.on('response',r=>{if(r.status()>=400&&proof.failures.length<12)proof.failures.push([r.url().split('?')[0].slice(-115),r.status()]);});
+           const root='http://127.0.0.1:'+server.address().port+'/';
+           phase('startup');
+           await page.goto(root+'asset-manifest.json?profile=manual&renderTrace=1&tabletProbe=1');
+           await page.evaluate(()=>localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:'automatic',cap:60,antiAliasing:'automatic'})));
+           proof.loader=await page.evaluate(await readFile(resolve(dir,'loader.js'),'utf8').then(src=>Function('return ('+src.trim().replace(/;$/,'')+')')()),input);
+           console.log('LAB_BOOT '+JSON.stringify(proof.loader));
+           await wait(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state)||window.__trafficLab?.errors?.length);
+           assert.equal(await page.locator('#welcome').getAttribute('data-state'),'ready');
+           proof.welcomeMs=Date.now()-begin;
+           phase('automatic to High at 30 FPS');
+           proof.before=await page.evaluate(()=>[document.querySelector('#quality').value,document.querySelector('#fps').value]);
+           assert.deepEqual(proof.before,['automatic','60']);
+           await click('#welcome-settings');
+           await page.locator('#settings[open]').waitFor();
+           await page.evaluate(()=>{for(const [selector,value] of [['#quality','high'],['#fps','30']]){
+            const el=document.querySelector(selector);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+           }});
+           await click('[data-close="settings"]');
+           await page.evaluate(()=>{
+            const picker=document.querySelector('.cinema-ride-picker');if(!picker.open)picker.querySelector('summary').click();
+            document.querySelector('input[name="startup-vehicle"][value="onewheel"]').click();
+            document.querySelector('.ride-picker-done').click();document.querySelector('#start').click();
+           });
+           phase('OneWheel handoff');
+           await wait(()=>!document.body.classList.contains('at-start')||!!window.__trafficLab.rideError||document.querySelector('#welcome')?.dataset.state==='error');
+           assert.equal(await page.evaluate(()=>document.body.classList.contains('at-start')),false);
+           proof.startedMs=Date.now()-begin;
+           const openSettings=async()=>{if(!await page.locator('#ride-menu[open]').count())await click('#tools-toggle');await click('#settings-open');await page.locator('#settings[open]').waitFor();};
+           await openSettings();
+           const start=await page.evaluate(()=>{
+            const p=document.querySelector('#ride-profile');p.open=true;
+            const b=p.querySelector('button');const before=b.textContent;b.click();const after=b.textContent;
+            document.querySelector('[data-close="settings"]').click();
+            if(document.querySelector('#ride-menu').open)document.querySelector('[data-close="ride-menu"]').click();
+            document.querySelector('#game').focus();
+            const keys=window.__trafficLab.keys={down:0,up:0};
+            for(const type of ['keydown','keyup'])addEventListener(type,ev=>{if(ev.isTrusted&&ev.code==='ArrowUp')keys[type==='keydown'?'down':'up']++;},true);
+            return [before,after];
+           });
+           assert.deepEqual(start,['Start 10-minute capture','Stop and show report']);
+           phase('91-second full ride');
+           const ride=Date.now();
+           try{while(Date.now()-ride<91000){await page.keyboard.down('ArrowUp');await page.waitForTimeout(450);}}finally{await page.keyboard.up('ArrowUp');}
+           await openSettings();
+           const raw=await page.evaluate(()=>{
+            const p=document.querySelector('#ride-profile');p.open=true;
+            const b=p.querySelector('button');if(b.textContent!=='Stop and show report')throw Error('Capture stopped early');
+            b.click();return p.querySelector('textarea').value;
+           });
+           const p=JSON.parse(raw);
+           await writeFile(resolve(output,'ride.json'),raw);
+           const stalls=p.slowFrames.filter(f=>f.frameMs>250).slice(0,10).map(f=>({place:f.place,ms:f.frameMs,previous:f.previousEligibleCallback?.submission?.topDirectDraws?.[0]?.object}));
+           proof.summary={frames:p.frames,seconds:p.activeSeconds,moving:p.movingSeconds,distance:p.distanceMetres,frame:p.metrics.frameMs,over100:p.over100ms,over250:p.over250ms,dropped:p.droppedFrameSamples,invalid:p.invalidSamples,stalls};
+           assert.deepEqual(p.buildAtStart.marker,input.meta);assert.deepEqual(p.build.marker,input.meta);
+           for(const state of [p.settingsAtStart,p.settings]){
+            assert.equal(state.quality,'high');assert.equal(state.effectiveQuality,'high');assert.equal(state.cap,30);
+            assert.equal(state.vehicle,'onewheel');assert.equal(state.diagnosticReduction,false);
+           }
+           assert(p.frames===p.sampledFrames&&p.activeSeconds>=90&&p.droppedFrameSamples===0&&p.invalidSamples===0&&p.invalidMetricSamples===0&&p.visibilityInterruptions===0&&p.hiddenSeconds===0&&p.movingSeconds>=5&&p.distanceMetres>=3);
+           phase('validate coverage');
+           const lab=await page.evaluate(()=>window.__trafficLab);
+           assert(lab.keys.down&&lab.keys.up);
+           assert(lab.route.simulateTablet&&lab.route.appleTablet&&/Apple.*Metal|Metal.*Apple/i.test(lab.route.gpuName)&&!/SwiftShader/i.test(lab.route.gpuName));
+           assert(lab.receipts.some(x=>x.done&&x.models.includes('dpd-mach-e body')&&x.models.some(m=>m.includes('Onyx Black'))));
+           assert(!proof.errors.length&&!lab.errors.length&&!proof.failures.length);
+           proof.completed=true;
+           proof.budget=p.metrics.frameMs.p95<=40&&p.over250ms===0;
+          }catch(error){proof.error=String(error?.stack||error).slice(0,920);}
+          finally{
+           if(page)proof.last=await page.evaluate(()=>({route:window.__trafficLab?.route,deferredRiver:window.__trafficLab?.deferredRiver,errors:window.__trafficLab?.errors?.slice(0,3),rideError:window.__trafficLab?.rideError,receipts:window.__trafficLab?.receipts,loading:document.querySelector('#loading')?.textContent?.slice(0,140),phase:window.__belleStartupProfile?.()?.currentPhase})).catch(()=>null);
+           console.log('LAB_RESULT '+JSON.stringify({...proof,warnings:proof.warnings.slice(0,2),errors:proof.errors.slice(0,2),failures:proof.failures.slice(0,5)}));
+           await writeFile(resolve(output,'diagnosis.json'),JSON.stringify(proof,null,2));
+           await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
+          }
+          if(!proof.completed||!proof.budget)process.exitCode=1;
+          RIDE
+          node --check lab/ride.mjs
+          node --check lab/loader.js
+          tar -cf tablet-assets.tar "$GAME_DIR/dist"
+          shasum -a 256 tablet-assets.tar > tablet-assets.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tablet-lab
+          path: lab/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tablet-dist
+          path: |
+            tablet-assets.tar
+            tablet-assets.sha256
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+  full-game:
+    name: Tablet path on hosted Apple Metal
+    needs: build-game-pair
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      GAME_DIR: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+      ULTRA_SOURCE_SHA: c6f148fce3c44b8645cb9bb0a20efc7527876645
+      ENV_GALLERY_REQUIRE_METAL: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ULTRA_SOURCE_SHA }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: tablet-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: tablet-lab
+          path: lab
+      - name: Verify bundle and run a full OneWheel ride
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ULTRA_SOURCE_SHA"
+          shasum -a 256 -c tablet-assets.sha256
+          tar -xf tablet-assets.tar
+          (cd "lottominded-ultra.io/games/gothtechnology2" && npm ci && npx playwright install chrome)
+          cp lab/ride.mjs "$GAME_DIR/scripts/traffic-tablet.mjs"
+          node "$GAME_DIR/scripts/traffic-tablet.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tablet-metal-diagnosis
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/traffic
+          retention-days: 14
+          if-no-files-found: warn
