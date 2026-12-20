@@ -1,0 +1,85 @@
+name: Belle Isle SwiftShader pre-depth diagnostics (not release acceptance)
+
+on:
+  push:
+    branches: [diagnostic/belle-bridge-material-prepass-20261219]
+    paths:
+      - '.github/workflows/belle-swiftshader-predepth-diagnostic.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-swiftshader-runner.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-swiftshader-preload.cjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-swiftshader.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-swiftshader-predepth-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Actual head of PR #445's archived failed before/default visual capture,
+  # not a synthetic merge or the diagnostic authoring branch.
+  BELLE_GDS_SOURCE_SHA: 'b6842d49ff0b858372a3c48f39c8bc1627c8ace6'
+
+jobs:
+  observe:
+    if: github.repository == 'robjasper2084/Jungle-Lotto' && github.ref == 'refs/heads/diagnostic/belle-bridge-material-prepass-20261219'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout diagnostic authoring branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: diagnostic-authoring
+          persist-credentials: false
+      - name: Checkout isolated exact failing source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BELLE_GDS_SOURCE_SHA }}
+          path: diagnostic-source
+          persist-credentials: false
+      - name: Set up Node 24 as in the protected visual workflow
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify guarded instrumentation and unchanged-driver forwarding contracts
+        working-directory: diagnostic-authoring/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --test scripts/warmup-diagnostic.test.mjs scripts/warmup-diagnostic-swiftshader.test.mjs
+      - name: Install shared storefront build dependencies
+        working-directory: diagnostic-source/lottominded-ultra.io/games/gothtechnology2
+        run: npm ci
+      - name: Verify unmodified Belle Isle source
+        working-directory: diagnostic-source/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run check
+      - name: Apply guarded observations only in the separate exact-source checkout
+        run: node diagnostic-authoring/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-source.mjs prepare "$GITHUB_WORKSPACE/diagnostic-source" "$BELLE_GDS_SOURCE_SHA"
+      - name: Typecheck and build the diagnostic copy with original quality and build settings
+        working-directory: diagnostic-source/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check
+          npm run build
+      - name: Seal source and diagnostic build digests
+        run: node diagnostic-authoring/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-source.mjs seal "$GITHUB_WORKSPACE/diagnostic-source" "$BELLE_GDS_SOURCE_SHA"
+      - name: Install the same Chromium browser dependencies
+        working-directory: diagnostic-source/lottominded-ultra.io/games/gothtechnology2
+        run: npx playwright install --with-deps chromium
+      - name: Observe original before-default and after-gds-photo driver, without changing readiness
+        working-directory: diagnostic-authoring/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/warmup-diagnostic-swiftshader-runner.mjs "$GITHUB_WORKSPACE/diagnostic-source" "$BELLE_GDS_SOURCE_SHA"
+      - name: Retain separate diagnostic evidence even when the original driver fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-swiftshader-predepth-diagnostic-${{ github.run_id }}
+          path: diagnostic-authoring/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/warmup-diagnostic-swiftshader/
+          if-no-files-found: warn
+          retention-days: 14
