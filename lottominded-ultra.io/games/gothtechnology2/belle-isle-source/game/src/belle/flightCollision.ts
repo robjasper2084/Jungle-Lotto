@@ -41,5 +41,13 @@ export function bridgeSolid(map:ParkMap,p:Vec,radius=0){const b=bridgeDeck(map,p
 export function bridgeRay(map:ParkMap,o:Vec,d:Vec,max:number,radius:number){
  // Tight broad phase keeps distant bridge checks out of tree/urban flight.
  const a=bridgeDeck(map,o.x,o.z);if(Math.abs(a.side)>13+radius+max||a.s < -max-radius||a.s>a.length+max+radius)return null;
+ // The crowned deck rises by at most 4*pi/length per horizontal metre.
+ // For a ray wholly inside both railings, even its lowest point may be
+ // above every possible deck or pier hit. All boundary cases stay sampled.
+ if(max>=0&&radius>=0&&a.length>0){
+  const reach=max*Math.hypot(d.x,d.z);
+  if(Math.abs(a.side)+reach<11.8-radius-1e-6&&
+     Math.min(o.y,o.y+d.y*max)>a.height+.08+4*Math.PI*reach/a.length+1e-6)return null;
+ }
  const steps=Math.max(1,Math.ceil(max/.18));for(let i=0;i<=steps;i++){const t=max*i/steps;if(bridgeSolid(map,{x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t},radius))return t;}return null;
 }

@@ -298,7 +298,8 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}
   const cullStart=renderProbe?.active?renderProbe.now():0;
-  const shadowView=shadowVisibility.forRender(scene,args[0],args[2]);
+  const hasTreeCasters=pools.some(pool=>pool.far&&pool.nearVisibility?.sourceCount&&pool.meshes.some(mesh=>mesh.castShadow));
+  const shadowView=hasTreeCasters&&shadowVisibility.forRender(scene,args[0],args[2]);
   const cameraView=cameraVisibility.read(args[2]);
   for(const pool of pools){
    // The ground-cover pools only receive shadows. Their instance list belongs

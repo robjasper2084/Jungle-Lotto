@@ -65,6 +65,8 @@ dialog#settings.tune {
 #settings.tune label:has(select),#settings.tune label:has(input[type=date]){display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,53%)}
 #settings.tune select,#settings.tune input[type=date]{width:100%;min-width:0;max-width:100%;padding-inline:12px 6px;white-space:nowrap;text-overflow:ellipsis}
 #settings.tune select option{background:#112739;color:white}
+#settings.tune #ultra-quality-note{grid-column:1/-1;margin:0;font-weight:400}
+#settings.tune #resolution-status,#settings.tune #aa-status{font-variant-numeric:tabular-nums;color:var(--ice)}
 #settings.tune label:has(input[type=checkbox]){flex-direction:row-reverse;cursor:pointer}
 #settings.tune input[type=checkbox]{
  appearance:none;margin:0;flex:0 0 50px;width:50px;height:28px;border:1px solid #617d92;border-radius:30px;cursor:pointer;

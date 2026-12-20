@@ -1,14 +1,15 @@
+import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import canyonData from './riverExploration/detroit-river-canyons.json' with {type:'json'};
-import {type ParkTerrain,inside} from './terrain.ts';
+import type {ParkTerrain} from './terrain.ts';
 import {type LocalLightPool} from './localLighting.ts';
 import {attachDetroitRiverBed} from './detroitRiverBedFoam.ts';
 import {getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {registerRiverCanyonBed,unregisterRiverCanyonBed} from './riverCanyonBed.ts';
 import {conservativeRiverBedDepth,sampleRiverBedHeight,validateRiverBedField,type RiverBedField} from './riverExplorationPlan.ts';
 import {RiverMonsterController} from './riverMonsterController.ts';
-import {warmObjectTextures,startupResource,yieldStartupTask} from './startupWork.ts';
+import {warmObjectTextures,warmTextureList,startupResource,yieldStartupTask} from './startupWork.ts';
 import type {RiverMonsterAudioFrame} from './riverMonsterAudio.ts';
 
 type Point={x:number;y:number;z:number};
@@ -20,7 +21,7 @@ const stoneUrl=new URL('./riverExploration/river-canyon-limestone-basecolor.jpg'
 
 /** Uses the existing scene depth/turbidity pass. The creature has ordinary PBR
  * materials and receives precisely the same underwater treatment as the hull. */
-export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,lights:LocalLightPool,options:{random?:()=>number}={}){
+export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,lights:LocalLightPool,options:{random?:()=>number;landLaunch?:boolean}={}){
  validateRiverBedField(field);
  const ownedGeometries=new Set<T.BufferGeometry>(),ownedMaterials=new Set<T.Material>(),ownedTextures=new Set<T.Texture>();
  const releaseModel=(model:{scene:T.Group})=>model.scene.traverse(object=>{if(!(object instanceof T.Mesh))return;object.geometry.dispose();
@@ -48,7 +49,7 @@ export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRende
  ownedTextures.add(stone);detach.push(()=>{for(const skeleton of skeletons)skeleton.dispose();});
  try{
 
- stone.colorSpace=T.SRGBColorSpace;stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());ownedTextures.add(stone);
+ stone.colorSpace=T.SRGBColorSpace;stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.anisotropy=surfaceAnisotropy(renderer);ownedTextures.add(stone);
  const clock={value:0},canyonMaterial=new T.MeshStandardMaterial({name:'Higgsfield silty limestone canyon',map:stone,roughness:.94,metalness:0});
  canyonMaterial.userData.maritimeSurface=true;
  attachDetroitRiverBed(scene,canyonMaterial,clock,undefined,true);ownedMaterials.add(canyonMaterial);
@@ -68,7 +69,7 @@ export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRende
  if(!clip)throw Error('River creature is missing its Blender swim animation');
  mixer.clipAction(clip).play();mixer.setTime(0);
  let trafficRay:Ray=()=>null;
- const wet=(x:number,z:number)=>!terrain.land(x,z,0)&&!terrain.map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)));
+ const wet=(x:number,z:number)=>!terrain.land(x,z,0)&&!terrain.map.water.some(w=>terrain.contains(x,z,w.points)&&!w.holes.some(h=>terrain.contains(x,z,h)));
  const depth=(x:number,z:number,radius=0)=>conservativeRiverBedDepth(field,{minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius})??0;
  const safePoint=(p:Point,radius:number)=>{
   if(![p.x,p.y,p.z,radius].every(Number.isFinite)||radius<0||p.y>.2)return false;
@@ -78,26 +79,36 @@ export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRende
   const origin={x:p.x,y:p.y-1.4,z:p.z},up={x:0,y:1,z:0};
   return terrain.raycastFlight(origin,up,2.8,margin)===null&&trafficRay(origin,up,2.8,margin)===null;
  };
- const clearSegment=(a:Point,b:Point,radius:number)=>{
+ const clearSegment=(a:Point,b:Point,radius:number,check=safePoint)=>{
   const length=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z),count=Math.max(1,Math.ceil(length/3));
   if(!Number.isFinite(length)||count>96)return false;
   const p={x:0,y:0,z:0};
-  for(let i=0;i<=count;i++){const t=i/count;p.x=a.x+(b.x-a.x)*t;p.y=a.y+(b.y-a.y)*t;p.z=a.z+(b.z-a.z)*t;if(!safePoint(p,radius))return false;}
+  for(let i=0;i<=count;i++){const t=i/count;p.x=a.x+(b.x-a.x)*t;p.y=a.y+(b.y-a.y)*t;p.z=a.z+(b.z-a.z)*t;if(!check(p,radius))return false;}
   return true;
  };
  const nodes:Node[]=[],tileNodes:number[][]=[];
  for(const tile of field.tiles){
+  // Reverse edges revisit the same probes. Only memoize exact coordinates
+  // while building this static tile, before traffic attaches. Runtime and
+  // swept-motion queries retain the live safety checks.
+  const samples=new Map<string,boolean>();
+  const graphSafe=(p:Point,radius:number)=>{
+   const key=p.x+','+p.y+','+p.z+','+radius;
+   const known=samples.get(key);
+   if(known!==undefined)return known;
+   const valid=safePoint(p,radius);samples.set(key,valid);return valid;
+  };
   const ids:number[]=[],grid=new Map<string,number>();
   for(let row=5;row<tile.rows-5;row+=6){for(let col=5;col<tile.cols-5;col+=6){
    const x=tile.originX+col*field.step,z=tile.originZ+row*field.step,bottom=depth(x,z,5);
    if(bottom<8.2)continue;const node:Node={x,y:Math.max(-10.3,-bottom+2.0),z,neighbors:[]};
-   if(!safePoint(node,5))continue;const index=nodes.length;grid.set(col+','+row,index);nodes.push(node);ids.push(index);
+   if(!graphSafe(node,5))continue;const index=nodes.length;grid.set(col+','+row,index);nodes.push(node);ids.push(index);
   }await yieldStartupTask();}
   let edgeBatch=0;
   for(const [key,index] of grid){const [col,row]=key.split(',').map(Number);
    for(const [dx,dz] of [[6,0],[0,6],[-6,0],[0,-6],[6,6],[-6,6],[6,-6],[-6,-6]]){
     const neighbor=grid.get((col+dx)+','+(row+dz));
-    if(neighbor!==undefined&&clearSegment(nodes[index],nodes[neighbor],5))nodes[index].neighbors.push(neighbor);
+    if(neighbor!==undefined&&clearSegment(nodes[index],nodes[neighbor],5,graphSafe))nodes[index].neighbors.push(neighbor);
    }
    if(++edgeBatch%8===0)await yieldStartupTask();
   }
@@ -128,11 +139,16 @@ export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRende
  detach.push(()=>{audio.playing=false;audio.signal=0;});
  const observer={position:eye,forward,underwater:false,onWater:false,running:false,reducedMotion:false,hidden:false};
  let lastTime=NaN,animationTime=0;
- await warmObjectTextures(renderer,root);await warmObjectTextures(renderer,beacons);
- // Upload the canyon map before first dive, through the same readiness epoch.
- const mapUpload=new T.BufferGeometry();
- try{await warmObjectTextures(renderer,new T.Mesh(mapUpload,canyonMaterial));}finally{mapUpload.dispose();}
- return {field,root,controller,sites:field.tiles.map((tile,i)=>({id:tile.id,name:tile.name,nodes:tileNodes[i].length,x:tile.originX+(tile.cols-1)*field.step/2,z:tile.originZ+(tile.rows-1)*field.step/2})),
+ // Keep the decoded maps attached. A land launch can postpone the GPU
+ // copies until the boat/sub preparation lock or an earlier visible draw.
+ const submergedMaterials=new Set<T.Material>([...materials,canyonMaterial]);
+ async function prepareTextures(){
+  await warmObjectTextures(renderer,root);
+  await warmTextureList(renderer,[stone]);
+ }
+ if(!options.landLaunch)await prepareTextures();
+ await warmObjectTextures(renderer,beacons);
+ return {field,root,controller,prepareTextures,submergedMaterials,sites:field.tiles.map((tile,i)=>({id:tile.id,name:tile.name,nodes:tileNodes[i].length,x:tile.originX+(tile.cols-1)*field.step/2,z:tile.originZ+(tile.rows-1)*field.step/2})),
   bed:(bounds:Parameters<typeof conservativeRiverBedDepth>[1])=>conservativeRiverBedDepth(field,bounds),
   setTrafficRay(ray:Ray){trafficRay=ray;},audioFrame:()=>audio,
   snapshot:()=>({creature:controller.snapshot(),sites:field.tiles.length,navigationNodes:nodes.length,blenderAnimation:clip.name,existingPointLightCount:lights.lights.length}),
@@ -140,7 +156,7 @@ export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRende
    if(disposed)return;
    camera.getWorldPosition(eye);camera.getWorldDirection(forward);
    const presentation=getDetroitRiverPresentation(scene),reduced=reducedMotion||!!presentation?.reducedMotion;
-   observer.underwater=eye.y<-.1&&wet(eye.x,eye.z);observer.onWater=wet(eye.x,eye.z)&&eye.y<6;
+   observer.onWater=eye.y<6&&wet(eye.x,eye.z);observer.underwater=eye.y<-.1&&observer.onWater;
    observer.running=running;observer.reducedMotion=reduced;observer.hidden=typeof document!=='undefined'&&(document.hidden||!document.hasFocus());
    const pose=controller.update(time,observer);
    root.visible=pose.visible;root.position.set(pose.position.x,pose.position.y,pose.position.z);root.rotation.y=pose.heading;

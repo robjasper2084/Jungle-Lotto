@@ -2,6 +2,22 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {bridgeSolid,bridgeRay,FlightSolids} from './flightCollision.ts';import {ParkTerrain,type ParkMap} from './terrain.ts';import {HoverController} from './hoverController.ts';import {BoatController} from './boatController.ts';import {seasonLook,treeBlend} from './seasonModel.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const b=map.bridge,dx=(b.b[0]-b.a[0])/b.length,dz=(b.b[1]-b.a[1])/b.length;
+test('bridge ray shortcut preserves sampled deck, arch and railing contacts',()=>{
+ let seed=12345;
+ const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+ for(let n=0;n<6000;n++){
+  const t=rand(),height=6+4*Math.sin(Math.PI*t);
+  const o=at(t,rand()*26-13,n%3===0?height+.08:rand()*13);
+  const d={x:rand()*3-1.5,y:rand()-.5,z:rand()*3-1.5};
+  const max=rand()*6,radius=rand()*.6,steps=Math.max(1,Math.ceil(max/.18));
+  let expected:number|null=null;
+  for(let i=0;i<=steps;i++){
+   const m=max*i/steps;
+   if(bridgeSolid(map,{x:o.x+m*d.x,y:o.y+m*d.y,z:o.z+m*d.z},radius)){expected=m;break;}
+  }
+  assert.equal(bridgeRay(map,o,d,max,radius),expected);
+ }
+});
 function at(t:number,side:number,y:number){return{x:b.a[0]+(b.b[0]-b.a[0])*t+dz*side,z:b.a[1]+(b.b[1]-b.a[1])*t-dx*side,y};}
 test('bridge arch crown is open to boats and low flight; piers and deck stay solid',()=>{assert.equal(bridgeRay(map,at(.5,-30,2.2),{x:dz,y:0,z:-dx},60,.9),null);assert.equal(bridgeSolid(map,at(.5,0,9.9)),true);assert.equal(bridgeSolid(map,at(9/19,0,2)),true);assert.equal(bridgeSolid(map,at(.5,-2.35,8.8)),true);});
 test('ascending under the deck hits the underside',()=>{const hit=bridgeRay(map,at(.5,0,5),{x:0,y:1,z:0},8,.85);assert(hit!==null&&hit<5);});

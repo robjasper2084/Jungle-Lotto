@@ -213,6 +213,15 @@ test('primary ride preparation pauses previews and picker toggles cannot restart
  assert.equal(f.start.disabled,false);assert.equal(f.friends.disabled,false);assert.equal(f.disabled.at(-1),false);
 });
 
+test('tablet releases preview context at ride preparation and restores full 3D cards on retry',()=>{
+ const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
+ const first=f.previews[0];assert.equal(first.active,true);
+ f.startup.preparing(true);assert.equal(first.disposals,1);assert.equal(first.active,false);
+ f.toggle(false);f.toggle(true);assert.equal(f.previews.length,1);
+ f.startup.retryRide('Retry');assert.equal(f.previews.length,2);assert.equal(f.previews[1].active,true);
+ assert.equal(first.disposals,1);
+});
+
 test('retrying with a closed picker does not resume optional rendering',()=>{
  const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
  f.startup.preparing();f.toggle(false);f.startup.retryRide('Retry');
@@ -631,6 +640,44 @@ test('Race Day relinquishes the decoder on skip, network failure, timeout or a m
  }
  for(const search of ['?story=wild-tracks','?reel=short','?loading=preserve']){
   const f=filmFixture(search,undefined,{},opening);f.film.motion(false);assert.equal(f.workers.length,1);f.film.skip();
+ }
+});
+
+test('tablet automatic muted Race Day hands off at the verse without waiting for world assembly',()=>{
+ for(const [search,sound,tablet,ends] of [['',false,true,true],['',true,true,false],['?story=race-day',false,true,false],['?reel=full',false,true,false],['',false,false,false]]){
+  const f=filmFixture(search,undefined,tablet?{navigator:{maxTouchPoints:5,platform:'MacIntel',userAgent:'Safari'}}:{},opening);
+  f.film.motion(false);
+  const v=f.videos[0];v.readyState=4;v.oncanplay();
+  if(sound)f.screen.querySelector('#reel-sound').click();
+  v.currentTime=30.9;v.ontimeupdate();assert.equal(v.loads,0);
+  v.currentTime=31.1;v.ontimeupdate();assert.equal(v.loads,ends?1:0);
+  if(!ends){v.currentTime=90;v.ontimeupdate();assert.equal(v.loads,0);f.film.skip();}
+ }
+});
+
+test('tablet automatic decoder failure after playback releases MSE instead of loading the master again',()=>{
+ for(const sound of [false,true]){
+  let source,removed=0;
+  const buffer={buffered:{length:0}};
+  class Stream extends EventTarget{
+   static isTypeSupported(){return true;}
+   readyState='open';
+   addSourceBuffer(){return buffer;}
+   removeSourceBuffer(b){assert.equal(b,buffer);removed++;}
+  }
+  class MediaUrl extends URL{
+   static createObjectURL(s){source=s;return 'blob:opening';}
+   static revokeObjectURL(){}
+  }
+  const f=filmFixture('',undefined,{navigator:{maxTouchPoints:5,platform:'MacIntel',userAgent:'Safari'},URL:MediaUrl,fetch:()=>new Promise(()=>{})},opening);
+  f.window.MediaSource=Stream;f.film.motion(false);
+  const v=f.videos[0];source.dispatchEvent(new Event('sourceopen'));v.readyState=4;v.oncanplay();
+  if(sound)f.screen.querySelector('#reel-sound').click();
+  assert.equal(removed,0);assert.equal(v.src,'blob:opening');
+  v.currentTime=23;v.onerror();
+  assert.equal(removed,1);
+  if(sound){assert.match(v.src,/Race-Day\.mp4$/);assert.equal(v.currentTime,23);f.film.skip();}
+  else{assert.equal(v.loads,1);assert.equal(v.parentElement,null);}
  }
 });
 

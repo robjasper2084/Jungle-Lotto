@@ -1,3 +1,4 @@
+import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -26,7 +27,7 @@ export async function loadShoreRockSkins(renderer:T.WebGLRenderer,scene?:T.Scene
   for(const texture of textures){
    texture.colorSpace=T.SRGBColorSpace;
    texture.wrapS=texture.wrapT=T.MirroredRepeatWrapping;
-   texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+   texture.anisotropy=surfaceAnisotropy(renderer);
   }
   await warmTextureList(renderer,textures);
   if(detailed){

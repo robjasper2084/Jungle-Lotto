@@ -80,7 +80,6 @@ export function loadingFilm(screen:HTMLElement){
  // Keep the separate clips for requested alternate stories and short previews.
  const raceDay=screen.dataset.opening==='race-day'&&query.get('loading')!=='preserve'&&
   (!query.has('story')||query.get('story')==='race-day')&&(!query.has('reel')||query.get('reel')==='full');
- let finishChapter=false;
  const historyKey='belle-opening-story';
  let previous='';
  try{previous=localStorage.getItem(historyKey)??''}
@@ -97,6 +96,10 @@ export function loadingFilm(screen:HTMLElement){
  let skip:HTMLButtonElement|undefined,movieSound:HTMLButtonElement|undefined;
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
+ // The default muted tablet intro can finish its opening verse while
+ // the island is still assembling. Keep explicit cuts and sound-on playback.
+ const tabletIntro=ipad&&raceDay&&automaticOpening(query);
+ let finishChapter=tabletIntro;
  let nextFetch:AbortController|undefined,nextClip:Blob|undefined,currentUrl:string|undefined;
  let releaseOpening:(()=>void)|undefined;
  function clearChapter(){
@@ -246,6 +249,10 @@ export function loadingFilm(screen:HTMLElement){
   function playMaster(){
    if(done||video!==movie)return;
    const resume=movie.currentTime;
+   // A decoder failure mid-intro should not start a second range stream
+   // while the iPad is assembling geometry. Keep the native fallback for
+   // unsupported streaming, initial load failures and intentional playback.
+   if(tabletIntro&&movie.muted&&started&&resume>0){handoff();return;}
    releaseOpening?.();releaseOpening=undefined;
    started=false;
    movie.onerror=handoff;

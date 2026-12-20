@@ -67,6 +67,7 @@ import {guidePoints} from './placementQuery.ts';
 import {prepareDisplayGeometry} from './displayGeometry.ts';
 import {SharedGeometryValidationProbe} from './sharedGeometryValidationDiagnostics.ts';
 import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
+import {canvasSamples,configureSurfaceFiltering,nativePixelLimit,resolutionScale,textureFiltering,watchDisplayChanges} from './displayClarity.ts';
 import {prepareWaterfrontMap} from './waterfrontPlan.ts';
 import {southDeck,southPier} from './southPier.ts';
 import {prepareCoastGuardMap} from './coastGuard.ts';
@@ -252,29 +253,56 @@ hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDial
 const release=()=>hud?.clear();
 el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
-graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high','ultra'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
+const resolution=el<HTMLSelectElement>('resolution-scale'),filtering=el<HTMLSelectElement>('texture-filtering');
+const resolutionStatus=el('resolution-status');
+graphics.value='automatic';aaSelect.value='automatic';
+try{
+ const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');
+ if(saved&&['automatic','smooth','high','ultra'].includes(saved.quality))graphics.value=saved.quality;
+ if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}
+ aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);
+ resolution.value=resolutionScale(saved?.resolutionScale);
+ filtering.value=textureFiltering(saved?.textureFiltering);
+}catch{/* Keep the default settings when storage is unavailable. */}
 let appliedAaMode=readAntiAliasingMode(aaSelect.value);
+const appliedFilter=textureFiltering(filtering.value);
 const aaDevice={coarsePointer:matchMedia('(pointer:coarse)').matches,deviceMemoryGB:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,logicalCores:navigator.hardwareConcurrency};
 const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
 const requestedMsaa=enableHardwareAntialiasing(appliedAaMode,aaDevice);
-let actualMsaa:boolean|undefined;
+let msaaSamples:number|undefined,surfaceFilter:number|undefined;
 const aaStatus=el<HTMLElement>('aa-status'),aaApply=el<HTMLButtonElement>('aa-apply');
-const saveGraphics=()=>{try{localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:graphics.value,cap,antiAliasing:appliedAaMode}));}catch{/* The current session still uses the selected graphics. */}};
+function saveGraphics(antiAliasing=appliedAaMode,filter=appliedFilter){
+ try{
+  localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:graphics.value,cap,antiAliasing,
+   resolutionScale:resolutionScale(resolution.value),textureFiltering:filter}));
+  return true;
+ }catch{return false;}
+}
+function pendingDisplay(){
+ const selected=readAntiAliasingMode(aaSelect.value),filter=textureFiltering(filtering.value);
+ const reload=enableHardwareAntialiasing(selected,aaDevice)!==requestedMsaa||filter!==appliedFilter;
+ return {selected,filter,reload};
+}
 const syncAaStatus=()=>{
- const selected=readAntiAliasingMode(aaSelect.value),pending=selected!==appliedAaMode,active=actualMsaa??requestedMsaa;
- aaApply.hidden=!pending;
- const fallback=requestedMsaa&&!active?' (not supported by this browser/GPU)':'';
- aaStatus.textContent=(active?'Hardware edge smoothing on':'Hardware edge smoothing off')+fallback+'. '+(pending?'Apply the selection'+(enableHardwareAntialiasing(selected,aaDevice)!==requestedMsaa?' to reload the scene.':'.'):(appliedAaMode==='automatic'?'Auto limits GPU work on touch or low-power devices.':'Setting saved.'));
+ const {selected,filter,reload}=pendingDisplay();
+ aaApply.hidden=selected===appliedAaMode&&filter===appliedFilter;
+ aaApply.textContent=reload?'Apply and reload ride':'Apply display settings';
+ const edges=msaaSamples===undefined?'Checking edge smoothing':msaaSamples?msaaSamples+'× MSAA':requestedMsaa?'MSAA unavailable':'MSAA off';
+ const textures=surfaceFilter===undefined?'':surfaceFilter>1?' · '+surfaceFilter+'× surface filtering':' · Anisotropic filtering unavailable';
+ aaStatus.textContent=edges+textures+'.'+(!aaApply.hidden&&reload?' Applying changes restarts the ride.':'');
 };
-aaSelect.onchange=syncAaStatus;
+aaSelect.onchange=filtering.onchange=syncAaStatus;
 aaApply.onclick=()=>{
- const selected=readAntiAliasingMode(aaSelect.value),reload=enableHardwareAntialiasing(selected,aaDevice)!==requestedMsaa;
- appliedAaMode=selected;saveGraphics();
+ const {selected,filter,reload}=pendingDisplay();
+ if(!saveGraphics(selected,filter)){
+  aaStatus.textContent='Unable to save display settings. Allow site storage and try again.';
+  return;
+ }
  if(reload){location.reload();return;}
- syncAaStatus();
+ appliedAaMode=selected;syncAaStatus();
 };
 syncAaStatus();
-graphics.onchange=saveGraphics;
+graphics.onchange=resolution.onchange=()=>{saveGraphics();};
 frameLimit.onchange=()=>{cap=Number(frameLimit.value);saveGraphics();};
 const opacity=el<HTMLInputElement>('opacity');
 try{opacity.value=localStorage.getItem('belle-map-opacity')||'.8';}catch{opacity.value='.8';}
@@ -323,15 +351,17 @@ startup.status('Loading island models');
 const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
 const filmReady=startup.prepareGraphics();
-// The rotating reel lasts longer than island assembly. Keep explicit cuts
-// intact and retain iPad's separate High decoder scheduling.
-const overlapOpening=ipad?aaDevice.coarsePointer&&graphics.value==='automatic':automaticOpening(new URLSearchParams(location.search));
+// The default muted master hands off at a chapter boundary once the island
+// is assembled. Explicit cuts and the separate High decoder path still wait.
+const overlapOpening=automaticOpening(new URLSearchParams(location.search))&&
+ (!ipad||(aaDevice.coarsePointer&&(graphics.value==='automatic'||graphics.value==='ultra')));
 try{
  if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,true);
  else if(ipad&&aaDevice.coarsePointer&&graphics.value==='high')await waitForIslandAssembly(filmVideo,filmReady);
  else await filmReady;
 }finally{stopIslandPreload();}
 await graphicsGuard.acquire();
+if(ipad)await graphicsGuard.checkTabletPrecision(requestedMsaa);
 const rendererOutput={type:T.UnsignedByteType,nodes:false} as const;
 const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreference:'high-performance',outputBufferType:rendererOutput.type});
  // The renderer's ACTUAL WebGL backend, not a user-agent/viewport guess,
@@ -352,7 +382,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The native Metal desktop and iPad canvas paths use browser pacing. On iPad
  // a per-frame WebGL fence can stall submission even with an empty queue.
  if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal||(ipad&&appleTouchGpu)?'browser':'fence'});
- actualMsaa=!!renderer.getContext().getContextAttributes()?.antialias;syncAaStatus();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+ msaaSamples=canvasSamples(gameGl);
+ surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
+ syncAaStatus();
+ renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
  const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
@@ -373,13 +406,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(ecologyModule)setNaturePreviewReplacements(scene,ecologyModule.jeffersonEcologyReplacements);
  // Select the static display layout before world construction. The asset
  // loaders and the map, wildlife and collision data stay independent of it.
- if(desktopMetal)scene.userData.batchOpaqueLandmarks=true;
  const appleTablet=ipad&&appleTouchGpu;
+ // Use the same exact-material groups on WebKit when it exposes native
+ // multi-draw. Per-piece visibility and shadow eligibility remain live.
+ if(desktopMetal||(appleTablet&&graphics.value==='ultra'&&renderer.extensions.has('WEBGL_multi_draw')))
+  scene.userData.batchOpaqueLandmarks=true;
  if(appleTablet){
   window.addEventListener('pagehide',()=>graphicsGuard.pageHidden(renderer));
   window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
  }
- const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
+ const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  if(overlapOpening)startup.islandAssembled();
@@ -486,9 +522,39 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   catch(error){console.warn('Optional Ultra textures unavailable; original colors retained',error);if(selection===ultraSelection&&note)note.textContent='4K textures unavailable; original architectural colors retained.';}
   finally{if(selection===ultraSelection){ultraTexturePreparing=false;resetFrameClock=true;}}
  };
- graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();};
- world.setQuality(graphics.value);if(world.quality.ultraActive)await prepareUltraSelection();
- window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
+ const viewportLimits=gameGl.getParameter(gameGl.MAX_VIEWPORT_DIMS) as Int32Array;
+ const maxDimension=Math.min(gameGl.getParameter(gameGl.MAX_RENDERBUFFER_SIZE),renderer.capabilities.maxTextureSize,viewportLimits[0],viewportLimits[1]);
+ const syncResolutionStatus=()=>{
+  const w=gameGl.drawingBufferWidth,h=gameGl.drawingBufferHeight;
+  const percent=Math.round(100*w/Math.max(1,innerWidth*devicePixelRatio));
+  const limited=resolution.value==='native'&&percent<100;
+  resolutionStatus.textContent=w+' × '+h+' · '+percent+'% of display resolution.'+
+   (limited?' Limited by the device or frame budget.':'');
+ };
+ const updateScale=()=>world.quality.setDisplayScale(resolutionScale(resolution.value),nativePixelLimit(innerWidth,innerHeight,maxDimension));
+ let renderedPausedRevision:number|undefined;
+ const refreshDisplay=()=>{
+  if(renderer.xr.isPresenting||vr?.active)return;
+  camera.aspect=innerWidth/Math.max(1,innerHeight);camera.updateProjectionMatrix();
+  const resized=canvas.style.width!==innerWidth+'px'||canvas.style.height!==innerHeight+'px';
+  // When a window shrinks on a denser screen, discard the larger viewport
+  // before raising DPR. Growing windows need the reverse order.
+  const shrinkFirst=resized&&innerWidth*innerHeight<parseFloat(canvas.style.width)*parseFloat(canvas.style.height);
+  if(shrinkFirst)renderer.setSize(innerWidth,innerHeight);
+  updateScale();
+  if(resized&&!shrinkFirst)renderer.setSize(innerWidth,innerHeight);
+  renderedPausedRevision=undefined;
+  syncResolutionStatus();
+ };
+ resolution.onchange=()=>{refreshDisplay();saveGraphics();};
+ graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);renderedPausedRevision=undefined;syncResolutionStatus();saveGraphics();void prepareUltraSelection();};
+ updateScale();
+ world.setQuality(graphics.value);
+ refreshDisplay();
+ const stopWatchingDisplay=watchDisplayChanges(refreshDisplay);
+ window.addEventListener('pagehide',event=>{if(!event.persisted)stopWatchingDisplay();});
+ el('settings').addEventListener('toggle',syncResolutionStatus);
+ if(world.quality.ultraActive)await prepareUltraSelection();
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
@@ -642,6 +708,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
+    // The restored spawn above already warmed this view, including draw
+    // pools. No distinct vehicle or flight preparation follows for the hero.
+    if(appleTablet&&rider===hero.root&&!primeGameplay&&!aerialCrossing&&!gameGl.isContextLost())return;
    }
    if(appleTablet&&rider===cadillac?.model){
     // Prime the actual cabin and bridge draws with the four moored lamps.
@@ -781,7 +850,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The first acceleration uses the fitted riding rig, including its skinned
  // boot soles. Prepare it once while the loading screen owns the frame.
  status('Fitting your rider');await yieldStartupTask();
- if(appleTablet)await prepareLoadingRider(hero,yieldStartupTask);else prepareOnFootRider(hero);
+ if(appleTablet)await prepareLoadingRider(hero,()=>sceneWarmup.yieldForRiderFit());else prepareOnFootRider(hero);
  if(appleTablet)await yieldStartupTask();
  batchWheelDisplay(hero.vehicle,hero.root,wheel.animations);
  const wheelLook=new UnicycleLook(hero);
@@ -900,6 +969,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   }});
  async function prepareSub(){
   await ensureRiverOptics();
+  await world.riverExploration?.prepareTextures();
   fleetHost??=await import('./zHost.mjs');
   await fleetHost.ready();
  }
@@ -1397,7 +1467,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   await world.prepareScene(async()=>{
    const wasPreparing=scenePreparing;
    scenePreparing=true;resetFrameClock=true;clear();
-   try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started);}
+   // The linear capture reuses the same scene. Keep its tablet scheduling
+   // and hidden-water upload policy consistent with the display warmup.
+   const land=world.quality.ultraActive&&!startup.choice.water;
+   const tablet=appleTablet?{releaseLandCapture:land,deferEmpty:land?world.aquaticPools:undefined,
+    submerged:land?world.riverExploration?.submergedMaterials:undefined}:undefined;
+   try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started,tablet);}
    finally{scenePreparing=wasPreparing;resetFrameClock=true;}
   });
  });
@@ -1425,8 +1500,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   });
  }
  const riverWarmupStarted=performance.now();
- status('Warming up island lighting');await sceneWarmup.prepare();
- if(!deferRiver)await ensureRiverOptics(riverWarmupStarted);
+ status('Warming up island lighting');
+ // The two water launch warmups below still upload every map. Leave land
+ // launches free of hidden fish/plant uploads during peak shader linking.
+ if(appleTablet&&world.quality.ultraActive&&!startup.choice.water)
+  await sceneWarmup.prepare(undefined,undefined,world.aquaticPools,world.riverExploration?.submergedMaterials);
+ else await sceneWarmup.prepare();
+ if(!deferRiver){if(heroOptics?.preparationRoot)status('Preparing river reflections');await ensureRiverOptics(riverWarmupStarted);}
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
@@ -1444,7 +1524,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const geometryBuffers=prepareDisplayGeometry(renderer,scene,{
   rendererOutput,preferNativeView:view=>nativeDisplay()||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
  },appleMetal||appleTablet,nativeDisplay,graphics);
- status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
+ status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing(appleTablet);try{
   if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();
   if(choice.water){
    await prepareWater(choice.water,choice.team);
@@ -1454,11 +1534,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   // work, only for the native OneWheel path whose cold variants were measured.
   const bridgeUnicyclist=appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
   status('Preparing handheld camera shaders');
-  // The software renderer already has a complete title frame. Starting the
+  // Software and iPad renderers already have a complete title frame. Starting the
   // wheel invalidates the paused title revision, so a full island redraw can
   // otherwise enter the queue during the async camera load, ahead of the
   // first ride fence. Keep the existing frame until ride preparation takes over.
-  const holdWheelPreview=softwareStartup&&!choice.water&&choice.vehicle==='onewheel'&&!active&&!vr?.active;
+  const holdWheelPreview=(softwareStartup||appleTablet)&&!choice.water&&choice.vehicle==='onewheel'&&!active&&!vr?.active;
   const wasPreparing=scenePreparing;
   if(holdWheelPreview)scenePreparing=true;
   try{await photo?.prepareCarriedCamera(renderer,camera);}
@@ -1501,10 +1581,21 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }
  startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){rideWater(choice.water,choice.camera==='fpp');finishRideStart()}else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
  let savedFirst=false,savedQuality='automatic';
+ const restoreScreen=()=>{
+  renderer.xr.removeEventListener('sessionend',restoreScreen);
+  world.setQuality(savedQuality);
+  if(savedQuality==='automatic')world.setBudget(frameBudget.scale);
+  refreshDisplay();
+ };
  vr=new BelleVR(renderer,scene,camera,terrain,{
   ready:()=>!heroWater?.active&&!locationFollowing&&active&&!scenePreparing&&!race?.active&&!trials?.active&&!coop?.active,pose:()=>core.current,places:()=>[{label:'Jefferson Avenue · bridge start',go:()=>el('restart').click()},...vrPlaces],clear:()=>{clear();core.clearPendingActions();},
-  enter:()=>{realLocation?.stopFollow('Avatar follow stopped for VR.');trials?.interrupt();activities?.interrupt('Activities are available in the desktop and touch views. Your records are saved.');fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();savedFirst=first;savedQuality=el<HTMLSelectElement>('quality').value;clear();release();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());paused=false;first=true;zone.hidden=true;world.setQuality('smooth');previous=performance.now();},
-  exit:()=>{clear();release();first=savedFirst;paused=true;el('pause').textContent='Resume';world.setQuality(savedQuality);if(savedQuality==='automatic')world.setBudget(frameBudget.scale);zone.hidden=!touch.checked;hero.rider.visible=true;snap=true;previous=performance.now();cameraYaw=0;cameraPitch=.1;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);canvas.focus();}
+  enter:()=>{realLocation?.stopFollow('Avatar follow stopped for VR.');trials?.interrupt();activities?.interrupt('Activities are available in the desktop and touch views. Your records are saved.');fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();savedFirst=first;savedQuality=el<HTMLSelectElement>('quality').value;clear();release();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());paused=false;first=true;zone.hidden=true;world.quality.setDisplayScale('preset',1);world.setQuality('smooth');previous=performance.now();},
+  exit:()=>{clear();release();first=savedFirst;paused=true;el('pause').textContent='Resume';zone.hidden=!touch.checked;hero.rider.visible=true;snap=true;previous=performance.now();cameraYaw=0;cameraPitch=.1;
+   // The raw session end can precede Three restoring the canvas dimensions.
+   if(renderer.xr.isPresenting)renderer.xr.addEventListener('sessionend',restoreScreen);
+   else restoreScreen();
+   canvas.focus();
+  }
  });
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
@@ -1552,7 +1643,6 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   viewportWidth:innerWidth,viewportHeight:innerHeight,devicePixelRatio,renderPixelRatio:renderer.getPixelRatio(),targetFrameCap:cap,reducedMotion:reduced,
   locationState:locationFollowing?'follow':realLocation?.snapshot.status??'off',
  }));
- let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}

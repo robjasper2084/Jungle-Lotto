@@ -3,6 +3,15 @@ import {Vector4,type Camera,type Object3D,type Scene,type WebGLRenderer} from 't
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
+// A successful covered software pass may leave the shadow target cold.
+// Transfer this hint only to the same view and GPU preparation epoch.
+const covered=new WeakMap<Camera,AbortSignal>();
+export function takeCoveredLaunch(view:Camera,epoch:AbortSignal){
+ const owner=covered.get(view);
+ covered.delete(view);
+ return owner===epoch&&!epoch.aborted;
+}
+
 export const needsBridgePreflight=(fraction:number)=>fraction===.34||fraction===.94;
 
 /** A linked shader may still have a cold native draw pipeline.
@@ -12,6 +21,7 @@ export const needsBridgePreflight=(fraction:number)=>fraction===.34||fraction===
  */
 export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:Scene,rider:Object3D,view:Camera,tablet=false,extra:Object3D[]=[]){
  const gl=renderer.getContext() as WebGL2RenderingContext,epoch=preparationEpoch(renderer);
+ covered.delete(view);
  const deadline=performance.now()+45000;
  const check=()=>{
   assertPreparationEpoch(renderer,epoch);
@@ -73,4 +83,5 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
    }
   }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
  }
+ if(!tablet)covered.set(view,epoch);
 }

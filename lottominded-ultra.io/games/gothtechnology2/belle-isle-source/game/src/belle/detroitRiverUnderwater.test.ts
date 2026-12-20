@@ -112,6 +112,32 @@ test('startup warms the actual capture target before compiling the lightless dis
  assert.equal(renderer.info.render.calls,0);assert.strictEqual(f.draw().capture,target);
 });
 
+test('tablet land shader warmup frees its capture and keeps the first underwater frame at full resolution',async t=>{
+ mockAnimationFrame(t);
+ let disposed=0;
+ const {f,renderer,phases}=compileFixture(t,target=>target?.addEventListener('dispose',()=>disposed++));
+ await prepareDetroitRiverPost(renderer,f.effect,f.scene,f.camera,()=>{},performance.now(),{releaseLandCapture:true});
+ assert.equal(phases.length,2);assert.equal(disposed,1);assert.equal(renderer.getRenderTarget(),null);
+ const prepared=phases[0].target!;
+ assert.deepEqual([prepared.width,prepared.height,prepared.samples],[3200,1800,4]);
+ assert.equal(renderer.info.render.calls,0);
+ const {capture,post}=f.draw();assert(capture&&post);assert.notEqual(capture,prepared);
+ assert.deepEqual([capture.width,capture.height,capture.samples,capture.texture.type],[3200,1800,4,T.HalfFloatType]);
+ assert.equal(capture.depthTexture!.type,T.UnsignedIntType);
+ assert.equal(post.uniforms.waterColor.value,capture.texture);assert.equal(post.uniforms.waterDepth.value,capture.depthTexture);
+ assert.equal(f.effect.snapshot().passes,2);
+ // Never evict a previously active capture during a subsequent preflight.
+ f.effect.prepareCapture(renderer,true)();assert.equal(f.draw().capture,capture);
+});
+
+test('tablet failed capture compilation restores display and releases the temporary target',async t=>{
+ mockAnimationFrame(t);
+ let disposed=0;
+ const {f,renderer}=compileFixture(t,target=>{target?.addEventListener('dispose',()=>disposed++);throw Error('land capture failed');});
+ await assert.rejects(prepareDetroitRiverPost(renderer,f.effect,f.scene,f.camera,()=>{},performance.now(),{releaseLandCapture:true}),/land capture failed/);
+ assert.equal(disposed,1);assert.equal(renderer.getRenderTarget(),null);assert(f.draw().capture);
+});
+
 test('capture binding, compile failures and the original deadline restore the screen before exit',async t=>{
  mockAnimationFrame(t);
  const failedBinding=fixture(true),bind=failedBinding.renderer.setRenderTarget;
