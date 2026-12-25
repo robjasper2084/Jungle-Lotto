@@ -1,3 +1,4 @@
+import {approachRise} from '../game/src/belle/macArthurGrade.ts';
 // Local MacArthur island-landing repair for the generated pavement and dry-land assets.
 // The separate authored bridge deck already owns the span. Ground approach ways
 // share its OSM endpoints a fraction of a metre before the abutment, which used
@@ -7,10 +8,9 @@ export function islandLandingFrame(bridge){
  return {world:(s,w)=>[bridge.b[0]+ux*s+uz*w,bridge.b[1]+uz*s-ux*w],
   local:(x,z)=>{const dx=x-bridge.b[0],dz=z-bridge.b[1];return [dx*ux+dz*uz,dx*uz-dz*ux];},half:bridge.width/2};
 }
-const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 // Same local grade as ParkTerrain.height on the island side of the abutment.
 // Only seam vertices (well outside the Floral Clock hill) use this sampler.
-const apronHeight=(s,w)=>2+4*(1-smooth(Math.max(0,s)/110))*(1-smooth((Math.abs(w)-13)/25));
+const apronHeight=(s,w)=>2+approachRise(Math.max(0,s),w,true);
 function normal(frame,x,z){
  const height=(a,b)=>apronHeight(...frame.local(a,b)),step=.15;
  const dx=(height(x+step,z)-height(x-step,z))/(2*step),dz=(height(x,z+step)-height(x,z-step))/(2*step),n=Math.hypot(dx,1,dz);
@@ -138,7 +138,7 @@ export function repairMainlandLandingPavement(map,meta,bytes){
  const bridge=map.bridge,ux=(bridge.b[0]-bridge.a[0])/bridge.length,uz=(bridge.b[1]-bridge.a[1])/bridge.length;
  const local=(x,z)=>[(x-bridge.a[0])*ux+(z-bridge.a[1])*uz,(x-bridge.a[0])*uz-(z-bridge.a[1])*ux];
  const world=(s,w)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w];
- const grade=(s,w)=>2+4*smooth((s+180)/180)*(1-smooth((Math.abs(w)-13)/25));
+ const grade=(s,w)=>2+approachRise(Math.max(0,-s),w,false);
  const normal=(x,z)=>{const h=(x,z)=>grade(...local(x,z)),step=.15,dx=(h(x+step,z)-h(x-step,z))/(2*step),dz=(h(x,z+step)-h(x,z-step))/(2*step),n=Math.hypot(dx,1,dz);return [-dx/n,1/n,-dz/n];};
  const groups=[],chunks=[],repairs=[];let offset=0,triangles=0;
  for(const part of meta.groups){
