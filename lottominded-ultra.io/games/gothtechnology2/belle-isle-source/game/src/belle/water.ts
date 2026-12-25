@@ -161,13 +161,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  const farShader=material('far'),nearShader=material('near');
  const calmWater=new T.MeshBasicMaterial({color:0x355f6b,depthWrite:true});
  optics?.attach(calmWater,'calm');
- maskDistrictGround([farShader,nearShader,calmWater]);
+ const dryRows=maskDistrictGround([farShader,nearShader,calmWater],map);
  installWaterWeather(scene,farShader,'river');installWaterWeather(scene,nearShader,'river');installWaterWeather(scene,calmWater,'calm');
  attachDetroitRiverSurface(scene,farShader,map,riverRealism);attachDetroitRiverSurface(scene,nearShader,map,riverRealism);
  const far:T.Mesh=new T.Mesh(farGeometry,farShader);far.name='Detroit River distant water';scene.add(far);
  const near:T.Mesh=new T.Mesh(new T.PlaneGeometry(RIVER_PATCH_SIZE,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,RIVER_PATCH_SEGMENTS).rotateX(-Math.PI/2),nearShader);near.name='Detroit River rolling waves';near.frustumCulled=false;scene.add(near);
  calmSurfaceByRiver.set(near,calmWater);
- trimRiverWaveRows(near);
+ trimRiverWaveRows(near,dryRows);
  const waveIndex=near.geometry.getIndex()!,flatIndex=new T.BufferAttribute(flatRiverPatchIndex(),1);
  // Both river materials are opaque. The deck can reject covered river samples,
  // then the visible river depth can reject covered sky samples.

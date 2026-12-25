@@ -1,3 +1,4 @@
+import type {DryRiverRows} from './landingWaterMask.ts';
 import {Frustum,Matrix4,type Camera,type Mesh,type WebGLRenderer} from 'three';
 /** Shared, bounded river patch topology. No per-frame geometry allocation. */
 export const RIVER_PATCH_SIZE=400;
@@ -32,14 +33,32 @@ export function riverFarRing(size=RIVER_PATCH_SIZE,segments=RIVER_PATCH_SEGMENTS
  return {positions,uv,indices};
 }
 
-/** Keep the original row-major indices. A row can be dropped only when one
- * clip plane excludes its full width and both extremes of the animated wave. */
-export function trimRiverWaveRows(mesh:Mesh){
+/** Keep the original row-major indices. Cull only outside the full wave
+ * envelope or where the entire visible row is already masked as dry. */
+export function trimRiverWaveRows(mesh:Mesh,dry?:DryRiverRows){
  const geometry=mesh.geometry,grid=geometry.index;
  const clip=new Matrix4(),frustum=new Frustum();
  const half=RIVER_PATCH_SIZE/2,step=RIVER_PATCH_SIZE/RIVER_PATCH_SEGMENTS;
  const rowIndices=RIVER_PATCH_SEGMENTS*6;
  const before=mesh.onBeforeRender,after=mesh.onAfterRender;
+ function dryRow(row:number,mask:DryRiverRows){
+  const e=mesh.matrixWorld.elements,z0=row*step-half,z1=z0+step;
+  const top=Math.floor((e[14]+z0*e[10]-mask.firstZ-.05)/mask.dz);
+  const bottom=Math.ceil((e[14]+z1*e[10]-mask.firstZ+.05)/mask.dz);
+  if(top<0||bottom>=mask.lo.length||mask.lo[top]>mask.hi[top])return false;
+  let x0=-half,x1=half;
+  // Project a conservative bound for this row. Each plane's best possible
+  // Y and Z can be chosen independently, never shrinking the visible span.
+  for(const plane of frustum.planes){
+   const {x,y,z}=plane.normal;
+   const support=plane.constant+Math.abs(y)*.21+Math.max(z*z0,z*z1)+.05;
+   if(x>1e-8)x0=Math.max(x0,-support/x);
+   else if(x< -1e-8)x1=Math.min(x1,-support/x);
+  }
+  const left=e[12]+x0*e[0]-.05,right=e[12]+x1*e[0]+.05;
+  for(let i=top;i<=bottom;i++)if(!(left>=mask.lo[i]&&right<=mask.hi[i]))return false;
+  return true;
+ }
  function select(renderer:WebGLRenderer,camera:Camera){
   if(geometry.index!==grid||renderer.xr.isPresenting||renderer.getRenderTarget())return;
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
@@ -54,8 +73,14 @@ export function trimRiverWaveRows(mesh:Mesh){
    if(z>1e-8)minZ=Math.max(minZ,-support/z);
    else if(z < -1e-8)maxZ=Math.min(maxZ,-support/z);
   }
-  const first=Math.max(0,Math.min(RIVER_PATCH_SEGMENTS,Math.floor((minZ+half)/step)-1));
-  const end=Math.max(0,Math.min(RIVER_PATCH_SEGMENTS,Math.ceil((maxZ+half)/step)+1));
+  let first=Math.max(0,Math.min(RIVER_PATCH_SEGMENTS,Math.floor((minZ+half)/step)-1));
+  let end=Math.max(0,Math.min(RIVER_PATCH_SEGMENTS,Math.ceil((maxZ+half)/step)+1));
+  const e=mesh.matrixWorld.elements;
+  // Only axis-aligned, positively scaled patches have world-X/Z grid rows.
+  if(dry&&e[0]>0&&e[10]>0&&e[2]===0&&e[4]===0&&e[6]===0&&e[8]===0){
+   while(first<end&&dryRow(first,dry))first++;
+   while(first<end&&dryRow(end-1,dry))end--;
+  }
   geometry.setDrawRange(first*rowIndices,Math.max(0,end-first)*rowIndices);
  }
  mesh.onBeforeRender=function(...args){before.apply(this,args);select(args[0],args[2]);};
