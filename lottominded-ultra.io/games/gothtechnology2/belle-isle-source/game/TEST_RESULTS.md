@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Public road fleet and Race Day handoff · 2026-12-20
+
+GPT-6 Codex checked the #464 sources at 1be4544bec. The public test waited for ten vehicles and both candidate tests still named a Charger. All three now wait for the simulation to publish its count and require exactly four unique cars with the correct roles and island routes. The Guide follows the black Chrysler to its nearest accessible path before visiting Scott Fountain for the Jetson. The original 180-second timeout and the mobile Cadillac trunk checks remain in force.
+
+Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three shared verification tests. The 160-second map simulation retained one silver Cadillac, one black Chrysler, the Mach-E and the Interceptor Utility through all 4,800 steps with zero proximity violations. The nearest separation was 144.96 m. The shortest vehicle journey was 1,173 m.
+
+Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
+
 ## Garden instance uploads · 2026-12-25
 
 GPT-6 Codex reviewed [the original Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50678369901/job/156381282830) on 314b8e96. The 90-second High run produced 1,527 frames at 101.9 ms p95 and one interval above 250 ms (268.7 ms at Shelter #1). MacArthur Bridge at X 313.18, Z 565.67 had a 257.8 ms render submission followed by a 249.7 ms interval.
@@ -13,14 +21,6 @@ All six packet tests and the focused strict TypeScript check passed. A three-til
 GPT-6 Codex used production merge 80ebeddb as the comparison. The earlier Metal rides stalled on the launch lane near (312.90, 565.17) and (311.08, 561.88). The desktop Metal loading pass now uses the full rider and shadow view at (311.94, 563.44) with the original completion deadline. The four later views and spawn restoration remain in place.
 
 The new coordinate and grid translation checks failed on the previous code. After the change, all 46 focused tests passed on Windows and TypeScript passed. A comparison of 1,440 updates across four moving vessel classes found identical position and patch tag bytes, live indices and draw counts. Individual wake patches rebuilt their indices 886 times instead of 2,635. Both versions uploaded the combined index buffer 577 times. This is a reduction in CPU work. Native acceptance still requires 90 seconds on Metal at 50 ms p95 or better with no intervals over 250 ms.
-
-## Public road fleet and Race Day handoff · 2026-12-20
-
-GPT-6 Codex checked the #464 sources at 1be4544bec. The public test waited for ten vehicles and both candidate tests still named a Charger. All three now wait for the simulation to publish its count and require exactly four unique cars with the correct roles and island routes. The Guide follows the black Chrysler to its nearest accessible path before visiting Scott Fountain for the Jetson. The original 180-second timeout and the mobile Cadillac trunk checks remain in force.
-
-Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three shared verification tests. The 160-second map simulation retained one silver Cadillac, one black Chrysler, the Mach-E and the Interceptor Utility through all 4,800 steps with zero proximity violations. The nearest separation was 144.96 m. The shortest vehicle journey was 1,173 m.
-
-Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
 ## Rider and fleet integration from #459 · 2026-12-20
 
