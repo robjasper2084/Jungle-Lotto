@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Garden instance uploads · 2026-12-25
+
+GPT-6 Codex reviewed [the original Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50678369901/job/156381282830) on 314b8e96. The 90-second High run produced 1,527 frames at 101.9 ms p95 and one interval above 250 ms (268.7 ms at Shelter #1). MacArthur Bridge at X 313.18, Z 565.67 had a 257.8 ms render submission followed by a 249.7 ms interval.
+
+The existing preparation pass drew the tiles individually while combined instance buffers first became eligible during play. Test whether populating them during covered desktop Metal views reduces first-use work. Keep preparation draws native and limit subsequent buffer updates to the rewritten prefix. The cause of the Shelter #1 stall remains unresolved.
+
+All six packet tests and the focused strict TypeScript check passed. A three-tile Chromium SwiftShader fixture with shadows produced identical RGBA bytes over eight frames and matched all 144 ray intersections. The first gameplay frame used four draws instead of six including shadows. This fixture does not establish full-scene equivalence or native performance. The unchanged Metal test is pending.
+
 ## MacArthur Bridge garden and wake grid · 2026-12-20
 
 GPT-6 Codex used production merge 80ebeddb as the comparison. The earlier Metal rides stalled on the launch lane near (312.90, 565.17) and (311.08, 561.88). The desktop Metal loading pass now uses the full rider and shadow view at (311.94, 563.44) with the original completion deadline. The four later views and spawn restoration remain in place.

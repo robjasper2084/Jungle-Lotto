@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {installGardenPackets} from './gardenPackets.ts';
+import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 
 function setup(){
@@ -33,7 +33,7 @@ function setup(){
   for(const {object} of opaque)renderer.renderBufferDirect(view,world!,geometry,material,object,null!);
   return draws.slice();
  }
- return {scene,parent,tiles,frame,env,mock,material,reverse(){opaque=opaque.slice().reverse();}};
+ return {scene,parent,tiles,frame,env,mock,material,camera,reverse(){opaque=opaque.slice().reverse();}};
 }
 
 test('garden draw preserves sorted matrix and tint bytes, source counts and shadow flags',()=>{
@@ -107,4 +107,47 @@ test('flower packets use the native row count and leave unsupported callbacks al
  const saved=tiles[2].onAfterRender;
  tiles[2].onAfterRender=(...args)=>saved.apply(tiles[2],args);
  assert.equal(draw().length,3);
+});
+
+test('covered Metal views prime only the live prefix and never substitute a warmup draw',()=>{
+ const {scene,frame,parent,tiles,env}=setup();
+ const covered=new T.PerspectiveCamera();
+ stageGardenPackets(covered);
+ env.enabled=false;
+ const original=frame(scene,covered);
+ assert.equal(original.length,3);
+ const packet=parent.children[3] as T.InstancedMesh;
+ assert(packet&&packet.count===0&&!packet.castShadow);
+ assert.deepEqual(packet.instanceMatrix.updateRanges,[{start:0,count:6*16}]);
+ assert.deepEqual(packet.instanceColor!.updateRanges,[{start:0,count:6*3}]);
+ const version=packet.instanceMatrix.version;
+ assert.deepEqual(frame(scene,covered),original);
+ assert.equal(packet.instanceMatrix.version,version);
+ env.enabled=true;
+ const game=frame();
+ assert.equal(game.length,1);
+ assert.deepEqual(game[0].matrix,original.flatMap(d=>d.matrix));
+ assert.deepEqual(game[0].tint,original.flatMap(d=>d.tint));
+ tiles[1].count=1;
+ assert.equal(frame().length,3);
+ assert.deepEqual(packet.instanceMatrix.updateRanges,[{start:0,count:5*16}]);
+ assert.deepEqual(packet.instanceColor!.updateRanges,[{start:0,count:5*3}]);
+ assert.equal(frame()[0].count,5);
+});
+
+test('shadow and reflection draws cannot stage a packet or hide a changed tile',()=>{
+ const {scene,parent,frame,tiles,env}=setup();
+ const covered=new T.PerspectiveCamera();
+ stageGardenPackets(covered);
+ env.enabled=false;
+ frame(null,covered);
+ env.target=true;frame(scene,covered);env.target=false;
+ assert.equal(parent.children.length,3);
+ frame(scene,covered);
+ tiles[0].setMatrixAt(0,new T.Matrix4().makeTranslation(3,5,7));
+ tiles[0].instanceMatrix.needsUpdate=true;
+ env.enabled=true;
+ const changed=frame();
+ assert.equal(changed.length,3);
+ assert.deepEqual(frame()[0].matrix,changed.flatMap(d=>d.matrix));
 });

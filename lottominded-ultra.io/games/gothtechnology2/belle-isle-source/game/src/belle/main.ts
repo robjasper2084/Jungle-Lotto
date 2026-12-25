@@ -6,7 +6,7 @@ import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraVie
 import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
-import {installGardenPackets} from './gardenPackets.ts';
+import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
@@ -498,6 +498,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   if(desktopMetal&&primeGameplay)stageGardenPackets(view);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;

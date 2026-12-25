@@ -1,4 +1,31 @@
 {
+  "metalGardenUploads20261225": {
+    "model": "GPT-6 Codex",
+    "source": "314b8e96b6458398aa9fa6abcd9896791cece0aa",
+    "run": 50678369901,
+    "job": 156381282830,
+    "metal": {
+      "p95Ms": 101.9,
+      "over250ms": 1,
+      "maxMs": 268.7,
+      "frames": 1527,
+      "bridgeRenderSubmitMaxMs": 257.8
+    },
+    "candidate": {
+      "hypothesis": "Build garden instance buffers during the covered desktop Metal ride views and update just the live prefix.",
+      "focusedTestsPassed": 6,
+      "fixture": {
+        "backend": "Chromium SwiftShader",
+        "identicalFrames": 8,
+        "matchingRayHits": 144,
+        "firstPlayDraws": [
+          6,
+          4
+        ]
+      },
+      "nativeRetest": "pending"
+    }
+  },
   "metalGardenWake20261220": {
     "model": "GPT-6 Codex",
     "source": "80ebeddba42e4a6ab7e22f5ff185a2ea3986c91d",
