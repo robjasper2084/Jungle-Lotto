@@ -83,8 +83,14 @@ export function instrumentPrograms(source){
 
 export function instrumentStartupWork(source){
  source=fresh(source);
- const begin='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){\n if(!renderer.initTexture)return 0;';
- source=once(source,begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);');
+ const signatures=[
+  'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){',
+  'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>){',
+ ];
+ source=observeOne(source,signatures.map(signature=>{
+  const begin=signature+'\n if(!renderer.initTexture)return 0;';
+  return [begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);'];
+ }));
  return prefix+source;
 }
 

@@ -83,8 +83,11 @@ export function createStartup(){
  count.after(scenery);
  function sceneryMode(on:boolean){
   if(on){picker.open=false;const menu=screen.querySelector<HTMLDetailsElement>('#river-events');if(menu)menu.open=false;}
+  // Ready reapplies the menu state after the first island frame. Preserve
+  // that painted view on a paused flyover unless the state actually changed.
+  if(screen.classList.contains('scenic')!==on)sceneRevision++;
   screen.classList.toggle('scenic',on);
-  scenery.textContent=on?'Show menu · H':'Hide menu · H';sceneRevision++;
+  scenery.textContent=on?'Show menu · H':'Hide menu · H';
  }
  scenery.onclick=()=>sceneryMode(!screen.classList.contains('scenic'));
  window.addEventListener('resize',()=>{sceneRevision++;});

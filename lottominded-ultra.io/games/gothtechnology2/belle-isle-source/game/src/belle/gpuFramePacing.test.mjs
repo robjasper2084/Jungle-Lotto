@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
 import {GpuFrameGate,installGpuFramePacing,gpuFramePacingDiagnostics,attachGpuFramePacingProbe,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
 import {ManualLoopProbe} from './loopDiagnostics.ts';
 function fixture(){
@@ -395,4 +397,57 @@ test('browser pacing does not depend on sync methods and does not change indepen
  const f=fixture();delete f.gl.fenceSync;delete f.gl.clientWaitSync;installGpuFramePacing(f.renderer,{mode:'browser'});let runs=0;f.renderer.setAnimationLoop(()=>runs++);f.tick(100);assert.equal(runs,1);
  const warmup=fixture(),gate=new GpuFrameGate(warmup.gl);gate.submitted();assert.equal(gate.ready(),false);assert.deepEqual(warmup.calls,['fence','flush']);
  assert.throws(()=>installGpuFramePacing(fixture().renderer,{mode:'invalid'}),RangeError);
+});
+
+test('software Start opens after the title fence retires, never on a pending or discarded submission',()=>{
+ const source=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const section=(start,end)=>{
+  const from=source.indexOf(start),to=source.indexOf(end,from);
+  assert.ok(from>=0&&to>from,start);
+  return source.slice(from,to);
+ };
+ const helpers=stripTypeScriptTypes(section('let firstIslandFence:',"let profilePlace=''"));
+ const retire=section('if(firstIslandFence!==undefined){','gyroGameplay=active&&');
+ const present=section('if(!prepared){\n   firstIslandFence=','if(eligibleFrame&&!blocked())');
+ function run(software,options={},xr=false){
+  const f=fixture(),events=[];
+  f.renderer.xr.isPresenting=xr;
+  installGpuFramePacing(f.renderer,options);
+  // Execute the production handoff around one simulated draw, using the
+  // real animation loop wrapper, completion counter and WebGL sync calls.
+  const bind=new Function('renderer','softwareStartup','gpuFramePacingDiagnostics','events',`
+   let prepared=false,previous=0,lastMeasurementEligible=false;
+   const vr={active:false},gameGl=renderer.getContext(),destinations=[];
+   const graphicsGuard={check:g=>!g.isContextLost(),presented:()=>events.push('presented'),ready:()=>events.push('released')};
+   const startup={ready:()=>events.push('ready')},activities=null,trials=null,coop=null;
+   ${helpers}
+   renderer.setAnimationLoop(now=>{
+    ${retire}
+    if(prepared)return;
+    renderer.info.render.frame++;
+    ${present}
+   });
+  `);
+  bind(f.renderer,software,gpuFramePacingDiagnostics,events);
+  f.tick();return {...f,events};
+ }
+ const ready=['presented','ready','released'];
+ const f=run(true);
+ for(let i=0;i<200;i++)f.tick();
+ assert.deepEqual(f.events,[]);
+ assert.deepEqual(f.calls,['fence','flush']);
+ f.gl.state=f.gl.CONDITION_SATISFIED;f.tick();f.tick();
+ assert.deepEqual(f.events,ready);
+ assert.deepEqual(f.calls,['fence','flush','delete']);
+ assert.equal(f.renderer.info.render.frame,1);
+ const lost=run(true);
+ lost.gl.lost=true;lost.tick();lost.gl.lost=false;lost.tick();
+ assert.deepEqual(lost.events,[]);
+ assert.equal(lost.renderer.info.render.frame,2);
+ lost.gl.state=lost.gl.ALREADY_SIGNALED;lost.tick();
+ assert.deepEqual(lost.events,ready);
+ assert.deepEqual(run(false).events,ready);
+ assert.deepEqual(run(true,{mode:'browser'}).events,ready);
+ assert.deepEqual(run(true,{capacity:2}).events,ready);
+ assert.deepEqual(run(true,{},true).events,ready);
 });

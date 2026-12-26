@@ -52,6 +52,8 @@ function frameClockFixture(){
  const hasOpenDialog=createOpenDialogState({querySelector:()=>null} as unknown as Document).hasOpenDialog;
  const interiorFrames:number[]=[];const reviewFrames:number[]=[];
  const context={hasOpenDialog,mirrors:{dispose(){}},recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+  // This hardware ride is already active. No title frame is awaiting completion.
+  firstIslandFence:undefined,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   cadillac:{riding:true},first:true,blocked:()=>false,photo:{active:false},

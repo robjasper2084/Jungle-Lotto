@@ -1,7 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
+
+test('Ready keeps the painted paused frame until the scenery actually changes',()=>{
+ const source=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');
+ const begin=source.indexOf('function sceneryMode('),end=source.indexOf('scenery.onclick=',begin);
+ assert.ok(begin>=0&&end>begin);
+ const mode=stripTypeScriptTypes(source.slice(begin,end));
+ const picker={open:false},menu={open:false},button={textContent:''};
+ const classes=new Set<string>();
+ const screen={querySelector:()=>menu,classList:{
+  contains:(name:string)=>classes.has(name),
+  toggle:(name:string,on:boolean)=>on?classes.add(name):classes.delete(name),
+ }};
+ const show=new Function('screen','picker','scenery',`
+  let sceneRevision=3;
+  ${mode}
+  return on=>{sceneryMode(on);return sceneRevision};
+ `)(screen,picker,button);
+ const paused=(revision:number)=>pauseSoftwareStartupScene(true,true,false,false,false,revision===3);
+ assert.equal(paused(show(false)),true);
+ assert.equal(show(false),3);
+ picker.open=menu.open=true;
+ assert.equal(paused(show(true)),false);
+ assert.equal(picker.open,false);assert.equal(menu.open,false);
+ assert.equal(classes.has('scenic'),true);
+ assert.equal(show(true),4);
+ assert.equal(show(false),5);
+ assert.equal(classes.has('scenic'),false);
+});
 
 test('software rendering rests behind the chooser or a previously painted paused view',()=>{
  for(const [open,painted] of [[true,false],[false,true],[true,true]] as const)

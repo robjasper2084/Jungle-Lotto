@@ -2990,5 +2990,450 @@
     },
     "releaseQualified": false,
     "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
+  },
+  "skylineAndWarmup20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Isolated Detroit and Windsor skyline. Software rendering only.",
+    "tests": {
+      "waterfront": 7,
+      "warmup": 31,
+      "diagnostics": 33,
+      "failed": 0
+    },
+    "atlasRequestsPerSky": {
+      "before": 2,
+      "after": 1
+    },
+    "scene": {
+      "renderer": "Mesa llvmpipe GLES 3.2",
+      "size": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "atlasFiltering": "trilinear in the comparison harness only",
+      "shots": 8,
+      "programs": 9,
+      "errors": 0,
+      "baselineAndCandidate": {
+        "islandZoomAndBridge": {
+          "draws": 5,
+          "triangles": 40988
+        },
+        "flight": {
+          "draws": 8,
+          "triangles": 63419
+        }
+      }
+    },
+    "liveBaseline": {
+      "entry": "main-jzNKtyR4.js",
+      "startup": "GPU completion timeout, then context loss on retry",
+      "fenceWallMs": 23762.1,
+      "polls": 1
+    },
+    "candidateNativeP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "oneDetroitCenterAndSoftwareStart20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "priorHead": "c2948ea19d9026163fa776cd123ebe34fc447480",
+    "priorDesktopShoal": {
+      "job": 160415180967,
+      "qualityJob": "high",
+      "status": "OneWheel launch timeout before quality selection",
+      "depthCalls": 8,
+      "depthTriangles": 7,
+      "depthWallMs": 17.6,
+      "fenceWallMs": null
+    },
+    "targetedNodeTests": {
+      "passed": 219,
+      "failed": 0,
+      "skipped": 0
+    },
+    "fenceDeadlineMs": 3000,
+    "geometry": {
+      "trimCylinders": [
+        291,
+        1
+      ],
+      "trimBytesUnchanged": 288672,
+      "trimOnlyIdenticalShots": 8,
+      "newTriangles": 452,
+      "additionalDrawCalls": 0,
+      "mappedPeakY": 186.9,
+      "outlinePoints": 18
+    },
+    "isolatedConstruction": {
+      "node": "24.24.0",
+      "three": "0.185.1",
+      "pairedRunsPerExperiment": 200,
+      "warmupsPerVersion": 20,
+      "order": "alternating",
+      "timings": "Each pair lists original then updated. Construction only, no rendering or loading.",
+      "trimOnly": {
+        "medianMs": [
+          3.927,
+          0.545
+        ],
+        "p95Ms": [
+          6.997,
+          1.038
+        ]
+      },
+      "trimWithNewGables": {
+        "medianMs": [
+          5.153,
+          1.558
+        ],
+        "p95Ms": [
+          16.848,
+          4.686
+        ]
+      }
+    },
+    "pairedRenders": {
+      "renderer": "Mesa llvmpipe GLES 3.2",
+      "size": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "views": 6,
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "programsPerVersion": 9,
+      "errors": 0,
+      "islandZoomAndBridge": {
+        "draws": 5,
+        "triangles": 41440
+      },
+      "flight": {
+        "draws": 8,
+        "triangles": 63871
+      }
+    },
+    "hostedRerunPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "downtownLandmarks20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "c75f8c944b84683b122f9bccfbddf45d61faa77d",
+    "scope": "Isolated Detroit skyline display meshes. Guardian, Greater Penobscot and Hudson’s Tower.",
+    "localTests": {
+      "passed": 250,
+      "failed": 0,
+      "skipped": 0,
+      "skyline": 12,
+      "focusedStrictTypes": true
+    },
+    "addedTriangles": 996,
+    "distantWallTriangles": [
+      11697,
+      12693
+    ],
+    "extraDraws": 0,
+    "extraTextures": 0,
+    "extraLights": 0,
+    "construction": {
+      "node": "v24.24.0",
+      "three": "185",
+      "baseline": "c75f8c94",
+      "warmups": 20,
+      "iterations": 200,
+      "order": "paired, alternating first version, fresh deep clones",
+      "scope": "CPU wall time for crown, optional downtown landmarks and skyline dressing. Excludes GLB parsing, clone setup, disposal, textures, shader compilation and rendering.",
+      "results": [
+        {
+          "path": "previous",
+          "landmarks": false,
+          "farTriangles": 11697,
+          "medianMs": 2.381494499999917,
+          "p95Ms": 6.384575000000041
+        },
+        {
+          "path": "src/belle",
+          "landmarks": true,
+          "farTriangles": 12693,
+          "medianMs": 3.492782499999862,
+          "p95Ms": 9.510888000000023
+        }
+      ]
+    },
+    "softwareComparison": {
+      "renderer": "Mesa 25.0.7 llvmpipe GLES 3.2",
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "cameraPairs": 10,
+      "framePairs": 20,
+      "programsPerVersionBySet": [
+        8,
+        10
+      ],
+      "glErrors": 0,
+      "unchangedDrawCountPairs": 20,
+      "packedAttributeMatches": 12,
+      "controlMatches": 12,
+      "wideSunsetPointChangedPixels": [
+        416,
+        416
+      ],
+      "islandZoomAndBridgeZoom": {
+        "draws": 5,
+        "triangles": 42436
+      },
+      "aerialApproach": {
+        "draws": 8,
+        "triangles": 64867
+      }
+    },
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "highUltraVisualReview": null,
+    "finalPagesPackageMiB": null,
+    "releaseQualified": false
+  },
+  "historicTowersRiverfront20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "ec33b06819a38e56cb9f5a460149b2bfe0aa6c87",
+    "scope": "David Stott Building, Book Tower, Huntington Place, Hart Plaza and RiverWalk",
+    "localTests": {
+      "passed": 257,
+      "failed": 0,
+      "skipped": 0,
+      "skyline": 17,
+      "plazaTerrain": 2,
+      "focusedStrictTypes": true
+    },
+    "terrain": {
+      "probes": 144,
+      "sampledLand": 7620,
+      "floorGrid": 40205,
+      "mismatch": 0,
+      "oldBoxesMatched": true,
+      "decorativeObstacleBoxesAdded": 0
+    },
+    "addedTriangles": {
+      "historicTowers": 630,
+      "waterfrontIncludingPlaza": 9714,
+      "total": 10344
+    },
+    "distantWallTriangles": [
+      12693,
+      23037
+    ],
+    "distantWallVertices": 47293,
+    "extraDraws": 0,
+    "extraTextures": 0,
+    "extraLights": 0,
+    "construction": {
+      "node": "v24.24.0",
+      "three": "185",
+      "baseline": "ec33b068",
+      "warmups": 20,
+      "iterations": 200,
+      "order": "paired, alternating first version, fresh deep clones",
+      "scope": "CPU wall time for crown, optional downtown landmarks and skyline dressing. Excludes GLB parsing, clone setup, disposal, textures, shader compilation and rendering.",
+      "results": [
+        {
+          "path": "prior4",
+          "landmarks": true,
+          "farTriangles": 12693,
+          "medianMs": 3.3792570000000524,
+          "p95Ms": 10.277084000000286
+        },
+        {
+          "path": "src/belle",
+          "landmarks": true,
+          "farTriangles": 23037,
+          "medianMs": 7.7339569999999185,
+          "p95Ms": 19.347081000000117
+        }
+      ]
+    },
+    "softwareComparison": {
+      "renderer": "Mesa 25.0.7 llvmpipe GLES 3.2",
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "cameraCount": 10,
+      "framePairs": 20,
+      "programsPerVersion": 9,
+      "glErrors": 0,
+      "unchangedDrawCountPairs": 20,
+      "controlMatches": 20,
+      "wideSunsetPointChangedPixels": [
+        327,
+        327
+      ],
+      "islandZoomAndBridgeZoom": {
+        "draws": 6,
+        "triangles": 52812
+      },
+      "riverApproach": {
+        "draws": 7,
+        "triangles": 28164
+      }
+    },
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "highUltraVisualReview": null,
+    "finalPagesPackageMiB": null,
+    "releaseQualified": false
+  },
+  "hartPlazaReplayAndPausedSelector20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "comparedTo": "10ea0691746d14417b4021e9383191aaa99c74fa",
+    "environment": "Node 24.24.0, focused local runs, mocked DOM for selector tick counts",
+    "distinctTestsPassed": 415,
+    "previouslyFailingCasesPassed": 18,
+    "terrainSurfaceMisses": 0,
+    "terrainSurfaceSamples": 40205,
+    "connectedTerrainChecks": 144,
+    "interiorSamples": 7620,
+    "interiorObstructed": 0,
+    "interiorOverWater": 0,
+    "savedGraphicsNegativeCasesRejected": 9,
+    "softwareSelector": {
+      "ticks": 60,
+      "pausedDefaultDrawRequests": [
+        2,
+        1
+      ],
+      "pausedScenicDrawRequests": [
+        2,
+        2
+      ],
+      "movingDrawRequests": [
+        60,
+        60
+      ]
+    },
+    "graphicsSettingsChanged": false,
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false,
+    "registrationFollowUp": {
+      "revisionTestedBeforeFix": "8d08205ce8dee80d77d905b8c7919b59186c2c3b",
+      "localContactFailuresBefore": 1,
+      "restoredRunnerMatches": "10ea0691",
+      "contactAndWaterfrontPassed": 46,
+      "skips": 0,
+      "matchingIsolatedSkylineFrames": 20,
+      "isolatedSkylineFrames": 20,
+      "productionModulesChanged": false
+    }
+  },
+  "hartPlazaJeffersonForecourt20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "comparedTo": "298b4adb2c36b25f67f9d2d62fd4723ddf0424ab",
+    "environment": "Node 24.24.0 and Mesa 25.0.7 GLES 3.2 llvmpipe, isolated skyline scene",
+    "focusedTests": [
+      257,
+      76
+    ],
+    "jefferson": {
+      "rejectedTrianglesBefore": 211760,
+      "rejectedTrianglesAfter": 0,
+      "surfaces": 345,
+      "curbRuns": 860,
+      "supportTriangles": 28670,
+      "curbTriangles": 9452,
+      "heightSamples": 74623,
+      "onRaisedPlaza": 0,
+      "maxFitErrorM": 0.014981456656201875
+    },
+    "plaza": {
+      "samples": 40205,
+      "misses": 0,
+      "connectedProbes": 144,
+      "interiorSamples": 6887,
+      "overWater": 0,
+      "blocked": 0,
+      "railPostsChecked": 92
+    },
+    "render": {
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "pairs": 20,
+      "equalDrawCounts": 20,
+      "pixelIdenticalPairs": 12,
+      "glErrors": 0,
+      "programs": 9,
+      "riverApproachTriangles": [
+        28164,
+        29297
+      ]
+    },
+    "pendingSimulatedFencePolls": 200,
+    "graphicsSettingsChanged": false,
+    "hostedSoftwareLaunchPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "rideClockAfterTitleFence20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "source": "6d6522327d7318714f9e8049fc85b6742f88075e",
+    "scope": "Local fixture verification, unchanged production code",
+    "rideClockTests": 24,
+    "failedBefore": 10,
+    "failedAfter": 0,
+    "additionalSuitesPassed": [
+      257,
+      76
+    ],
+    "uninterruptedStallTestMs": 300,
+    "hostedPhoneGalleryPassed": true,
+    "hostedTrialsPassed": [
+      "desktop-reduced",
+      "phone"
+    ],
+    "desktopPolishHttpStatus": 503,
+    "verifiedUltraBuildArtifact": 17907482550,
+    "runtimeChanged": false,
+    "graphicsSettingsChanged": false,
+    "releaseQualified": false
   }
 }
