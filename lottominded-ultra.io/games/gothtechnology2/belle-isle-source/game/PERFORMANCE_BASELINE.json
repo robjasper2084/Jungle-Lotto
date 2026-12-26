@@ -3312,5 +3312,41 @@
     "highUltraVisualReview": null,
     "finalPagesPackageMiB": null,
     "releaseQualified": false
+  },
+  "hartPlazaReplayAndPausedSelector20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "comparedTo": "10ea0691746d14417b4021e9383191aaa99c74fa",
+    "environment": "Node 24.24.0, focused local runs, mocked DOM for selector tick counts",
+    "distinctTestsPassed": 415,
+    "previouslyFailingCasesPassed": 18,
+    "terrainSurfaceMisses": 0,
+    "terrainSurfaceSamples": 40205,
+    "connectedTerrainChecks": 144,
+    "interiorSamples": 7620,
+    "interiorObstructed": 0,
+    "interiorOverWater": 0,
+    "savedGraphicsNegativeCasesRejected": 9,
+    "softwareSelector": {
+      "ticks": 60,
+      "pausedDefaultDrawRequests": [
+        2,
+        1
+      ],
+      "pausedScenicDrawRequests": [
+        2,
+        2
+      ],
+      "movingDrawRequests": [
+        60,
+        60
+      ]
+    },
+    "graphicsSettingsChanged": false,
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
   }
 }
