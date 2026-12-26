@@ -5,12 +5,12 @@ import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {installMapleShadowReuse} from './mapleShadowReuse.ts';
 
 test('tablet PCF keeps native depth on first bind, clone, resize and quality changes',()=>{
- for(const tabletUltra of [false,true]){
+ for(const [tabletUltra,cacheAllowed] of [[false,true],[true,true],[true,false]]){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),light=new T.DirectionalLight();
   const tree=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshStandardMaterial(),1);
   tree.castShadow=true;tree.frustumCulled=false;scene.add(tree,light,light.target);scene.updateMatrixWorld();
   light.shadow.mapSize.set(2048,2048);
-  let current:T.WebGLRenderTarget|null=null,active=true,copies=0;
+  let current:T.WebGLRenderTarget|null=null,active=cacheAllowed,copies=0,draws=0;
   const targets=new Set<T.WebGLRenderTarget>(),disposed:T.WebGLRenderTarget[]=[];
   const bind=(target:T.WebGLRenderTarget|null)=>{
    current=target;
@@ -30,7 +30,7 @@ test('tablet PCF keeps native depth on first bind, clone, resize and quality cha
    domElement:new EventTarget(),capabilities:{reversedDepthBuffer:false},xr:{isPresenting:false},
    state:{setBlending(){},setScissorTest(){},viewport(){},buffers:{depth:{getReversed:()=>false,setTest(){}},color:{setClear(){}}}},
    getRenderTarget:()=>current,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
-   setRenderTarget:bind,clear(){},renderBufferDirect(){},
+   setRenderTarget:bind,clear(){},renderBufferDirect(){draws++;},
    copyTextureToTexture(source:T.Texture,dest:T.Texture){
     assert.notEqual(source,dest);assert.equal(dest,light.shadow.map?.depthTexture);copies++;
    }
@@ -43,6 +43,19 @@ test('tablet PCF keeps native depth on first bind, clone, resize and quality cha
    assert.equal(renderer.setRenderTarget,bind);assert.equal(current,null);
   }
   for(let i=0;i<5;i++)refresh();
+  if(!cacheAllowed){
+   assert.equal(targets.size,1,'tablet Ultra needs just the full resolution primary target');
+   assert.equal(copies,0);
+   assert.equal(draws,5,'the original tree still casts on every native pass');
+   active=true;refresh();refresh();refresh();
+   const copy=[...targets][1];
+   assert.ok(copy);assert.equal(copies,1);
+   active=false;refresh();
+   assert(disposed.includes(copy),'a live quality change retires the previous copy');
+   assert.equal(light.shadow.map,[...targets][0]);
+   light.shadow.map!.dispose();tree.geometry.dispose();tree.material.dispose();
+   continue;
+  }
   assert.equal(targets.size,2);assert.equal(copies,2);
   const [primary,cache]=[...targets];
   light.shadow.mapSize.set(768,768);primary.setSize(768,768);

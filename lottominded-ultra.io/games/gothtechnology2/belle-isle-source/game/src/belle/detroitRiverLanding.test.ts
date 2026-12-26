@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {inside,ParkTerrain,type Point,type ParkMap} from './terrain.ts';
+import {BANK_RUN,WING_INNER,WING_END} from './macArthurGrade.ts';
 import {maskDistrictGround} from './detroitWaterMask.ts';
 import {trimRiverWaveRows,RIVER_PATCH_SEGMENTS as n,RIVER_PATCH_SIZE as size} from './riverPatch.ts';
 
@@ -52,6 +53,23 @@ test('dry apron coverage keeps the original district, near/far shader and in-wat
    const x=end[0]+dir*s*ux+w*uz,z=end[1]+dir*s*uz-w*ux;
    assert.equal(before.sample(x,z),0);
    assert.equal(after.sample(x,z),1,'Every abutment corner must be fully masked');
+  }
+ }
+ // The bank now reaches ten metres into the first span, beyond the
+ // previous apron test. Check the actual bilinear mask at both trail
+ // edges and across the new fill, including the strip behind each pier.
+ for(const [end,dir] of [[a,-1],[b,1]] as const)for(const sign of [-1,1]){
+  for(let s=-BANK_RUN;s<=0;s+=.25)for(let side=WING_INNER;side<=WING_END;side+=.25){
+   const x=end[0]+dir*s*ux+sign*side*uz,z=end[1]+dir*s*uz-sign*side*ux;
+   assert(terrain.land(x,z,0,[]),'slope lies within the mapped shore');
+   const dry=after.sample(x,z);
+   // The outer flat corners approach the bilinear shore transition.
+   // Even there the shader must discard every river sample. Require
+   // full saturation everywhere within the actual elliptical hill.
+   assert(dry>.45,'river shader discards every sample across the footprint');
+   if(Math.hypot(s/BANK_RUN,(side-WING_INNER)/(WING_END-WING_INNER))<=1){
+    assert.equal(dry,1,'dry mask covers each raised hill to its toe');
+   }
   }
  }
  for(let s=0;s<=length;s+=2)for(let w=-90;w<=90;w+=3){

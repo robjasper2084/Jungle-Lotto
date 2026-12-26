@@ -1,38 +1,38 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "bb45cee8eed4a297d36fa7bbda98c69cae373eb6",
+  "integratedRevision": "de30d23060346ffdf705e94cbc069f17dcb1a3e8",
   "inputs": {
     "src/belle/flightCollision.ts": {
-      "integratedBlob": "dd706e6a1773a446b664c86f0c490856fb553c03",
+      "integratedBlob": "50273c23b1a45d10c6156c2f5bb00eef240c45e4",
       "previousBlob": "8b73c99b0b98a0af646eabe5141ff0fcca2799b3",
       "edits": [
         {
           "offset": 43,
-          "length": 82,
-          "currentText": "import {PIER_HALF_WIDTH,WING_DEPTH,WING_END,wingRise} from './macArthurGrade.ts';\n",
+          "length": 97,
+          "currentText": "import {BANK_RUN,PIER_HALF_WIDTH,WING_DEPTH,WING_INNER,approachRise} from './macArthurGrade.ts';\n",
           "previousText": ""
         },
         {
-          "offset": 2579,
-          "length": 590,
-          "currentText": "\n const width=Math.abs(b.side),spanIn=Math.min(b.s,b.length-b.s);\n if(spanIn < -radius-1e-7||width>WING_END+radius)return false;\n // A sloping masonry wing closes the strip between the narrower end pier\n // and the upper path. Test its swept horizontal extent only at the ends.\n // The low trail on the span side and the higher bank stay traversable.\n if(spanIn<=WING_DEPTH+radius&&width>=PIER_HALF_WIDTH-radius&&p.y>=2&&p.y<=6){\n  const rise=wingRise(Math.max(PIER_HALF_WIDTH,width-radius));\n  if(rise>0&&p.y<=2+rise&&spanIn<=WING_DEPTH*Math.min(1,rise/.5)+radius)return true;\n }\n if(width",
+          "offset": 2594,
+          "length": 582,
+          "currentText": "\n const width=Math.abs(b.side),spanIn=Math.min(b.s,b.length-b.s);\n if(spanIn < -radius-1e-7||width>WING_INNER+radius)return false;\n // Only the short front closure and the inside of the rounded shoulders\n // are masonry. Ground height carries the rider over the grass outside.\n if(spanIn<=BANK_RUN+radius&&width>=PIER_HALF_WIDTH-radius&&p.y>=2&&p.y<=6){\n  if(spanIn<=WING_DEPTH+radius)return true;\n  if(width>=WING_INNER-WING_DEPTH-radius){\n   const run=Math.max(0,spanIn-radius);\n   if(run<BANK_RUN&&p.y<=2+approachRise(-run,WING_INNER,b.s>b.length/2))return true;\n  }\n }\n if(width",
           "previousText": "if(b.s < -radius||b.s>b.length+radius||Math.abs(b.side)"
         },
         {
-          "offset": 3444,
+          "offset": 3451,
           "length": 15,
           "currentText": "PIER_HALF_WIDTH",
           "previousText": "12.2"
         },
         {
-          "offset": 4082,
+          "offset": 4089,
           "length": 221,
-          "currentText": ",reach=max*Math.sqrt(d.x*d.x+d.z*d.z);\n const spanIn=Math.min(a.s,a.length-a.s),padding=radius+reach+1e-7;\n const halfWidth=spanIn<=WING_DEPTH+padding?WING_END:13;\n if(Math.abs(a.side)>halfWidth+padding||spanIn < -padding",
+          "currentText": ",reach=max*Math.sqrt(d.x*d.x+d.z*d.z);\n const spanIn=Math.min(a.s,a.length-a.s),padding=radius+reach+1e-7;\n const halfWidth=spanIn<=BANK_RUN+padding?WING_INNER:13;\n if(Math.abs(a.side)>halfWidth+padding||spanIn < -padding",
           "previousText": ";if(Math.abs(a.side)>13+radius+max||a.s < -max-radius||a.s>a.length+max+radius"
         },
         {
-          "offset": 4573,
+          "offset": 4580,
           "length": 0,
           "currentText": "",
           "previousText": "  const reach=max*Math.hypot(d.x,d.z);\n"
@@ -40,41 +40,41 @@
       ]
     },
     "src/belle/terrain.ts": {
-      "integratedBlob": "1c5e0ea7fd59d6a732095a64f6f448faf85a6e68",
+      "integratedBlob": "743fbae9543bdc86a5a787bfdf8179f672956b15",
       "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
       "edits": [
         {
           "offset": 133,
-          "length": 68,
-          "currentText": "import {approachRise,WING_END,wingRise} from './macArthurGrade.ts';\n",
+          "length": 79,
+          "currentText": "import {approachRise,BANK_RUN,WING_INNER,WING_END} from './macArthurGrade.ts';\n",
           "previousText": ""
         },
         {
-          "offset": 10388,
+          "offset": 10399,
           "length": 23,
           "currentText": "private localCandidates",
           "previousText": "/** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance"
         },
         {
-          "offset": 10693,
+          "offset": 10704,
           "length": 653,
           "currentText": "  return {minX,maxX,minZ,maxZ,boxes,decks};\n }\n private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;\n /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous\n  * advance. Never persist them across frames where authored boxes can change. */\n beginRideFrame(x:number,z:number){\n  const previous=this.rideWindow;\n  this.rideWindow=this.localCandidates(x,z,24);\n  return ()=>{this.rideWindow=previous;};\n }\n /** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance(x:number,z:number,radius:number){\n  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius);\n",
           "previousText": ""
         },
         {
-          "offset": 14505,
+          "offset": 14516,
           "length": 65,
           "currentText": "this.contains(p[0],p[1],w.points)&&!w.holes.some(h=>this.contains",
           "previousText": "inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside"
         },
         {
-          "offset": 16521,
-          "length": 844,
-          "currentText": "\n  // A query on the visible retaining edge must not flicker between the\n  // upper bank and the lower path due to projection round-off. Preserve\n  // the underpass when a low reference height is supplied.\n  if(Math.abs(b.side)<WING_END&&(Math.abs(s)<1e-7||Math.abs(s-this.map.bridge.length)<1e-7)){\n   const rise=wingRise(b.side);\n   return 2+(referenceY!==undefined&&referenceY<2+rise*.5?0:rise)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  ",
+          "offset": 16532,
+          "length": 962,
+          "currentText": "\n  // The two grassy shoulders wrap toward the river outside the piers.\n  // Inside the cheeks the existing low path stays flat. At the joint use\n  // the rider's level only for the short vertical end of the cheek.\n  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);\n  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){\n   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;\n   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  ",
           "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){"
         },
         {
-          "offset": 20742,
+          "offset": 20871,
           "length": 204,
           "currentText": "  const local=this.rideWindow,pad=half+2*roundoff;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;\n",
           "previousText": ""

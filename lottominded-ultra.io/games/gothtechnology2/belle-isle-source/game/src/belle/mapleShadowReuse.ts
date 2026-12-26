@@ -3,7 +3,7 @@ import {DepthFormat,PCFShadowMap,RedFormat,RGBAFormat,UnsignedByteType,type Came
 /** Reuse the exact depth contribution of the static maple batches when the
  * directional light and the selected instance transforms have not changed. */
 export function installMapleShadowReuse(
- renderer:WebGLRenderer,world:Scene,maples:readonly InstancedMesh[],enabled:()=>boolean,
+ renderer:WebGLRenderer,world:Scene,maples:readonly InstancedMesh[],reuseDepth:()=>boolean,
  compactTabletColor?:()=>boolean,
 ){
  const shadowMap=renderer.shadowMap;
@@ -27,7 +27,7 @@ export function installMapleShadowReuse(
   const native=()=>nativeRender.call(shadowMap,lights,scene,camera);
   const light=lights[0] as DirectionalLight|undefined;
   if(scene!==world)return native();
-  if(!enabled()||!shadowMap.enabled||shadowMap.type!==PCFShadowMap){
+  if(!shadowMap.enabled||shadowMap.type!==PCFShadowMap){
    if(source)release();
    return native();
   }
@@ -47,6 +47,13 @@ export function installMapleShadowReuse(
     bind.call(this,target,face,level);
    };
    try{return native();}finally{renderer.setRenderTarget=bind;}
+  }
+  // The first bind can still compact the unused color channel when the
+  // device needs a single native depth target. Never retain a second
+  // target across a transition out of a cacheable quality mode.
+  if(!reuseDepth()){
+   if(source)release();
+   return native();
   }
   if(failed||
      renderer.xr.isPresenting||

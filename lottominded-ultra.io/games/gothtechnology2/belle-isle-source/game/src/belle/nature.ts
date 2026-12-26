@@ -298,7 +298,10 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
   if(!mapleReuseInstalled&&mapleCasters?.length){
-   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high',()=>appleTablet&&ultraDetail);
+   // A duplicate 2048² depth + R8 target costs 20 MiB. On Apple tablet
+   // Ultra render the same casters directly into the primary PCF map.
+   const singleTarget=()=>appleTablet&&ultraDetail;
+   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high'&&!singleTarget(),singleTarget);
    mapleReuseInstalled=true;
   }
   const useCards=!xr&&(singleSample?!target?.samples:!target);
