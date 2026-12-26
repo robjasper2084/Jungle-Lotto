@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {mergeGardenFittings} from './gardenFittings.ts';
+import {limitGroundDrawRange} from './groundDrawRange.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {yieldStartupTask} from './startupWork.ts';
@@ -124,15 +126,36 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  }
  // Benches and lamps are offset from route shoulders, never across travel space.
  const decor:{x:number;z:number}[]=[];const flowers:{x:number;y:number;z:number}[]=[];
+ const fittings:{matrix:T.Matrix4;bench:boolean}[]=[];
+ const placement=new T.Object3D();
+ // The same local models serve every placement in this garden. The two
+ // templates stay detached so no shader or visibility observer sees them.
+ const lampTemplate=new T.Group(),benchTemplate=new T.Group();
+ rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,lampTemplate);
+ mesh(lampTemplate,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));
+ mesh(lampTemplate,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));
+ mesh(lampTemplate,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;
+ for(const dx of[-.14,.14])for(const dz of[-.14,.14])
+  rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,lampTemplate);
+ for(let k=0;k<5;k++){
+  mesh(benchTemplate,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));
+  mesh(benchTemplate,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));
+ }
+ for(const dx of[1.28,2.72]){
+  rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,benchTemplate);
+  rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,benchTemplate);
+ }
+ lampTemplate.updateMatrixWorld(true);benchTemplate.updateMatrixWorld(true);
  let sliceStart=performance.now();
  for(const r of roads){
   if(performance.now()-sliceStart>16){await yieldStartupTask();sliceStart=performance.now();}
   const length=Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1]);if(length<5)continue;const nx=-(r.b[1]-r.a[1])/length,nz=(r.b[0]-r.a[0])/length;
   for(let d=6;d<length;d+=42){const t=d/length,cx=r.a[0]+(r.b[0]-r.a[0])*t,cz=r.a[1]+(r.b[1]-r.a[1])*t;if(!inside(cx,cz))continue;
-   for(const sign of[-1,1]){const x=cx+nx*(r.width*.5+2.5)*sign,z=cz+nz*(r.width*.5+2.5)*sign;if(!clear(x,z,1.7)||decor.some(p=>Math.hypot(x-p.x,z-p.z)<25))continue;decor.push({x,z});const y=terrain.height(x,z);terrain.flightSolids.add({x,z,bottom:y,top:y+3.8,radius:.22,kind:'lamp'});const group=new T.Group();group.position.set(x,y,z);group.rotation.y=Math.atan2(nx*sign,nz*sign);staticParts.add(group);
-    rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,group);mesh(group,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));mesh(group,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));mesh(group,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;
-    for(const dx of[-.14,.14])for(const dz of[-.14,.14])rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,group);
-    if(decor.length%2===0&&clear(x+Math.cos(group.rotation.y)*2,z-Math.sin(group.rotation.y)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(group.rotation.y)*2,z:z-Math.sin(group.rotation.y)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});for(let k=0;k<5;k++){mesh(group,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));mesh(group,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));}for(const dx of[1.28,2.72]){rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,group);rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,group);}}
+   for(const sign of[-1,1]){const x=cx+nx*(r.width*.5+2.5)*sign,z=cz+nz*(r.width*.5+2.5)*sign;if(!clear(x,z,1.7)||decor.some(p=>Math.hypot(x-p.x,z-p.z)<25))continue;decor.push({x,z});const y=terrain.height(x,z);terrain.flightSolids.add({x,z,bottom:y,top:y+3.8,radius:.22,kind:'lamp'});
+    const angle=Math.atan2(nx*sign,nz*sign);
+    placement.position.set(x,y,z);placement.rotation.y=angle;placement.updateMatrix();
+    const fitting={matrix:placement.matrix.clone(),bench:false};fittings.push(fitting);
+    if(decor.length%2===0&&clear(x+Math.cos(angle)*2,z-Math.sin(angle)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(angle)*2,z:z-Math.sin(angle)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});fitting.bench=true;}
     // One footprint covers the 2.5 m scatter and 1.6 m clearance. Infinity
     // selects the deck just as land(x,z) does without a reference altitude.
     const nearby=terrain.footprintClearance?.(x,z,4.2);
@@ -154,6 +177,11 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  let count=0;sites.forEach(p=>{for(let i=0;i<12;i++){const x=p.x+(rand()-.5)*p.r*2,z=p.z+(rand()-.5)*p.r*2;if(!terrain.land(x,z))continue;dummy.position.set(x,terrain.height(x,z)+.045,z);dummy.rotation.set(0,rand()*6,0);dummy.scale.setScalar(.32+rand()*.22);dummy.updateMatrix();litter.setMatrixAt(count++,dummy.matrix);}});litter.count=count;root.add(litter);
  // Each temporary fitting owns its geometry. Transform it in place before merging.
  staticParts.updateMatrixWorld(true);const batches=new Map<T.Material,T.BufferGeometry[]>();staticParts.traverse(o=>{if(!(o instanceof T.Mesh))return;const g=o.geometry.applyMatrix4(o.matrixWorld),m=o.material as T.Material;const list=batches.get(m)||[];list.push(g);batches.set(m,list);});staticParts.clear();for(const [m,parts]of batches){const g=mergeGeometries(parts);if(g)mesh(staticParts,g,m,new T.Vector3());for(const p of parts)p.dispose();}
+ for(const [material,{geometry,ranges}] of mergeGardenFittings(lampTemplate,benchTemplate,fittings)){
+  const fitting=mesh(staticParts,geometry,material,new T.Vector3());
+  limitGroundDrawRange(fitting,ranges);
+ }
+ for(const template of [lampTemplate,benchTemplate])template.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose();});
  // All garden motion is selection between prepared instance buffers.
  // Cache local transforms while retaining the normal parent-world updates.
  root.traverse(cacheStaticLocalTransform);
