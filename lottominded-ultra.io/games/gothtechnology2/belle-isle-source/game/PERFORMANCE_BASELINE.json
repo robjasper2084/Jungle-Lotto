@@ -1,4 +1,433 @@
 {
+  "shelterTablet20261225": {
+    "preflightTimeouts": 1,
+    "preflightFailure": "TimeoutError",
+    "runtime": "2d662e547536599433a9badd2e5b993c073c781a",
+    "model": "GPT-6 Codex",
+    "releaseVerified": false,
+    "entry": "assets/main-C2Yqd80B.js",
+    "sha256": "d0c31b1521e33ecd3b08135b9310ae6cdcfdc63cdb6ec3597214f8b8df0a59b4",
+    "device": "iPad13,4",
+    "os": "27.0.1",
+    "method": "Safari private LAN, USB control, EUC clear weather, production flags, scripted KeyW, built-in profile, separate application entry check",
+    "measured": 3,
+    "graphicsWarnings": 0,
+    "results": {
+      "ShelterUltra1": {
+        "completed": true,
+        "ready": 84.558,
+        "frames": 1523,
+        "visibilityInterruptions": 0,
+        "quality": "ultra",
+        "resident": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "compressedBytes": 33554472,
+        "build": "2d662e547536599433a9badd2e5b993c073c781a",
+        "active": 90.216,
+        "moving": 79.594,
+        "metres": 1243.022,
+        "fps": 16.882,
+        "meanMs": 59.236,
+        "p95": 81,
+        "p99": 89,
+        "p1Fps": 11.236,
+        "lowOneMeanFps": null,
+        "max": 190,
+        "over250": 0,
+        "draws": 380.721,
+        "tris": 1359228,
+        "simulation": 4.149,
+        "presentation": 4.353,
+        "world": 6.983,
+        "render": 23.521,
+        "hud": 0.222,
+        "buffer": [
+          1791,
+          1110
+        ],
+        "ultra": true,
+        "startup": 86.18,
+        "losses": 0,
+        "restored": true,
+        "observedStartupRecoveries": 0,
+        "places": [
+          "Jefferson Avenue · Bridge approach",
+          "MacArthur Bridge",
+          "Belle Isle · MacArthur Bridge island landing",
+          "Floral Clock Hill · Bridge Entrance",
+          "Loop Canal",
+          "Shelter #1",
+          "Partners: A Newsboy and His Dog"
+        ],
+        "startupRecovery": false,
+        "clockVisited": true,
+        "shelterVisited": true,
+        "longestFrame": {
+          "place": "Jefferson Avenue · Bridge approach",
+          "x": 39.466724480931234,
+          "z": 71.28623987578541,
+          "frameMs": 190,
+          "renderMs": 26
+        },
+        "launchPhases": [
+          {
+            "name": "Preparing sky reflections",
+            "ms": 20630
+          },
+          {
+            "name": "Planting meadow grass",
+            "ms": 16398
+          },
+          {
+            "name": "Preparing rider shadows",
+            "ms": 13768
+          }
+        ],
+        "shelterWindow": {
+          "radiusMetres": 15,
+          "x": 539.15,
+          "z": 973.82,
+          "recordedOver100": 0,
+          "peakOver100Ms": null,
+          "retainedAreaPeakMs": 108,
+          "upperBoundOnOmittedStallsMs": 100
+        },
+        "frameQualityAccepted": false,
+        "startupAccepted": false,
+        "performanceAccepted": false
+      },
+      "ShelterUltra2": {
+        "completed": true,
+        "ready": 79.893,
+        "frames": 1534,
+        "visibilityInterruptions": 0,
+        "quality": "ultra",
+        "resident": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "compressedBytes": 33554472,
+        "build": "2d662e547536599433a9badd2e5b993c073c781a",
+        "active": 90.2,
+        "moving": 78.857,
+        "metres": 1243.021,
+        "fps": 17.007,
+        "meanMs": 58.801,
+        "p95": 79,
+        "p99": 90,
+        "p1Fps": 11.111,
+        "lowOneMeanFps": null,
+        "max": 141,
+        "over250": 0,
+        "draws": 379.098,
+        "tris": 1350414,
+        "simulation": 4.164,
+        "presentation": 4.514,
+        "world": 6.879,
+        "render": 23.357,
+        "hud": 0.224,
+        "buffer": [
+          1791,
+          1110
+        ],
+        "ultra": true,
+        "startup": 81.908,
+        "losses": 0,
+        "restored": true,
+        "observedStartupRecoveries": 0,
+        "places": [
+          "Jefferson Avenue · Bridge approach",
+          "MacArthur Bridge",
+          "Belle Isle · MacArthur Bridge island landing",
+          "Floral Clock Hill · Bridge Entrance",
+          "Loop Canal",
+          "Shelter #1",
+          "Partners: A Newsboy and His Dog"
+        ],
+        "startupRecovery": false,
+        "clockVisited": true,
+        "shelterVisited": true,
+        "longestFrame": {
+          "place": "MacArthur Bridge",
+          "x": 138.13275615170483,
+          "z": 249.50043154687125,
+          "frameMs": 141,
+          "renderMs": 23
+        },
+        "launchPhases": [
+          {
+            "name": "Preparing sky reflections",
+            "ms": 19965
+          },
+          {
+            "name": "Planting meadow grass",
+            "ms": 15825
+          },
+          {
+            "name": "Preparing rider shadows",
+            "ms": 13270
+          }
+        ],
+        "shelterWindow": {
+          "radiusMetres": 15,
+          "x": 539.15,
+          "z": 973.82,
+          "recordedOver100": 0,
+          "peakOver100Ms": null,
+          "retainedAreaPeakMs": null,
+          "upperBoundOnOmittedStallsMs": 100
+        },
+        "frameQualityAccepted": false,
+        "startupAccepted": false,
+        "performanceAccepted": false
+      },
+      "ShelterUltra3": {
+        "completed": true,
+        "ready": 85.372,
+        "frames": 1528,
+        "visibilityInterruptions": 0,
+        "quality": "ultra",
+        "resident": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "compressedBytes": 33554472,
+        "build": "2d662e547536599433a9badd2e5b993c073c781a",
+        "active": 90.186,
+        "moving": 79.179,
+        "metres": 1243.021,
+        "fps": 16.943,
+        "meanMs": 59.022,
+        "p95": 80,
+        "p99": 91,
+        "p1Fps": 10.989,
+        "lowOneMeanFps": null,
+        "max": 156,
+        "over250": 0,
+        "draws": 379.895,
+        "tris": 1353545,
+        "simulation": 4.132,
+        "presentation": 4.421,
+        "world": 7.003,
+        "render": 23.471,
+        "hud": 0.225,
+        "buffer": [
+          1791,
+          1110
+        ],
+        "ultra": true,
+        "startup": 88.324,
+        "losses": 0,
+        "restored": true,
+        "observedStartupRecoveries": 0,
+        "places": [
+          "Jefferson Avenue · Bridge approach",
+          "MacArthur Bridge",
+          "Belle Isle · MacArthur Bridge island landing",
+          "Floral Clock Hill · Bridge Entrance",
+          "Loop Canal",
+          "Shelter #1",
+          "Partners: A Newsboy and His Dog"
+        ],
+        "startupRecovery": false,
+        "clockVisited": true,
+        "shelterVisited": true,
+        "longestFrame": {
+          "place": "MacArthur Bridge",
+          "x": 139.7099086242486,
+          "z": 252.34914197209957,
+          "frameMs": 156,
+          "renderMs": 20
+        },
+        "launchPhases": [
+          {
+            "name": "Preparing sky reflections",
+            "ms": 20415
+          },
+          {
+            "name": "Preparing rider shadows",
+            "ms": 17506
+          },
+          {
+            "name": "Planting meadow grass",
+            "ms": 15743
+          }
+        ],
+        "shelterWindow": {
+          "radiusMetres": 15,
+          "x": 539.15,
+          "z": 973.82,
+          "recordedOver100": 0,
+          "peakOver100Ms": null,
+          "retainedAreaPeakMs": null,
+          "upperBoundOnOmittedStallsMs": 100
+        },
+        "frameQualityAccepted": false,
+        "startupAccepted": false,
+        "performanceAccepted": false
+      },
+      "shelterDesktop": {
+        "completed": true,
+        "frames": 4488,
+        "visibilityInterruptions": 0,
+        "quality": "ultra",
+        "resident": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "compressedBytes": 67108944,
+        "build": "2d662e547536599433a9badd2e5b993c073c781a",
+        "active": 91.351,
+        "moving": 68.151,
+        "metres": 1243.022,
+        "fps": 49.129,
+        "meanMs": 20.354,
+        "p95": 33.4,
+        "p99": 49.9,
+        "p1Fps": 20.04,
+        "lowOneMeanFps": null,
+        "max": 483.5,
+        "over250": 1,
+        "draws": 424.217,
+        "tris": 1342519,
+        "simulation": 0.938,
+        "presentation": 1.197,
+        "world": 1.271,
+        "render": 14.826,
+        "hud": 0.332,
+        "buffer": [
+          1440,
+          900,
+          true,
+          4
+        ],
+        "ultra": true,
+        "startup": 61.867,
+        "observedStartupRecoveries": 0,
+        "errors": 0,
+        "failedRequests": 0,
+        "places": [
+          "Jefferson Avenue · Bridge approach",
+          "MacArthur Bridge",
+          "Belle Isle · MacArthur Bridge island landing",
+          "Floral Clock Hill · Bridge Entrance",
+          "Loop Canal",
+          "Shelter #1",
+          "Partners: A Newsboy and His Dog"
+        ],
+        "classification": "stalls-detected",
+        "passed": false
+      },
+      "shelterPhone": {
+        "completed": true,
+        "frames": 5445,
+        "visibilityInterruptions": 0,
+        "quality": "ultra",
+        "resident": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "compressedBytes": 33554472,
+        "build": "2d662e547536599433a9badd2e5b993c073c781a",
+        "active": 91.051,
+        "moving": 67.784,
+        "metres": 1243.022,
+        "fps": 59.802,
+        "meanMs": 16.722,
+        "p95": 16.8,
+        "p99": 16.9,
+        "p1Fps": 59.172,
+        "lowOneMeanFps": null,
+        "max": 233.4,
+        "over250": 0,
+        "draws": 257.133,
+        "tris": 810142,
+        "simulation": 0.586,
+        "presentation": 0.689,
+        "world": 0.727,
+        "render": 5.979,
+        "hud": 0.072,
+        "buffer": [
+          390,
+          844,
+          true,
+          4
+        ],
+        "ultra": true,
+        "startup": 48.802,
+        "observedStartupRecoveries": 0,
+        "errors": 0,
+        "failedRequests": 0,
+        "places": [
+          "Jefferson Avenue · Bridge approach",
+          "MacArthur Bridge",
+          "Belle Isle · MacArthur Bridge island landing",
+          "Floral Clock Hill · Bridge Entrance",
+          "Loop Canal",
+          "Shelter #1",
+          "Partners: A Newsboy and His Dog"
+        ],
+        "classification": "frame-budget-met",
+        "passed": true
+      },
+      "shelterHigh": {
+        "completed": true,
+        "frames": 5256,
+        "visibilityInterruptions": 0,
+        "quality": "high",
+        "resident": [],
+        "compressedBytes": 0,
+        "build": "2d662e547536599433a9badd2e5b993c073c781a",
+        "active": 91.218,
+        "moving": 67.801,
+        "metres": 1243.022,
+        "fps": 57.62,
+        "meanMs": 17.355,
+        "p95": 16.8,
+        "p99": 33.4,
+        "p1Fps": 29.94,
+        "lowOneMeanFps": null,
+        "max": 233.3,
+        "over250": 0,
+        "draws": 422.812,
+        "tris": 1332402,
+        "simulation": 0.674,
+        "presentation": 0.887,
+        "world": 0.877,
+        "render": 10.411,
+        "hud": 0.187,
+        "buffer": [
+          1440,
+          900,
+          true,
+          4
+        ],
+        "ultra": false,
+        "startup": 61.273,
+        "observedStartupRecoveries": 0,
+        "errors": 0,
+        "failedRequests": 0,
+        "places": [
+          "Jefferson Avenue · Bridge approach",
+          "MacArthur Bridge",
+          "Belle Isle · MacArthur Bridge island landing",
+          "Floral Clock Hill · Bridge Entrance",
+          "Loop Canal",
+          "Shelter #1",
+          "Partners: A Newsboy and His Dog"
+        ],
+        "classification": "frame-budget-met",
+        "passed": true
+      }
+    }
+  },
   "floralClockTablet20261225": {
     "runtime": "f1d78f22553964e1572641898499bdd7c5964341",
     "model": "GPT-6 Codex",

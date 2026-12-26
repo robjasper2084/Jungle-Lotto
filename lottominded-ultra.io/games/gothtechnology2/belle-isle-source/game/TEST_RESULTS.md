@@ -1,5 +1,53 @@
 # Belle Isle test evidence
 
+## Shelter #1 and M1 iPad Ultra, 2026-12-25
+
+Tested game revision `2d662e547536599433a9badd2e5b993c073c781a` with entry `assets/main-C2Yqd80B.js`. The follow-up evidence commit has no runtime changes.
+
+The first visible lily pads previously uploaded a 4096 × 2048 plant texture on the ride. A separate instrumented pass near X539/Z974 recorded a 136 ms upload in a 261 ms frame. For Ultra land starts on the tablet, the game now uploads the original plant and flex maps before play and defers hidden underwater maps. The game also prepares the sky, plants, trees and river in parallel, reuses exact lamp and rider calculations and avoids redundant light processing in the same iPad camera pass.
+
+Physical iPad13,4 on iPadOS 27.0.1 in foreground Safari, USB control and private LAN delivery with production flags. The private HTTP page includes the existing SHA-256 helper for asset checks. Scripted forward EUC input in clear weather from Jefferson, using the game’s own ride profiler. Startup measures navigation through playable control. Each ride separately requires at least 90 active seconds. A Safari session timed out before the third build check, with no game sample. Its replacement started at navigation. Each run was measured separately.
+
+Retained 1791 × 1110, 4× MSAA, 16× filtering, all three 4K architecture maps, shadows, reflections, scale 1 and the 60 FPS cap. All three completed rides restored the local settings.
+
+| Run | Start s | Active s | Moving s | Metres | FPS | p95 ms | Max ms | Over 250 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ShelterUltra1 | 86.18 | 90.216 | 79.59 | 1243.02 | 16.88 | 81 | 190 | 0 |
+| ShelterUltra2 | 81.91 | 90.200 | 78.86 | 1243.02 | 17.01 | 79 | 141 | 0 |
+| ShelterUltra3 | 88.32 | 90.186 | 79.18 | 1243.02 | 16.94 | 80 | 156 | 0 |
+| shelterDesktop | 61.87 | 91.351 | 68.15 | 1243.02 | 49.13 | 33.4 | 483.5 | 1 |
+| shelterHigh | 61.27 | 91.218 | 67.80 | 1243.02 | 57.62 | 16.8 | 233.3 | 0 |
+| shelterPhone | 48.80 | 91.051 | 67.78 | 1243.02 | 59.80 | 16.8 | 233.4 | 0 |
+
+The rows beginning with ShelterUltra are physical iPad measurements. The additional desktop checks use an RTX 3080. The phone check used an emulated phone viewport on the same PC. Desktop High and the phone check passed. Desktop Ultra missed the stall target. The timing columns measure the game only. Separate GPS tests do not count toward ride duration.
+
+Compared with the previous three runs at `f1d78f22`, median startup went from 96.42 s to 86.18 s and median FPS from 15.80 to 16.94. 3 of 3 new rides reached Shelter #1. The old series reached the shelter twice. The two earlier frames within 15 m of the fault took 249 and 329 ms.
+
+| iPad ride | Shelter reached | Longest within 15 m | Longest near Shelter | 99th percentile frame |
+|---|---|---:|---:|---:|
+| ShelterUltra1 | Yes | ≤ 100 ms | 108 ms | 89 ms |
+| ShelterUltra2 | Yes | ≤ 100 ms | ≤ 100 ms | 90 ms |
+| ShelterUltra3 | Yes | ≤ 100 ms | ≤ 100 ms | 91 ms |
+
+The profiler keeps up to 100 located frames exceeding 100 ms per ride. The 15 m window is centered at X539.15/Z973.82. The area column uses the game’s Shelter #1 place label. Bounds describe recorded frames and do not guarantee a smooth frame at every position. The 99th percentile is reported separately from the mean of the worst 1% of frames, which cannot be reconstructed when the profiler retains fewer than that number.
+
+Observed 0 WebGL losses, 0 startup recoveries, 0 matching GPU termination, context loss or crash log entries and 0 frames over 250 ms during the three completed iPad rides. The device also logged WebKit memory pressure relief. The checks do not measure absolute GPU memory use or GPU execution time.
+
+| Mean CPU time per frame | Prior series | This series |
+|---|---:|---:|
+| Simulation | 4.97 ms | 4.15 ms |
+| Presentation | 4.14 ms | 4.43 ms |
+| World and activities | 8.49 ms | 6.95 ms |
+| Render submission | 29.79 ms | 23.45 ms |
+| HUD | 0.32 ms | 0.22 ms |
+| Total measured CPU | 47.72 ms | 39.21 ms |
+
+CPU times are arithmetic means across three iPad ride averages. The frame budget at 30 FPS is 33.33 ms. The renderer alone took 23.45 ms on average, and simulation, presentation, world and HUD work took another 15.76 ms. The three slowest startup groups include sky and shoreline setup, park scenery and first-view shadow preparation. Together they took 49–54 s on these launches. CPU submission measures work on the main thread and cannot isolate GPU time.
+
+TypeScript passed. Of 453 targeted tests, 451 passed and two optional Linux CPU checks were skipped. An isolated Chrome software WebGL comparison used the actual r185 renderer, changing the camera and lights five times. All five 384 × 288 images matched byte for byte with and without the new lighting shortcut. The comparison covers the test scene only.
+
+Keep this draft on hold. The physical iPad missed 30 FPS, startup under 60 s and p95 at or below 50 ms. The local desktop Ultra run also recorded a 483.5 ms frame on MacArthur Bridge near X290/Z523. Native desktop Apple Metal, full scenario coverage and release packaging remain unverified. No acceptance threshold changed. No deployment.
+
 ## Floral Clock Hill and iPad Ultra | 2026-12-25
 
 GPT-6 Codex tested the local build at f1d78f22553964e1572641898499bdd7c5964341. This is the game revision used for the runs below. The production-mode bundle used all nine Pages flags and a private HTTP compatibility helper for SHA-256. The private test page and the loaded main bundle identified the build independently of the in-game build marker, which was unavailable. No allocation probe or inspection camera was included in timed rides.
