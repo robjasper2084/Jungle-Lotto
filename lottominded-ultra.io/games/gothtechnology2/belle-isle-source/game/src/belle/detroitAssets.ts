@@ -111,11 +111,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   const take=kits.get(url);
   return take?take():loadModel(url);
  }});
- function stageBridgeKits(){
+ function stageBridgeKits(includeApproach=false){
   if(!tabletLand||!jeffersonEnabled||kits.size||started.size)return;
   const epoch=preparationEpoch(renderer);
   if(epoch.aborted)return;
-  for(const url of [JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL]){
+  const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL];
+  if(includeApproach)urls.push(models['detroit-scenery'],models['street-at-sunset']);
+  for(const url of urls){
    const pending=loadModel(url,epoch);
    const take=()=>{
     epoch.removeEventListener('abort',discard);
@@ -163,7 +165,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
   const epoch=preparationEpoch(renderer);if(epoch.aborted)return;
   retry.delete(url);started.add(url);
-  const task=loadModel(url,epoch).then(({scene:pack})=>{
+  const task=(kits.get(url)?.()??loadModel(url,epoch)).then(({scene:pack})=>{
    return preparation.run(async()=>{
     const stage=new Stage();let publish:PublishPack|undefined;
     // Only unpublished, newly owned resources are released. Existing district

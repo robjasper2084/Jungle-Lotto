@@ -27,7 +27,16 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  const staticParts=new T.Group();root.add(staticParts);
  const mesh=(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,p:T.Vector3)=>{const o=new T.Mesh(g,m);o.position.copy(p);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;};
  function rod(a:T.Vector3,b:T.Vector3,r1:number,r2:number,m=bark,parent:T.Object3D=staticParts){const o=mesh(parent,new T.CylinderGeometry(r2,r1,a.distanceTo(b),7),m,a.clone().add(b).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize());return o;}
- const roads=map.roads.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,width:r.width,foot:r.foot})));
+ // A fitting is considered only if its centerline sample is in the garden.
+ // Keep original segment order and distances for all candidate samples.
+ const roads:{a:typeof map.roads[number]['points'][number];b:typeof map.roads[number]['points'][number];width:number}[]=[];
+ const reach=center.radius+1e-6;
+ for(const road of map.roads)for(let i=1;i<road.points.length;i++){
+  const a=road.points[i-1],b=road.points[i];
+  if(Math.max(a[0],b[0])<center.x-reach||Math.min(a[0],b[0])>center.x+reach||
+     Math.max(a[1],b[1])<center.z-reach||Math.min(a[1],b[1])>center.z+reach)continue;
+  roads.push({a,b,width:road.width});
+ }
  const clear=(x:number,z:number,pad=3)=>terrain.land(x,z)&&!terrain.obstructed(x,z,1.6)&&!occupied(x,z,null,pad);
  const sites=mapleSites(rand,inside,clear,options?.trees??95);
  const prepared=options?undefined:takeCanopies(scene,terrain,sites,seed);

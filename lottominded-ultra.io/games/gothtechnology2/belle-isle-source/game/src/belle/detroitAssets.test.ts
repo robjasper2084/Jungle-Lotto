@@ -415,6 +415,18 @@ test('tablet bridge kits decode once without publishing or warming ahead of the 
  assert.equal(f.warnings.length,0);
  assert.ok(f.events.some(e=>e.startsWith('texture:'+JEFFERSON_STREET_URL)));
 });
+test('Ultra approach packs are decoded once and only published by the real view',async t=>{
+ const f=districtPreparationFixture(t,{tabletLand:true});
+ f.update.stageBridgeKits(true);f.update.stageBridgeKits(true);
+ await nextTask();
+ const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL,models['detroit-scenery'],models['street-at-sunset']];
+ assert.deepEqual(f.requests,urls);assert.equal(f.events.length,0);assert.deepEqual(f.scene.children,[f.proxy]);
+ await f.update.prepareAt(210,370,f.camera);
+ for(const url of urls)assert.equal(f.requests.filter(r=>r===url).length,1);
+ assert.ok(f.events.includes('texture:'+models['street-at-sunset']+'#SunsetBlock1'));
+ assert.equal(f.warnings.length,0);
+});
+
 test('GPU loss releases both unclaimed kits and restored views use fresh assets',async t=>{
  const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL];
  const f=districtPreparationFixture(t,{tabletLand:true,holdUrls:urls});

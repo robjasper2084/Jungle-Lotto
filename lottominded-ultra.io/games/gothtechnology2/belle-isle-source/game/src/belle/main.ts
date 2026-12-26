@@ -81,6 +81,7 @@ import {createSunsetPreview} from './sunsetPreview.ts';
 import {alignScottMap} from './fountainLayout.ts';
 import {prepareIslandRecovery} from './recovery.ts';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
+import {loadCar} from './roadCars.mjs';
 import {isCadillacVariant} from './rideChoice.ts';
 import {setWheelProfile} from './wheelProfile.ts';
 import {hydraulicHoldKeys} from './cadillacHydraulics.ts';
@@ -565,8 +566,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  el('settings').addEventListener('toggle',syncResolutionStatus);
  // Overlap both patrol transfers with rider and island preparation. A
  // failed speculative load is evicted by asset() and retried on demand.
- if(appleTablet&&world.quality.ultraActive&&!startup.choice.water&&!SUNSET_REFERENCE)
+ if(appleTablet&&world.quality.ultraActive&&!startup.choice.water&&!SUNSET_REFERENCE){
   void import('./vehicles/models.ts').then(m=>m.primePatrolSources()).catch(()=>{});
+  // These cached source models are required by the covered bridge views.
+  // Their owners retry failed requests and still control scene insertion.
+  void import('./zHost.mjs').then(m=>m.ready()).catch(()=>{});
+  if(localStorage.getItem('belle-car-traffic')!=='off'){
+   void loadCar('chrysler').catch(()=>{});
+   void cadillacModel('cadillac').catch(()=>{});
+  }
+ }
  if(world.quality.ultraActive)await prepareUltraSelection();
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;

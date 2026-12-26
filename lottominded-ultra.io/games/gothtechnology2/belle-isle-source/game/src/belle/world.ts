@@ -450,6 +450,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   }
  }
  if(appleTablet)await yieldStartupTask();
+ // The first covered approach uses the two street packs as well as the
+ // nested facade kits. Decode while building the garden, publish in prepareAt.
+ if(tabletLand)updateDetroitArt.stageBridgeKits(true);
  const referenceGarden=REFERENCE_STYLE?await addReferenceIsland(scene,data,terrain):undefined;const traffic=createRiverTraffic(scene,data),contactShadow=createVehicleContactShadow(scene,terrain);
  riverExploration?.setTrafficRay(traffic.raycast);
 
@@ -462,7 +465,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  });
  const landmarkDetail=new LandmarkDetail(landmarks);
  await landmarkDetail.prepareDistant(scene);
- if(tabletLand)updateDetroitArt.stageBridgeKits();
+
  const mirrorBridge=spanMirror(scene,landmarks.scene,renderer);
  cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts);
  if(appleTablet)await yieldStartupTask();

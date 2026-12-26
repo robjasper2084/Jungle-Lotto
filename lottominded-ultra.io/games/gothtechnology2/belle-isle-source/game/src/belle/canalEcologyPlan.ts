@@ -70,7 +70,25 @@ export function createCanalEcologyClearance(map:ParkMap,terrain:Terrain,buffers?
  const bank=createCanalBankClearance(map,buffers);
  const water=map.water.map(w=>({w,edges:[...edges(w.points),...w.holes.flatMap(edges)]}));
  const dryEdges=[map.mainland,map.island,...(map.outerIslets??[]).map(i=>i.points)].flatMap(edges);
- const roads=map.roads.flatMap(r=>r.points.slice(1).map((b,i)=>({...edges([r.points[i],b])[0],width:r.width}))).filter(e=>e.a);
+ // A plant tests only segments capable of reaching its cell. Keep the
+ // same segment distance test and the full list for unusually large plants.
+ const roads:(Edge&{width:number})[]=[];
+ for(const r of map.roads)for(let i=1;i<r.points.length;i++){
+  const a=r.points[i-1],b=r.points[i];
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])>.001)
+   roads.push({a,b,width:r.width,minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])});
+ }
+ const cells=new Map<string,typeof roads>(),cell=(x:number)=>Math.floor(x/64);
+ for(const e of roads){
+  const pad=e.width*.5+4.001;
+  const x0=cell(e.minX-pad),x1=cell(e.maxX+pad),z0=cell(e.minZ-pad),z1=cell(e.maxZ+pad);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>4096){cells.clear();break;}
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const key=x+','+z;
+   let group=cells.get(key);if(!group)cells.set(key,group=[]);
+   group.push(e);
+  }
+ }
  const channels=(map.waterwayRoutes??[]).flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,halfWidth:Math.max(1.8,Math.min(3,r.width*.24))})));
  const markers=[...map.pois,...map.landmarks].filter(p=>/marker|buoy|portage|launch|navigation/i.test(p.name??''));
  function wet(x:number,z:number,radius:number,foliageY=1.05){
@@ -78,7 +96,8 @@ export function createCanalEcologyClearance(map:ParkMap,terrain:Terrain,buffers?
   const w=water.find(p=>inside(x,z,p.w.points)&&!p.w.holes.some(h=>inside(x,z,h))&&!p.edges.some(e=>touches(e,x,z,radius+.12)));
   if(!w||dryEdges.some(e=>touches(e,x,z,radius+.12)))return undefined;
   if(!bank.foliageOpen(x,z,radius,foliageY))return undefined;
-  if(roads.some(e=>touches(e,x,z,radius+e.width*.5+1)))return undefined;
+  const candidates=radius<=3&&cells.size?cells.get(cell(x)+','+cell(z)):roads;
+  if(candidates?.some(e=>touches(e,x,z,radius+e.width*.5+1)))return undefined;
   if(channels.some(e=>segment(x,z,e.a,e.b).d<e.halfWidth+radius+.35))return undefined;
   if(markers.some(p=>Math.hypot(p.x-x,p.z-z)<radius+(p.radius??.5)+5))return undefined;
   return w.w.id;

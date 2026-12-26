@@ -263,6 +263,12 @@ export class CadillacRide {
     return result;
   }
   toggleTrunk(){return this.toggleAccess('trunk');}
+  updateTrafficTrunk(request:boolean|null){
+    if(!this.access)return false;
+    const accepted=this.access.trafficTrunk(this.riding&&!this.exiting?request:null,this.terrain,this.sim.pose);
+    if(accepted&&request)this.parkForAccess();
+    return accepted;
+  }
   setTrunkBass(level:number,dt:number){
     const bass=this.bass;
     if(!bass||!bass.update(this.riding&&!this.exiting?level:0,dt,this.access?.trunkProgress??0))return;

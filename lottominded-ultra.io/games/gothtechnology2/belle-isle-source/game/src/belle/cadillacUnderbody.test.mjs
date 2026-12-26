@@ -34,6 +34,42 @@ async function model(red){
 const road={map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,
  land:()=>true,obstructed:()=>false,bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null};
 const vector=()=>new T.Vector3();
+test('traffic trunk checks the full parked sweep in bounded slices, including connecting rays',async t=>{
+ const base=await model(false),samples=[],reference=[];
+ let calls=reference,block=false;
+ const terrain={...road,obstructed(...p){calls.push(['point',...p]);return false;},
+  raycastObstacle(o,d,length,r){calls.push(['ray',o.x,o.y,o.z,d.x,d.y,d.z,length,r]);return block?length:null;}};
+ const a=new CadillacRide(base,terrain);
+ t.after(()=>a.dispose());
+ a.riding=true;
+ Object.assign(a.sim.pose,{speed:0,x:0,z:0,y:0,heading:0});
+ // Compare both scans on the same rig so fitting cannot change any sample.
+ reference.length=0;
+ assert.equal(a.toggleTrunk().accepted,true);
+ a.access.reset();
+ calls=samples;let slices=0;
+ for(;slices<12;slices++){
+  const start=calls.length;
+  const ready=a.updateTrafficTrunk(true);
+  assert.ok(calls.length-start<reference.length/4);
+  if(ready)break;
+  assert.equal(a.accessSnapshot().trunk.open,false);
+ }
+ assert.equal(slices,7);assert.deepEqual(samples,reference);
+ a.present(1/30,0,true);
+ assert.equal(a.updateTrafficTrunk(false),false);
+ block=true;
+ assert.equal(a.updateTrafficTrunk(false),false);
+ assert.equal(a.accessSnapshot().trunk.open,true);
+ assert.equal(a.accessSnapshot().reason,'blocked');
+ block=false;
+ for(let i=0;i<7;i++)assert.equal(a.updateTrafficTrunk(false),false);
+ assert.equal(a.updateTrafficTrunk(null),false);
+ assert.equal(a.updateTrafficTrunk(false),false);
+ a.sim.pose.speed=1;assert.equal(a.updateTrafficTrunk(false),false);
+ a.sim.pose.speed=0;for(let i=0;i<8;i++)a.updateTrafficTrunk(false);
+ assert.equal(a.accessSnapshot().trunk.open,false);
+});
 test('hidden traffic keeps chassis physics and restores the exact current suspension mesh',async t=>{
  const source=await model(false);
  const rides=[source,source.clone(true)].map(scene=>new CadillacRide(scene,road,undefined,'cadillac'));

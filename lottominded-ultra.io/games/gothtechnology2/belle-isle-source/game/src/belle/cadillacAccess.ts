@@ -229,15 +229,24 @@ export class CadillacAccess{
    * queries as the car. This is a parked clearance guard, not a rigid-body door
    * solver. No mesh scans or collision queries are done during steady driving. */
   private clear(name:CadillacPanel,target:number,terrain:CarGround,referenceY:number){
+    return this.sweep(name,target,terrain,referenceY,false).next().value===true;
+  }
+  private *sweep(name:CadillacPanel,target:number,terrain:CarGround,referenceY:number,incremental:boolean):Generator<void,boolean>{
     const panel=this.panels[name],fit=CADILLAC_ACCESS_FIT[name];this.body.updateWorldMatrix(true,false);
     const from=panel.progress*this.angle(name),to=target*this.angle(name),steps=Math.max(1,Math.ceil(Math.abs(to-from)/.085));
     const rotation=new T.Matrix4(),transform=new T.Matrix4(),previous=panel.samples.map(()=>new T.Vector3()),point=new T.Vector3(),direction=new T.Vector3();
     const radius=panel.radius+.003;
-    // Scope one synchronous sweep to the car. The terrain falls back to
-    // its complete lists for every point or ray outside the footprint.
-    const center=this.body.matrixWorld.elements;
-    const {obstructed:blocked,raycast:cast}=panelSweepQueries(terrain,center[12],center[14],6);
+    // Refresh local obstacle candidates after each yield. Adjacent samples
+    // are connected by the same swept rays, including across slice boundaries.
+    let queries:ReturnType<typeof panelSweepQueries>|undefined;
     for(let step=0;step<=steps;step++){
+      if(incremental&&step>0&&step%2===0){
+        queries=undefined;
+        yield;
+        this.body.updateWorldMatrix(true,false);
+      }
+      const center=this.body.matrixWorld.elements;
+      const {obstructed:blocked,raycast:cast}=queries??=panelSweepQueries(terrain,center[12],center[14],6);
       const angle=T.MathUtils.lerp(from,to,step/steps);
       if(fit.axis==='x')rotation.makeRotationX(angle);else rotation.makeRotationY(angle);
       transform.makeTranslation(panel.group.position).multiply(rotation).premultiply(this.body.matrixWorld);
@@ -252,6 +261,24 @@ export class CadillacAccess{
       }
     }
     return true;
+  }
+  // Only the autonomous parked car can wait for clearance. Leave the
+  // lid latched in its current state until every sample and ray passes.
+  private trafficSweep?:{open:boolean;x:number;z:number;y:number;heading:number;scan:Generator<void,boolean>};
+  trafficTrunk(open:boolean|null,terrain:CarGround,pose:{x:number;y:number;z:number;heading:number;speed:number}){
+    const panel=this.panels.trunk;
+    if(this.disposed||this.hydraulic||open===null||pose.speed!==0||panel.open===open||panel.progress!==Number(panel.open)){
+      this.trafficSweep=undefined;return false;
+    }
+    const {x,z,y,heading}=pose,job=this.trafficSweep;
+    if(!job||job.open!==open||job.x!==x||job.z!==z||job.y!==y||job.heading!==heading){
+      this.trafficSweep={open,x,z,y,heading,scan:this.sweep('trunk',Number(open),terrain,y,true)};
+    }
+    const result=this.trafficSweep!.scan.next();
+    if(!result.done)return false;
+    this.trafficSweep=undefined;
+    if(!result.value){this.reject('blocked',open);return false;}
+    panel.open=open;this.reason=undefined;this.refreshMask();return true;
   }
   toggle(name:CadillacPanel,terrain:CarGround,referenceY:number):CadillacAccessResult{
     if(this.hydraulic&&name!=='trunk')return this.reject('unavailable');
@@ -294,7 +321,7 @@ export class CadillacAccess{
     });
     this.refreshMask();
   }
-  reset(){this.lidFlex=0;for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
+  reset(){this.trafficSweep=undefined;this.lidFlex=0;for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
   get trunkProgress(){return this.panels.trunk.progress;}
   get held(){return names.some(name=>this.panels[name].open||this.panels[name].progress>0);}
   snapshot():CadillacAccessSnapshot{
