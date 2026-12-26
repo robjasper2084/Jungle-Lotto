@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {assetSha256} from '../assetSha256.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {gunzipSync} from 'fflate';
 import manifest from '../../../public/belle/vehicles/corleo/manifest.json' with {type:'json'};
@@ -9,7 +10,7 @@ import type {HoverPose} from '../hoverController.ts';
 import {createCorleoGait} from './corleoGait.ts';
 type Clips=Record<'MOUNT'|'RUN'|'CRAWL'|'JUMP'|'DISMOUNT',T.AnimationClip>;
 const cache=new Map<string,Promise<Clips>>();
-const digest=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes).buffer)),v=>v.toString(16).padStart(2,'0')).join('');
+const digest=(bytes:Uint8Array)=>assetSha256(Uint8Array.from(bytes).buffer);
 /** The original lossless animation packages supply clips; the fitted model stays shared. */
 export function loadCorleoActions(pilot:'professional'|'maverick'){
  let task=cache.get(pilot);if(!task){task=(async()=>{

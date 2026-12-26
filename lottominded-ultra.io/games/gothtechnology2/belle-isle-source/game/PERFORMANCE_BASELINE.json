@@ -1,4 +1,53 @@
 {
+  "wildlifeSourceChecks20261226": {
+    "model": "GPT-6 Codex",
+    "candidateBeforeTestFix": "c0bb3833b5745a1f9e7b98f12e3b7cb6ec7d1d53",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "runtimeChangedByTestFix": false,
+    "reproducedFailures": 17,
+    "localPasses": {
+      "waterfrontAndAquarium": 34,
+      "wildlife": 190,
+      "additional": 78,
+      "total": 302
+    },
+    "localSkips": 0,
+    "nativeTiming": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "wildlifeCandidate20261225": {
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "wildlifeSource": "04a3bdce504f49a932f74fef9cb640f747c30e47",
+    "targetedTests": {
+      "passed": 165,
+      "failed": 0
+    },
+    "wildlifeSuite": {
+      "passed": 190,
+      "failed": 0,
+      "sharedWithTargeted": 87,
+      "distinctAcrossSuites": 268
+    },
+    "lanFixMatchingSoftwareFrames": 3,
+    "typecheck": "integrated entry plus asset, dog, waterfowl and deer tests passed",
+    "rockRouteWorstPenetrationM": 0,
+    "toeSlideMm": 0.52,
+    "textureCopyBytes": 628938,
+    "desktopViewport": [
+      1440,
+      900
+    ],
+    "emulatedTouchViewport": [
+      1194,
+      834
+    ],
+    "graphicsBackend": "Chromium SwiftShader",
+    "physicalM1iPadVerified": false,
+    "nativeTiming": null,
+    "releaseQualified": false
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

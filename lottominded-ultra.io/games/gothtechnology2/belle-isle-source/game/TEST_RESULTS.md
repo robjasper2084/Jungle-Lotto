@@ -1,5 +1,26 @@
 # Belle Isle test evidence
 
+## Wildlife release source checks · December 26, 2026
+
+GPT-6 Codex reproduced 16 waterfront failures and one aquarium failure on #473 at `c0bb3833b5745a1f9e7b98f12e3b7cb6ec7d1d53`. The historical source checks did not account for the animal clock, waterfowl terrain, texture preparation or the private HTTP model verifier. Eleven workflows stopped on these checks, including the build ahead of the native ride. The native ride produced no timing result.
+
+- Verified all 39 candidate files against GitHub. The new test fixture reconstructs the exact `64310cae5f55dfb55eab83e05fdd6347b6e062c3` world and staged loader before replaying the existing history. Tests change a byte in each of 14 world edits and three loader edits and append unexpected data to both files. The historical digests and runtime sources remain unchanged.
+- Local Node 24 results were 34 waterfront and aquarium checks, 190 wildlife checks and 78 additional regression checks. All 302 passed with no skips. Strict TypeScript passed for the game entry and selected tests. The first local type check lacked three sibling dependencies. Restoring the exact files resolved that setup issue.
+- The separate time-trial check on the previous head expected three saved graphics fields. Production also saves resolution scale and texture filtering. The trial script and the settings writer matched the base and remain outside this patch.
+- Release remains on hold pending full CI and package validation, visual checks and fresh native desktop and physical M1 iPad measurements for the updated commit. Use the v3 launcher for that commit.
+
+## Boerboel and wildlife release candidate · December 25, 2026
+
+GPT-6 Codex isolated the animal changes from #469 at `04a3bdce504f49a932f74fef9cb640f747c30e47` on production base `64310cae5f55dfb55eab83e05fdd6347b6e062c3`. Vehicle, outing, photography and fishing changes remain separate.
+
+- The production copier originally missed both atlas files. The same Vite copy function now reproduced their 628,938 bytes exactly in a targeted packaging check. A simulated 503 on coats recovered on the second attempt. Both maps uploaded before play. The check repeated for a new renderer.
+- A blocked duck family used to slide backward. It now turns before moving. An overlay could advance animation time. The wildlife clock now discards paused time. Deer respond to the nearby visitor even with a distant dog active.
+- Strict entry and modified test type checks passed. The focused suite passed 164 cases. The subsequent 20-case waterfowl rerun includes one new copier regression, bringing the distinct total to 165. Maximum accumulated toe slide was 0.52 mm. The High rock route had no measured skin penetration over 860 sampled frames.
+- Chromium SwiftShader rendered the island and active companion at the lagoon in 1440×900 desktop and 1194×834 touch viewports with cached scenery. Both recovered from the injected error, held the bank flock during pause and resumed without a jump. The software renderer uses the existing quality policy and cannot qualify native Ultra.
+- Follow-up for the paired tablet. Plain HTTP on a private LAN lacked SubtleCrypto, so loading the staged buildings could stop startup and vehicle models could fail. Added a lazy SHA-256 implementation for that context only. The expected hashes, model bytes and secure-origin verifier are unchanged. A real Chromium HTTP and HTTPS test distinguished the original Boerboel file from a one-byte edit in both contexts. The HTTP implementation also matched a reference digest in Linux JavaScriptCore.
+- After this fix, the complete npm wildlife suite passed 190 checks and the wider targeted suite passed 165 (87 shared names, 268 distinct checks). The integrated strict TypeScript check also passed. Both desktop renders and the touch render repeated byte for byte on the same software backend. These comparisons are before/after the HTTP fix within each view and do not establish native High or Ultra performance.
+- Pending full Pages packaging and hosted checks, native frame and quality evidence and physical M1 iPad verification. No release clearance from emulated views.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.

@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+  "integratedRevision": "c0bb3833b5745a1f9e7b98f12e3b7cb6ec7d1d53",
+  "inputs": {
+    "src/belle/world.ts": {
+      "integratedBlob": "0f265ba6d990f1496a18d02dded85b3d5a8b4c5b",
+      "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
+      "edits": [
+        {
+          "offset": 0,
+          "length": 117,
+          "currentText": "import {prepareWildlifeTextures} from './wildlifeTextures.ts';\nimport {WildlifeClock} from './wildlifeAwareness.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 10742,
+          "length": 34,
+          "currentText": ",prepareWildlifeTextures(renderer)",
+          "previousText": ""
+        },
+        {
+          "offset": 15741,
+          "length": 27,
+          "currentText": "addWaterfowl(scene,terrain)",
+          "previousText": "addWaterfowl(scene)"
+        },
+        {
+          "offset": 38736,
+          "length": 40,
+          "currentText": " const animalClock=new WildlifeClock();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 42998,
+          "length": 52,
+          "currentText": " const animalTime=animalClock.sample(time,running);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 43130,
+          "length": 26,
+          "currentText": "updateWildlife(animalTime,",
+          "previousText": "updateWildlife(time,"
+        },
+        {
+          "offset": 43209,
+          "length": 22,
+          "currentText": "koi.update(animalTime,",
+          "previousText": "koi.update(time,"
+        },
+        {
+          "offset": 43236,
+          "length": 28,
+          "currentText": "waterfowl.update(animalTime,",
+          "previousText": "waterfowl.update(time,"
+        },
+        {
+          "offset": 43269,
+          "length": 29,
+          "currentText": "shoreBirds.update(animalTime,",
+          "previousText": "shoreBirds.update(time,"
+        },
+        {
+          "offset": 43303,
+          "length": 30,
+          "currentText": "islandLife?.update(animalTime,",
+          "previousText": "islandLife?.update(time,"
+        },
+        {
+          "offset": 43378,
+          "length": 24,
+          "currentText": "birds.update(animalTime,",
+          "previousText": "birds.update(time,"
+        },
+        {
+          "offset": 43407,
+          "length": 24,
+          "currentText": "gulls.update(animalTime,",
+          "previousText": "gulls.update(time,"
+        },
+        {
+          "offset": 43436,
+          "length": 34,
+          "currentText": "updateReleasedWildlife(animalTime,",
+          "previousText": "updateReleasedWildlife(time,"
+        },
+        {
+          "offset": 43972,
+          "length": 32,
+          "currentText": "aquariumLife?.update(animalTime,",
+          "previousText": "aquariumLife?.update(time,"
+        }
+      ]
+    },
+    "src/belle/stagedLandmarkStudies.ts": {
+      "integratedBlob": "18e74ac7227e92276976afbc679baca7930c73ad",
+      "previousBlob": "7a0f3ca89c6c45977a29ab2809cbdd144545ef96",
+      "edits": [
+        {
+          "offset": 211,
+          "length": 46,
+          "currentText": "import {assetSha256} from './assetSha256.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3068,
+          "length": 28,
+          "currentText": "async function loadVerified(",
+          "previousText": "function hex(bytes:ArrayBuffer){return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}\nasync function loadVerified("
+        },
+        {
+          "offset": 3483,
+          "length": 35,
+          "currentText": " const hash=await assetSha256(raw);",
+          "previousText": " const subtle=globalThis.crypto?.subtle;\n if(!subtle)throw Error('Crypto SHA-256 unavailable; refusing unchecked GLB');\n const hash=hex(await subtle.digest('SHA-256',raw));"
+        }
+      ]
+    }
+  }
+}

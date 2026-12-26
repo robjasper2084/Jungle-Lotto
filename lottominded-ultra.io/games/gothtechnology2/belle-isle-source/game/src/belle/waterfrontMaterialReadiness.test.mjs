@@ -1,4 +1,4 @@
-import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedWildlifeReleaseSource,wildlifeReleaseInputs,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -226,7 +226,7 @@ test('wildlife projection rejects undeclared changes in every added world integr
   ['present?.chasing?present:null','present'],
   ['threats:wildlifeThreats','threats:[]'],
   ['wildlife?.getTargets()??[]','[]'],
-  ['updateWildlife(time,x,z,camera,running);',''],
+  ['updateWildlife(animalTime,x,z,camera,running);',''],
   ['shoreline:water.beachStats','shoreline:null'],
   ['fauna:wildlife?.stats','fauna:null'],
  ]){
@@ -306,7 +306,7 @@ test('merged source qualification rejects undeclared changes in both companion p
    ['wildlifePreview?createPreviewWater','true?createPreviewWater'],
    ['createWater(scene,renderer,data,terrain,poly,true)','createWater(scene,renderer,data,terrain,poly,false)'],
    ['mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);',''],
-   ['updateReleasedWildlife(time,x,z,camera);',''],
+   ['updateReleasedWildlife(animalTime,x,z,camera);',''],
   ],
  };
  for(const [file]of mergedParentPins){
@@ -374,7 +374,7 @@ test('autonomous additions reconstruct exact original world and reject every unp
   ["from './autonomousJetsonPatrol.ts'","from './fakePatrol.ts'"],
   ['roadFleetVehicles??[]','[]'],
   ["has('check')","has('ignore-safety')"],
-  ['updateWildlife(time,x,z,camera,running);',''],
+  ['updateWildlife(animalTime,x,z,camera,running);',''],
   ['mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);',''],
   ['renderer.shadowMap.needsUpdate=true','renderer.shadowMap.needsUpdate=false'],
  ]){
@@ -510,6 +510,46 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('the wildlife release restores exact parent sources and rejects changes to every declared region',async()=>{
+ const world='src/belle/world.ts',loader='src/belle/stagedLandmarkStudies.ts';
+ const pins={
+  [world]:['0f265ba6d990f1496a18d02dded85b3d5a8b4c5b','cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',14],
+  [loader]:['18e74ac7227e92276976afbc679baca7930c73ad','7a0f3ca89c6c45977a29ab2809cbdd144545ef96',3],
+ };
+ assert.deepEqual(Object.keys(wildlifeReleaseInputs).sort(),Object.keys(pins).sort());
+ for(const [file,[current,parent,count]] of Object.entries(pins)){
+  const pin=wildlifeReleaseInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  assert.equal(pin.edits.length,count);
+  assert.equal(collisionSourceBlob(raw),current,file);
+  assert.equal(pin.integratedBlob,current);assert.equal(pin.previousBlob,parent);
+  const prior=reviewedWildlifeReleaseSource(file,raw);
+  assert.equal(collisionSourceBlob(prior),parent,file);
+  assert.deepEqual(raw,saved);
+  assert.deepEqual(reviewedWildlifeReleaseSource(file,prior),prior);
+  if(file===world){
+   assert.equal(parent,safariProjectionInputs[world].integratedBlob);
+   assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,prior));
+   // Exercise the previous clock call sites as well as today's live ones.
+   for(const call of ['updateWildlife(time,x,z,camera,running);','updateReleasedWildlife(time,x,z,camera);']){
+    const changed=Buffer.from(prior.toString().replace(call,''));
+    assert.notDeepEqual(changed,prior);
+    assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed world wildlife integration/);
+   }
+  }
+  const changes=[Buffer.concat([raw,Buffer.from('\n')])];
+  for(const edit of pin.edits){
+   assert.ok(edit.length>0);
+   const changed=Buffer.from(raw);changed[edit.offset]^=1;
+   changes.push(changed);
+  }
+  for(const changed of changes){
+   assert.deepEqual(reviewedWildlifeReleaseSource(file,changed),changed);
+   assert.notEqual(collisionSourceBlob(changed),parent);
+   if(file===world)assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed world wildlife integration/);
+  }
+ }
+});
+
 test('the Safari release restores five exact parent files and rejects every changed edit',async()=>{
  const parents={
   'src/belle/flightCollision.ts':'6fbfbe5d86d92702f633183eb22c0dab09e63498',
@@ -520,7 +560,7 @@ test('the Safari release restores five exact parent files and rejects every chan
  };
  assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){
-  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const pin=safariProjectionInputs[file],raw=reviewedWildlifeReleaseSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const original=reviewedSafariSource(file,raw);
   assert.equal(collisionSourceBlob(original),parent,file);

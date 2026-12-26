@@ -1,3 +1,4 @@
+import {fitBoerboelCoat} from './wildlifeCoat.ts';
 import {DogFetch} from './dogFetch.ts';
 import {installDogVoice} from './dogVoice.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
@@ -25,7 +26,7 @@ let sharedBoerboel:Promise<Awaited<ReturnType<GLTFLoader['loadAsync']>>>|undefin
 /** The cabin and ground companion share asset data, while each owns its skeleton. */
 export function boerboelModel(){
  return sharedBoerboel??=new GLTFLoader().loadAsync('./exports/glb/DS_Boerboel_01/DS_Boerboel_Elmwood.glb').then(asset=>{
-  applyRealisticMaterials(asset.scene,'Boerboel');return asset;
+  applyRealisticMaterials(asset.scene,'Boerboel');fitBoerboelCoat(asset.scene);return asset;
  }).catch(error=>{sharedBoerboel=undefined;throw error;});
 }
 export class ParkCompanion {
@@ -160,7 +161,7 @@ export class ParkCompanion {
   this.fetch?.advance(this.dog,this.anchor,elapsed);
   if(this.behavior){
    if(this.behavior.tick(running?wallElapsed:0))this.decide();
-   this.behavior.enforce(this.dog,elapsed);this.dog.lookYaw=0;
+   this.behavior.enforce(this.dog,elapsed);this.dog.watchHandler(this.behavior.chasing||this.fetch?.active?undefined:rider);
    if(!this.behavior.locked&&!this.swim?.controlsHorizontal){
     if(this.behavior.mode==='chase'){this.behavior.advanceWaypoint(this.dog);this.steering=this.chasePlanner?.status==='unavailable'?null:this.behavior.waypoint;}
     moveDogNavigation(this.dog,this.fetch?.goal??this.steering,elapsed,this.swimNavigation!.environment,this.fetch?.active||this.behavior.mode==='chase'?6.2:4.4);

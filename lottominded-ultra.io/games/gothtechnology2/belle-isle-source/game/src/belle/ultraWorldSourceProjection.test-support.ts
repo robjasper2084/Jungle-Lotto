@@ -5,13 +5,20 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/ultra-world-source-projection.json' with {type:'json'};
 import safari from '../../scripts/safari-source-projection-20261220.json' with {type:'json'};
+import wildlifeRelease from '../../scripts/wildlife-release-source-projection-20261226.json' with {type:'json'};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 type Projection=Pick<typeof fixture,'integratedBlob'|'previousBlob'|'edits'>;
 export const safariProjectionInputs:Readonly<Partial<Record<string,Projection>>>=safari.inputs;
 export const ultraWorldProjectionInput=fixture;
 
+// The animal clock and private HTTP verifier postdate the Safari fixture.
+export const wildlifeReleaseInputs:Readonly<Partial<Record<string,Projection>>>=wildlifeRelease.inputs;
+export function reviewedWildlifeReleaseSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,wildlifeReleaseInputs[file]);
+}
 export function reviewedSafariSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,safariProjectionInputs[file]);
+ const previous=file==='src/belle/world.ts'?reviewedWildlifeReleaseSource(file,bytes):bytes;
+ return reverseExact(file,previous,safariProjectionInputs[file]);
 }
 export function reviewedUltraWorldSource(file:string,bytes:Buffer):Buffer{
  const previous=reviewedSafariSource(file,bytes);
