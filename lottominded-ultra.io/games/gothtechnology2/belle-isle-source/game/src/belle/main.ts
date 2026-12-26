@@ -631,6 +631,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        const aircraft=await preloadBridgePatrol(scene,clock);
        if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
        if(primeMetalStation)stagedJetson=aircraft;
+       // Linking alone leaves the patrol's geometry and seven textures cold
+       // when its orbit first crosses Shelter #1, often on the second ride.
+       // Borrow the hidden actor for the existing covered berth colour pass.
+       else if(aircraft&&touchBerth&&graphics.value==='ultra')queuePatrolDraw(view,aircraft);
       }
       // The road patrol first loads at the five-spotlight berth. Prepare it
       // there and again when restoring the one-spotlight launch camera.

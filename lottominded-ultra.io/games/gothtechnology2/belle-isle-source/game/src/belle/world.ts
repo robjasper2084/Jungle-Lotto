@@ -103,6 +103,7 @@ import {letterFormalGardenSign,lightConservatoryAtNight,tuneConservatoryMaterial
 import {addOudolfDetails} from './oudolfScene.ts';
 import {addDetroitDistricts} from './detroitScene.ts';
 import {addJeffersonBuildings} from './jeffersonBuildings.ts';
+import {stageJeffersonFronts} from './jeffersonFrontPreload.ts';
 import {createJeffersonSignals} from './jeffersonSignals.ts';
 import jeffersonSidewalkData from './jeffersonSidewalks.json' with {type:'json'};
 import {createJeffersonSidewalkSurface,type JeffersonSidewalkData} from './jeffersonSidewalks.ts';
@@ -143,6 +144,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const loadLandmarks=stageStartupModel('./belle/landmarks.glb?v=walkthrough-20261103',appleTablet);
  const overlapScenery=appleTablet&&tabletUltra;
  const takeStreets=stageStreetDetails(overlapScenery);
+ const takeFronts=overlapScenery&&photoMode==='ktx2'?stageJeffersonFronts(terrain):undefined;
  const [islandSky,rockSkins]=await Promise.all([createIslandSky(scene,renderer,status),loadShoreRockSkins(renderer,scene),loadRealisticMaterials(renderer,appleTablet&&tabletUltra)]);if(REFERENCE_STYLE)renderer.toneMappingExposure=1.02;
  if(appleTablet)await yieldStartupTask();
  // Begin the existing single-worker texture pipeline once surface setup
@@ -181,7 +183,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation,tabletLand);
  const photoWalls=await (earlyWalls??loadWalls());
  if(appleTablet)await yieldStartupTask();
- const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls);
+ const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls,takeFronts?.());
  const jeffersonSidewalks=createJeffersonSidewalkSurface(jeffersonSidewalkData as unknown as JeffersonSidewalkData,(x,z)=>terrain.height(x,z));
  jeffersonSidewalks.addToScene(scene,renderer.extensions.has('WEBGL_multi_draw'));terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
@@ -229,13 +231,13 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  addEntrance(scene,data,terrain);await yieldStartupTask();
  const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);
  status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
+ // These are separate CPU-side assets. Retain scene insertion, GPU uploads
+ // and the six checked landmark study replacements in their existing order.
+ const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));
  status('Loading landmark architecture');const landmarks=await loadLandmarks(loader);scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};}});
  
  // Staged architecture preview is never enabled in an ordinary production build.
  const STAGED_BELLE_ARCHITECTURE=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
- // These are separate CPU-side assets. Retain scene insertion, GPU uploads
- // and the six checked landmark study replacements in their existing order.
- const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));
  let stagedProof:ReturnType<typeof createStagedLandmarkProof>|undefined;
  let stagedStudies:Awaited<ReturnType<typeof installStagedLandmarkStudies>>|undefined;
  if(STAGED_BELLE_ARCHITECTURE){
