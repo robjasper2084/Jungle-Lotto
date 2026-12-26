@@ -57,6 +57,36 @@ test('unknown cells, malformed grids and missing nearby targets fail closed',()=
  input.dog.x=NaN;assert.equal(planDogChase(input).status,'invalid-grid');
 });
 
+test('MacArthur chase routes clear all four returns, preserve the trails and distinguish deck from pier',()=>{
+ const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+ const terrain=new ParkTerrain(map,true),contacts=createDogGroundContacts(terrain);
+ const nav=new DogChaseNavigation(terrain,contacts);
+ function prepare(point:DogWaterPoint){
+  for(let i=0;i<10;i++){nav.update(point);assert(nav.lastSamples<=64);}
+  assert(nav.grid);return nav.grid;
+ }
+ // Real two-metre cells, ordered Jefferson left/right then island left/right.
+ for(const [x,z,tx,tz,wx,wz] of [[82,174,76,164,80,170],[112,158,108,148,112,152],
+                                [416,778,420,788,418,782],[446,760,452,770,450,764]]){
+  const dog={x,z,y:2,speed:4},grid=prepare(dog);
+  assert.equal(grid.walkable[(wz-grid.originZ)/2*grid.width+(wx-grid.originX)/2],0,'solid wing at '+wx+','+wz);
+  const result=planDogChase({generation:1,dog,targets:[{id:'bird',kind:'bird',x:tx,z:tz}],nav:grid});
+  assert.equal(result.status,'route');assert.equal(result.partial,false);
+  let from={x,z,y:2};
+  for(const p of result.path){
+   const to={...p,y:terrain.height(p.x,p.z,from.y)};
+   assert(contacts.clear(from,to,.28),'planned segment clears the actual masonry and fence');
+   from=to;
+  }
+ }
+ for(const [x,z] of [[94,162],[432,774]]){
+  for(const y of [2,6,2]){
+   const g=prepare({x,z,y});
+   assert.equal(g.walkable[(z-g.originZ)/2*g.width+(x-g.originX)/2],Number(y===6),'same cell, different bridge level');
+  }
+ }
+});
+
 class FakeWorker implements DogChaseWorkerPort{
  messages:(DogChaseMessage|DogChaseCancel)[]=[];terminated=0;
  onmessage:DogChaseWorkerPort['onmessage']=null;onerror:DogChaseWorkerPort['onerror']=null;onmessageerror:DogChaseWorkerPort['onmessageerror']=null;
