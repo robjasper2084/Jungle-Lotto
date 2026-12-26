@@ -1,4 +1,4 @@
-import {BOAT_CLUB,clubPierDeck,clubQuay} from './boatClubPlan.ts';
+import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {makeSmallBridgePlan,SmallBridgeCollision} from './smallBridges.ts';
 import {approachRise,BANK_RUN,WING_INNER,WING_END} from './macArthurGrade.ts';
 import {FlightSolids,bridgeRay,type RockSupportCenter} from './flightCollision.ts';
@@ -25,14 +25,6 @@ export function segment(x:number,z:number,a:Point,b:Point){const dx=b[0]-a[0],dz
 export type Landmark={id:string;name:string;x:number;z:number;kind:string;model?:string;radius?:number;height?:number;yaw?:number;viewDistance?:number;description?:string;reference?:string;indoor?:boolean};
 export type Monument=Landmark & {model:string;radius:number;height:number;yaw:number};
 export type ParkMap={lagoonHabitat?:{id:string;view:Point;look:Point;description:string};lakeHabitat?:{id:string;view:Point;look:Point;reference:string;description:string};historicHouses?:{id:string;name:string;center:Point;angle:number;view:Point;look:Point;description:string}[];facilities?:ParkFacilities;outerIslets?:{id:string;name:string;points:Point[]}[];entranceSign?:{id:string;point:Point;direction:number;source:string};landPolygons?:Point[][][];waterwayRoutes?:{id:string;name:string;points:Point[];width:number;widthEvidence:string}[];waterSources?:{id:string;name:string;points:Point[];holes:Point[][]}[];conservatory?:ConservatoryLayout;aquarium?:AquariumLayout;dossin?:DossinLayout;monuments?:Monument[];origin:Point;traffic?:{id:string;p:Point;kind:string;markings:string;direction:string}[];island:Point[];mainland:Point[];shoreline:Point[];bridge:{a:Point;b:Point;length:number;width:number;arches?:number};spawn:{x:number;z:number;heading:number};roads:{id:string;name:string;points:Point[];width:number;foot:boolean;bridge:boolean;surface:string;surfaceEvidence?:string;sidewalk?:boolean;highway?:string;oneway?:number;lanes?:number;maxspeed?:string;cycleTrack?:boolean;cycleSide?:string}[];buildings:{id:string;name:string;points:Point[];height:number}[];water:{id:string;name:string;points:Point[];holes:Point[][]}[];areas:{id:string;name:string;kind:string;points:Point[];holes?:Point[][]}[];landmarks:Landmark[];pois:any[]};
-
-// Both authored boat-club piers and the quay fit inside 50 m. Include
-// the full 75 m / 150 m game berth windows used by yachtClub.finger, plus
-// every rotated yacht pier and stair. These are zero-margin floor probes only.
-function nearHarbors(x:number,z:number){
- return (Math.abs(x-BOAT_CLUB.x)<=76&&Math.abs(z-BOAT_CLUB.z)<=76)||
-  (Math.abs(x-YACHT.center[0])<=151&&Math.abs(z-YACHT.center[1])<=151);
-}
 
 /** Cached bounds reject distant geometry before the exact, unchanged point/segment tests. */
 type Bounds={minX:number;maxX:number;minZ:number;maxZ:number};
@@ -233,13 +225,7 @@ export class ParkTerrain implements TerrainSampler{
  }
  boxes:{minX:number;maxX:number;minZ:number;maxZ:number;height:number;base?:number;points?:Point[]}[]=[];
  bridge(x:number,z:number){const b=this.map.bridge,dx=b.b[0]-b.a[0],dz=b.b[1]-b.a[1],t=((x-b.a[0])*dx+(z-b.a[1])*dz)/(b.length*b.length),side=((x-b.a[0])*dz-(z-b.a[1])*dx)/b.length;return{t,side,active:t>=-1e-7&&t<=1+1e-7&&Math.abs(side)<=13.05};}
- height(x:number,z:number,referenceY?:number){const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;if(mainlandY!==undefined)return mainlandY;
-  const harbor=nearHarbors(x,z);
-  if(harbor){if(clubPierDeck(x,z))return .87;if(clubQuay(x,z))return 2;}
-  if(pierDeck(x,z))return 2.04;
-  if(harbor){const yacht=yachtFloor(x,z);if(yacht!==null)return yacht;}
-  if(this.map.aquarium){const floor=aquariumFloor(this.map.aquarium,x,z);if(floor!==null)return floor;}const b=this.bridge(x,z),s=b.t*this.map.bridge.length;if(b.active){if(referenceY!==undefined&&referenceY<4)return 2;return 6+4*Math.sin(Math.PI*b.t);}
-  const clockRise=clockHillHeight(x,z)-2;
+ height(x:number,z:number,referenceY?:number){const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;if(mainlandY!==undefined)return mainlandY;if(clubPierDeck(x,z))return .87;if(clubQuay(x,z))return 2;if(pierDeck(x,z))return 2.04;const clockRise=clockHillHeight(x,z)-2;const yacht=yachtFloor(x,z);if(yacht!==null)return yacht;if(this.map.aquarium){const floor=aquariumFloor(this.map.aquarium,x,z);if(floor!==null)return floor;}const b=this.bridge(x,z),s=b.t*this.map.bridge.length;if(b.active){if(referenceY!==undefined&&referenceY<4)return 2;return 6+4*Math.sin(Math.PI*b.t);}
   // The two grassy shoulders wrap toward the river outside the piers.
   // Inside the cheeks the existing low path stays flat. At the joint use
   // the rider's level only for the short vertical end of the cheek.
@@ -257,8 +243,7 @@ export class ParkTerrain implements TerrainSampler{
   if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;
   const deck=this.bridge(x,z).active,under=deck&&referenceY!==undefined&&referenceY<4;
   if(deck&&!under)return true;
-  if(nearHarbors(x,z)&&(clubPierDeck(x,z)||clubQuay(x,z)||yachtDeck(x,z)))return true;
-  if(pierDeck(x,z)||this.contains(x,z,this.map.mainland))return true;
+  if(clubPierDeck(x,z)||clubQuay(x,z)||pierDeck(x,z)||yachtDeck(x,z)||this.contains(x,z,this.map.mainland))return true;
   if(this.connectedMainland&&x<0&&districts.land.some(([outer,...holes])=>this.contains(x,z,outer)&&!holes.some(h=>this.contains(x,z,h))))return true;if(!under&&decks.some(s=>inBounds(s.bounds,x,z)&&segment(x,z,s.a,s.b).d<=s.radius))return true;return (this.contains(x,z,this.map.island)||(this.map.outerIslets||[]).some(i=>this.contains(x,z,i.points)))&&!this.map.water.some(w=>this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)));}
  sampleGround(x:number,z:number,out:GroundSample,referenceY?:number){out.height=this.height(x,z,referenceY);const step=.3,dx=(this.height(x+step,z,referenceY)-this.height(x-step,z,referenceY))/(step*2),dz=(this.height(x,z+step,referenceY)-this.height(x,z-step,referenceY))/(step*2),n=Math.hypot(dx,1,dz);out.normal.x=-dx/n;out.normal.y=1/n;out.normal.z=-dz/n;out.surface='pavement';out.offCourse=!this.land(x,z,referenceY);if(this.connectedMainland&&!out.offCourse)this.pedestrianSupport?.sample(x,z,out.height,out);return out;}
  raycast(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number){if(Math.abs(d.y)<.00001)return null;let t=(this.height(o.x,o.z,o.y)-o.y)/d.y;for(let i=0;i<5;i++)t=(this.height(o.x+d.x*t,o.z+d.z*t,o.y)-o.y)/d.y;return t>=0&&t<=max?t:null;}
@@ -292,14 +277,6 @@ export class ParkTerrain implements TerrainSampler{
  if(this.map.aquarium){const t=aquariumRay(this.map.aquarium,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
  if(this.map.dossin){const t=dossinRay(this.map.dossin,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
  // Keep riders on the bridge deck and out of river/lagoon water.
- // A straight segment between two interior deck points stays on the
- // convex roadway. Keep sampling near either boundary, below deck, on
- // the mainland water mask and for all other footprints.
- if(!flight&&bounded&&o.y>=4&&minX>0&&max>=.55){
-  const start=this.bridge(o.x,o.z),end=this.bridge(endX,endZ);
-  if(start.t>0&&start.t<1&&end.t>0&&end.t<1&&Math.abs(start.side)<13&&Math.abs(end.side)<13)
-   return hit<=max?hit:null;
- }
  if(!flight)for(let t=.2;t<=Math.min(max,hit);t+=.35){
   const x=o.x+d.x*t,z=o.z+d.z*t;
   if(!this.land(x,z,o.y,decks)){hit=t;break;}

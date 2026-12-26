@@ -23,7 +23,6 @@ import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
 import {createOpenDialogState} from './openDialogState.ts';
 import './rideMedia.css';
 import {yieldStartupTask,warmObjectTextures} from './startupWork.ts';
-import {invalidateAnimatedShadow} from '../../runtime/ride-core/src/shadowBudget.ts';
 import {prepareLoadingRider,prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
@@ -867,24 +866,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(appleTablet&&graphics.value==='automatic'&&!startup.choice.water&&isCadillacVariant(startup.choice.vehicle))reserveBerthLights(scene);
  status('Preparing stable sky reflections');await world.sky.prepareReflections(camera,core.current.x,core.current.z);
  status('Preparing your rider');
- // On iPad Ultra the CPU-only boot fit can use the shader queue's waits.
- // Keep the rig detached so each compiler batch sees the same lights and
- // meshes. No GPU work is delegated to the fit, and both must finish.
- const overlapFit=appleTablet&&!appleMetal&&world.quality.ultraActive&&!startup.choice.water;
- const prime=Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland(appleTablet));
- const fitHero=async()=>{
-  const [rider,wheel]=await Promise.all([modelTasks[0],modelTasks[1]]);
-  if(!overlapFit)await prime;
-  const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});
-  if(!overlapFit)scene.add(hero.root);
-  applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
-  status('Fitting your rider');await yieldStartupTask();
-  if(appleTablet)await prepareLoadingRider(hero,()=>sceneWarmup.yieldForRiderFit());else prepareOnFootRider(hero);
-  if(appleTablet)await yieldStartupTask();
-  return {hero,rider,wheel};
- };
- const [{hero,rider,wheel}]=await Promise.all([fitHero(),prime]);
- if(overlapFit){scene.add(hero.root);invalidateAnimatedShadow(hero.root);}
+ const [rider,wheel]=await Promise.all([
+  modelTasks[0],modelTasks[1],
+  Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland(appleTablet))
+ ]);
+ const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
+ // The first acceleration uses the fitted riding rig, including its skinned
+ // boot soles. Prepare it once while the loading screen owns the frame.
+ status('Fitting your rider');await yieldStartupTask();
+ if(appleTablet)await prepareLoadingRider(hero,()=>sceneWarmup.yieldForRiderFit());else prepareOnFootRider(hero);
+ if(appleTablet)await yieldStartupTask();
  batchWheelDisplay(hero.vehicle,hero.root,wheel.animations);
  const wheelLook=new UnicycleLook(hero);
  const remoteRiders=new OnlineRiders(scene,terrain,rider,wheel,async model=>{await warmObjectTextures(renderer,model);await renderer.compileAsync(model,camera,scene);});

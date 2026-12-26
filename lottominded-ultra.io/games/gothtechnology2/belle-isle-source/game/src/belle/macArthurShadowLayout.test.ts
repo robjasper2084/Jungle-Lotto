@@ -68,7 +68,13 @@ test('the actual four MacArthur display inputs survive real queued construction 
  await Promise.resolve();applyRealisticMaterials(scene);applyPhotoReferenceSurfaces(scene);dressSunsetGround(scene);
  const capture=span(world,'const macArthurShadowUvReceipts=','\n const referenceGarden=');
  const {yieldStartupTask}=await import('./startupWork.ts');
- const approved=await AsyncFunction('T','landmarks','appleTablet','yieldStartupTask',transpile(capture)+'\nreturn macArthurShadowUvReceipts;')(T,asset,true,yieldStartupTask) as Map<T.Mesh,MacArthurUvReceipt>;
+ // The real capture also schedules the tablet approach sources. Check that
+ // side effect independently of the four bridge material receipts.
+ const requests:boolean[]=[];
+ const district={stageBridgeKits:(approach:boolean)=>requests.push(approach)};
+ const approved=await AsyncFunction('T','landmarks','appleTablet','yieldStartupTask','tabletLand','updateDetroitArt',
+  transpile(capture)+'\nreturn macArthurShadowUvReceipts;')(T,asset,true,yieldStartupTask,true,district) as Map<T.Mesh,MacArthurUvReceipt>;
+ assert.deepEqual(requests,[true]);
  assert.equal(approved.size,4);assert.deepEqual([...approved.keys()].map(mesh=>mesh.name),names);
  // Execute the actual intervening asynchronous constructors, including real
  // startup yields and the installed Meshopt decoder, rather than flushing only
