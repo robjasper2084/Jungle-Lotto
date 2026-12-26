@@ -41,7 +41,7 @@ export function addRiverfront(stoneXYZ:Float32Array,glassXYZ:Float32Array,stoneI
  addHartPlaza(face);
  const plaza=localPoint(hart.east,hart.south,hart.bearing);
  for(const [x,z,n,dx,dz] of [[-154,-18,6,8.5,0],[-151,18,3,10,0],[-143,84,4,0,8.5],
-  [-115,92,3,7,0],[-114,106,3,7,0],[14,-14,3,9,0],[15,20,3,8,0],[-24,32,4,0,8.4]]){
+  [-115,92,3,7,0],[-114,106,3,7,0],[26,0,3,6,0],[15,20,3,8,0],[-27,40,4,0,8.4]]){
   for(let i=0;i<n;i++){
    const p=plaza(x+i*dx,hart.deck+.46,z+i*dz);
    const u=c*(p.x+3400)-s*(p.z-2110),v=s*(p.x+3400)+c*(p.z-2110);

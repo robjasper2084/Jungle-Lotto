@@ -51,3 +51,48 @@ test('the plaza floor follows the two stages and stays clear of the island, rive
  for(const [x,z] of [[380,691],[-3512.366,2035.429],[-3500,2300],[-187.01,1491.38],[-3088,2067],[map.spawn.x,map.spawn.z]])
   assert.equal(hartPlazaHeight(x,z),undefined);
 });
+
+test('the raised plaza stays clear of the mapped Jefferson forecourt and curb edges',()=>{
+ const source=JSON.parse(readFileSync(new URL('./jeffersonSidewalks.json',import.meta.url),'utf8'));
+ const checkEdge=(points:[number,number][])=>{
+  for(let i=1;i<points.length;i++){
+   const [x,z]=points[i-1],[u,v]=points[i];
+   const steps=Math.max(1,Math.ceil(Math.hypot(u-x,v-z)/.1));
+   for(let j=0;j<=steps;j++){
+    const t=j/steps;
+    assert.equal(hartPlazaHeight(x+(u-x)*t,z+(v-z)*t),undefined);
+   }
+  }
+ };
+ let panels=0,curbs=0;
+ for(const patch of source.surfaces)if(patch.id.startsWith('jefferson-walk-27-')){
+  checkEdge(patch.outer);for(const hole of patch.holes??[])checkEdge(hole);panels++;
+ }
+ for(const curb of source.curbs)if(/^jefferson-curb-(17|18|33|855|856)$/.test(curb.id)){
+  checkEdge(curb.points);curbs++;
+ }
+ assert.deepEqual([panels,curbs],[3,5]);
+});
+
+test('each handrail upright meets both the walking surface and the sloping steel rail',()=>{
+ const rails:Vector3[][]=[],posts:Vector3[][]=[];
+ addHartPlaza((id,a,b,c,d)=>{
+  if(id===24&&d&&b.clone().sub(a).cross(c.clone().sub(a)).y>0){
+   rails.push([a,b,c],[a,c,d]);
+  }
+  // One quadrilateral per upright on the side facing increasing local z.
+  if(id===22&&d&&Math.abs(a.distanceTo(b)-.09)<1e-6&&c.y>b.y&&b.x>a.x&&b.z<a.z)
+   posts.push([a,b,c,d]);
+ });
+ const ray=new Ray(new Vector3(),new Vector3(0,-1,0)),hit=new Vector3();
+ for(const [a,b,c] of posts){
+  const centre=a.clone().lerp(b,.5).addScaledVector(here(0,0,1).sub(here(0,0,0)),-.045);
+  const y=hartPlazaHeight(centre.x,centre.z);
+  assert.ok(y!==undefined&&Math.abs(a.y+.01-y)<1e-6,'upright misses paving');
+  ray.origin.copy(centre);ray.origin.y=hart.deck+2;
+  let top=-Infinity;
+  for(const [i,j,k] of rails)if(ray.intersectTriangle(i,j,k,true,hit))top=Math.max(top,hit.y);
+  assert.ok(Math.abs(top-c.y-.04)<1e-6,'upright misses rail');
+ }
+ assert.equal(posts.length,2*(12+9+25));
+});

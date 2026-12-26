@@ -2,8 +2,8 @@
 // Positive local x runs along Jefferson. Positive z runs toward the river.
 export const hart={
  east:-3489.81,south:2074.26,bearing:.53,ground:2,deck:6.3,
- ramp:{left:-48,right:-38,low:-30,high:21.6},
- north:{left:-24,right:8,low:-30,high:-8,steps:22},
+ ramp:{left:-51.5,right:-41.5,low:-30,high:21.6},
+ north:{left:-24,right:8,low:11,high:33,steps:22},
  southStairs:{left:-101,right:-85,low:135,high:125,steps:16},
  bowl:{x:-94.5,z:48,sections:20,radius:29.4,lip:30.2,inner:13.5,rows:6,base:2.35},
  stage:{x:-4,z:121,r:14,base:2.48,first:117,tread:2.25,steps:8},
@@ -14,7 +14,12 @@ const c=Math.cos(bearing),s=Math.sin(bearing);
 const sector=2*Math.PI/bowl.sections,half=Math.cos(sector/2);
 export type PlazaPoint=[number,number];
 export const plazaBoundary:PlazaPoint[]=[
- [-164,-30],[42,-30],[42,33],[3.5,50],[14,98],[14,171],[-25,171],
+ // Follow Jefferson walk 27. Keep its curb and the Pylon forecourt at
+ // street grade and set the north stairs behind the mapped sidewalk.
+ [-164,-30],[ramp.left,ramp.low],[ramp.right,ramp.low],[-40.25,-30],
+ [-40.25,-5.7],[-35,0],[-28,4.75],[-24,6.9],
+ [north.left,north.low],[north.right,north.low],[22.75,11],[22.75,-7],
+ [42,-7],[42,33],[3.5,50],[14,98],[14,171],[-25,171],
  [-34,140],[southStairs.right,southStairs.high],[southStairs.left,southStairs.high],
  [-115,121],[-155,121],[-155,74],[-136,71],[-134,42],[-164,36]
 ];
@@ -55,7 +60,7 @@ export function hartPlazaHeight(worldX:number,worldZ:number):number|undefined{
  if(x>=ramp.left&&x<=ramp.right&&z>=ramp.low-1e-8&&z<=ramp.high)
   return ground+(deck-ground)*Math.max(0,z-ramp.low)/(ramp.high-ramp.low);
  if(!inside(x,z))return undefined;
- if(x>=north.left&&x<=north.right&&z<=north.high)return stairs(z,north);
+ if(x>=north.left&&x<=north.right&&z>=north.low&&z<=north.high)return stairs(z,north);
  const bx=x-bowl.x,bz=z-bowl.z;
  if(bx*bx+bz*bz<=bowl.lip*bowl.lip)return bowlFloor(bx,bz);
  if(Math.abs(x-stage.x)<=stage.r&&Math.abs(z-stage.z)<stage.r){

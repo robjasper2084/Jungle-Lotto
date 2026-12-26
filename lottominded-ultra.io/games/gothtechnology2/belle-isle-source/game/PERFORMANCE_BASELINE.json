@@ -3358,5 +3358,58 @@
       "isolatedSkylineFrames": 20,
       "productionModulesChanged": false
     }
+  },
+  "hartPlazaJeffersonForecourt20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "comparedTo": "298b4adb2c36b25f67f9d2d62fd4723ddf0424ab",
+    "environment": "Node 24.24.0 and Mesa 25.0.7 GLES 3.2 llvmpipe, isolated skyline scene",
+    "focusedTests": [
+      257,
+      76
+    ],
+    "jefferson": {
+      "rejectedTrianglesBefore": 211760,
+      "rejectedTrianglesAfter": 0,
+      "surfaces": 345,
+      "curbRuns": 860,
+      "supportTriangles": 28670,
+      "curbTriangles": 9452,
+      "heightSamples": 74623,
+      "onRaisedPlaza": 0,
+      "maxFitErrorM": 0.014981456656201875
+    },
+    "plaza": {
+      "samples": 40205,
+      "misses": 0,
+      "connectedProbes": 144,
+      "interiorSamples": 6887,
+      "overWater": 0,
+      "blocked": 0,
+      "railPostsChecked": 92
+    },
+    "render": {
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "pairs": 20,
+      "equalDrawCounts": 20,
+      "pixelIdenticalPairs": 12,
+      "glErrors": 0,
+      "programs": 9,
+      "riverApproachTriangles": [
+        28164,
+        29297
+      ]
+    },
+    "pendingSimulatedFencePolls": 200,
+    "graphicsSettingsChanged": false,
+    "hostedSoftwareLaunchPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
   }
 }

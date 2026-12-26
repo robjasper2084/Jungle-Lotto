@@ -33,10 +33,17 @@ export function addHartPlaza(face:Face){
 
  // Leave openings in the deck for both theatres and the Jefferson
  // entrances. The stairs on the southern edge project toward the river.
- const site:XY[]=[plazaBoundary[0],
-  [ramp.left,ramp.low],[ramp.left,ramp.high],[ramp.right,ramp.high],[ramp.right,ramp.low],
-  [north.left,north.low],[north.left,north.high],[north.right,north.high],[north.right,north.low],
-  ...plazaBoundary.slice(1)];
+ const site:XY[]=[],openings=new Set<number>();
+ for(const point of plazaBoundary){
+  site.push(point);
+  for(const path of [ramp,north]){
+   if(point[0]!==path.left||point[1]!==path.low)continue;
+   // The entrance supplies its own retaining walls and treads.
+   const start=site.length-1;
+   openings.add(start).add(start+1).add(start+2);
+   site.push([path.left,path.high],[path.right,path.high]);
+  }
+ }
  const seating=ring(bowl.x,bowl.z,bowl.radius,bowl.sections),stageRim=rect(stage.x,stage.z,stage.r,stage.r);
  const surface=at([...site,...seating,...stageRim],deck);
  const contour=(path:XY[])=>path.map(([x,z])=>new Vector2(x,-z));
@@ -45,7 +52,7 @@ export function addHartPlaza(face:Face){
  for(let i=0;i<site.length;i++){
   const j=(i+1)%site.length;
   const [x,z]=site[i],[u,v]=site[j];
-  if((i>=1&&i<=3)||(i>=5&&i<=7)||(z===southStairs.high&&v===z))continue;
+  if(openings.has(i)||(z===southStairs.high&&v===z))continue;
   face(rose,p(u,ground,v),p(x,ground,z),surface[i],surface[j]);
  }
  // A 1:12 sloping walk and a ceremonial flight of steps cut down to
@@ -75,6 +82,32 @@ export function addHartPlaza(face:Face){
    const lo=p(x,ground,z),hi=p(x,y,z),loEnd=p(x,ground,far),hiEnd=p(x,y,far);
    if(x===left)face(rose,lo,loEnd,hiEnd,hi);
    else face(rose,lo,hi,hiEnd,loEnd);
+  }
+ }
+
+ // Pair the flights and ramp with sloped metal handrails. Each upright
+ // starts on the actual tread or ramp, including on the descending side.
+ for(const path of [north,southStairs,ramp]){
+  const steps='steps' in path?path.steps:0;
+  const intervals=steps?Math.ceil(steps/2):24;
+  for(const x of [path.left+.36,path.right-.36]){
+   const zAt=(t:number)=>path.low+(path.high-path.low)*t;
+   const top=(t:number)=>ground+1.04+(deck-ground)*t;
+   const section=(t:number)=>{
+    const z=zAt(t),h=top(t);
+    return [p(x-.052,h-.09,z),p(x+.052,h-.09,z),p(x+.052,h,z),p(x-.052,h,z)];
+   };
+   const a=section(0),b=section(1);
+   const [front,back]=path.low<path.high?[a,b]:[b,a];
+   wrap(steel,front,back);cap(steel,front.reverse());cap(steel,back);
+   for(let i=0;i<=intervals;i++){
+    // Use tread centres on stairs and a short end overhang on the ramp.
+    const u=i/intervals,tread=Math.round(u*(steps-1));
+    const t=steps?(tread+.5)/steps:.005+.99*u,z=zAt(t);
+    const foot=ground+(deck-ground)*(steps?(tread+1)/steps:t);
+    block(slate,rect(x,z,.045,.045),foot-.01,top(t)-.04);
+    if(i===0||i===intervals)block(light,rect(x,z,.058,.058),top(t)-.24,top(t)-.16);
+   }
   }
  }
 
@@ -164,8 +197,9 @@ export function addHartPlaza(face:Face){
 
  // The 120 ft Pylon turns a quarter revolution over its height. Split
  // each pair of twisted edges into two planes for correct steel highlights.
- block(slate,rect(0,0,2.85,2.85),deck,deck+.29,granite);
- const twist=(t:number)=>at(ring(0,0,1.509,4,Math.PI*(.25+t*.5)),deck+36.576*t);
+ const plinth=ground+.55;
+ block(slate,rect(0,0,2.85,2.85),ground,plinth,granite);
+ const twist=(t:number)=>at(ring(0,0,1.509,4,Math.PI*(.25+t*.5)),plinth+36.576*t);
  for(let i=0;i<12;i++){
   const a=twist(i/12),b=twist((i+1)/12);
   for(let j=0;j<4;j++){
@@ -176,10 +210,10 @@ export function addHartPlaza(face:Face){
  cap(steel,twist(1));
 
  // The broken vertical ring on the Jefferson promenade.
- block(granite,ring(-62,-17,11.6,16),deck,deck+.46,concrete);
+ block(granite,ring(-64,-17,11.6,16),deck,deck+.46,concrete);
  const arch=(i:number)=>{
   const a=tau*(i/22*.952+.024);
-  const section=(r:number,d:number)=>p(-62+r*Math.sin(a),deck+9.8+r*Math.cos(a),-17+d);
+  const section=(r:number,d:number)=>p(-64+r*Math.sin(a),deck+9.8+r*Math.cos(a),-17+d);
   return [section(9.5,-.56),section(9.5,.56),section(8.54,.56),section(8.54,-.56)];
  };
  for(let i=0;i<22;i++)wrap(steel,arch(i),arch(i+1));
@@ -187,8 +221,8 @@ export function addHartPlaza(face:Face){
 
  // Set stone borders, grass panels and raised cubes away from the cast
  // steelwork and theatre openings. The promenade remains clear across them.
- for(const [x,z,w,d] of [[-132,-18,27,9],[-31,-18,5,8],[23,-14,14,12],[-141,18,16,6],
-                         [-145,97,7,18],[-108,101,12,15],[23,20,13,8],[-24,45,10,18]])
+ for(const [x,z,w,d] of [[-132,-18,27,9],[-89,-18,9,8],[32,0,8,6],[-141,18,16,6],
+                         [-145,97,7,18],[-108,101,12,15],[23,20,13,8],[-27,53,10,18]])
   block(granite,rect(x,z,w,d),deck,deck+.46,lawn);
  block(slate,rect(-55.3,65,5,5),deck,deck+.18,pool);
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
