@@ -3,6 +3,7 @@ import placementData from './jeffersonEcologyPlacements.json' with {type:'json'}
 import type {JeffersonEcologyPlan} from './jeffersonEcologyPlan.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {addJeffersonFlora} from './jeffersonFlora.ts';
+import {moveTunnelPlant} from './tunnelPlanting.ts';
 import {addJeffersonFauna} from './jeffersonFauna.ts';
 import {installJeffersonShallows} from './jeffersonShallows.ts';
 import canalPlacementData from './canalEcologyPlacements.json' with {type:'json'};
@@ -14,7 +15,7 @@ export const jeffersonEcologyReplacements:ReadonlySet<string>=new Set(plan.repla
 /** Loaded only by VITE_JEFFERSON_ECOLOGY_PREVIEW=1. Ordinary builds keep their
  * original models, world initialization, water shaders and Guide destinations. */
 export async function addJeffersonEcology(scene:T.Scene,terrain:ParkTerrain){
- const flora=await addJeffersonFlora(scene,plan.plants);
+ const flora=await addJeffersonFlora(scene,plan.plants.map(p=>moveTunnelPlant(p,terrain)));
  const shallows=installJeffersonShallows(scene,terrain,plan.shallows);
  // A rejected visibility shoal also rejects its fish. Invisible underwater
  // models must not be counted as a completed aquatic integration.

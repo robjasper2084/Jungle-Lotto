@@ -4,9 +4,12 @@ import type {ArtStyleId} from './artDirection.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {planStreetLights,type StreetLamp} from './streetLightPlan.ts';
+import {cutTunnelGeometry} from './tunnelCut.ts';
+import {placeTunnelLamps} from './tunnelStreets.ts';
 
 export function addStreetLighting(scene:T.Scene,map:ParkMap){
  const plan=planStreetLights(map),terrain=new ParkTerrain(map),night={value:0};
+ placeTunnelLamps(plan,terrain);
  let mood:ArtStyleId='authentic';
  const metal=new T.MeshStandardMaterial({color:0x303d3e,roughness:.42,metalness:.65});
  const globeMaterial=new T.MeshBasicMaterial({color:0xffddb0,toneMapped:false});
@@ -54,6 +57,11 @@ export function addStreetLighting(scene:T.Scene,map:ParkMap){
  metalGeometry.computeBoundingSphere();const fixtures=new T.Mesh(metalGeometry,metal);fixtures.name='Streetlight fixtures '+key;cell.add(fixtures);
  bulbs.computeBoundingSphere();cell.add(bulbs);
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ // Keep light projected on Jefferson's deck and off the open air above the ramps.
+ if(lamps.some(l=>Math.abs(l.x)<150&&Math.abs(l.z)<230)){
+  geometry.setIndex(Array.from({length:p.length/3},(_,i)=>i));
+  cutTunnelGeometry(geometry);
+ }
  geometry.computeBoundingSphere();
  const pools=new T.Mesh(geometry,poolMaterial);pools.name='Persistent streetlight illumination';cell.add(pools);nightMeshes.push(pools,bulbs);
  }

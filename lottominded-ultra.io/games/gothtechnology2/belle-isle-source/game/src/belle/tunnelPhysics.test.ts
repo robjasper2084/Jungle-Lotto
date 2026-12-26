@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {CadillacRide} from './cadillacRide.ts';
+import {fitSilverCadillacWheels} from './cadillacWireWheels.ts';
+import {CarController} from './carController.ts';
+import {ParkTerrain,type ParkMap} from './terrain.ts';
+import {TUNNEL_HEADING,tunnelGroundY,tunnelLocal,tunnelRoadY,tunnelWorld} from './jeffersonTunnel.ts';
+
+const map:ParkMap=JSON.parse(readFileSync('public/belle/map.json','utf8'));
+const ground=new ParkTerrain(map,true);
+ground.enableJeffersonTunnel();
+const gas={gas:1,brake:0,steer:0,handbrake:false};
+function location(s:number,side:number,heading=TUNNEL_HEADING){
+ const [x,z]=tunnelWorld(s,side);return {x,z,heading};
+}
+
+test('only the active historical route changes ground level with a height reference',()=>{
+ const modern=new ParkTerrain(map,true);
+ for(let s=-124;s<=124;s+=.5){
+  const [x,z]=tunnelWorld(s,2.55),y=tunnelGroundY(s,2.55);
+  assert.equal(ground.height(x,z),modern.height(x,z));
+  assert(Math.abs(ground.height(x,z,y)-y)<1e-6);
+  const sample=ground.sampleGround(x,z,{height:0,surface:'pavement',normal:{x:0,y:1,z:0},offCourse:false},y);
+  assert(!sample.offCourse&&sample.normal.y>.99);
+  assert(ground.land(x,z,y),'the road is dry below the water datum');
+  if(Math.abs(s)<23.5)assert.equal(ground.height(x,z,2),2);
+ }
+ const spawn=map.spawn;
+ assert(Math.abs(tunnelLocal(spawn.x,spawn.z)!.x)>9);
+ assert.equal(ground.height(spawn.x,spawn.z,2),modern.height(spawn.x,spawn.z,2));
+});
+
+test('both lanes descend under Jefferson and return continuously to MacArthur or Grand Boulevard',()=>{
+ for(const {start,distance,vehicle} of [
+  {start:location(-134,2.55),distance:385,vehicle:'cadillac'},
+  {start:location(238,-2.55,TUNNEL_HEADING+Math.PI),distance:375,vehicle:'patrol'},
+ ]){
+  const car=new CarController(ground,start,vehicle);
+  car.engine=true;car.selectGear('D');
+  let minimum=Infinity,maximum=-Infinity;
+  for(let i=0;i<1500&&car.pose.distance<distance;i++){
+   const previous=car.pose.y;
+   const p=car.advance(1/30,gas);
+   assert(!car.collided,'unexpected collision at '+p.distance);
+   assert(Math.abs(previous-p.y)<.18);
+   minimum=Math.min(minimum,p.y);maximum=Math.max(maximum,p.y);
+  }
+  assert(car.pose.distance>=distance&&Math.abs(minimum+3.65)<1e-6&&maximum>6.2);
+ }
+});
+
+test('upper traffic crosses in both directions and cannot drop off the parapets',()=>{
+ for(const dir of [-1,1]){
+  const car=new CarController(ground,location(15*dir,38*dir,TUNNEL_HEADING+dir*Math.PI/2));
+  car.engine=true;car.selectGear('D');
+  for(let i=0;i<300&&car.pose.distance<76;i++){
+   car.advance(1/30,gas);assert(!car.collided);assert.equal(car.pose.y,2);
+  }
+  assert(car.pose.distance>=76);
+ }
+ const car=new CarController(ground,location(0,2.55));
+ car.engine=true;car.selectGear('D');
+ for(let i=0;i<300&&!car.collided;i++)car.advance(1/30,gas);
+ assert(car.collided&&car.pose.distance<23&&car.pose.y===2);
+});
+
+test('curbs, upper edge, ceiling and long rays use the correct physical layer',()=>{
+ const pose=location(0,2.55),origin={...pose,y:tunnelGroundY(0)+1};
+ const right={x:-Math.cos(TUNNEL_HEADING),z:Math.sin(TUNNEL_HEADING),y:0};
+ const up={x:0,y:1,z:0};
+ const wall=ground.raycastCamera(origin,right,12,.16);
+ assert(wall!==null&&wall>2.6&&wall<3.1);
+ const roof=ground.raycastCamera(origin,up,15,.16);
+ assert(roof!==null&&roof>2.5&&roof<3.5);
+ assert.equal(ground.raycastCamera({...origin,y:3},right,12,.16),null);
+ const clear=ground.footprintClearance(pose.x,pose.z,8);
+ assert(!clear(...tunnelWorld(0,5.45),-3.65,.23));
+ assert(clear(...tunnelWorld(0,5.45),2,.23));
+ assert.equal(clear.raycast(origin,right,12,.16),wall);
+ const eye={x:origin.x,y:9,z:origin.z};
+ ground.clipJeffersonCamera(origin,eye);
+ assert(eye.y<.60&&eye.y>origin.y);
+ const approach=location(-240,0);
+ assert.notEqual(ground.raycastCamera({...approach,y:1.35},{x:Math.sin(TUNNEL_HEADING),y:0,z:Math.cos(TUNNEL_HEADING)},270,.16),null);
+});
+
+// Preserve the production vehicle geometry and hinges, omitting texture lookups
+// because Node has no DOM image decoder.
+async function vehicle(){
+ const file=readFileSync('public/belle/vehicles/silver-cadillac.glb');
+ const end=20+file.readUInt32LE(12),asset=JSON.parse(file.toString('utf8',20,end));
+ asset.materials=asset.materials.map(({name}:{name:string})=>({name}));
+ const payload=Buffer.from(JSON.stringify(asset)),size=Math.ceil(payload.length/4)*4;
+ const glb=Buffer.alloc(20+size+file.length-end,32);
+ file.copy(glb,0,0,20);glb.writeUInt32LE(glb.length,8);glb.writeUInt32LE(size,12);
+ payload.copy(glb,20);file.copy(glb,20+size,end);
+ const {scene}=await new GLTFLoader().parseAsync(glb.buffer as ArrayBuffer,'');
+ fitSilverCadillacWheels(scene);
+ return new CadillacRide(scene,ground);
+}
+test('Guide keeps the active Cadillac, closes its panels and clears the high chase camera at both portals',async()=>{
+ const ride=await vehicle(),camera=new T.PerspectiveCamera(60,1.6,.04,2000);
+ const args=[...tunnelWorld(-134,2.55),TUNNEL_HEADING] as [number,number,number];
+ try{
+  assert(!ride.travelToJeffersonTunnel(...args));
+  ride.start();ride.toggleDoor();ride.toggleTrunk();
+  ride.sim.cruise=8;ride.sim.pose.steering=.25;ride.sim.engine=false;
+  assert(ride.travelToJeffersonTunnel(...args));
+  assert(ride.riding&&ride.sim.engine&&!ride.frontOpen);
+  assert.equal(ride.sim.gear,'D');assert.equal(ride.sim.cruise,0);
+  assert.equal(ride.sim.pose.steering,0);assert.equal(ride.access?.trunkProgress,0);
+  let passes=0;
+  for(let i=0;i<840&&ride.sim.pose.distance<260;i++){
+   ride.update(1/30,gas,0,false);
+   const p=ride.sim.pose,s=tunnelLocal(p.x,p.z)!.s;
+   assert(!ride.sim.collided);
+   ride.camera(camera,false,0,.45,1/30,i===0,'elevated');
+   if(Math.abs(s)<33){
+    const target=new T.Vector3(p.x,p.y+1.03,p.z);
+    const delta=camera.position.clone().sub(target);
+    assert.equal(ground.raycastCamera(target,delta,1,.10),null);
+    assert(delta.length()>.5);
+   }
+   if(Math.abs(s)<15&&passes===0){
+    const body=new T.Box3().setFromObject(ride.model,true);
+    assert(body.max.y<tunnelRoadY(s)+2.4);
+    assert(body.max.y<.2);
+    passes++;
+   }
+  }
+  assert.equal(passes,1);assert(ride.sim.pose.distance>=260);
+ }finally{ride.dispose();}
+});
+

@@ -1,3 +1,4 @@
+import {TunnelVehicleLight} from './tunnelVehicle.ts';
 import {bridgePlate} from './bridgePlate.ts';
 import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import * as T from 'three';
@@ -72,6 +73,7 @@ const radius=.346, wheelbase=3.213, track=1.648;
 const clamp=T.MathUtils.clamp;
 const emptyKeys:ReadonlySet<string>=new Set();
 export class CadillacRide {
+  private readonly tunnelLight=new TunnelVehicleLight();
   private removeGlass?:()=>void;
   readonly sim:CarController;
   readonly cabin?:CadillacCabin;
@@ -196,6 +198,9 @@ export class CadillacRide {
     if(!this.sim.reset(p.x,p.z,p.heading))throw Error('No clear pavement for Cadillac');
     if(this.fromStation&&this.model.parent)this.model.parent.userData.hqBorrower=this.model.uuid;
     this.audioIgnition=Symbol();
+    this.readyToDrive();
+  }
+  private readyToDrive(){
     this.sim.engine=true;this.sim.selectGear('D');this.riding=this.model.visible=true;
     this.doorAngle=0;this.doorOpen=this.exiting=this.inspectTrunk=false;this.pitch=this.heave=this.travel=this.lastSpeed=0;
     this.road?.panels?.reset();this.access?.reset();this.trunk?.setOpen(0);this.followPlate();this.switchHydraulics?.reset();
@@ -212,6 +217,16 @@ export class CadillacRide {
     const lane=lanes.find(p=>[0,4,10].every(d=>this.sim.valid(p.x+d*Math.sin(p.heading),p.z+d*Math.cos(p.heading),p.heading,this.terrain.height(p.x,p.z))));
     return lane??spawn;
   }
+  /** Keep the selected car and occupants. Reject a blocked destination before
+   * changing any of the existing body, audio, camera or suspension state. */
+  travelToJeffersonTunnel(x:number,z:number,heading:number){
+    if(!this.riding||this.exiting||!this.sim.reset(x,z,heading))return false;
+    this.clearTrails();this.road?.quiet();this.setTrunkBass(0,0);
+    this.springView=undefined;this.restoreView=true;
+    this.run={best:this.run.best};
+    this.readyToDrive();
+    return true;
+  }
   /** Park on the Nature Center service road facing along its straight section. */
   travelToNatureCenter(){
     if(!this.riding||this.exiting||this.variant!=='cadillac')return false;
@@ -223,6 +238,7 @@ export class CadillacRide {
     return true;
   }
   leave(){
+    this.tunnelLight.reset();
     this.setTrunkBass(0,0);
     this.springView=undefined;this.restoreView=false;
     this.clearTrails();
@@ -344,7 +360,8 @@ export class CadillacRide {
     if(this.door)this.door.rotation.y=-this.doorAngle*1.03||0;
     this.access?.update(dt,reduced);this.trunk?.setOpen(this.access!.trunkProgress);this.followPlate();
     const p=this.sim.pose;
-    const roadY=this.road?(this.terrain.roadContact?.height(p.x,p.z,p.y)??p.y):p.y;
+    const atTunnel=this.riding&&this.tunnelLight.update(this.terrain,this.model,p);
+    const roadY=this.road||atTunnel?(this.terrain.roadContact?.height(p.x,p.z,p.y)??p.y):p.y;
     this.model.position.set(p.x,roadY,p.z);this.model.rotation.y=p.heading;
     if(Math.abs(p.speed)>=.25)this.inspectTrunk=false;
     if(this.springView&&(Math.abs(p.speed)>=.25||this.exiting))this.setSpringCamera();
@@ -515,6 +532,7 @@ export class CadillacRide {
       this.wanted.y=Math.max(this.wanted.y,this.terrain.height(this.wanted.x,this.wanted.z,p.y)+.5);
       camera.position.lerp(this.wanted,snap?1:1-Math.exp(-dt*12));
     }
+    if(!interior)this.terrain.clipJeffersonCamera?.(this.aim,camera.position);
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
     // Make room for the wide Fleetwood receiver beside the wheel and
     // the right-hand pedals. Preserve the eye point and road heading.

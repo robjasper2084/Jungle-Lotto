@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {districts} from './detroitGround.ts';
+import {TUNNEL_END,TUNNEL_HEADING,tunnelWorld} from './jeffersonTunnel.ts';
+import {TUNNEL_CUT_HALF} from './tunnelCut.ts';
 
 // The rolling river patch follows the camera. Mask inland excavations so it
 // cannot appear through the below-river-datum surfaces of either district.
@@ -19,15 +21,22 @@ export function maskDistrictGround(materials:T.Material[]){
  for(const [x,z] of greenway)fill(x-14,z-14,x+14,z+14);
  const texture=new T.DataTexture(pixels,size,size,T.RedFormat);texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearFilter;texture.needsUpdate=true;
  const bounds=new T.Vector4(minX,minZ,maxX-minX,maxZ-minZ);
+ // The ramp footprint avoids dilating the district texture or changing
+ // its pixel coverage in Elmwood and the Dequindre Cut.
+ const axis=new T.Vector4(...tunnelWorld(0,0),Math.sin(TUNNEL_HEADING),Math.cos(TUNNEL_HEADING));
  for(const material of materials){
   const previous=material.onBeforeCompile.bind(material),cache=material.customProgramCacheKey();
   material.onBeforeCompile=(s,r)=>{
    previous(s,r);s.uniforms.detroitDry={value:texture};s.uniforms.detroitBounds={value:bounds};
    s.vertexShader='varying vec2 detroitXZ;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n detroitXZ=(modelMatrix*vec4(transformed,1.)).xz;');
-   s.fragmentShader='varying vec2 detroitXZ;uniform sampler2D detroitDry;uniform vec4 detroitBounds;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+   s.uniforms.jeffersonAxis={value:axis};
+   s.fragmentShader='varying vec2 detroitXZ;uniform sampler2D detroitDry;uniform vec4 detroitBounds;uniform vec4 jeffersonAxis;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    vec2 deltaJefferson=detroitXZ-jeffersonAxis.xy;
+    if(abs(dot(deltaJefferson,jeffersonAxis.zw))<${TUNNEL_END.toFixed(2)}&&
+       abs(dot(deltaJefferson,vec2(-jeffersonAxis.w,jeffersonAxis.z)))<${TUNNEL_CUT_HALF.toFixed(2)})discard;
     vec2 maskUV=(detroitXZ-detroitBounds.xy)/detroitBounds.zw;
     if(all(greaterThanEqual(maskUV,vec2(0.)))&&all(lessThanEqual(maskUV,vec2(1.)))&&texture2D(detroitDry,maskUV).r>.45)discard;`);
   };
-  material.customProgramCacheKey=()=>cache+'-detroit-dry';
+  material.customProgramCacheKey=()=>cache+'-detroit-dry-jefferson-v1';
  }
 }
