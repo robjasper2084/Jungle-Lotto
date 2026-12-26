@@ -37,7 +37,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeMidspanEntry,bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -385,7 +385,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  msaaSamples=canvasSamples(gameGl);
  surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
  syncAaStatus();
- renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+ // Size the initial drawing buffer in one operation. A separate setSize
+ // first allocates a full 1x MSAA canvas that setPixelRatio replaces.
+ renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.min(devicePixelRatio,1.25));
+ canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';
+ renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
  const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
@@ -793,6 +797,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
     const {x:sx,z:sz}=boatClubWarmup,sy=terrain.height(sx,sz);
     try{
+     if(desktopD3D11&&graphics.value==='ultra'){
+      const span=bridgeMidspanEntry(a,b,[x,z],data.bridge.width);
+      await prepareView(span.x,terrain.height(span.x,span.z),span.z,span.heading,true,true,true);
+     }
      await prepareView(sx,sy,sz,heading,true,false,true);
     }finally{
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);

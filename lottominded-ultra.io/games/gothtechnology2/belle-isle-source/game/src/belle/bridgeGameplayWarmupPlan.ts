@@ -19,6 +19,11 @@ export function bridgeGameplayWarmupPlan(a:readonly number[],b:readonly number[]
  return [.76,.895,.91,1+18/lane.length].map(lane.at);
 }
 
+/** D3D11 first submits this lane's pools around X286 / Z517. */
+export function bridgeMidspanEntry(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+ return bridgeLane(a,b,launch,width).at(.58);
+}
+
 /** The first Sunset Point tiles become visible before the late-span views. */
 export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
  return bridgeLane(a,b,launch,width).at(.653);

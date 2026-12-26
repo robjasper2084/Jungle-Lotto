@@ -4,12 +4,15 @@ import * as T from 'three';
 import {addIslandUtilityAccess} from './livingIsland.ts';
 import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeMidspanEntry,bridgeGardenEntry,bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
 import {primeMetalIsland} from './metalIslandPrime.ts';
 
 test('garden entry follows the launch lane before all original bridge views',()=>{
  const a=[94.62,161.41],b=[433.59,773.67],spawn=[0,0];
  const entry=bridgeGardenEntry(a,b,spawn,26),plan=bridgeGameplayWarmupPlan(a,b,spawn,26);
+ const middle=bridgeMidspanEntry(a,b,spawn,26);
+ assert(Math.abs(middle.x-286)<2&&Math.abs(middle.z-517)<2);
+ assert.equal(middle.heading,entry.heading);
  assert.equal(plan.length,4);
  assert(entry.x>311&&entry.x<321&&entry.z>562&&entry.z<580);
  // The two independent Metal rides stalled on adjacent parts of this lane.

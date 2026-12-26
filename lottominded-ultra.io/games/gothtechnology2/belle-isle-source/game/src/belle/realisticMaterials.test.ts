@@ -247,6 +247,32 @@ test('Ultra surface uniform is renderer-local and persists through tier transiti
 });
 
 import {UltraArchitectureTextures,compressedColorBytes,validateUltraColor,ultraColorBudget,ultraColorSupported,configureUltraCompression} from './ultraArchitectureTextures.ts';
+test('tablet Ultra keeps every detail mip and only defers architecture pigment when the compressed tier is supported',async t=>{
+ const loader=t.mock.method(T.TextureLoader.prototype,'loadAsync',async(url:string)=>{
+  const texture=new T.Texture({width:512,height:512});texture.name=url;return texture;
+ });
+ try{
+  for(const supported of [true,false]){
+   const url=new URL('./realisticMaterials.ts',import.meta.url);
+   url.searchParams.set('tablet',String(supported));
+   const isolated=await import(url.href) as typeof import('./realisticMaterials.ts');
+   const uploaded:T.Texture[]=[];
+   const renderer={capabilities:{getMaxAnisotropy:()=>16,maxTextureSize:8192},extensions:{has:()=>supported},
+    initTexture:(texture:T.Texture)=>uploaded.push(texture)} as unknown as T.WebGLRenderer;
+   await isolated.loadRealisticMaterials(renderer,true);
+   const detail=uploaded.filter(t=>t.name.endsWith('-detail.webp'));
+   assert.equal(detail.length,28);
+   for(const map of detail){
+    assert.equal(map.format,T.RGFormat);assert.equal(map.type,T.UnsignedByteType);
+    assert(map.generateMipmaps);assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+   }
+   for(const kind of ['limestone','concrete','brick']){
+    assert.equal(uploaded.some(t=>t.name.endsWith('/'+kind+'-color.webp')),!supported);
+   }
+   for(const texture of uploaded)if(!detail.includes(texture))assert.equal(texture.format,T.RGBAFormat);
+  }
+ }finally{loader.mock.restore();}
+});
 test('touch Ultra avoids oversized BC7 only when a detected sRGB DXT destination is available',()=>{
  for(const coarse of [false,true])for(const dxtSupported of [false,true])for(const srgb of [false,true]){
   const formats={bptcSupported:true,dxtSupported};

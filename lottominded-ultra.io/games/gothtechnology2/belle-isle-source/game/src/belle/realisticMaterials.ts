@@ -1,7 +1,7 @@
 import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
-import {ultraArchitecturalColorUniform} from './ultraArchitectureTextures.ts';
+import {ultraArchitecturalColorUniform,ultraColorSupported} from './ultraArchitectureTextures.ts';
 import {startupPool,startupResource,warmTextureList} from './startupWork.ts';
 import {retrySurfaceTexture} from './surfaceRetry.ts';
 import {surfaceKind,type Surface} from './realisticMaterialRules.ts';
@@ -47,7 +47,14 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=fals
      // unused mip chains on the tablet. Retain the authored image for any
      // material override that opts back into pigment (e.g. the ballfield).
      const deferredPigment=tabletUltra&&profiles[name][1]===0;
-     await warmTextureList(renderer,deferredPigment?[detail]:[color,detail],controller.signal);
+     // Only R (roughness) and G (grain and relief) are sampled. Keep both
+     // 8-bit channels, every mip and the same filtering on tablet Ultra.
+     if(tabletUltra)detail.format=T.RGFormat;
+     // Ultra binds compressed 4K colors. Keep the decoded High originals
+     // available for switching tiers or an unsupported/failed transcode.
+     const replacement=tabletUltra&&(name==='concrete'||name==='limestone'||name==='brick')&&ultraColorSupported(renderer);
+     if(deferredPigment||replacement)await warmTextureList(renderer,[detail],controller.signal);
+     else await warmTextureList(renderer,[color,detail],controller.signal);
      staged.set(name,{color,detail,deferredPigment});
     }catch(error){controller.abort(error);throw error;}
    },controller.signal);
