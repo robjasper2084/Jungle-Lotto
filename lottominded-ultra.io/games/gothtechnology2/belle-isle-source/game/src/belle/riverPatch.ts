@@ -156,6 +156,9 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
   if(count){attr.clearUpdateRanges();attr.addUpdateRange(0,count*attr.itemSize);attr.needsUpdate=true;}
  };
  let lastX=NaN,lastZ=NaN,oldScale=NaN,oldFlat=false;
+ // All river vertices lie on y=0 before displacement. Reuse that component
+ // from the zeroed buffers and write only the changing coordinates.
+ const wavePositions=coast.array,flatPositions=sheet.array;
  const k=n/2;
  function update(){
   const x=near.position.x,z=near.position.z,s=near.scale.x,flat=grid.index!==original;
@@ -172,8 +175,9 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
   first.fill(n);end.fill(0);
   let ringCount=0,lipCount=0,top=n,base=0;
   const vertex=(px:number,pz:number,wave=false)=>{
-   if(wave)coast.setXYZ(lipCount++,px*step,0,pz*step);
-   else sheet.setXYZ(ringCount++,px*d,0,pz*d);
+   const out=wave?wavePositions:flatPositions;
+   const i=3*(wave?lipCount++:ringCount++),unit=wave?step:d;
+   out[i]=px*unit;out[i+2]=pz*unit;
   };
   // A shoreline bend can project to the exact same Float32 coordinate
   // as a grid edge. Cull only triangles that collapse after conversion.
@@ -181,9 +185,8 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
    vertex(px,pz,wave);
    const count=wave?lipCount:ringCount;
    if(count%3)return;
-   const p=wave?coast:sheet,i=count-3;
-   const up=(p.getZ(i+1)-p.getZ(i))*(p.getX(i+2)-p.getX(i))-
-            (p.getX(i+1)-p.getX(i))*(p.getZ(i+2)-p.getZ(i));
+   const p=wave?wavePositions:flatPositions,i=3*(count-3);
+   const up=(p[i+5]-p[i+2])*(p[i+6]-p[i])-(p[i+3]-p[i])*(p[i+8]-p[i+2]);
    if(up<=0){if(wave)lipCount-=3;else ringCount-=3;}
   }
   // Subdivide the flat sheet exactly at the moving patch perimeter. Keep
@@ -192,8 +195,11 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
    if(t>=b)return;
    const touches=!flat&&(l===k||r===-k)&&b> -k&&t<k;
    if(!touches){
-    vertex(l,t);vertex(l,b);vertex(r,t);
-    vertex(r,t);vertex(l,b);vertex(r,b);
+    // Emit the two triangles directly for the undivided part of each strip.
+    const i=ringCount*3,p=flatPositions;
+    p[i]=p[i+3]=p[i+12]=l*d; p[i+6]=p[i+9]=p[i+15]=r*d;
+    p[i+2]=p[i+8]=p[i+11]=t*d; p[i+5]=p[i+14]=p[i+17]=b*d;
+    ringCount+=6;
     return;
    }
    const side=l===k?l:r,opposite=l===k?r:l;
@@ -254,6 +260,10 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
    }
    return front;
   }
+  function wet(l:number,r:number,t:number,b:number,column:boolean){
+   if(column){slab(l,r,t,Math.min(-k,b));slab(l,r,Math.max(k,t),b);}
+   else slab(l,r,t,b);
+  }
   for(let l=-limit;l<limit;){
    let r=l>=-k&&l<k?l+1:l< -k?-k:limit;
    let lo=limit,hi=-limit;
@@ -282,11 +292,7 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
      }
     }
    }
-   const wet=(t:number,b:number)=>{
-    if(column){slab(l,r,t,Math.min(-k,b));slab(l,r,Math.max(k,t),b);}
-    else slab(l,r,t,b);
-   };
-   if(lo<hi){wet(-limit,lo);wet(hi,limit);}else wet(-limit,limit);
+   if(lo<hi){wet(l,r,-limit,lo,column);wet(l,r,hi,limit,column);}else wet(l,r,-limit,limit,column);
    l=r;
   }
   let count=0;

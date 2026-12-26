@@ -450,7 +450,7 @@ export class CadillacSuspension {
   }
   /** The tire position is authoritative. A visual bump stop prevents
    * body pitch and roll consuming more space than the opening provides. */
-  update(){
+  update(writeMesh=true){
     this.floor?.sync();
     const body=this.body;
     if(this.red){
@@ -475,6 +475,10 @@ export class CadillacSuspension {
       body.position.y+=bump/Math.max(.5,this.inverse.elements[5]);
       body.updateMatrix();this.inverse.copy(body.matrix).invert();
     }
+    // Offscreen traffic still solves the chassis and bump stops. The mesh is
+    // an absolute deformation of the rest shape, so leave "last" at the last
+    // written pose and catch up exactly on the first frame back in view.
+    if(!writeMesh)return;
     for(let i=0;i<4;i++){
       const {hub,spin}=this.hubs[i],home=this.centres[i],k=1+i*3;
       this.temp.makeTranslation(-home.x,-home.y,-home.z);

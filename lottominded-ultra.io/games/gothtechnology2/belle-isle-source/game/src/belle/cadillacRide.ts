@@ -337,7 +337,7 @@ export class CadillacRide {
     this.present(dt,night,reduced,keys,hydraulicDirection,undefined,input.gas);
   }
   /** Display local, split-screen, or received car state without advancing physics. */
-  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0,receivedSuspension?:HydraulicPose,throttle=0){
+  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0,receivedSuspension?:HydraulicPose,throttle=0,writeSuspensionMesh=true){
     const smooth=1-Math.exp(-dt*8);
     this.doorAngle=T.MathUtils.lerp(this.doorAngle,Number(this.doorOpen),reduced?1:smooth);
     if(Math.abs(this.doorAngle-Number(this.doorOpen))<.0001)this.doorAngle=Number(this.doorOpen);
@@ -429,7 +429,7 @@ export class CadillacRide {
     const axle=this.hubs[2]?.hub.position;
     this.trails?.update(dt,p,this.terrain,Math.abs(axle?.x??.788),axle?.z??-1.528,skid,reduced);
     this.road?.update({...p,rearSpeed:this.sim.rearSpeed,throttle,engine:this.sim.engine,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
-    this.runningGear?.update();
+    this.runningGear?.update(writeSuspensionMesh);
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);

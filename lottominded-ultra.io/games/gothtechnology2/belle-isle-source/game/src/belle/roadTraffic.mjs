@@ -118,7 +118,7 @@ export function streets(scene,map,terrain,city,street,junctions){
    if(ride.toggleTrunk().accepted)v.trunkOpened=false;
   }
   if(v.mode==='driving')v.trunkOpened=false;
-  ride.present(1/30,night,matchMedia('(prefers-reduced-motion: reduce)').matches);
+  ride.present(1/30,night,reducedMotion.matches,undefined,0,undefined,0,visible);
   const after=ride.accessSnapshot()?.trunk;
   v.trunkStowed=!after?.open&&(after?.progress??0)<.015;
  }

@@ -1,4 +1,4 @@
-import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {Color,DynamicDrawUsage,Group,Mesh,type Material,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
@@ -264,7 +264,27 @@ export class SceneWarmup {
   if(!this.renderer.compile||!this.renderer.shadowMap?.enabled||!gl||gl.isContextLost()||!gl.getExtension('KHR_parallel_shader_compile'))return;
   if(tablet){
    const meshes:Object3D[]=[];
-   this.scene.traverse(object=>{if('material' in object)meshes.push(object);});
+   // Repeated static meshes share a compiled program by material and
+   // vertex layout. Deduplicate only the speculative submission. The later
+   // verification and draw passes still visit every required object.
+   const previous=new Map<Material,number>();
+   this.scene.traverse(object=>{
+    if(!('material' in object))return;
+    if(object instanceof Mesh&&object.constructor===Mesh&&!Array.isArray(object.material)&&
+       !Object.keys(object.geometry.morphAttributes).length){
+     const {position,normal,tangent,color,uv}=object.geometry.attributes;
+     const layout=Number(!!position)+2*Number(!!normal)+4*Number(!!tangent)+
+      8*Number(color?.itemSize===4)+16*Number(!!uv)+32*Number(!!color);
+     if(previous.get(object.material)===layout)return;
+     previous.set(object.material,layout);
+    }else{
+     // Preserve ordering across arrays, skinning, instancing and morphs.
+     const material=object.material as Material|Material[];
+     if(Array.isArray(material))for(const m of material)previous.delete(m);
+     else previous.delete(material);
+    }
+    meshes.push(object);
+   });
    const prime:TabletPrime={epoch:preparationEpoch(this.renderer),handles:new Set()};
    this.prime=prime;
    return submitTabletBatches(this.renderer,meshes,this.camera,this.scene,prime);
