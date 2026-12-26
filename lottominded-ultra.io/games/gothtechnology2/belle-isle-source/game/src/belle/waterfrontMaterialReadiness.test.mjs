@@ -179,8 +179,9 @@ test('source conservation rejects changes to the world, staged foliage option, r
  for(const changed of [text.replace('roughness=.8','roughness=.7'),text.replace(addition,''),text.replace(addition,addition+addition),
   text.replace("from './waterfrontMaterialReadiness.ts'","from './unreviewed-readiness.ts'"),
   text.replace('.register(waterfrontMaterialReadiness)','.register(otherReadiness)'),text.replace('.register(waterfrontMaterialReadiness)',''),
-  text.replace('antialias===false,appleTablet);','antialias===true,appleTablet);'),
-  text.replace('antialias===false,appleTablet);','antialias===false,!appleTablet);')]){
+  text.replace('antialias===false,appleTablet,earlyTrees);','antialias===true,appleTablet,earlyTrees);'),
+  text.replace('antialias===false,appleTablet,earlyTrees);','antialias===false,!appleTablet,earlyTrees);'),
+  text.replace('antialias===false,appleTablet,earlyTrees);','antialias===false,appleTablet,undefined);')]){
   assert.notEqual(changed,text,'Negative control must actually mutate source');
   assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
  }
@@ -518,6 +519,8 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   'src/belle/sceneWarmup.ts':'55926eb626631fd7c6e4f14aa80805b9a0463ab2',
   'src/belle/sunsetGarden.ts':'737dd58434e0671341aae7ccdab9d852fea011ad',
   'src/belle/streetLightPlan.ts':'5831fc72b1aa39f1299c4801a065176ed01b7583',
+  'runtime/ride-core/src/terrain.ts':'3c3ad92de75211ad387efa7daffaeecd3b140bbd',
+  'runtime/ride-core/src/ridecore.ts':'c0c11708d54f1f6d1e58392f8ce27c91435c1a48',
   'src/belle/world.ts':'cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',
  };
  assert.deepEqual(Object.keys(landingProjectionInputs).sort(),Object.keys(parents).sort());
@@ -532,7 +535,7 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   for(const offset of [0,...pin.edits.map(e=>e.offset),raw.length-1]){
    const changed=Buffer.from(raw);changed[offset]^=1;
    assert.deepEqual(reviewedLandingSource(file,changed),changed);
-   if(file==='src/belle/streetLightPlan.ts'){
+   if(file==='src/belle/streetLightPlan.ts'||file==='runtime/ride-core/src/terrain.ts'||file==='runtime/ride-core/src/ridecore.ts'){
     assert.deepEqual(historicalCollisionSource(file,changed),changed);
     assert.notEqual(collisionSourceBlob(changed),parent);
    }else if(file==='src/belle/sceneWarmup.ts'){

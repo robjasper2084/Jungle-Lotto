@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "a596b71c430f4ab4d8ce0600fe3189de9b685493",
+  "integratedRevision": "6e246f0ac3a2bbccf409f2a9beb1115459363dd2",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "dd706e6a1773a446b664c86f0c490856fb553c03",
@@ -40,7 +40,7 @@
       ]
     },
     "src/belle/terrain.ts": {
-      "integratedBlob": "69f6b326f8cf1cdc31787a412177416496949671",
+      "integratedBlob": "1c5e0ea7fd59d6a732095a64f6f448faf85a6e68",
       "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
       "edits": [
         {
@@ -50,16 +50,34 @@
           "previousText": ""
         },
         {
-          "offset": 13933,
+          "offset": 10388,
+          "length": 23,
+          "currentText": "private localCandidates",
+          "previousText": "/** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance"
+        },
+        {
+          "offset": 10693,
+          "length": 653,
+          "currentText": "  return {minX,maxX,minZ,maxZ,boxes,decks};\n }\n private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;\n /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous\n  * advance. Never persist them across frames where authored boxes can change. */\n beginRideFrame(x:number,z:number){\n  const previous=this.rideWindow;\n  this.rideWindow=this.localCandidates(x,z,24);\n  return ()=>{this.rideWindow=previous;};\n }\n /** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance(x:number,z:number,radius:number){\n  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 14505,
           "length": 65,
           "currentText": "this.contains(p[0],p[1],w.points)&&!w.holes.some(h=>this.contains",
           "previousText": "inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside"
         },
         {
-          "offset": 15949,
-          "length": 615,
-          "currentText": "\n  // A query on the visible retaining edge must not flicker between the\n  // upper bank and the lower path due to projection round-off. Preserve\n  // the underpass when a low reference height is supplied.\n  if(Math.abs(b.side)<WING_END&&(Math.abs(s)<1e-7||Math.abs(s-this.map.bridge.length)<1e-7)){\n   const rise=wingRise(b.side);\n   return 2+(referenceY!==undefined&&referenceY<2+rise*.5?0:rise)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  ",
-          "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}"
+          "offset": 16521,
+          "length": 844,
+          "currentText": "\n  // A query on the visible retaining edge must not flicker between the\n  // upper bank and the lower path due to projection round-off. Preserve\n  // the underpass when a low reference height is supplied.\n  if(Math.abs(b.side)<WING_END&&(Math.abs(s)<1e-7||Math.abs(s-this.map.bridge.length)<1e-7)){\n   const rise=wingRise(b.side);\n   return 2+(referenceY!==undefined&&referenceY<2+rise*.5?0:rise)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  ",
+          "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){"
+        },
+        {
+          "offset": 20742,
+          "length": 204,
+          "currentText": "  const local=this.rideWindow,pad=half+2*roundoff;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;\n",
+          "previousText": ""
         }
       ]
     },
@@ -88,29 +106,107 @@
       ]
     },
     "src/belle/world.ts": {
-      "integratedBlob": "0ee7b2b8c59628c5fc11d61454034d8152f9cd99",
+      "integratedBlob": "ac176a06244b7f35574a94c6bff66aba3e00d90e",
       "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
       "edits": [
         {
-          "offset": 3066,
+          "offset": 1528,
+          "length": 12,
+          "currentText": ",stageMeadow",
+          "previousText": ""
+        },
+        {
+          "offset": 3078,
           "length": 109,
           "currentText": "warmTextureList,yieldStartupTask} from './startupWork.ts';\nimport {primeRiverGraph} from './riverGraphPreload",
           "previousText": "yieldStartupTask} from './startupWork"
         },
         {
-          "offset": 8971,
+          "offset": 4874,
+          "length": 0,
+          "currentText": "",
+          "previousText": "Bytes,loadStartup"
+        },
+        {
+          "offset": 5334,
+          "length": 55,
+          "currentText": "import {stageStreetDetails} from './streetPreload.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5511,
+          "length": 18,
+          "currentText": ",stageNatureModels",
+          "previousText": ""
+        },
+        {
+          "offset": 5850,
+          "length": 13,
+          "currentText": ",stageGardens",
+          "previousText": ""
+        },
+        {
+          "offset": 6800,
+          "length": 14,
+          "currentText": ",stagePavement",
+          "previousText": ""
+        },
+        {
+          "offset": 9066,
           "length": 82,
           "currentText": " if(appleTablet&&tabletUltra&&RIVER_EXPLORATION_ENABLED)primeRiverGraph(terrain);\n",
           "previousText": ""
         },
         {
-          "offset": 32455,
-          "length": 12,
-          "currentText": ",appleTablet",
+          "offset": 13642,
+          "length": 103,
+          "currentText": " const overlapScenery=appleTablet&&tabletUltra;\n const takeStreets=stageStreetDetails(overlapScenery);\n",
           "previousText": ""
         },
         {
-          "offset": 37020,
+          "offset": 15362,
+          "length": 51,
+          "currentText": " const takePavement=stagePavement(overlapScenery);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 17757,
+          "length": 13,
+          "currentText": ",takePavement",
+          "previousText": ""
+        },
+        {
+          "offset": 19571,
+          "length": 252,
+          "currentText": "\n const {plan:streetPlan,geometry:streetGeometry}=await takeStreets();\n const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);\n const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined",
+          "previousText": "const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0"
+        },
+        {
+          "offset": 20374,
+          "length": 89,
+          "currentText": " const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 27570,
+          "length": 251,
+          "currentText": "// Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.\n const earlyTrees=overlapScenery?stageNatureModels(true):undefined;\n status('Loading waterfront');const waterfront=await addWaterfront(scene,loader,loadWaterfront",
+          "previousText": "status('Loading waterfront');const waterfront=await addWaterfront(scene,loader"
+        },
+        {
+          "offset": 32233,
+          "length": 354,
+          "currentText": "const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees",
+          "previousText": "status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false"
+        },
+        {
+          "offset": 33362,
+          "length": 61,
+          "currentText": ",takeMeadow);const gardens=await addGardens(scene,takeGardens",
+          "previousText": ");const gardens=await addGardens(scene"
+        },
+        {
+          "offset": 37163,
           "length": 268,
           "currentText": " // The first patch of lilies is visible from the road at Shelter #1.\n // Keep only its two maps warm while the remaining water assets stay lazy.\n if(appleTablet&&tabletUltra&&!waterStart&&nativeFish?.shoreMaps)\n  await warmTextureList(renderer,nativeFish.shoreMaps);\n",
           "previousText": ""
@@ -118,32 +214,56 @@
       ]
     },
     "src/belle/sunsetGarden.ts": {
-      "integratedBlob": "2e25e25cf271deb4bd5dfecaeadf6dd2e92ebd8d",
+      "integratedBlob": "22cf4e16d8e9e55dbc30d00b516c2e61465202cc",
       "previousBlob": "737dd58434e0671341aae7ccdab9d852fea011ad",
       "edits": [
         {
-          "offset": 537,
+          "offset": 28,
+          "length": 116,
+          "currentText": "import {mergeGardenFittings} from './gardenFittings.ts';\nimport {limitGroundDrawRange} from './groundDrawRange.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 653,
           "length": 1237,
           "currentText": "\n/** Fill a contiguous tile run directly. Keep the renderer’s XYZ Euler to\n * quaternion conversion and matrix composition, with one float32 rounding\n * per component. No scene node changes or callbacks for individual leaves. */\nexport function fillMapleLeaves(batch:T.InstancedMesh,count:number,lobes:T.Vector3[],radius:number,tones:T.Color[],index:number,rand:()=>number){\n const matrices=batch.instanceMatrix.array;\n if(!batch.instanceColor)batch.setColorAt(0,tones[0]);\n const colors=batch.instanceColor!.array;\n const rotation=new T.Euler(),q=new T.Quaternion(),pose=new T.Matrix4(),position=new T.Vector3(),scale=new T.Vector3();\n for(let j=0;j<count;j++){\n  const c=lobes[j%lobes.length],a=rand()*Math.PI*2,vy=rand()*2-1,s=Math.sqrt(1-vy*vy),r=Math.pow(rand(),.48)*radius*.65;\n  position.set(c.x+Math.cos(a)*s*r,c.y+vy*r*.76,c.z+Math.sin(a)*s*r);\n  rotation.set((rand()-.5)*1.5,rand()*Math.PI*2,(rand()-.5)*1.3);\n  q.setFromEuler(rotation,false);\n  scale.setScalar(1+rand()*1.2);\n  pose.compose(position,q,scale).toArray(matrices,batch.count*16);\n  const tone=tones[(index+Math.floor(rand()*2.3))%tones.length],tint=.82+rand()*.33,k=batch.count++*3;\n  colors[k]=tone.r*tint;colors[k+1]=tone.g*tint;colors[k+2]=tone.b*tint;\n }\n}\n",
           "previousText": ""
         },
         {
-          "offset": 6516,
+          "offset": 6632,
           "length": 34,
           "currentText": " let leafStart=performance.now();\n",
           "previousText": ""
         },
         {
-          "offset": 6602,
+          "offset": 6718,
           "length": 92,
           "currentText": "===0||performance.now()-leafStart>16){await yieldStartupTask();leafStart=performance.now();}",
           "previousText": "%4===0)await yieldStartupTask();"
         },
         {
-          "offset": 7625,
+          "offset": 7741,
           "length": 80,
           "currentText": "illMapleLeaves(leafBatch,perTree,lobes,p.r,tones,index,rand);leafCount+=perTree;",
           "previousText": "or(let j=0;j<perTree;j++){\n   const c=lobes[j%lobes.length],a=rand()*Math.PI*2,vy=rand()*2-1,s=Math.sqrt(1-vy*vy),r=Math.pow(rand(),.48)*p.r*.65;\n   dummy.position.set(c.x+Math.cos(a)*s*r,c.y+vy*r*.76,c.z+Math.sin(a)*s*r);dummy.rotation.set((rand()-.5)*1.5,rand()*Math.PI*2,(rand()-.5)*1.3);const size=1.0+rand()*1.2;dummy.scale.set(size,size,size);dummy.updateMatrix();leafBatch.setMatrixAt(leafBatch.count,dummy.matrix);\n   color.copy(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;\n  }"
+        },
+        {
+          "offset": 9761,
+          "length": 1288,
+          "currentText": " const fittings:{matrix:T.Matrix4;bench:boolean}[]=[];\n const placement=new T.Object3D();\n // The same local models serve every placement in this garden. The two\n // templates stay detached so no shader or visibility observer sees them.\n const lampTemplate=new T.Group(),benchTemplate=new T.Group();\n rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,lampTemplate);\n mesh(lampTemplate,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));\n mesh(lampTemplate,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));\n mesh(lampTemplate,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;\n for(const dx of[-.14,.14])for(const dz of[-.14,.14])\n  rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,lampTemplate);\n for(let k=0;k<5;k++){\n  mesh(benchTemplate,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));\n  mesh(benchTemplate,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));\n }\n for(const dx of[1.28,2.72]){\n  rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,benchTemplate);\n  rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,benchTemplate);\n }\n lampTemplate.updateMatrixWorld(true);benchTemplate.updateMatrixWorld(true);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 11754,
+          "length": 434,
+          "currentText": "\n    const angle=Math.atan2(nx*sign,nz*sign);\n    placement.position.set(x,y,z);placement.rotation.y=angle;placement.updateMatrix();\n    const fitting={matrix:placement.matrix.clone(),bench:false};fittings.push(fitting);\n    if(decor.length%2===0&&clear(x+Math.cos(angle)*2,z-Math.sin(angle)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(angle)*2,z:z-Math.sin(angle)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});fitting.bench=true;",
+          "previousText": "const group=new T.Group();group.position.set(x,y,z);group.rotation.y=Math.atan2(nx*sign,nz*sign);staticParts.add(group);\n    rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,group);mesh(group,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));mesh(group,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));mesh(group,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;\n    for(const dx of[-.14,.14])for(const dz of[-.14,.14])rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,group);\n    if(decor.length%2===0&&clear(x+Math.cos(group.rotation.y)*2,z-Math.sin(group.rotation.y)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(group.rotation.y)*2,z:z-Math.sin(group.rotation.y)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});for(let k=0;k<5;k++){mesh(group,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));mesh(group,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));}for(const dx of[1.28,2.72]){rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,group);rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,group);}"
+        },
+        {
+          "offset": 14754,
+          "length": 336,
+          "currentText": " for(const [material,{geometry,ranges}] of mergeGardenFittings(lampTemplate,benchTemplate,fittings)){\n  const fitting=mesh(staticParts,geometry,material,new T.Vector3());\n  limitGroundDrawRange(fitting,ranges);\n }\n for(const template of [lampTemplate,benchTemplate])template.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose();});\n",
+          "previousText": ""
         }
       ]
     },
@@ -180,6 +300,30 @@
           "length": 114,
           "currentText": "    const key=a+','+b;\n    if(!cells.has(key))cells.set(key,[]);\n    cells.get(key)!.push(lamps[lamps.length-1]);\n",
           "previousText": ""
+        }
+      ]
+    },
+    "runtime/ride-core/src/terrain.ts": {
+      "integratedBlob": "17c59111960903f3157f0d2ba73d19f6f2b9e24d",
+      "previousBlob": "3c3ad92de75211ad387efa7daffaeecd3b140bbd",
+      "edits": [
+        {
+          "offset": 571,
+          "length": 198,
+          "currentText": "  /** Optional spatial query window scoped to synchronous fixed steps. The\n   * host keeps static colliders stable until the returned cleanup runs. */\n  beginRideFrame?(x:number,z:number):()=>void;\n",
+          "previousText": ""
+        }
+      ]
+    },
+    "runtime/ride-core/src/ridecore.ts": {
+      "integratedBlob": "9e4b2b74dcb0732f7b9dbc2ffa935047cbeeb521",
+      "previousBlob": "c0c11708d54f1f6d1e58392f8ce27c91435c1a48",
+      "edits": [
+        {
+          "offset": 4031,
+          "length": 1137,
+          "currentText": "const release=this.accumulator+1e-10>=STEP?this.controller.terrain.beginRideFrame?.(this.current.x,this.current.z):undefined;\n    try{\n      while(this.accumulator+1e-10>=STEP&&steps<30){\n        copyPose(this.current,this.previous);const crashed=this.controller.crashed;\n        this.controller.step(STEP,{...actions,...this.pending});\n        this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.capture();\n        // A blocked recovery may relocate to the last safe point across a barrier.\n        if(crashed&&!this.controller.crashed)copyPose(this.current,this.previous);\n        if(this.controller.tricks.event||this.controller.tricks.award)events.push({type:'trick',message:this.controller.tricks.event,points:this.controller.tricks.award});\n        if(this.controller.touchedDown)events.push({type:'landing',impact:this.controller.lastLandingImpact,quality:this.controller.lastLandingQuality});\n        if(!crashed&&this.controller.crashed)events.push({type:'crash',reason:this.controller.crashCause});\n        this.accumulator=Math.max(0,this.accumulator-STEP);steps++;\n      }\n    }finally{release?.();",
+          "previousText": "while(this.accumulator+1e-10>=STEP&&steps<30){\n      copyPose(this.current,this.previous);const crashed=this.controller.crashed;\n      this.controller.step(STEP,{...actions,...this.pending});\n      this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.capture();\n      // A blocked recovery may relocate to the last safe point across a barrier.\n      if(crashed&&!this.controller.crashed)copyPose(this.current,this.previous);\n      if(this.controller.tricks.event||this.controller.tricks.award)events.push({type:'trick',message:this.controller.tricks.event,points:this.controller.tricks.award});\n      if(this.controller.touchedDown)events.push({type:'landing',impact:this.controller.lastLandingImpact,quality:this.controller.lastLandingQuality});\n      if(!crashed&&this.controller.crashed)events.push({type:'crash',reason:this.controller.crashCause});\n      this.accumulator=Math.max(0,this.accumulator-STEP);steps++;\n    "
         }
       ]
     }
