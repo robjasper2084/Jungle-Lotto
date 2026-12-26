@@ -12,7 +12,7 @@ export class ContactVertices {
  private bound=new Vector4();
  private transformed=new Vector4();
 
- setMesh(mesh:Mesh){
+ setMesh(mesh:Mesh,refreshCustomSkeleton=true){
   this.mesh=mesh;
   this.skin=undefined;
   if(!(mesh instanceof SkinnedMesh))return;
@@ -22,7 +22,7 @@ export class ContactVertices {
    // the renderer so a contact pass can't recycle a texture still being read.
    this.skin=mesh;
    this.pose++;
-  }else mesh.skeleton.update();
+  }else if(refreshCustomSkeleton)mesh.skeleton.update();
  }
 
  point(index:number,out:Vector3){
