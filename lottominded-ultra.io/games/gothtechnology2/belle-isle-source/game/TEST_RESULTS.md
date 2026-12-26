@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## MacArthur Bridge follow-up | 2026-12-25
+
+Three independent physical M1 iPad Ultra attempts on 83d667d6 (iPad13,4, iPadOS 27.0.1 Safari, clear weather, nine production flags, scripted EUC input). All reached 90 seconds of active gameplay, with restored settings. The second and third launches required automatic recovery after WebKit GPU high-water terminations. The three rides met neither the repeatable startup goal nor the 50 ms p95 gate. Lower distance reflects reduced progress within the same input duration.
+
+| Run | Start s | Active s | Distance m | FPS | p95 ms | Max ms | >250 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BridgeRev1 | 91.66 | 90.153 | 1143.901 | 13.832 | 124 | 205 | 0 |
+| BridgeRev2 | 202.038 | 90.191 | 790.656 | 9.613 | 151 | 408 | 6 |
+| BridgeRev3 | 203.718 | 90.104 | 765.766 | 9.334 | 168 | 293 | 3 |
+| desktopRev | 51.938 | 90.151 | 1243.022 | 59.822 | 16.8 | 233.3 | 0 |
+| phoneRev | 46.942 | 89.984 | 1243.022 | 59.822 | 16.8 | 233.4 | 0 |
+| high468 | 48.796 | 90.001 | 1243.022 | 59.688 | 16.8 | 233.2 | 0 |
+| highRev | 50.617 | 90.218 | 1243.022 | 59.634 | 16.8 | 316.6 | 1 |
+
+high468 is the #468 control. The desktop Ultra run passed locally. The emulated phone run fell 16 ms short of 90 active seconds. The desktop High render before X287/Z519 took 317.1 ms, so 8ab0cc61 extends the successful D3D11 Ultra preflight to High. That follow-up also grounds one birch and five ground plants, preserving species, order and horizontal coordinates. Three earlier workflows stopped on the same runner registration and canopy tests. Both failures are repaired locally. TypeScript and 277 targeted tests passed, including the original historical replay and tree comparisons. No assertion, deadline or graphics reduction.
+
+The dry river mask at the clock covers 6,525/6,525 hill samples and 160,801/160,801 in its surrounding 100 m square on a 25 cm lattice. Eight directed numerical lane sweeps found zero gaps across 43,208 samples. This supplements the existing in-game checks. The reported device measurements predate the last six height adjustments and the High-only preflight. Fresh exact-head CI, native Apple Metal, repeatable physical performance, final package size and full scenario coverage remain required. Release held.
+
 ## MacArthur Bridge repair | 2026-12-25
 
 GPT-6 Codex compared local production-mode builds of #468 (64310cae5) and 09b937741 with the same nine Pages flags. The earlier preview with stale compressed pavement is excluded. Matched High and Ultra cameras covered 18 positions per build and tier, including four returns, both underpasses and the X394/Z712 and X402/Z717 views. The probe observed no GL errors, shader compiles, links or active uniform queries during these short visits. These visits cannot establish readiness over an entire ride. Camera intervals include idle time.
