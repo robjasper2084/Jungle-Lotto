@@ -368,12 +368,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The renderer's ACTUAL WebGL backend, not a user-agent/viewport guess,
  // governs whether decorative preview canvases should consume a second GPU.
  const gameGl=renderer.getContext(),gpuDebug=gameGl.getExtension('WEBGL_debug_renderer_info');
+ // Own iPad navigation teardown before importing optional scenery, even
+ // when Safari masks the GPU name or a trackpad changes pointer detection.
+ if(ipad)graphicsGuard.releaseOnExit(renderer,gameGl);
  const gpuName=String(gameGl.getParameter(gpuDebug?.UNMASKED_RENDERER_WEBGL??gameGl.RENDERER));
  const softwareStartup=softwareWebGLRenderer(gpuName);
  const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
  const appleMetal=nativeAppleMetalRenderer(gpuName);
  const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
- if(appleMetal)graphicsGuard.releaseOnExit(renderer);
+ if(appleMetal&&!ipad)graphicsGuard.releaseOnExit(renderer);
  const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';
  // Reuse identical uniform uploads on native D3D11 as well as Metal.
  // Shadow draws, the mirror pass, and the water simulation stay unchanged.
@@ -389,7 +392,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  syncAaStatus();
  // Size the initial drawing buffer in one operation. A separate setSize
  // first allocates a full 1x MSAA canvas that setPixelRatio replaces.
- renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.min(devicePixelRatio,1.25));
+ // The iPad is still covered. Allocate its multisampled canvas once, at
+ // the selected quality in createWorld, before the first warmup draw.
+ if(!(ipad&&appleTouchGpu))renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.min(devicePixelRatio,1.25));
  canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
@@ -418,10 +423,6 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // multi-draw. Per-piece visibility and shadow eligibility remain live.
  if(desktopMetal||(appleTablet&&graphics.value==='ultra'&&renderer.extensions.has('WEBGL_multi_draw')))
   scene.userData.batchOpaqueLandmarks=true;
- if(appleTablet){
-  window.addEventListener('pagehide',()=>graphicsGuard.pageHidden(renderer));
-  window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
- }
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});

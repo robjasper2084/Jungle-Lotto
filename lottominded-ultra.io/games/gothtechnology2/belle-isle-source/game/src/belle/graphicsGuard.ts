@@ -33,7 +33,11 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    else retry();
   },2500);
  }
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost()});
+ canvas.addEventListener('webglcontextlost',e=>{
+  // A retired page must not opt its deliberately lost context into recovery.
+  if(retired)return;
+  e.preventDefault();lost();
+ });
  canvas.addEventListener('webglcontextcreationerror',()=>lost(true));
  // Safari can return a WebGL2 context before precision queries are usable.
  // Match Three's canvas attributes and let Three reuse this same context.
@@ -67,28 +71,38 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    })).catch(()=>resume());
   });
  }
- // A replacement tab can start allocating a second island while Chrome
- // still owns the first drawing buffer. Retire only a departing document.
- // A persisted page must resume with the same renderer and GPU resources.
- function releaseOnExit(renderer:{setAnimationLoop:(callback:null)=>void;dispose:()=>void;forceContextLoss:()=>void}){
+ // Desktop pages resume from BFCache in place. A cached iPad page instead
+ // gives up its WebGL resources and reloads once if the user navigates back.
+ type DepartingRenderer=Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>;
+ type TabletContext=Pick<WebGLRenderingContext,'isContextLost'>;
+ function releaseOnExit(renderer:DepartingRenderer,tabletContext?:TabletContext){
   const exit=(event:PageTransitionEvent)=>{
-   if(event.persisted||retired)return;
+   if((event.persisted&&!tabletContext)||retired)return;
    window.removeEventListener('pagehide',exit);
-   pageHidden(renderer);
+   pageHidden(renderer,tabletContext);
   };
   window.addEventListener('pagehide',exit);
+  if(tabletContext)window.addEventListener('pageshow',event=>pageShown(event.persisted));
  }
  // Safari can keep the old document and its GPU allocations when leaving
  // through the back/forward cache. Retire the context on actual navigation.
  // A visibility change alone must not interrupt the current ride.
- function pageHidden(renderer:Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>){
+ function pageHidden(renderer:DepartingRenderer,tabletContext?:TabletContext){
   if(retired)return;
   retired=true;
   try{renderer.setAnimationLoop(null);}
   finally{
+   let release=!failed;
+   // Three's forceContextLoss is a no-op without WEBGL_lose_context. Drop
+   // the departing tablet's full-size drawable independently. Never request
+   // another context or resize a context WebKit has already lost.
+   if(tabletContext&&release)try{
+    release=!tabletContext.isContextLost();
+    if(release){canvas.width=1;canvas.height=1;}
+   }catch{/* A rejected resize must not prevent disposal and unlock. */}
    try{renderer.dispose();}
    finally{
-    try{if(!failed)renderer.forceContextLoss();}
+    try{if(release)renderer.forceContextLoss();}
     finally{ready();}
    }
   }

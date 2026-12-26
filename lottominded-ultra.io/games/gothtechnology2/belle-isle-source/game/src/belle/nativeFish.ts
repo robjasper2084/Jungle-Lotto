@@ -210,15 +210,16 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
   stats.plannedSchools=schools.length;stats.plannedFish=schools.reduce((n,s)=>n+s.count,0);
   return true;
  }
- // Shoreline foliage can become visible from land near Shelter #1. Upload
- // its atlas with the island so the first encounter doesn't block a frame.
+ // Land launches may skip the empty plant pool. Visible or populated
+ // instances are always eligible for upload regardless of this set.
  const aquaticPools=detail?new Set<T.Object3D>(pools.filter(p=>p.lod===0).map(p=>p.mesh)):undefined;
- return {stats,schools,aquaticPools,shoreMaps:detail?.shoreMaps,setQuality(q:string){quality=q;viewKey='';},
+ if(detail)aquaticPools!.add(detail.mesh);
+ return {stats,schools,aquaticPools,shoreMaps:detail?.shoreMaps,warmShoreOnApproach:detail?.warmShoreOnApproach,setQuality(q:string){quality=q;viewKey='';},
   update(now:number,x:number,z:number,camera:T.Camera,running=true,reduced=false){
    const dt=previous===undefined?0:now-previous;previous=now;
    if(running&&wasRunning&&dt>0&&dt<=.5)time.value+=reduced?dt*.25:dt;wasRunning=running;
    stats.clock=time.value;camera.updateMatrixWorld();matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(matrix);camera.getWorldPosition(eye);
-   detail?.update(time.value,eye,frustum,quality);
+   detail?.update(time.value,eye,frustum,quality,running);
    const range=quality==='smooth'?40:quality==='automatic'?95:125;let changed=selectChannel();
    for(let i=0;i<schools.length;i++){
     const d=eye.distanceTo(envelopes[i].center),lod=d<28?0:d<65?1:2;

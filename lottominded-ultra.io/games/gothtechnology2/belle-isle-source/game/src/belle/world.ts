@@ -462,14 +462,20 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // retain Three's normal automatic updates.
  scene.updateMatrix();scene.matrixAutoUpdate=false;
  freezeStaticWorldTransforms([landmarks.scene,skyline.scene,historic.scene]);
- // The first patch of lilies is visible from the road at Shelter #1.
- // Keep only its two maps warm while the remaining water assets stay lazy.
- if(appleTablet&&tabletUltra&&!waterStart&&nativeFish?.shoreMaps)
-  await warmTextureList(renderer,nativeFish.shoreMaps);
+ // Keep the full 4K atlas decoded, but off the GPU until approaching
+ // shoreline vegetation, including the road past Shelter #1.
+ if(tabletLand)nativeFish?.warmShoreOnApproach?.(maps=>{
+  void gpuPreparation.run(()=>warmTextureList(renderer,maps)).catch(()=>{
+   // Optional prefetch only. Direct travel and retries use normal first draw.
+  });
+ });
  // Keep full quality shadow maps, but avoid redrawing identical static shadows at 60 Hz.
  const shadowCadence=new ShadowMapCadence();
  renderer.shadowMap.autoUpdate=false;
  renderer.shadowMap.needsUpdate=true;
+ // Avoid reserving two full-size MSAA surfaces during iPad startup.
+ // The first quality callback supplies the final DPR and viewport together.
+ let needsInitialSize=appleTablet;
  const quality=new WorldQuality((q,mappedLayout,ultra)=>{
   setUltraSurfaceQuality(renderer,ultra);
   if(!ultra)disableUltraArchitecturalTextures(renderer);
@@ -480,7 +486,12 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   water.setQuality(q);nativeFish?.setQuality(q);wildlife?.setQuality(q);islandSky.setQuality(q,mappedLayout,ultra);geology.setQuality(q);canalRoots.setQuality(q);livingCanals.setQuality(q);canalReflections.setQuality(q);birds.setQuality(q);gulls.setQuality(q);waterfowl.setQuality(q);shoreBirds.setQuality(q);islandLife?.setQuality(q);
   referenceGarden?.setQuality(q);nature.setQuality(q,ultra);meadow.setQuality(q);gardens.setQuality(q);shoreDetails.setQuality(q);beachStats.setQuality(q);waterBanks.setQuality(q);contactShadow.setQuality(q);
   lastX=Infinity;
- },ratio=>renderer.setPixelRatio(ratio),()=>devicePixelRatio,softwareScenery,matchMedia('(pointer: coarse)').matches?1.5:2);
+ },ratio=>{
+  if(needsInitialSize){
+   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
+   needsInitialSize=false;
+  }else renderer.setPixelRatio(ratio);
+ },()=>devicePixelRatio,softwareScenery,matchMedia('(pointer: coarse)').matches?1.5:2);
  const beforeShadows=scene.onBeforeRender;
  scene.onBeforeRender=(...args)=>{
   const actorMoved=consumeAnimatedShadowUpdate(scene);
