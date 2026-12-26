@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 import type {SkySettings} from './skyModel.ts';
 import * as T from 'three';
 import {ART_STYLE_IDS,ART_DIRECTIONS,DEFAULT_ART_STYLE,normalizeArtStyle,artStyleSkyPreset} from './artDirection.ts';
-test('four selectable looks and safe default for corrupt local storage',()=>{
- assert.deepEqual(ART_STYLE_IDS,['authentic','golden','noir','detroit2084']);
+test('six selectable looks and safe default for corrupt local storage',()=>{
+ assert.deepEqual(ART_STYLE_IDS,['authentic','golden','noir','detroit2084','cinematic','anime']);
  for(const id of ART_STYLE_IDS)assert.equal(normalizeArtStyle(id),id);
  for(const x of [null,undefined,'',{},false,'unknown','__proto__'])assert.equal(normalizeArtStyle(x),DEFAULT_ART_STYLE);
 });
@@ -23,7 +23,7 @@ test('bounded environmental grade and unchanged graphic settings',()=>{
  }
  assert.equal(ART_DIRECTIONS.authentic.mix,0);assert.equal(ART_DIRECTIONS.authentic.hazeScale,1);
 });
-test('settings HTML includes accessible four-style control',()=>{
+test('settings HTML includes accessible atmosphere control',()=>{
  const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
  assert.match(html,/<select id="art-style"/);
  for(const id of ART_STYLE_IDS)assert(html.includes('<option value="'+id+'">'));
@@ -37,7 +37,7 @@ test('actual style control selects local palette and preserves host sky when dis
  const options:{value:string;textContent:string}[]=[];
  Object.assign(controls['sky-preset'],{querySelector:()=>options.find(x=>x.value==='17.55')??null,append:(x:{value:string;textContent:string})=>options.push(x)});
  let state:SkySettings={hour:12,cycle:true,dayMinutes:60,clouds:'overcast'};
- let style:'authentic'|'golden'|'noir'|'detroit2084'='authentic',changes=0;
+ let style:typeof ART_STYLE_IDS[number]='authentic',changes=0;
  const fake={
   get settings(){return {...state};},get hour(){return state.hour;},
   get artStyle(){return style;},
@@ -55,6 +55,10 @@ test('actual style control selects local palette and preserves host sky when dis
   controls['sky-cycle'].disabled=true;
   controls['art-style'].value='noir';controls['art-style'].onchange();
   assert.equal(body.dataset.artStyle,'noir');assert.equal(state.hour,17.55);assert.equal(state.clouds,'wispy');
+  for(const id of ['cinematic','anime']){
+   controls['art-style'].value=id;controls['art-style'].onchange();
+   assert.equal(body.dataset.artStyle,id);assert.equal(state.hour,17.55);assert.equal(state.clouds,'wispy');
+  }
  }finally{if(prev)Object.defineProperty(globalThis,'document',prev);else delete(globalThis as any).document;}
 });
 

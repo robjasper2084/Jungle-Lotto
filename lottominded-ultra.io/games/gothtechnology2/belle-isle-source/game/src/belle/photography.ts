@@ -6,7 +6,7 @@ import {solveLimb, type LimbChain} from '../../runtime/ride-core/src/limbIK.ts';
 import {CameraCapture} from './cameraCapture.ts';
 import {CameraRearLcd} from './cameraRearLcd.ts';
 import {makePhotoGrip} from './photoGrip.ts';
-import {LENSES,lensFov,exposureScale} from './photoMath.ts';
+import {LENSES,lensFov,exposureScale,lensBarrelLength,lensLookScale} from './photoMath.ts';
 import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {startupResource,warmObjectTextures} from './startupWork.ts';
 type Kind='static'|'heart'|'bass';
@@ -17,6 +17,7 @@ export class Photography {
  private armGeometry:T.BufferGeometry[]=[];private lens=new T.Group();private arms!:T.Object3D;private actorId='';private limbs:LimbChain[]=[];private rests:{o:T.Object3D;p:T.Vector3;q:T.Quaternion}[]=[];
  private bodyChoice=document.createElement('select');private lensChoice=document.createElement('select');private loadPromise:Promise<void>;
  get active(){return this.capture.active;}
+ get lookScale(){return this.active?lensLookScale(this.mm,this.capture.zoom):1;}
  constructor(private scene:T.Scene,private canvas:HTMLCanvasElement,hero:T.Object3D,changed:()=>void,audio:()=>AudioFeed|undefined){
   this.capture=new CameraCapture(canvas,changed,audio);this.capture.viewfinder=false;
   this.rig.name='Hero camera and authored arms';this.rig.visible=false;this.carried.visible=false;scene.add(this.rig,this.carried);
@@ -53,7 +54,34 @@ export class Photography {
  }
  private async load(){const loader=new GLTFLoader();await Promise.all((['static','heart','bass'] as Kind[]).map(async kind=>{const gltf=await loader.loadAsync('./belle/cameras/'+kind+'.glb');gltf.scene.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=false;o.frustumCulled=false;}});applyRealisticMaterials(gltf.scene);this.models.set(kind,gltf.scene);}));this.equip();}
  private equip(){if(this.body)this.body.removeFromParent();const source=this.models.get(this.kind);if(!source)return;this.body=source.clone(true);this.body.position.set(.12,-.08,-.72);this.body.rotation.y=Math.PI;this.rig.add(this.body);this.lcd.mount(this.body,this.kind);this.makeLens();this.carried.clear();const carried=source.clone(true);carried.scale.setScalar(.72);this.carried.add(carried);}
- private makeLens(){this.lens.removeFromParent();this.lens=new T.Group();this.lens.name=this.mm+' mm interchangeable lens';if(!this.body)return;const length=.035+(this.mm/135)*.14;const barrel=new T.Mesh(new T.CylinderGeometry(.052,.054,length,32),new T.MeshStandardMaterial({color:0x151a1d,roughness:.48,metalness:.55}));barrel.name='Lens barrel graphite';barrel.rotation.x=Math.PI/2;barrel.position.z=.26+length/2;this.lens.add(barrel);for(let i=0;i<4;i++){const ring=new T.Mesh(new T.TorusGeometry(.054,.0025,6,32),new T.MeshStandardMaterial({color:i===0?0xc8b57c:0x242b2c,roughness:.6,metalness:.6}));ring.position.z=.26+i*length/4;this.lens.add(ring);}const glass=new T.Mesh(new T.CircleGeometry(.048,32),new T.MeshStandardMaterial({color:0x193f4d,metalness:.8,roughness:.12}));glass.name='Lens optical glass';glass.position.z=.262+length;this.lens.add(glass);applyRealisticMaterials(this.lens);this.body.add(this.lens);}
+ private makeLens(){
+  if(!this.body)return;
+  // One rig owns one lens assembly. Reparent it on body changes and resize
+  // the barrel in place so swapping focal lengths never abandons GPU resources.
+  if(!this.lens.children.length){
+   const barrel=new T.Mesh(new T.CylinderGeometry(.052,.054,1,32),new T.MeshStandardMaterial({color:0x151a1d,roughness:.48,metalness:.55}));
+   barrel.name='Lens barrel graphite';
+   barrel.rotation.x=Math.PI/2;
+   this.lens.add(barrel);
+   const ringGeometry=new T.TorusGeometry(.054,.0025,6,32);
+   for(let i=0;i<4;i++){
+    const ring=new T.Mesh(ringGeometry,new T.MeshStandardMaterial({color:i===0?0xc8b57c:0x242b2c,roughness:.6,metalness:.6}));
+    this.lens.add(ring);
+   }
+   const glass=new T.Mesh(new T.CircleGeometry(.048,32),new T.MeshStandardMaterial({color:0x193f4d,metalness:.8,roughness:.12}));
+   glass.name='Lens optical glass';
+   this.lens.add(glass);
+   applyRealisticMaterials(this.lens);
+  }
+  const length=lensBarrelLength(this.mm);
+  this.lens.name=this.mm+' mm interchangeable lens';
+  const [barrel,ring1,ring2,ring3,ring4,glass]=this.lens.children;
+  barrel.scale.y=length;
+  barrel.position.z=.26+length/2;
+  [ring1,ring2,ring3,ring4].forEach((ring,i)=>ring.position.z=.26+i*length/4);
+  glass.position.z=.262+length;
+  if(this.lens.parent!==this.body)this.body.add(this.lens);
+ }
  key(e:KeyboardEvent){if(e.code==='KeyO'&&!e.repeat){e.preventDefault();this.capture.toggleHero();return true;}if(e.code==='KeyP'&&!e.repeat){e.preventDefault();this.capture.setActive(!this.active);return true;}if(!this.active)return false;if(e.code==='Escape'){this.capture.setActive(false);return true;}if(['Equal','NumpadAdd','BracketRight'].includes(e.code)){e.preventDefault();this.capture.setZoom(this.capture.zoom+.1);}if(['Minus','NumpadSubtract','BracketLeft'].includes(e.code)){e.preventDefault();this.capture.setZoom(this.capture.zoom-.1);}if(e.code==='Space'&&!e.repeat){e.preventDefault();this.capture.shutter();}if(e.code==='KeyR'&&!e.repeat){e.preventDefault();this.capture.toggleRecording();}return true;}
  close(){this.capture.stop();if(this.active)this.capture.setActive(false);}
  update(camera:T.PerspectiveCamera,available:boolean,hero:T.Object3D,now:number){

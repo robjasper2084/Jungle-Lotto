@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## Park and explore · #469 preview · December 25, 2026
+
+GPT-6 Codex worked on `upgrade-redesign-belle-469-park-and-explore` from `64310cae5f55dfb55eab83e05fdd6347b6e062c3`. This is a solo development checkpoint. The controls and limits are in ACTIVITIES.md.
+
+- A stopped car previously went through the fast-travel cleanup path on exit. Retaining the actual car and entering walking mode directly avoids the extra wheel dismount offset. The Nature Center road test exercises real map collisions, lid clearance and wheel placement. Lake Muskoday, Lake Okonoka and Sunset Point all accepted casts with the original standing coordinates.
+- The initial Node strip-only run failed on a TypeScript constructor property. Explicit fields resolved that. Ten red Cadillac tests initially lacked the large model. Fetching it in sections and checking the Git blob ID restored the unchanged fixture. Both Cadillac fixtures now match the source tree.
+- Strict TypeScript 5.9.3 passed for main.ts, its imports and the focused tests. In Node 24.24.0, all 60 selected tests passed with zero skips. This includes 33 bundled Cadillac tests and 27 direct tests for parking, walking, EUC placement and pickup, shoreline fishing, camera optics and visual atmospheres.
+- A local Chromium WebGL harness used the textured silver Cadillac, RideCore, touch controls and outing panel on a flat test surface. A repeat touch check after joystick movement showed pointer release with no compatibility click even after 520 ms. The buttons now accept completed touch taps directly, reject dragging and suppress duplicate clicks. After the fix, desktop keyboard at 1160×690 and two reduced-motion touch runs at 844×390 completed exit, rear access, take all three items, EUC mount and dismount, stow, close, walk back and enter. The vehicle retained its position and its parked collider was removed.
+- The workspace used selected source files and cached dependencies because the complete locked offline install lacked Vite. The checks used Three 0.185.1, esbuild 0.25.12, cached fflate 0.8.4, Vite client types from v7.3.7, and Realtime declarations generated from v2.117.2. No lockfile edits. These were focused checks, with a separate browser harness using integration callbacks. Full-scene startup, hero contact animation, a live fishing playthrough, art comparisons, 90-second native routes, Metal, physical M1 iPad and Pages size remain unverified. No release approval or deployment.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.

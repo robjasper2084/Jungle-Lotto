@@ -1,3 +1,4 @@
+import {ParkedCar} from './parkedCar.ts';
 import {bridgePlate} from './bridgePlate.ts';
 import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import * as T from 'three';
@@ -117,6 +118,53 @@ export class CadillacRide {
   audioIgnition=Symbol();
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
+  parked?:ParkedCar;
+  private clearParking(){
+    this.parked?.dispose();this.parked=undefined;
+  }
+  /** Hand off the stopped car without running the spawn or travel paths. */
+  park(){
+    if(!this.riding||!this.exitReady)return null;
+    const exit=this.sim.exitPoint();
+    this.exiting=this.doorOpen=false;
+    if(!exit||!this.sim.selectGear('P'))return null;
+    this.riding=false;this.audioThrottle=0;
+    this.setTrunkBass(0,0);this.springView=undefined;this.restoreView=false;
+    this.road?.quiet();this.road?.interior(false);
+    if(this.cabin)this.cabin.driver.visible=this.cabin.dog.visible=false;
+    if(this.passenger)this.passenger.dog.visible=false;
+    this.parked=new ParkedCar(this.terrain,{...this.sim.pose},exit);
+    return exit;
+  }
+  toggleParkedTrunk():CadillacAccessResult{
+    const parked=this.parked,access=this.access;
+    if(parked&&access)return parked.sweep(()=>access.toggle('trunk',this.terrain,this.sim.pose.y));
+    if(parked&&this.road?.panels)return this.road.panels.toggle('trunk');
+    return {accepted:false,opening:false,reason:'unavailable'};
+  }
+  get rearOpen(){return this.access?.trunkProgress??this.road?.panels?.trunkProgress??0;}
+  get rearTarget(){return this.road?.panels?.controls.trunk.open??this.access?.trunkOpen??false;}
+  get hasTrunk(){return !!(this.access||this.road?.panels);}
+  /** Only move hinged parts. Keep wheel, body and hydraulic transforms frozen. */
+  updateParked(dt:number,night:number,reduced:boolean){
+    if(!this.parked)return;
+    if(this.doorAngle>0){
+      this.doorAngle=reduced?0:this.doorAngle*Math.exp(-dt*8);
+      if(this.doorAngle<.0001)this.doorAngle=0;
+      if(this.door)this.door.rotation.y=-this.doorAngle*1.03||0;
+    }
+    if(this.access&&this.access.trunkProgress!==Number(this.access.trunkOpen)){
+      this.access.update(dt,reduced);this.trunk?.setOpen(this.access.trunkProgress);this.followPlate();
+    }
+    if(this.road)this.road.update({...this.sim.pose,parked:true,engine:false},dt,night,false,'P',this.doorAngle,reduced);
+  }
+  reenter(){
+    if(!this.parked||this.parked.gear.size||this.access?.held||this.road?.panels?.held||!this.sim.selectGear('D'))return false;
+    this.clearParking();this.riding=true;this.showOccupants(false);
+    this.doorOpen=false;this.doorAngle=this.door?1:0;
+    this.audioIgnition=Symbol();
+    return true;
+  }
   constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero?:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
     if(roadId(variant)){
       this.road=car(variant,true);this.body=this.road.root;model.add(this.body);
@@ -184,6 +232,7 @@ export class CadillacRide {
     this.trails?.dispose();this.trails=undefined;this.sim.clearSlip();
   }
   start(atStation=this.fromStation){
+    this.clearParking();this.showOccupants(false);
     this.setTrunkBass(0,0);
     this.springView=undefined;this.restoreView=false;
     this.clearTrails();
@@ -223,6 +272,7 @@ export class CadillacRide {
     return true;
   }
   leave(){
+    this.clearParking();
     this.setTrunkBass(0,0);
     this.springView=undefined;this.restoreView=false;
     this.clearTrails();

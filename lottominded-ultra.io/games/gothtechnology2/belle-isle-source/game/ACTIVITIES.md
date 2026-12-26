@@ -45,6 +45,18 @@ Progress is local to this browser under `belle-isle-activities-v1`. The album st
 
 One activity can run at a time. Starting a race, fishing session or VR session ends the current activity and preserves completed records. The journal provides an explicit **End activity** action.
 
+## Park and explore in solo play · #469 preview
+
+Stop the car on clear ground and press **F** or tap **Exit**. Walk to the rear bumper and stop. Use **T** or **Open trunk** to reach the gear buttons. A car without a movable lid uses **Rear storage**. The customised Cadillacs keep their audio and hydraulic displays. This version tracks items through the controls and does not put physical props inside the bay.
+
+- **Fishing kit** lets you start from your current position. Face clear water from within about three metres of a bank and press **K** or **Fish here**. Use **Space** or the fishing action button to cast, hook and reel. Release to ease tension. Finish with **Escape** or the on-screen end button. The separate fishing destinations in the menu still use fast travel.
+- **Camera** unlocks **P** and **Take photos** during the outing. The lens selector includes 300 mm and 600 mm options. Aiming slows as you zoom in. **Settings → Visual atmosphere** also offers Ultra Cinematic Realism and Modern Anime sky palettes. Existing saves and the Authentic Detroit default remain unchanged.
+- **EUC** places the wheel beside you. Use **F** or **Ride** to mount. Stop at the bank, dismount and use the gear you took with you. Before returning the wheel, dismount behind the car. Stand next to the wheel and choose **Stow EUC**.
+
+The arrow and distance point back to the parked car. Return each item, close the trunk, then stand by the driver door and press **F** or tap **Enter**. If the driver side was blocked when you left, you can also return at your original exit point.
+
+This preview keeps the vehicle during a continuous solo outing. Fast travel, changing activities or returning to the menu can end the outing. The parked state is not saved across reloads. Existing online and challenge exit handling remains separate.
+
 ## Validation and release
 
 From this directory:

@@ -295,6 +295,7 @@ export class CadillacAccess{
     this.refreshMask();
   }
   reset(){this.lidFlex=0;for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
+  get trunkOpen(){return this.panels.trunk.open;}
   get trunkProgress(){return this.panels.trunk.progress;}
   get held(){return names.some(name=>this.panels[name].open||this.panels[name].progress>0);}
   snapshot():CadillacAccessSnapshot{

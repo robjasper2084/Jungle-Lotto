@@ -1001,3 +1001,49 @@ for(const red of [false,true]){
   for(const part of [front,shell,stem])assert(!part.parent);
  });
 }
+
+for(const variant of ['cadillac','hydraulic-cadillac'] as const)
+test(variant+' solo exit keeps the car and its trunk until the driver returns',async()=>{
+ const terrain=flatTerrain();terrain.boxes=[];
+ const model=variant==='cadillac'?car():(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene;
+ const ride=new CadillacRide(model,terrain,undefined,variant);
+ ride.start();ride.sim.pose.z=37;
+ ride.requestExit();ride.update(.1,idle,0,true);
+ const exit=ride.park();assert(exit);assert(!ride.riding&&ride.model.visible);
+ assert.equal(ride.sim.gear,'P');assert.equal(terrain.boxes.length,1);
+ const parked=ride.parked!;assert(parked.atDoor(exit));
+ ride.updateParked(.1,0,true);
+ assert.equal(ride.diagnostics().driverDoorRad,0);assert.equal(ride.sim.pose.z,37);
+ assert(ride.toggleParkedTrunk().accepted);ride.updateParked(.1,0,true);
+ assert.equal(ride.rearOpen,1);assert(!ride.reenter());
+ parked.gear.add('wheel');
+ assert(ride.toggleParkedTrunk().accepted);ride.updateParked(.1,0,true);assert.equal(ride.rearOpen,0);
+ assert(!ride.reenter());parked.gear.delete('wheel');
+ assert(ride.reenter());assert(ride.riding);assert.equal(ride.sim.gear,'D');
+ assert.equal(ride.sim.pose.z,37);assert.equal(terrain.boxes.length,0);
+ ride.requestExit();ride.update(.1,idle,0,true);assert(ride.park());
+ ride.leave();assert.equal(terrain.boxes.length,0);assert(!ride.model.visible);
+ ride.dispose();
+});
+
+test('Nature Center road supports a parked car, a clear trunk sweep and EUC placement',()=>{
+ const terrain=new ParkTerrain(JSON.parse(readFileSync('public/belle/map.json','utf8')));
+ const count=terrain.boxes.length,ride=new CadillacRide(car(),terrain);
+ try{
+  ride.start();assert(ride.travelToNatureCenter());
+  ride.requestExit();ride.update(.1,idle,0,true);
+  const exit=ride.park();assert(exit);
+  const parked=ride.parked!,{x,y,z,heading}=parked.pose;
+  assert(terrain.obstructed(x,z,.2));assert(!terrain.obstructed(exit.x,exit.z,.3));
+  assert(parked.atDoor(exit)&&parked.reachable(exit,false));
+  const rear={x:x-3.85*Math.sin(heading),z:z-3.85*Math.cos(heading),y};
+  rear.y=terrain.height(rear.x,rear.z,y);
+  assert(parked.atRear(rear)&&parked.reachable(rear,true));
+  assert(ride.toggleParkedTrunk().accepted);ride.updateParked(.1,0,true);
+  assert.equal(ride.rearOpen,1);assert.equal(terrain.boxes.length,count+1);
+  const wheel=parked.wheelSpot(rear);assert(wheel&&parked.canStow(rear,wheel));
+  assert(ride.toggleParkedTrunk().accepted);ride.updateParked(.1,0,true);
+  assert(ride.reenter());assert(!terrain.obstructed(x,z,.2));
+ }finally{ride.dispose();}
+ assert.equal(terrain.boxes.length,count);
+});

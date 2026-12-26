@@ -1,4 +1,29 @@
 {
+  "parkAndExplorePreview20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Development checkpoint on isolated branch. No replacement performance baseline.",
+    "targetedTests": {
+      "passed": 60,
+      "failed": 0,
+      "skipped": 0
+    },
+    "browserHarness": {
+      "scene": "Textured silver Cadillac on flat ground, Chromium SwiftShader",
+      "keyboardDesktop": 1,
+      "reducedMotionTouch": 2,
+      "hardwareVerified": false
+    },
+    "nativeDesktopP95Ms": null,
+    "metalP95Ms": null,
+    "stallsOver250Ms": null,
+    "physicalM1iPad": null,
+    "highUltraEquivalence": null,
+    "pagesMiB": null,
+    "releaseVerified": false
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",
