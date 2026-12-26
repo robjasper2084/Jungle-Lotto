@@ -34,13 +34,20 @@ const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
 export function setNaturePreviewReplacements(scene:T.Scene,sites?:ReadonlySet<string>){
  if(sites?.size)previewReplacementsByScene.set(scene,new Set(sites));else previewReplacementsByScene.delete(scene);
 }
-export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,appleTablet=false){
+export function stageNatureModels(appleTablet:boolean){
+ const base='./belle/nature/';
+ return {
+  loadTrees:stageStartupModel(base+'seasonal-trees.glb',appleTablet&&!SUNSET_REFERENCE),
+  loadCherry:stageStartupModel(base+'cherry.glb?v=blossom-20261110',appleTablet)
+ };
+}
+
+export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,appleTablet=false,models=stageNatureModels(appleTablet)){
  const previewReplacementSites=previewReplacementsByScene.get(scene);previewReplacementsByScene.delete(scene);
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  // Overlap packed transfers with placement work. Consume and parse the
  // originals in scene order, including the normal retry on transfer failure.
- const loadTrees=stageStartupModel(base+'seasonal-trees.glb',appleTablet&&!SUNSET_REFERENCE);
- const loadCherry=stageStartupModel(base+'cherry.glb?v=blossom-20261110',appleTablet);
+ const {loadTrees,loadCherry}=models;
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
  const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
  // Created once; exact source positions and original encounter order remain.

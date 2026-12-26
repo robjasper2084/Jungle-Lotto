@@ -2,10 +2,10 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import layout from './waterfrontLayout.json';
 import {connectSouthPier} from './southPierScene.ts';
-import {loadStartupModel} from './startupAssets.ts';
+import {stageStartupModel} from './startupAssets.ts';
 import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-export async function addWaterfront(scene:T.Scene,loader:GLTFLoader){
- const [asset,lights]=await Promise.all([loadStartupModel(loader,'./belle/waterfront-detail.glb'),fetch('./belle/waterfront-lamps.json').then(r=>{if(!r.ok)throw Error('Waterfront lighting missing');return r.json();})]);
+export async function addWaterfront(scene:T.Scene,loader:GLTFLoader,loadModel=stageStartupModel('./belle/waterfront-detail.glb',false)){
+ const [asset,lights]=await Promise.all([loadModel(loader),fetch('./belle/waterfront-lamps.json').then(r=>{if(!r.ok)throw Error('Waterfront lighting missing');return r.json();})]);
  connectSouthPier(asset.scene);
  const clubRails:T.Object3D[]=[];asset.scene.traverse(o=>{if(/Waterfront_1071929(34|40).*enamel/.test(o.name))clubRails.push(o);});for(const o of clubRails)o.removeFromParent();
  // The real club approach bridges have pale masonry balustrades.

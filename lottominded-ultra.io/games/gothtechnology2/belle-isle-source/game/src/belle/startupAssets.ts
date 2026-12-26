@@ -37,18 +37,25 @@ export function loadStartupBytes(path: string) {
   return loadBytes(packed ?? path, !!packed);
 }
 
+/** Fetch and inflate the selected file once. Do not keep its bytes alive in a
+ * shared cache or change the consuming code's error and validation policy. */
+export function stageStartupBytes(path: string, enabled: boolean) {
+  const packed = enabled && packedStartupUrl(path);
+  let pending = packed ? loadBytes(packed, true).catch(() => undefined) : undefined;
+  return async () => {
+    const request = pending;
+    pending = undefined;
+    return (await request) ?? loadStartupBytes(path);
+  };
+}
+
 /** Transfer a required packed model alongside earlier scene work. Only parse
  * it at the original insertion point, and retry a failed speculative fetch
  * through the normal loader. No asset state survives the consuming call. */
 export function stageStartupModel(path: string, enabled: boolean) {
-  const packed = enabled && packedStartupUrl(path);
-  let pending = packed ? loadBytes(packed, true).catch(() => undefined) : undefined;
-  return async (loader: GLTFLoader) => {
-    const request = pending;
-    pending = undefined;
-    const bytes = await request;
-    return bytes ? loader.parseAsync(bytes, LoaderUtils.extractUrlBase(path)) : loadStartupModel(loader, path);
-  };
+  if (!enabled || !packedStartupUrl(path)) return (loader: GLTFLoader) => loadStartupModel(loader, path);
+  const take = stageStartupBytes(path, true);
+  return async (loader: GLTFLoader) => loader.parseAsync(await take(), LoaderUtils.extractUrlBase(path));
 }
 
 export async function loadStartupModel(loader: GLTFLoader, path: string) {

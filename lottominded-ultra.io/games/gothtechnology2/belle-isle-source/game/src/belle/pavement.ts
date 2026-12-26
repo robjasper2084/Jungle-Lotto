@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {loadStartupBytes} from './startupAssets.ts';
+import {stageStartupBytes} from './startupAssets.ts';
 import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
 import type {RoadContactSurface} from './roadContactSurface.ts';
 export type PavementPart={kind:string;offset:number;vertices:number;indices:number[];ranges?:GroundRange[]};
@@ -26,8 +26,12 @@ export function createPavementGeometry(buffer:ArrayBuffer,part:PavementPart,stri
  g.setIndex(part.indices);g.computeBoundingSphere();return g;
 }
 
-export async function addPavement(scene:T.Scene,materials:Record<string,T.Material>,roadContact:RoadContactSurface){
- const [meta,buffer]=await Promise.all([loadStartupBytes('./belle/pavement.json').then(bytes=>JSON.parse(new TextDecoder().decode(bytes))),loadStartupBytes('./belle/pavement.bin')]);
+export function stagePavement(enabled:boolean){
+ return {meta:stageStartupBytes('./belle/pavement.json',enabled),binary:stageStartupBytes('./belle/pavement.bin',enabled)};
+}
+
+export async function addPavement(scene:T.Scene,materials:Record<string,T.Material>,roadContact:RoadContactSurface,take=stagePavement(false)){
+ const [meta,buffer]=await Promise.all([take.meta().then(bytes=>JSON.parse(new TextDecoder().decode(bytes))),take.binary()]);
  for(const part of meta.groups){
   if(!part.vertices)continue;
   const g=createPavementGeometry(buffer,part,meta.stride);

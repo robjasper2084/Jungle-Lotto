@@ -1,7 +1,7 @@
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
-import {loadStartupBytes} from './startupAssets.ts';
+import {stageStartupBytes} from './startupAssets.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {meadowBudget,meadowRandom,type MeadowCell,type MeadowPlan} from './meadowPlan.ts';
 
@@ -37,8 +37,9 @@ function uploadMeadowRange(attribute:T.InstancedBufferAttribute,first:number,end
 }
 
 /** Stream a fixed pool of real blade geometry around the rider; no runtime map scans. */
-export async function addMeadow(scene:T.Scene){
- const bytes=await loadStartupBytes('./belle/nature/meadow.json');
+export const stageMeadow=(enabled:boolean)=>stageStartupBytes('./belle/nature/meadow.json',enabled);
+export async function addMeadow(scene:T.Scene,take=stageMeadow(false)){
+ const bytes=await take();
  const plan=JSON.parse(new TextDecoder().decode(bytes)) as MeadowPlan,cells=new Map(plan.cells.map(c=>[c[0]*65536+c[1],c]));
  const positions:number[]=[],normals:number[]=[],colors:number[]=[],indices:number[]=[],distantIndices:number[]=[];
  // Narrow curved ribbons, with varied bends and visible grass tips instead of flat cards.

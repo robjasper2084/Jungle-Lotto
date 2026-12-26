@@ -19,7 +19,7 @@ import {WorldFrameWork,freezeStaticWorldTransforms,ShadowMapCadence,directionalC
 import {LocalLightPool} from './localLighting.ts';
 import {createRiverTraffic} from './riverTraffic.ts';
 import {addWoodlandFloor} from './woodland.ts';
-import {addMeadow} from './meadow.ts';
+import {addMeadow,stageMeadow} from './meadow.ts';
 import {applyRealisticMaterials,loadRealisticMaterials} from './realisticMaterials.ts';
 import {applyPhotoReferenceSurfaces} from './photoReferenceSurfaces.ts';
 import {addStreetLighting} from './streetLighting.ts';
@@ -75,7 +75,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';
-import {loadStartupBytes,loadStartupModel,stageStartupModel} from './startupAssets.ts';
+import {loadStartupModel,stageStartupModel} from './startupAssets.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {addReferenceIsland} from './referenceIsland.ts';
 import {createIslandSky} from './islandSky.ts';
@@ -84,15 +84,16 @@ import {addShoreDetails} from './shore.ts';
 import {addShoreStrata} from './shoreStrata.ts';
 import {addGeology} from './geology.ts';
 import {loadRockReview} from './polyhavenRockReview.ts';
+import {stageStreetDetails} from './streetPreload.ts';
 import {addStreetDetails} from './streetDetails.ts';
 import {addActivities} from './activitiesScene.ts';
-import {addNature} from './nature.ts';
+import {addNature,stageNatureModels} from './nature.ts';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
 import {addCanalRoots} from './canalRoots.ts';
 import {addLivingCanals} from './livingCanals.ts';
 import {addCanalReflections} from './canalReflections.ts';
 import {localPerformanceProbe} from './performanceProbe.ts';
-import {addGardens} from './gardens.ts';
+import {addGardens,stageGardens} from './gardens.ts';
 import {addMacArthurSpandrels} from './macArthurSpandrels.ts';
 import {finishNatureCenter} from './natureCenterEntrance.ts';
 import {finishLivingstoneMarble} from './livingstoneMarble.ts';
@@ -105,7 +106,7 @@ import {createJeffersonSignals} from './jeffersonSignals.ts';
 import jeffersonSidewalkData from './jeffersonSidewalks.json' with {type:'json'};
 import {createJeffersonSidewalkSurface,type JeffersonSidewalkData} from './jeffersonSidewalks.ts';
 import {createJeffersonPedestrianClearance,type JeffersonWalkingCorridor} from './jeffersonPedestrianClearance.ts';
-import {addPavement} from './pavement.ts';
+import {addPavement,stagePavement} from './pavement.ts';
 import {finishAsphalt} from './surfaceFinish.ts';
 import {buildRiverBank,riverBankMaterial} from './riverBank.ts';
 import {pathWeatherFragment,type PathSurface} from './pathWeather.ts';
@@ -169,6 +170,8 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   if(m===grass||m===bridgeConcrete||m===pavement)mesh.renderOrder=islandRenderOrder.ground;
   scene.add(mesh);groundPatches.push(mesh);return mesh;
  }
+ const overlapScenery=appleTablet&&tabletUltra;
+ const takeStreets=stageStreetDetails(overlapScenery);
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
  add(buildRiverBank(data,terrain),[riverBankMaterial(rockSkins.scree),beachStats.material]);
  if(appleTablet)await yieldStartupTask();
@@ -185,6 +188,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
  if(appleTablet)await yieldStartupTask();
  const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data,livingIslandPreview);await yieldStartupTask();
+ const takePavement=stagePavement(overlapScenery);
  const riverExploration=RIVER_EXPLORATION_ENABLED?await (await import('./riverExploration.ts')).createRiverExploration(scene,renderer,terrain,localLights,{landLaunch:appleTablet&&tabletUltra&&!waterStart}):undefined;
  const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();
@@ -196,7 +200,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  ${pathWeatherFragment(kind)}
  `);};m.customProgramCacheKey=()=>kind+'-joined-pavement-detail-v3';}
  surfaceDetail(pathMat,'concrete');surfaceDetail(pavers,'pavers');surfaceDetail(wood,'wood');surfaceDetail(gravel,'gravel');
- await addPavement(scene,{asphalt:pavement,concrete:pathMat,gravel,wood,pavers},terrain.roadContact);
+ await addPavement(scene,{asphalt:pavement,concrete:pathMat,gravel,wood,pavers},terrain.roadContact,takePavement);
  const bridgePts:Point[]=Array.from({length:151},(_,i)=>[data.bridge.a[0]+(data.bridge.b[0]-data.bridge.a[0])*i/150,data.bridge.a[1]+(data.bridge.b[1]-data.bridge.a[1])*i/150]);const deckY=(x:number,z:number)=>6+4*Math.sin(Math.PI*T.MathUtils.clamp(terrain.bridge(x,z).t,0,1));
  const concreteDeck=road(bridgePts,26,(x,z)=>deckY(x,z)+.015),asphaltDeck=road(bridgePts,20,(x,z)=>deckY(x,z)+.06);
  add(concreteDeck,bridgeConcrete);add(asphaltDeck,pavement);
@@ -216,9 +220,13 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const lagoonBridge=addLagoonBridge(scene,data);await yieldStartupTask();const smallBridges=await addSmallBridgesStaged(scene,terrain.smallBridges.plan);await yieldStartupTask();
  if(appleTablet)await yieldStartupTask();
  addServiceBuildings(scene,data,islandSky.nightAmount);const facilities=addParkFacilities(scene,data,renderer.extensions.has('WEBGL_multi_draw'));addWoodsideBank(scene,data);
- status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();
+ status('Adding road markings and wayfinding');
+ const {plan:streetPlan,geometry:streetGeometry}=await takeStreets();
+ const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);
+ const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;await yieldStartupTask();
  addEntrance(scene,data,terrain);await yieldStartupTask();
  status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
+ const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);
  status('Loading landmark architecture');const landmarks=await loadLandmarks(loader);scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};}});
  
  // Staged architecture preview is never enabled in an ordinary production build.
@@ -326,7 +334,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // Waterfront remains part of the first island view. The other three
  // mapped assets are visual-only, so they can load before entering view rather
  // than delaying the initial player spawn.
- status('Loading waterfront');const waterfront=await addWaterfront(scene,loader);
+ // Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.
+ const earlyTrees=overlapScenery?stageNatureModels(true):undefined;
+ status('Loading waterfront');const waterfront=await addWaterfront(scene,loader,loadWaterfront);
  const golfStats={meshes:0,triangles:0,stations:0,loaded:false};
  const playgroundStats={sites:playgrounds.length,meshes:0,triangles:0,loaded:false,batching:{sourceMeshes:0,renderMeshes:0,joinedSources:0,batches:0}};
  async function prepareApproach<A extends {update:(x:number,z:number)=>void}>(
@@ -388,13 +398,14 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  prepareDossinMaterials(landmarks.scene);const dossinLighting=data.dossin?addDossinLighting(scene,data.dossin,localLights):null;prepareAquariumMaterials(landmarks.scene);const aquariumLife=data.aquarium?addAquariumLife(scene,data.aquarium,localLights):null;
  for(const l of data.landmarks.filter(l=>/Yacht Club/.test(l.name))){const b=data.buildings.find(b=>b.id===l.id);if(b)add(poly(b.points,2),concrete);}
  status('Loading White House and stable yard');const historic=await loader.loadAsync('./belle/historic-houses.glb');historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);
- status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet);
+ const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);
+ status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees);
  if(appleTablet)await yieldStartupTask();
  const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;
  if(appleTablet)await yieldStartupTask();
  const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;
  if(appleTablet)await yieldStartupTask();
- const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene);
+ const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene,takeMeadow);const gardens=await addGardens(scene,takeGardens);
  if(appleTablet)await yieldStartupTask();
  const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;
 
