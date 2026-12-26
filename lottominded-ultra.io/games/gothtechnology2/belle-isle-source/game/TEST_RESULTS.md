@@ -1,5 +1,30 @@
 # Belle Isle test evidence
 
+## Floral Clock Hill and iPad Ultra | 2026-12-25
+
+GPT-6 Codex tested the local build at f1d78f22553964e1572641898499bdd7c5964341. This is the game revision used for the runs below. The production-mode bundle used all nine Pages flags and a private HTTP compatibility helper for SHA-256. The private test page and the loaded main bundle identified the build independently of the in-game build marker, which was unavailable. No allocation probe or inspection camera was included in timed rides.
+
+The live and preview river meshes exclude at least 100 × 100 m centered on Floral Clock Hill. The near grid uses indexed strips and the far and calm sheets leave the same hole. A dry-boundary check protects the shoreline. All 89 geometry cases checked projected extent, area and face direction. TypeScript and all 343 targeted regression checks passed.
+
+The iPad now uploads land-view textures during the existing covered draws, preserving original maps for later visibility and water preparation. The directional PCF shadow uses a smaller unused color attachment and retains the same resolution, depth, comparison and sampling. Resizing or disposing of the source releases stale shadow copies. Separate 30-second Safari probes estimated 762.4 MiB before and 652.8 MiB after changing the texture warmup, counting live WebGL texture allocations of at least 64 KiB and correcting compressed formats. Those figures exclude the later shadow change and do not measure iPadOS process memory.
+
+Physical M1 iPad (iPad13,4), Safari on iPadOS 27.0.1, clear weather, scripted forward input on the EUC, 60 FPS cap. All three rides used the existing 1791 × 1110 game buffer, 4× MSAA, 16× filtering and 4K concrete, limestone and brick. The three launches reused Safari without a forced restart. Each ride reached Floral Clock Hill, passed 90 active seconds and restored settings. No graphics loss, recovery, page reload, visibility interruption or GPU memory termination was observed. Start measures navigation through entry into gameplay. Moving time excludes stationary periods. Active time is the built-in ride timer.
+
+| Run | Start s | Active s | Moving s | Metres | FPS | p95 ms | Max ms | Over 250 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ClockUltra1 | 96.42 | 90.175 | 79.49 | 1243.02 | 16.91 | 81 | 249 | 0 |
+| ClockUltra2 | 91.06 | 90.200 | 84.36 | 1243.02 | 15.80 | 94 | 329 | 1 |
+| ClockUltra3 | 105.68 | 90.209 | 89.84 | 998.03 | 12.01 | 110 | 222 | 0 |
+| clockDesktop | 59.39 | 91.018 | 67.78 | 1243.02 | 59.82 | 16.8 | 233.3 | 0 |
+| clockHigh | 49.52 | 91.001 | 67.78 | 1243.02 | 59.84 | 16.8 | 233.1 | 0 |
+| clockPhone | 50.50 | 91.034 | 67.78 | 1243.02 | 59.84 | 16.8 | 233.3 | 0 |
+
+All three physical rides missed the 30 FPS, 50 ms p95 and under-60-second startup targets. The first two reached the statue past Shelter #1. Their longest frames were at Shelter #1 near X539/Z974, with one 329 ms frame in the second ride. The third reached the clock near the end of its timed window. Its longest frame was on the Jefferson approach. Three successful launches do not establish stability across other weather, vehicles or longer sessions.
+
+The final three rows are Windows RTX 3080 browser runs on the same local game, including a phone viewport simulation. All three had zero browser errors and failed requests. The phone viewport is supplemental desktop data.
+
+Keep draft #470 blocked. The physical frame-time target is 50 ms at p95, with no frame longer than 250 ms. Native Apple Metal, full scenario coverage and release packaging still require separate validation.
+
 ## MacArthur Bridge follow-up | 2026-12-25
 
 Three independent physical M1 iPad Ultra attempts on 83d667d6 (iPad13,4, iPadOS 27.0.1 Safari, clear weather, nine production flags, scripted EUC input). All reached 90 seconds of active gameplay, with restored settings. The second and third launches required automatic recovery after WebKit GPU high-water terminations. The three rides met neither the repeatable startup goal nor the 50 ms p95 gate. Lower distance reflects reduced progress within the same input duration.

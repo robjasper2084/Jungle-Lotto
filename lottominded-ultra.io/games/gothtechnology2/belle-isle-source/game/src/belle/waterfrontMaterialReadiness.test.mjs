@@ -179,7 +179,8 @@ test('source conservation rejects changes to the world, staged foliage option, r
  for(const changed of [text.replace('roughness=.8','roughness=.7'),text.replace(addition,''),text.replace(addition,addition+addition),
   text.replace("from './waterfrontMaterialReadiness.ts'","from './unreviewed-readiness.ts'"),
   text.replace('.register(waterfrontMaterialReadiness)','.register(otherReadiness)'),text.replace('.register(waterfrontMaterialReadiness)',''),
-  text.replace('antialias===false);','antialias===true);')]){
+  text.replace('antialias===false,appleTablet);','antialias===true,appleTablet);'),
+  text.replace('antialias===false,appleTablet);','antialias===false,!appleTablet);')]){
   assert.notEqual(changed,text,'Negative control must actually mutate source');
   assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
  }
@@ -529,7 +530,16 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   for(const offset of [0,...pin.edits.map(e=>e.offset),raw.length-1]){
    const changed=Buffer.from(raw);changed[offset]^=1;
    assert.deepEqual(reviewedLandingSource(file,changed),changed);
-   assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed wildlife source/);
+   if(file==='src/belle/sceneWarmup.ts'){
+    // Shader preparation isn't a collider. An unknown file must pass
+    // through byte-for-byte and fail the archived sampler's input pin.
+    const unknown=historicalCollisionSource(file,changed);
+    assert.deepEqual(unknown,changed);
+    assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+    assert.notEqual(collisionSourceBlob(unknown),'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+   }else if(file==='src/belle/world.ts'){
+    assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed world wildlife integration/);
+   }else assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed wildlife source/);
   }
  }
 });
