@@ -279,6 +279,245 @@
     },
     "releaseQualified": false
   },
+  "metalMapleTails20261226": {
+    "model": "GPT-6 Codex",
+    "source": "60f51d554dd03c812f652accb38dd69239df3718",
+    "testedMerge": "4dac8c040de7b580429d74c07cff3eeee59be2b0",
+    "main": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "run": 51929025349,
+    "job": 160700507358,
+    "environment": "Apple Paravirtual Metal, High, 1440 x 900",
+    "result": "failure",
+    "frameP95Ms": 116.6,
+    "maxFrameMs": 233.4,
+    "stallsOver250": 0,
+    "renderSubmissionP95Ms": 17.6,
+    "peakSubmissionMs": 230,
+    "peakAt": [
+      311.12,
+      561.96
+    ],
+    "separateGpsFollowOver250": 1,
+    "hypothesis": "Fully clipped trailing blocks of static Sunset Point maple leaves can be excluded from the main colour draw without altering any projected geometry.",
+    "local": {
+      "environment": "Windows Node 24.16.0, Three 0.185.1, isolated TypeScript build with current main garden dependencies",
+      "focusedPassed": 16,
+      "focusedFailed": 0,
+      "strictTypeScript": true,
+      "simulatedViews": 764,
+      "affectedViews": 488,
+      "excludedGroups": 792,
+      "candidateLeafInstances": 50577600,
+      "excludedLeafInstances": 1900800,
+      "excludedTriangles": 3801600,
+      "invalidExclusions": 0,
+      "measure": "Summed instance submissions in CPU fixtures, not GPU time or FPS"
+    },
+    "releaseQualified": false
+  },
+  "metalSunsetPacketRepair20261226": {
+    "model": "GPT-6 Codex",
+    "source": "4cb80121916cb3ae560e671026636313e34e0323",
+    "testedMerge": "380e8b7655cc92a1e29d1bf2525c9cc4ee0d454b",
+    "run": 51923184623,
+    "buildJob": 160535074204,
+    "buildResult": "failure",
+    "cause": "14 historical collision checks and one Safari source check rejected sunsetGarden.ts",
+    "nativeJob": 160537061482,
+    "nativeResult": "skipped",
+    "p95Ms": null,
+    "over250ms": null,
+    "hypothesis": "Reuse exact indexed crown vertices on stable combined colour draws, leaving the original mapped garden and every replay input unchanged.",
+    "local": {
+      "main": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+      "restoredGardenBlob": "abb131a970be630de30d4b4c562c3ce9bdce2eeb",
+      "combinedGardenBlob": "737dd58434e0671341aae7ccdab9d852fea011ad",
+      "archivedGardenBlob": "eaa002a29622236cb392c7fdeb2878615edd15d8",
+      "mutationsRejected": 5,
+      "focusedTestsPassed": 14,
+      "strictTypecheck": true,
+      "renderer": "Chromium SwiftShader",
+      "mappedFixture": {
+        "matchingViews": 10,
+        "viewport": [
+          1440,
+          900
+        ],
+        "matchingRayHits": 310,
+        "matchingFlightSolids": 240,
+        "indexedCrownPackets": 11
+      }
+    },
+    "releaseQualified": false
+  },
+  "metalSunsetCrownIndices20261226": {
+    "model": "GPT-6 Codex",
+    "source": "4f7a2d9cf561939e8af1bb357d2d372d71074a3c",
+    "testedMerge": "42040cd2fb6e9dc3ebc076a4a445feb40d5d771f",
+    "run": 51903942989,
+    "job": 160487215450,
+    "artifact": 17902010583,
+    "metal": {
+      "passed": false,
+      "quality": "high",
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "p95Ms": 116.8,
+      "over250ms": 2,
+      "maxMs": 393.8,
+      "p99Ms": 154.7,
+      "frames": 1267,
+      "droppedFrameSamples": 0,
+      "renderSubmitCpuP95Ms": 18.5,
+      "slowFrames": [
+        {
+          "x": 393.29,
+          "z": 710.37,
+          "ms": 393.8,
+          "previousRenderSubmitCpuMs": 12.4
+        },
+        {
+          "x": 311.76,
+          "z": 563.11,
+          "ms": 316.7,
+          "previousRenderSubmitCpuMs": 314.1
+        }
+      ]
+    },
+    "hypothesis": "Use indexed crown meshes to reuse bit-identical vertices across triangles when Sunset Point enters the bridge view.",
+    "local": {
+      "focusedTests": 14,
+      "strictTypecheck": true,
+      "crownVertices": {
+        "near": [
+          540,
+          101
+        ],
+        "far": [
+          240,
+          57
+        ]
+      },
+      "fixtureVisibleInstances": [
+        520,
+        290
+      ],
+      "fixturePositionRecords": [
+        [
+          124800,
+          29640
+        ],
+        [
+          69600,
+          16530
+        ]
+      ],
+      "matchingRayHits": 310,
+      "matchingFlightSolids": 240,
+      "matchingFrames": 10,
+      "renderer": "Chromium SwiftShader",
+      "resolution": [
+        1440,
+        900
+      ],
+      "matchingTriangleAndDrawCounts": true
+    },
+    "releaseQualified": false
+  },
+  "metalMacArthurSpanEdges20261226": {
+    "model": "GPT-6 Codex",
+    "source": "4cb73c289b1d964e830c9c95309f10cc2c049424",
+    "run": 51883982941,
+    "job": 160445643417,
+    "metal": {
+      "passed": false,
+      "p95Ms": 100,
+      "over250ms": 0,
+      "maxMs": 234,
+      "p99Ms": 118,
+      "frames": 1783,
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "renderSubmitCpuP95Ms": 16,
+      "slowSubmissions": [
+        {
+          "x": 323.74,
+          "z": 584.75,
+          "ms": 233.4
+        },
+        {
+          "x": 437.1,
+          "z": 789.51,
+          "ms": 216.4
+        }
+      ]
+    },
+    "hypothesis": "Refine the two boundaries of each opaque bridge draw to avoid off-screen vertex work on the crossing.",
+    "local": {
+      "environment": "Node 24.24.0, Three r185, Chromium SwiftShader",
+      "focusedTests": 8,
+      "landmarksSha256": "560632f68f9f68974fef2f2f09f2e436f6742658ac864e35091e1c9a7c79e80f",
+      "syntheticPositions": 81,
+      "colourTriangles": [
+        6371789,
+        6206307
+      ],
+      "shadowTriangles": [
+        3878845,
+        3589252
+      ],
+      "additionalPositions": 2,
+      "omittedOutsidePlane": 462072,
+      "matchingFrames": 8,
+      "matchingRayHits": 126
+    },
+    "releaseQualified": false
+  },
+  "metalGardenUploads20261225": {
+    "model": "GPT-6 Codex",
+    "source": "314b8e96b6458398aa9fa6abcd9896791cece0aa",
+    "run": 50678369901,
+    "job": 156381282830,
+    "metal": {
+      "p95Ms": 101.9,
+      "over250ms": 1,
+      "maxMs": 268.7,
+      "frames": 1527,
+      "bridgeRenderSubmitMaxMs": 257.8
+    },
+    "candidate": {
+      "hypothesis": "Build garden instance buffers during the covered desktop Metal ride views and update just the live prefix.",
+      "focusedTestsPassed": 6,
+      "fixture": {
+        "backend": "Chromium SwiftShader",
+        "identicalFrames": 8,
+        "matchingRayHits": 144,
+        "firstPlayDraws": [
+          6,
+          4
+        ]
+      },
+      "nativeRetest": "pending"
+    }
+  },
+  "metalGardenWake20261220": {
+    "model": "GPT-6 Codex",
+    "source": "80ebeddba42e4a6ab7e22f5ff185a2ea3986c91d",
+    "environment": "Windows Node 24, local comparison",
+    "focused": {"passed": 46, "failed": 0, "skipped": 0, "typecheck": true},
+    "wake": {
+      "updates": 1440, "vesselClasses": 4, "byteDifferences": 0,
+      "patchIndexRebuildsBefore": 2635, "patchIndexRebuildsAfter": 886,
+      "combinedIndexUpdatesBefore": 577, "combinedIndexUpdatesAfter": 577
+    },
+    "metalAcceptance": {"seconds": 90, "maxP95Ms": 50, "allowedIntervalsOver250Ms": 0, "status": "Requires native run"}
+  },
   "riderFleet459Integration20261220": {
     "model": "GPT-6 Codex",
     "input": {

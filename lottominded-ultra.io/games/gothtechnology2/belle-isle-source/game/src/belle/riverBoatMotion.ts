@@ -73,7 +73,9 @@ export class RiverFoamGrid {
   const [stern,bow]=this.patches;
   stern.update(sternX,sternZ,heading,this.trail,this.breadth,surface);
   bow.update(bowX,bowZ,heading,this.motion.bowLength,this.motion.bowBreadth,surface);
-  const version=stern.geometry.index!.version+bow.geometry.index!.version;
+  // Either patch may move without changing its triangle indices.
+  const version=(stern.geometry.attributes.position as T.BufferAttribute).version+
+   (bow.geometry.attributes.position as T.BufferAttribute).version;
   if(this.version===version)return;
   this.version=version;
   // WaterWakeGrid emits rectangular grids in row order. The second index

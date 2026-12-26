@@ -32,6 +32,54 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## Sunset Point maple draws · December 26, 2026
+
+GPT-6 Codex reviewed the [native Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51929025349/job/160700507358) for 60f51d55 tested as 4dac8c04. High recorded 1,301 frames at 1440 × 900, 116.6 ms p95, 233.4 ms maximum and zero intervals over 250 ms during the ride. The GPS follow prelude recorded one interval over 250 ms. The ride failed the 50 ms p95 limit. CPU render submission measured 17.6 ms p95 and peaked at 230 ms before the frame near X 311.12, Z 561.96. This does not identify the cause of the sustained delay.
+
+The distant limestone prototype had 60 distinct records for 60 corners, so reindexing it would not help. The next hypothesis concerns static maple leaves. Where a visible tile ends in fully clipped trees, omit those trailing instances for this colour view alone. Use bounds covering both authored leaf shapes. Preserve the original draw order, shadows, reflections, camera detail thresholds and collisions. Accept only native or verified non-wind atmosphere hooks. Fall back when the source buffers or shader change.
+
+The regression failed before clipping and again with the real atmosphere applied before shader recognition was added. Strict TypeScript and 16 focused tests passed with the current main garden dependencies. A Windows Node 24.16.0 fixture used the mapped Sunset Point garden, WorldAtmosphere, 191 simulated bridge positions, two camera modes and High and Ultra. In 488 of 764 views, the candidate skipped 792 groups of 2,400 leaves. Independent transformed bounds for every omitted group were completely outside a camera plane. This removes 1,900,800 of 50,577,600 cumulative leaf submissions across those views. These counts do not measure frame time. Full-scene pixel and collision comparisons, the native Metal ride and physical tablet checks remain open.
+
+## Sunset Point renderer and source checks · 2026-12-26
+
+GPT-6 Codex reviewed the [build failure](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51923184623/job/160535074204) on 4cb80121 tested as 380e8b76. Fourteen historical collision checks and one Safari check rejected the edited sunsetGarden.ts. GitHub skipped native-desktop. No frame p95 or stall count was recorded.
+
+Restore the garden producer exactly. Test whether identical vertex reuse on stable Metal colour packets reduces work without modifying the geometry used by picking, shadows or original draws. The renderer keeps the original path on changes to the source buffers or draw range. No changes to the ride driver, workflow, historical projections or expected source hashes.
+
+The restored garden matches abb131a9 on the branch and 737dd584 with main 64310cae. The original projection functions recover archived eaa002a2 and reject all five mutated edits. The packet regression failed before the renderer change. Fourteen focused tests and strict TypeScript passed on the branch and with current production garden dependencies. In each 1440×900 Chromium SwiftShader crown fixture, the High and Ultra settings produced ten matching before/after images with identical draw and triangle counts, 310 matching ray hits and 240 matching flight solids. All eleven combined crown draws used indexed geometry. Full-scene equivalence and native Metal performance remain unverified.
+
+## Sunset Point crown indexing · 2026-12-26
+
+GPT-6 Codex reviewed [the native desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51903942989/job/160487215450) and report.json from artifact 17902010583. PR head 4f7a2d9c was tested as 42040cd2 with main 64310cae. High at 1440×900 on Apple Paravirtual Metal recorded all 1,267 frames, 116.8 ms p95 and two intervals above 250 ms. At X 311.76 Z 563.11 the 316.7 ms interval followed 314.1 ms of CPU render submission. At X 393.29 Z 710.37 the 393.8 ms interval followed only 12.4 ms of submission. Submission p95 was 18.5 ms. Neither GPU execution time nor the cause of the longest interval is established.
+
+Hypothesis — the first Sunset Point view repeats vertex processing on non-indexed inner crowns. Share only identical position, normal and UV tuples within each prototype, retaining every triangle in order. Near storage falls from 540 to 101 vertex records, distant from 240 to 57. Leave the limestone and leaf meshes alone. At two simulated 60° forward views near the logged positions the same 520 and 290 visible instances referenced 29,640 and 16,530 distinct per-instance vertex records, down from 124,800 and 69,600. These are input counts, not measured shader invocations.
+
+The new test failed before the change. All 14 garden and packet tests and focused strict TypeScript checks passed with Node 24.24.0 and Three r185. A mapped garden comparison matched all 240 flight solids and 310 ray hits. Ten 1440×900 Chromium SwiftShader images of the garden fixture (five views at each High and Ultra garden setting with shadows) matched byte for byte with unchanged draw and triangle counts. These isolated checks do not certify full-scene visual equivalence or Metal timing. The original native acceptance test is required.
+
+## MacArthur span boundaries · 2026-12-26
+
+GPT-6 Codex reviewed the [90-second native Metal failure](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51883982941/job/160445643417) on 4cb73c28. High at 1440×900 produced 1,783 frames, 100.0 ms p95, 118 ms p99, 234 ms maximum and zero intervals above 250 ms. The two longest intervals followed 233.4 ms and 216.4 ms CPU render submissions on the bridge and island landing. Submission p95 was only 16 ms. These outliers do not identify the cause of sustained frame time.
+
+Hypothesis — the diagonal crossing leaves invisible triangles at both ends of the selected range. Bound contiguous groups of 32 triangles within each span and trim only disjoint ends for each camera and light. Retain one draw, index order, original raycasts and offscreen-target fallback. Reuse the compacted procedural index to avoid a copy and avoid wrapping block numbers above 255.
+
+Node 24.24.0 passed both new cases in src/belle/macArthurSpanCulling.test.ts (both failed before), six garden packet cases and strict targeted type checking. A synthetic 10 m sweep from the mainland along the bridge axis at 81 positions used the five pinned GLB meshes and 19 procedural bays. With a 60° perspective view and 130 m orthographic light, submitted bridge triangles fell from 6,371,789 to 6,206,307 for colour and 3,878,845 to 3,589,252 for shadows. Including two extra samples at the logged positions, every one of 462,072 additional omitted triangles lay fully outside a frustum plane. The six display indices matched byte for byte.
+
+Eight 480×300 Chromium SwiftShader fixture views using standard GLB surface proxies, procedural concrete and directional shadows matched every RGBA byte. All 126 ray hits matched including distance, face index and object name. These checks cover the isolated geometry. Full High/Ultra equivalence and native Metal performance remain unverified for this change.
+
+## Garden instance uploads · 2026-12-25
+
+GPT-6 Codex reviewed [the original Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50678369901/job/156381282830) on 314b8e96. The 90-second High run produced 1,527 frames at 101.9 ms p95 and one interval above 250 ms (268.7 ms at Shelter #1). MacArthur Bridge at X 313.18, Z 565.67 had a 257.8 ms render submission followed by a 249.7 ms interval.
+
+The existing preparation pass drew the tiles individually while combined instance buffers first became eligible during play. Test whether populating them during covered desktop Metal views reduces first-use work. Keep preparation draws native and limit subsequent buffer updates to the rewritten prefix. The cause of the Shelter #1 stall remains unresolved.
+
+All six packet tests and the focused strict TypeScript check passed. A three-tile Chromium SwiftShader fixture with shadows produced identical RGBA bytes over eight frames and matched all 144 ray intersections. The first gameplay frame used four draws instead of six including shadows. This fixture does not establish full-scene equivalence or native performance. The unchanged Metal test is pending.
+
+## MacArthur Bridge garden and wake grid · 2026-12-20
+
+GPT-6 Codex used production merge 80ebeddb as the comparison. The earlier Metal rides stalled on the launch lane near (312.90, 565.17) and (311.08, 561.88). The desktop Metal loading pass now uses the full rider and shadow view at (311.94, 563.44) with the original completion deadline. The four later views and spawn restoration remain in place.
+
+The new coordinate and grid translation checks failed on the previous code. After the change, all 46 focused tests passed on Windows and TypeScript passed. A comparison of 1,440 updates across four moving vessel classes found identical position and patch tag bytes, live indices and draw counts. Individual wake patches rebuilt their indices 886 times instead of 2,635. Both versions uploaded the combined index buffer 577 times. This is a reduction in CPU work. Native acceptance still requires 90 seconds on Metal at 50 ms p95 or better with no intervals over 250 ms.
+
 ## Rider and fleet integration from #459 · 2026-12-20
 
 GPT-6 Codex integrated #459 (b20d6c289) with the production Cadillac release (860b3a431) and the rider, phone HUD and Race Day fixes from #462 (6be223375). The original staging Pages run failed the runner digest and three frame clock tests. The integration registers all six patrol suites in both runner lists and projects only those exact additions for the original digest. The isolated frame clock now owns a mirror disposal stub.

@@ -21,7 +21,7 @@ export function bridgeGameplayWarmupPlan(a:readonly number[],b:readonly number[]
 
 /** The first Sunset Point tiles become visible before the late-span views. */
 export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
- return bridgeLane(a,b,launch,width).at(.66);
+ return bridgeLane(a,b,launch,width).at(.653);
 }
 
 /** The camera alone can leave the real rider hundreds of metres behind it.

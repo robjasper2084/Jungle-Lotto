@@ -6,7 +6,7 @@ import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraVie
 import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
-import {installGardenPackets} from './gardenPackets.ts';
+import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
@@ -564,6 +564,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   if(desktopMetal&&primeGameplay)stageGardenPackets(view);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
@@ -800,22 +801,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    }
    if(primeGameplay&&appleMetal){
     if(desktopMetal){
-     // Submit the first garden bindings before the existing late-span draws.
-     // Their original fences also cover these commands. No extra wait.
+     // Both Metal runs stalled as the first garden came into view. Prepare
+     // the actual rider, dock lights, depth and colour under the launch cover.
      const entry=bridgeGardenEntry(data.bridge.a,data.bridge.b,[x,z],data.bridge.width);
-     const ground=terrain.height(entry.x,entry.z),sin=Math.sin(entry.heading),cos=Math.cos(entry.heading);
-     await world.prepareScene(async()=>{
-      if(startup.choice.camera==='fpp'){
-       view.position.set(entry.x,ground+1.8,entry.z);
-       view.lookAt(entry.x+15*sin,ground+.3,entry.z+15*cos);
-      }else{
-       view.position.set(entry.x-4.8*sin,ground+3.1,entry.z-4.8*cos);
-       view.lookAt(entry.x,ground+1.4,entry.z);
-      }
-      prepareDisplayedWaterFrame(scene,view,clock);
-      world.update(clock,entry.x,entry.z,view,false,false);
-      primeMetalPipelines(renderer,scene,view);
-     });
+     await prepareView(entry.x,terrain.height(entry.x,entry.z),entry.z,entry.heading,true,true);
     }
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
