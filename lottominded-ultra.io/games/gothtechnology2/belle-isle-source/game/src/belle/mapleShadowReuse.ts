@@ -12,10 +12,13 @@ export function installMapleShadowReuse(
  let source:WebGLRenderTarget|undefined,cache:WebGLRenderTarget|undefined,key:(number|string)[]|undefined;
  let sameViewCount=0,cacheReady=false,failed=false;
  let scratch:(number|string)[]=[],snapshots=new WeakMap<InstancedMesh,Float32Array>();
+ const discardCopy=()=>{
+  cache?.dispose();cache=undefined;cacheReady=false;
+ };
  const release=()=>{
   source?.removeEventListener('dispose',release);
-  cache?.dispose();cache=undefined;source=undefined;key=undefined;
-  sameViewCount=0;cacheReady=false;
+  discardCopy();source=undefined;key=undefined;
+  sameViewCount=0;
   snapshots=new WeakMap();scratch.length=0;
  };
  renderer.domElement.addEventListener('webglcontextlost',release);
@@ -84,7 +87,10 @@ export function installMapleShadowReuse(
    }
    staticMeshes.add(mesh);
   }
-  if(!staticMeshes.size){sameViewCount=0;return native();}
+  if(!staticMeshes.size){
+   if(cache&&compactTabletColor?.())discardCopy();
+   sameViewCount=0;return native();
+  }
   let unchanged=source===map&&key?.length===next.length&&next.every((value,i)=>Object.is(value,key![i]));
   // Check active transforms even when a caller has not marked the attribute
   // dirty. Keep large instance buffers out of the per-refresh metadata key.
@@ -97,6 +103,10 @@ export function installMapleShadowReuse(
    }
   }
   if(!unchanged){
+   // A moving tablet no longer samples the previous maple depth copy.
+   // Give that allocation back before drawing the new view, keeping the
+   // primary PCF target and the full native caster pass intact.
+   if(cache&&compactTabletColor?.())discardCopy();
    if(source!==map){
     // RenderTarget.setSize disposes in place. Never reuse a depth copy
     // across a resize, even when the renderer keeps the same map object.

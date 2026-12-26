@@ -2,12 +2,16 @@
 // is already loaded for the sky probe. No second world draw is required.
 export const riverSkyGL=`
 uniform sampler2D islandDayHDR;
+uniform bool islandDayUpperHalf;
 uniform float islandPhoto;
 vec2 lakeSkyUV(vec3 d){
  return vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(.048+abs(d.y)*.94,0.,1.))*.31831+.5);
 }
 vec3 lakeRadiance(vec2 uv){
- vec3 c=clamp(texture2D(islandDayHDR,uv).rgb*.49,0.,2.);
+ // Keep lakeSkyUV in full panorama coordinates for cloud detail. Only the
+ // retained daylight texture uses the upper half's local row coordinates.
+ vec2 sampleUV=islandDayUpperHalf?vec2(uv.x,2.*uv.y-1.):uv;
+ vec3 c=clamp(texture2D(islandDayHDR,sampleUV).rgb*.49,0.,2.);
  return pow(c,vec3(1.16))*vec3(.87,.97,1.10);
 }
 `;

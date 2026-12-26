@@ -49,8 +49,23 @@ test('tablet PCF keeps native depth on first bind, clone, resize and quality cha
   assert(disposed.includes(cache),'sizing the same target releases its former depth cache immediately');
   for(let i=0;i<3;i++)refresh();
   assert.equal(targets.size,3);assert.equal(copies,3);
+  const resized=[...targets][2];
+  tree.instanceMatrix.array[12]+=2;
+  refresh();
+  assert.equal(disposed.includes(resized),tabletUltra);
+  assert.equal(light.shadow.map,primary);
+  assert.equal(copies,3,'moving casters use a complete native refresh');
+  refresh();refresh();
+  assert.equal(copies,4,'the settled view reconstructs reusable depth');
+  assert.equal(targets.size,tabletUltra?4:3);
+  const settled=[...targets].at(-1)!;
+  tree.count=0;refresh();
+  assert.equal(disposed.includes(settled),tabletUltra);
+  tree.count=1;refresh();refresh();
+  assert.equal(copies,5);
   active=false;refresh();
   assert(disposed.includes([...targets][2]),'leaving High/Ultra frees the replacement cache');
+  assert(disposed.includes([...targets].at(-1)!));
   assert.equal(light.shadow.map,primary);
   primary.dispose();tree.geometry.dispose();tree.material.dispose();
  }
