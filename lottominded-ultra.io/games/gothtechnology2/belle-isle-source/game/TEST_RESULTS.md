@@ -1,5 +1,117 @@
 # Belle Isle test evidence
 
+## Back-to-back Ultra rides on the MacArthur Bridge · December 25, 2026
+
+**Release held.** The original midspan delay did not recur on the RTX 3080. A 483.4 ms frame occurred on Jefferson Avenue. The physical iPad failed the repeated startup, frame-rate and startup-time requirements.
+
+The local game revision was `bb45cee8eed4a297d36fa7bbda98c69cae373eb6`. The entry was `assets/main-Nk_BlnvN.js` with SHA-256 `c2f00f32e75dd1e73cf73d76a8f8f99a664ab581acb7cfa68728dc4298e9974f`. The nine Pages flags and existing game assets were used with a private HTTP checksum helper. Both timing runners checked the original helper hash. GPU allocation tracing was excluded from the timed runs. Later changes cover fixtures and evidence only.
+
+### Three separate launches with no cooldown
+
+| Run | Startup s | Active s | Moving s | Metres | FPS | p95 ms | p99 ms | Max ms | Over 250 ms | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| AnchorUltra1 | 72.68 | 90.208 | 78.17 | 1243.02 | 17.14 | 78.0 | 89.0 | 165.0 | 0 | Full route |
+| AnchorUltra2 | — | — | — | — | — | — | — | — | — | Interrupted |
+| AnchorUltra3 | 82.83 | 90.127 | 89.78 | 896.02 | 10.84 | 139.0 | 158.0 | 277.0 | 3 | Short route |
+| anchorRTX1 | 51.89 | 90.251 | 67.62 | 1243.02 | 59.89 | 16.8 | 16.9 | 66.6 | 0 | Passed |
+| anchorRTX2 | 49.58 | 90.251 | 67.60 | 1243.02 | 59.94 | 16.8 | 16.9 | 33.4 | 0 | Passed |
+| anchorRTX3 | 48.72 | 90.251 | 69.65 | 1243.02 | 55.97 | 16.8 | 50.0 | 483.4 | 1 | Failed |
+
+The physical iPad13,4 on iPadOS 27.0.1 used one foreground Safari tab on the private LAN with USB control. The runner restored settings after each attempt and began the next in 2.8 ms and 0.6 ms respectively. Attempt two lost graphics while preparing the rider shadows. Safari retried and lost graphics again before gameplay. The two WebKit GPU high-water terminations were 435,140 KB, 307,939 KB. These sizes apply only at process termination. Peak VRAM on successful launches was unavailable.
+
+Each timed ride used at least 90 active seconds. The standard route requires 60 seconds moving, 1,200 m and visits to Floral Clock Hill and Shelter #1. The third iPad ride covered 896.02 m. Only the first reached Shelter #1. The target is at least 30 FPS, below 60 seconds to gameplay on every launch, p95 of 50 ms or less, no frame above 250 ms and no graphics interruptions.
+
+The runner held forward on the EUC in clear weather from Jefferson Avenue. The iPad retained the Native preset at 1.5 pixel ratio, adaptive scale 1, 1791 × 1110 pixels (the existing 75% per axis), 4× MSAA, 16× filtering, shadows, reflections and the three compressed 4K architectural textures (33,554,472 bytes). The cap was 60 FPS. Chrome on the RTX 3080 used D3D11 at 1440 × 900 with 4× MSAA. The desktop controller held input for 90.25 s to ensure at least 90 active seconds were recorded. No acceptance thresholds changed.
+
+### Three rides in a single game session
+
+A separate session reached gameplay in 80.92 seconds. The built-in Restart control returned the EUC to Jefferson Avenue between profiles without reloading the page. The next recordings began after 0.76 s and 0.13 s. All three recordings used the same scene, graphics and 90-second timing checks. Only the first ride required a launch. These results do not replace the three independent startup attempts.
+
+| Ride | Active s | Moving s | Metres | FPS | p95 ms | Max ms | Frames over 250 ms | Graphics losses | Route complete |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 90.182 | 89.87 | 1027.80 | 12.35 | 105 | 201 | 0 | 0 | No |
+| 2 | 90.228 | 89.96 | 1062.11 | 12.75 | 102 | 150 | 0 | 0 | No |
+| 3 | 90.168 | 89.85 | 1087.82 | 13.05 | 101 | 135 | 0 | 0 | No |
+
+The first recorder preflight ended before a timed ride because its weather log used a stale key. The recorder restored preferences. The three rides above used the corrected recorder and the same game files.
+
+### Location and stall checks
+
+| Run | Route complete | Midspan upper bound (ms) | Retained midspan frames over 100 ms | PC timer gaps over 100 ms |
+|---|---|---:|---:|---:|
+| AnchorUltra1 | Yes | 100.0 | 0 | — |
+| AnchorUltra3 | No | 137.0 | 4 | — |
+| anchorRTX1 | Yes | 66.6 | 0 | 0 |
+| anchorRTX2 | Yes | 33.4 | 0 | 0 |
+| anchorRTX3 | Yes | 100.0 | 0 | 2 |
+
+The window covers a 20 m radius around X289.30/Z522.54. The profiler retains up to 100 frames above 100 ms. The upper bound combines the route maximum, the largest retained interval inside the window and the cutoff for omitted intervals. The earlier 20f74527 build recorded 299.9 ms and 416.7 ms near X287/Z519. All three latest RTX crossings stayed at or below 100 ms in that window.
+
+On the last desktop run the 483.4 ms frame occurred at X41.27/Z74.55. The previous callback measured 300.5 ms in simulation, 82.8 ms submitting graphics and 27.9 ms in HUD work. The browser recorded a 490 ms main-thread task. An independent 25 ms timer recorded a 215 ms gap ending 6.437 seconds after profile start and a 163 ms gap ending at 15.250 seconds. The timer cannot establish the cause. All slow frames count toward acceptance.
+
+The earlier 354 ms iPad frame near X454/Z820 coincided with the on-approach shoreline upload. The new build uploads those maps after the covered shadow views finish, before control passes to the player. On the first iPad ride, the largest frame within 15 m of the same point was 107 ms. The third ride stopped short of the Floral Clock. On the first ride no interval within 15 m of Shelter #1 at X539.15/Z973.82 exceeded 100 ms. The third ride's 277 ms maximum occurred at the island landing, X433.07/Z782.23.
+
+### CPU and rendering measurements
+
+| Mean CPU ms per frame | Earlier spaced rides | Latest completed profiles |
+|---|---:|---:|
+| Simulation | 4.77 | 4.85 |
+| Presentation | 4.25 | 4.22 |
+| World and activities | 7.38 | 7.68 |
+| Render submission | 26.44 | 31.74 |
+| HUD | 0.27 | 0.36 |
+| Measured total | 43.11 | 48.85 |
+
+The earlier three completed iPad profiles on 20f74527 had 55-second cooldowns and averaged 16.11 FPS and 75.64 seconds to gameplay. The two completed profiles in the latest launch series averaged 13.99 FPS and 77.76 seconds to gameplay. The differing spacing and incomplete route prevent a controlled speedup claim. CPU submission includes possible driver waits. Direct GPU execution times and a matching production control were unavailable. The reciprocal p99 frame times were 11.24 / 6.33 FPS. The measured slowest 1% average was 4.83 FPS on ride three. Ride one retained too few individual frame times for this statistic.
+
+### Changes under test
+
+- Reuse stable matrix transforms for waterfront and rider objects. A controlled pose check kept the same matrices with 11 visible local compositions versus 109 and none for the hidden idle rig. Prepare reference maple transforms in a worker with matching order, bounds, colours and fallback. Start two authored model transfers earlier.
+- Keep the original full textures available. An earlier allocation trace found 42.7 MiB of unused moored model maps and 43.3 MiB of shoreline maps with no later bindings through that 60-second sample. Those estimates describe requested texture storage. Actual GPU savings remain unverified. Defer speculative uploads for distant Detroit cells and moored models while preserving shader preparation, visibility and ordinary first draws.
+- Allocate the main iPad surface at its selected size once. On page departure explicitly dispose of scene resources and retire the previous canvas. Switching tabs keeps the live ride intact. Back navigation reloads a retired iPad page.
+
+### Earlier timed attempt on 8f39a3a7
+
+| Run | Startup s | Active s | Moving s | Metres | FPS | p95 ms | p99 ms | Max ms | Over 250 ms | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| ChainUltra1 | 78.55 | 90.173 | 78.43 | 1243.02 | 17.06 | 78.0 | 89.0 | 156.0 | 0 | Full route |
+| ChainUltra2 | 139.04 | 90.231 | 89.92 | 1079.23 | 12.95 | 121.0 | 125.0 | 185.0 | 0 | Restarted |
+| chainRTX1 | 56.45 | 90.251 | 67.62 | 1243.02 | 59.00 | 16.8 | 33.3 | 50.0 | 0 | Passed |
+| chainRTX2 | 53.53 | 90.001 | 67.60 | 1243.02 | 59.93 | 16.8 | 16.9 | 33.4 | 0 | Passed |
+| chainRTX3 | 51.11 | 90.001 | 67.60 | 1243.02 | 59.95 | 16.8 | 16.8 | 33.4 | 0 | Passed |
+| ChainUltra3 | — | — | — | — | — | — | — | — | — | Interrupted |
+
+Attempt two reloaded and missed the distance requirement. Attempt three lost graphics during preparation, retried and failed before gameplay. iPadOS recorded 618,037 KB, 672,213 KB, 507,043 KB. All three RTX runs finished.
+
+### Allocation-tracking diagnostics on e68dfc21
+
+| Run | Startup s | Active s | Moving s | Metres | FPS | p95 ms | p99 ms | Max ms | Over 250 ms | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| RelayUltra1 | 72.86 | 90.169 | 79.15 | 1243.02 | 16.90 | 79.0 | 91.0 | 225.0 | 0 | Full route |
+| RelayUltra2 | 175.62 | 90.210 | 89.81 | 906.55 | 10.95 | 137.0 | 155.0 | 222.0 | 0 | Restarted |
+| RelayUltra3 | 155.99 | 90.183 | 89.81 | 911.35 | 11.01 | 138.0 | 150.0 | 254.0 | 1 | Restarted |
+| relayRTX1 | 51.35 | 90.051 | 67.60 | 1243.02 | 59.97 | 16.8 | 16.9 | 33.4 | 0 | Passed |
+| relayRTX2 | 48.73 | 90.051 | 67.60 | 1243.02 | 59.98 | 16.8 | 16.9 | 33.5 | 0 | Passed |
+| relayRTX3 | 48.97 | 90.001 | 67.60 | 1243.02 | 59.97 | 16.8 | 16.9 | 33.4 | 0 | Passed |
+
+These timings are excluded from acceptance because GPU allocation tracking added work. WebKit exits measured 659,061 KB, 633,973 KB. The first ride had a 225 ms frame near X454/Z820.
+
+### On-approach upload trial on e68dfc21 without tracking
+
+| Run | Startup s | Active s | Moving s | Metres | FPS | p95 ms | p99 ms | Max ms | Over 250 ms | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| FreshUltra1 | 73.09 | 90.170 | 89.89 | 1027.80 | 12.35 | 105.0 | 137.0 | 354.0 | 1 | Short route |
+| freshRTX1 | 55.63 | 90.051 | 67.60 | 1243.02 | 59.97 | 16.8 | 16.9 | 33.4 | 0 | Passed |
+| freshRTX2 | 53.21 | 90.251 | 68.15 | 1243.02 | 57.84 | 16.8 | 33.4 | 133.4 | 0 | Passed |
+| FreshUltra2 | — | — | — | — | — | — | — | — | — | Interrupted |
+| FreshUltra3 | — | — | — | — | — | — | — | — | — | Interrupted |
+
+The first iPad ride recorded the 354 ms frame near the Floral Clock. Attempts two and three failed during startup. GPU process exits measured 956,405 KB, 352,643 KB. The third RTX run ended after 89.984 active seconds at 59.98 FPS with a maximum interval of 33.4 ms. It was excluded as short and all three desktop runs were repeated.
+
+### Checks and remaining work
+
+TypeScript passed and the selected suite passed 645 tests, including the 256 historical contact sweeps and shader diagnostics. Two Linux-only checks were skipped on Windows. The replay needed process-local Git long-path support. The historical fixture checks exact prior bytes and rejects changed inputs. Apple desktop Metal and full release verification remain outstanding. Keep #470 in draft.
+
 ## MacArthur midspan and M1 iPad Ultra, 2026-12-25
 
 **Release on hold.** The original midspan shader stall was addressed. Frame stability across the full route and M1 iPad performance have not passed.

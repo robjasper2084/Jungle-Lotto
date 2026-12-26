@@ -518,6 +518,7 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
   'src/belle/sceneWarmup.ts':'55926eb626631fd7c6e4f14aa80805b9a0463ab2',
   'src/belle/sunsetGarden.ts':'737dd58434e0671341aae7ccdab9d852fea011ad',
+  'src/belle/referenceIsland.ts':'b90fe8c86c872fb609e1b8c255211098c24509f1',
   'src/belle/streetLightPlan.ts':'5831fc72b1aa39f1299c4801a065176ed01b7583',
   'runtime/ride-core/src/terrain.ts':'3c3ad92de75211ad387efa7daffaeecd3b140bbd',
   'runtime/ride-core/src/ridecore.ts':'c0c11708d54f1f6d1e58392f8ce27c91435c1a48',
@@ -535,7 +536,7 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   for(const offset of [0,...pin.edits.map(e=>e.offset),raw.length-1]){
    const changed=Buffer.from(raw);changed[offset]^=1;
    assert.deepEqual(reviewedLandingSource(file,changed),changed);
-   if(file==='src/belle/streetLightPlan.ts'||file==='runtime/ride-core/src/terrain.ts'||file==='runtime/ride-core/src/ridecore.ts'){
+   if(file==='src/belle/referenceIsland.ts'||file==='src/belle/streetLightPlan.ts'||file==='runtime/ride-core/src/terrain.ts'||file==='runtime/ride-core/src/ridecore.ts'){
     assert.deepEqual(historicalCollisionSource(file,changed),changed);
     assert.notEqual(collisionSourceBlob(changed),parent);
    }else if(file==='src/belle/sceneWarmup.ts'){
