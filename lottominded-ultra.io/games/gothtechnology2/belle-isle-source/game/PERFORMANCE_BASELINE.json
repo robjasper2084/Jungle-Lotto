@@ -39,6 +39,41 @@
     },
     "releaseQualified": false
   },
+  "metalSunsetPacketRepair20261226": {
+    "model": "GPT-6 Codex",
+    "source": "4cb80121916cb3ae560e671026636313e34e0323",
+    "testedMerge": "380e8b7655cc92a1e29d1bf2525c9cc4ee0d454b",
+    "run": 51923184623,
+    "buildJob": 160535074204,
+    "buildResult": "failure",
+    "cause": "14 historical collision checks and one Safari source check rejected sunsetGarden.ts",
+    "nativeJob": 160537061482,
+    "nativeResult": "skipped",
+    "p95Ms": null,
+    "over250ms": null,
+    "hypothesis": "Reuse exact indexed crown vertices on stable combined colour draws, leaving the original mapped garden and every replay input unchanged.",
+    "local": {
+      "main": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+      "restoredGardenBlob": "abb131a970be630de30d4b4c562c3ce9bdce2eeb",
+      "combinedGardenBlob": "737dd58434e0671341aae7ccdab9d852fea011ad",
+      "archivedGardenBlob": "eaa002a29622236cb392c7fdeb2878615edd15d8",
+      "mutationsRejected": 5,
+      "focusedTestsPassed": 14,
+      "strictTypecheck": true,
+      "renderer": "Chromium SwiftShader",
+      "mappedFixture": {
+        "matchingViews": 10,
+        "viewport": [
+          1440,
+          900
+        ],
+        "matchingRayHits": 310,
+        "matchingFlightSolids": 240,
+        "indexedCrownPackets": 11
+      }
+    },
+    "releaseQualified": false
+  },
   "metalSunsetCrownIndices20261226": {
     "model": "GPT-6 Codex",
     "source": "4f7a2d9cf561939e8af1bb357d2d372d71074a3c",

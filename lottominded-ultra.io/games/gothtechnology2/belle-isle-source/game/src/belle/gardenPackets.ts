@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {readInstanceRowCount} from './instanceRowCulling.ts';
 
 // Only opaque, static instance tiles with known row selection are eligible.
@@ -6,7 +7,7 @@ import {readInstanceRowCount} from './instanceRowCulling.ts';
 type Tile=T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
 type Item=ReturnType<T.WebGLRenderer['renderLists']['get']>['opaque'][number];
 type Member={tile:Tile;matrix:T.InstancedBufferAttribute;tint:T.InstancedBufferAttribute|null;mv:number;cv:number;count:number};
-type Packet={mesh:Tile;members:Member[];frame:number;skip:Set<T.Object3D>};
+type Packet={mesh:Tile;members:Member[];frame:number;skip:Set<T.Object3D>;current?:()=>boolean};
 // Only a dedicated covered desktop Metal camera can populate a packet
 // before play. Never replace its draws or affect a shared gameplay camera.
 const stagingViews=new WeakSet<T.Camera>();
@@ -44,6 +45,25 @@ function collectGardenTiles(scene:T.Scene){
    }
   }
  }
+}
+
+// Only the temporary colour packet owns the indexed copy. Leave the original
+// geometry in place for picking, shadows, reflection and all native fallbacks.
+function crownDisplay(source:T.BufferGeometry,material:T.MeshStandardMaterial){
+ if(material.name!=='Reference shaded inner canopy'||!(source instanceof T.IcosahedronGeometry)||
+    source.index||source.groups.length||source.drawRange.start!==0||source.drawRange.count!==Infinity||
+    Object.keys(source.morphAttributes).length||Object.keys(source.attributes).length!==3)return;
+ const {position,normal,uv}=source.attributes;
+ if(!(position instanceof T.BufferAttribute)||!(normal instanceof T.BufferAttribute)||!(uv instanceof T.BufferAttribute)||
+    position.itemSize!==3||normal.itemSize!==3||uv.itemSize!==2||position.count!==normal.count||position.count!==uv.count||
+    ![position,normal,uv].every(a=>a.array instanceof Float32Array&&!a.normalized))return;
+ const display=indexedSurfaceGeometry(position.array,normal.array,uv.array);
+ const pv=position.version,nv=normal.version,tv=uv.version;
+ const current=()=>!source.index&&!source.groups.length&&source.drawRange.start===0&&source.drawRange.count===Infinity&&
+  source.attributes.position===position&&source.attributes.normal===normal&&source.attributes.uv===uv&&
+  position.version===pv&&normal.version===nv&&uv.version===tv&&
+  Object.keys(source.attributes).length===3&&!Object.keys(source.morphAttributes).length;
+ return {display,current};
 }
 
 function compatibleCount(item:Item,first:Tile,camera:T.Camera):number|undefined{
@@ -90,12 +110,14 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
       // A hidden material registers the scratch buffers through Three's
       // normal projection path. First use and every changed order draw native.
       if(!p){
-       const mesh=new T.InstancedMesh(geometry,hidden,1536);mesh.count=0;
+       const crown=crownDisplay(geometry,material);
+       const mesh=new T.InstancedMesh(crown?.display??geometry,hidden,1536);mesh.count=0;
        if(first.instanceColor)mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(1536*3),3);
        mesh.frustumCulled=false;mesh.raycast=()=>{};mesh.layers.mask=first.layers.mask;
        mesh.name='Garden instance upload';mesh.boundingSphere=new T.Sphere(new T.Vector3(),0);
-       first.parent.add(mesh);p={mesh,frame,skip:new Set(),members:[]};geometries.set(geometry,p);
+       first.parent.add(mesh);p={mesh,frame,skip:new Set(),members:[],current:crown?.current};geometries.set(geometry,p);
       }
+      if(p.current&&!p.current())return direct.call(this,camera,world,geometry,material,object,group);
       const {mesh,members,skip}=p;
       let same=members.length===end-start&&mesh.parent===first.parent&&mesh.layers.test(camera.layers);
       for(let i=start;same&&i<end;i++){
@@ -107,7 +129,7 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
        for(let i=start+1;i<end;i++)skip.add(list[i].object);
        mesh.count=total;mesh.receiveShadow=first.receiveShadow;
        mesh.matrixWorld.copy(first.matrixWorld);mesh.modelViewMatrix.copy(first.modelViewMatrix);mesh.normalMatrix.copy(first.normalMatrix);
-       try{return direct.call(this,camera,world,geometry,material,mesh,group);}
+       try{return direct.call(this,camera,world,mesh.geometry,material,mesh,group);}
        finally{mesh.count=0;}
       }
       let offset=0;members.length=0;

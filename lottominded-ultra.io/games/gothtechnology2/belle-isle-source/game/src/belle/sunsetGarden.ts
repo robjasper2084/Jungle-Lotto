@@ -7,19 +7,6 @@ import {mapleDetail,mapleOutline,useDistantMaple} from './distantMaple.ts';
 import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {inSunsetGarden,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
-import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
-
-// The reference tiles share these prototypes across thousands of instances.
-// Index complete attribute tuples once, before computing any instance bounds.
-// Retain the IcosahedronGeometry identity used by the packet and LOD paths.
-function indexedCrown(detail:1|2){
- const shape=new T.IcosahedronGeometry(1,detail);
- const {position,normal,uv}=shape.attributes;
- const compact=indexedSurfaceGeometry(position.array,normal.array,uv.array);
- for(const name of ['position','normal','uv'])shape.setAttribute(name,compact.getAttribute(name));
- shape.setIndex(compact.index);
- return shape;
-}
 /** Original bounded scenery, kept clear of mapped roads, paths and buildings. */
 export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,options?:{name:string;x:number;z:number;radius:number;trees:number;seed:number;shore:boolean},occupied=roadIndex(map.roads,true)){
  const center=options??SUNSET_GARDEN,inside=(x:number,z:number)=>Math.hypot(x-center.x,z-center.z)<center.radius&&(!options||!inSunsetGarden(x,z));
@@ -55,8 +42,8 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   crownTileSizes.set(crownKey,(crownTileSizes.get(crownKey)??0)+10);
  }
  const canopyDetail=leafTileSizes.size?mapleDetail(leafGeo):null;
- const crownGeometry=indexedCrown(2);
- const distantCrown=indexedCrown(1);
+ const crownGeometry=new T.IcosahedronGeometry(1,2);
+ const distantCrown=new T.IcosahedronGeometry(1,1);
  const distantStone=new T.IcosahedronGeometry(1,0);
  const detailTiles:{mesh:T.InstancedMesh;near:T.BufferGeometry;far:T.BufferGeometry}[]=[];
  const crownMaterial=standard('Reference shaded inner canopy',0xffffff);

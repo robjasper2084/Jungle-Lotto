@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
+import {installGardenPackets} from './gardenPackets.ts';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
 import {addSunsetGarden,trimOffscreenFlowerRows} from './sunsetGarden.ts';
 import {mapleDetail,mapleOutline,mapleOutlineError,useDistantMaple} from './distantMaple.ts';
@@ -207,19 +208,37 @@ test('maple outline detail accounts for projection and stays stable near the tra
   assert.deepEqual(d.geometry.drawRange,{start:0,count:d.originalCount});
  }
 });
-test('garden crown indices preserve triangle order, seams and picking at each detail',async()=>{
- const garden=await addSunsetGarden(new T.Scene(),map,new ParkTerrain(map));
+
+test('garden crown packets preserve every original corner, seam and pick at each detail',async()=>{
+ const scene=new T.Scene(),garden=await addSunsetGarden(scene,map,new ParkTerrain(map));
+ const crowns=garden.root.children.filter(o=>o instanceof T.InstancedMesh&&o.material.name==='Reference shaded inner canopy') as T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>[];
+ const tile=crowns[0],camera=new T.PerspectiveCamera();
+ const {center,radius}=tile.boundingSphere!;
+ const matrix=new T.Matrix4();tile.getMatrixAt(0,matrix);
+ const ray=new T.Raycaster(new T.Vector3().setFromMatrixPosition(matrix).add(new T.Vector3(0,20,0)),new T.Vector3(0,-1,0));
+ const hits=()=>ray.intersectObject(tile).map(h=>[h.instanceId,h.faceIndex,h.distance,h.point,h.normal,h.uv]);
+ const draws:T.BufferGeometry[]=[];
+ const opaque=()=>crowns.filter(o=>o.geometry===tile.geometry).map(object=>({object,geometry:object.geometry,material:object.material,group:null}));
+ const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>null,
+  renderLists:{get:()=>({opaque:opaque()})},
+  renderBufferDirect(_c:unknown,_s:unknown,g:T.BufferGeometry){draws.push(g);}
+ };
+ const renderer=mock as unknown as T.WebGLRenderer;
+ const draw=()=>{
+  mock.info.render.frame++;draws.length=0;
+  for(const item of opaque())renderer.renderBufferDirect(camera,scene,item.geometry,item.material,item.object,null!);
+ };
+ installGardenPackets(renderer,scene,()=>true);
  for(const quality of ['high','ultra']){
   garden.setQuality(quality);
-  const tile=garden.root.children.find(o=>o instanceof T.InstancedMesh&&o.material.name==='Reference shaded inner canopy') as T.InstancedMesh;
-  const {center,radius}=tile.boundingSphere!;
-  const matrix=new T.Matrix4();tile.getMatrixAt(0,matrix);
-  const ray=new T.Raycaster(new T.Vector3().setFromMatrixPosition(matrix).add(new T.Vector3(0,20,0)),new T.Vector3(0,-1,0));
   for(const far of [false,true]){
-   garden.update(center.x,center.z,center.x+radius+(far?200:0),center.z);
-   const detail=far?1:2;
-   const source=new T.IcosahedronGeometry(1,detail),display=tile.geometry;
-   assert(display instanceof T.IcosahedronGeometry);
+   garden.update(center.x,center.z,center.x+radius+(far?2000:0),center.z);
+   const source=tile.geometry;
+   assert(source instanceof T.IcosahedronGeometry);assert.equal(source.index,null);
+   assert.equal(source.parameters.detail,far?1:2);assert(opaque().length>=3);
+   const expected=hits();assert(expected.some(h=>h[0]===0));
+   draw();draw();assert.equal(draws.length,1);
+   const display=draws[0];
    assert(display.index);
    assert.equal(display.index.count,source.attributes.position.count);
    assert(display.attributes.position.count<source.attributes.position.count/3);
@@ -230,10 +249,11 @@ test('garden crown indices preserve triangle order, seams and picking at each de
    }
    source.computeBoundingSphere();display.computeBoundingSphere();
    assert.deepEqual(display.boundingSphere,source.boundingSphere);
-   const hits=()=>ray.intersectObject(tile).map(h=>[h.instanceId,h.faceIndex,h.distance,h.point,h.normal,h.uv]);
-   const actual=hits();assert(actual.some(h=>h[0]===0));
-   tile.geometry=source;
-   try{assert.deepEqual(actual,hits());}finally{tile.geometry=display;}
+   assert.equal(tile.geometry,source);assert.equal(source.index,null);assert.deepEqual(hits(),expected);
   }
  }
+ tile.geometry.setDrawRange(0,3);draw();assert.equal(draws.length,opaque().length);
+ tile.geometry.setDrawRange(0,Infinity);draw();assert.equal(draws.length,1);
+ tile.geometry.attributes.normal.needsUpdate=true;draw();
+ assert.equal(draws.length,opaque().length);assert(draws.every(g=>g===tile.geometry));
 });

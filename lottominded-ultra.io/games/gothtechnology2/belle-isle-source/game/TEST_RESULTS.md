@@ -8,6 +8,14 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## Sunset Point renderer and source checks · 2026-12-26
+
+GPT-6 Codex reviewed the [build failure](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51923184623/job/160535074204) on 4cb80121 tested as 380e8b76. Fourteen historical collision checks and one Safari check rejected the edited sunsetGarden.ts. GitHub skipped native-desktop. No frame p95 or stall count was recorded.
+
+Restore the garden producer exactly. Test whether identical vertex reuse on stable Metal colour packets reduces work without modifying the geometry used by picking, shadows or original draws. The renderer keeps the original path on changes to the source buffers or draw range. No changes to the ride driver, workflow, historical projections or expected source hashes.
+
+The restored garden matches abb131a9 on the branch and 737dd584 with main 64310cae. The original projection functions recover archived eaa002a2 and reject all five mutated edits. The packet regression failed before the renderer change. Fourteen focused tests and strict TypeScript passed on the branch and with current production garden dependencies. In each 1440×900 Chromium SwiftShader crown fixture, the High and Ultra settings produced ten matching before/after images with identical draw and triangle counts, 310 matching ray hits and 240 matching flight solids. All eleven combined crown draws used indexed geometry. Full-scene equivalence and native Metal performance remain unverified.
+
 ## Sunset Point crown indexing · 2026-12-26
 
 GPT-6 Codex reviewed [the native desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51903942989/job/160487215450) and report.json from artifact 17902010583. PR head 4f7a2d9c was tested as 42040cd2 with main 64310cae. High at 1440×900 on Apple Paravirtual Metal recorded all 1,267 frames, 116.8 ms p95 and two intervals above 250 ms. At X 311.76 Z 563.11 the 316.7 ms interval followed 314.1 ms of CPU render submission. At X 393.29 Z 710.37 the 393.8 ms interval followed only 12.4 ms of submission. Submission p95 was 18.5 ms. Neither GPU execution time nor the cause of the longest interval is established.
