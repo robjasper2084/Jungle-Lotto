@@ -51,6 +51,35 @@ function polygonQuery(points:Point[]):PolygonQuery{
  }
  query.bands=bands;return query;
 }
+// Padded cells preserve the source order for every short probe, including
+// probes centred on cell edges. Longer rays use the complete collider list.
+function indexFixedBuildings(source:ParkTerrain['boxes'],count:number){
+ type Boxes=ParkTerrain['boxes'];
+ const cells=new Map<number,Map<number,Boxes>>(),empty:Boxes=[];
+ const pad=32,cell=(v:number)=>Math.floor(v/96);
+ if(!count||source.length<count)return;
+ for(let i=0;i<count;i++){
+  const b=source[i];
+  const x0=cell(b.minX-pad),x1=cell(b.maxX+pad),z0=cell(b.minZ-pad),z1=cell(b.maxZ+pad);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>4096)return;
+  for(let x=x0;x<=x1;x++){
+   let row=cells.get(x);
+   if(!row)cells.set(x,row=new Map());
+   for(let z=z0;z<=z1;z++){
+    let list=row.get(z);
+    if(!list)row.set(z,list=[]);
+    list.push(b);
+   }
+  }
+ }
+ const last=source[count-1];
+ return (boxes:Boxes,x:number,z:number,radius:number)=>{
+  if(boxes!==source||source[count-1]!==last||!(radius>=0&&radius<=pad)||
+     !Number.isFinite(x)||!Number.isFinite(z))return boxes;
+  const fixed=cells.get(cell(x))?.get(cell(z))??empty;
+  return boxes.length===count?fixed:fixed.concat(boxes.slice(count));
+ };
+}
 export type BoulderCollision={x:number;z:number;bottom:number;top:number;radius:number};
 export class ParkTerrain implements TerrainSampler{
  readonly roadContact=new RoadContactSurface();
@@ -132,10 +161,20 @@ export class ParkTerrain implements TerrainSampler{
  readonly decks:{points:Point[];width:number}[]=[];
  map:ParkMap;
  readonly monuments:MonumentSolid[];
+ // Only the buildings constructed from the fixed park map are stationary.
+ // Fences, towers and vehicle obstacles appended later are always read live.
+ private buildingIndex?:ReturnType<typeof indexFixedBuildings>;
+ indexMapBuildings(){
+  this.buildingIndex??=indexFixedBuildings(this.boxes,this.mapBuildingCount);
+ }
+ private mapBuildingCount=0;
+ private nearbyBoxes(x:number,z:number,radius:number){
+  return this.buildingIndex?.(this.boxes,x,z,radius)??this.boxes;
+ }
  private localCandidates(x:number,z:number,radius:number){
   const minX=x-radius,maxX=x+radius,minZ=z-radius,maxZ=z+radius;
   const overlaps=(b:Bounds)=>b.minX<=maxX&&b.maxX>=minX&&b.minZ<=maxZ&&b.maxZ>=minZ;
-  const boxes=this.boxes.filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));
+  const boxes=this.nearbyBoxes(x,z,radius).filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));
   return {minX,maxX,minZ,maxZ,boxes,decks};
  }
  private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;
@@ -161,14 +200,16 @@ export class ParkTerrain implements TerrainSampler{
   };
   return Object.assign(clear,{raycast});
  }
- obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.abs(x-m.x)<=m.radius+margin&&Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
+ obstructed(x:number,z:number,margin=0,boxes=this.nearbyBoxes(x,z,margin)){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.abs(x-m.x)<=m.radius+margin&&Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
  obstructedWithRockSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){
   return this.boulderBlockedWithSupport(x,z,margin,supportRocks)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||this.boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin);
  }
  private readonly connectedMainland:boolean;
  constructor(map:ParkMap,connectedMainland=false){this.map=map;this.connectedMainland=connectedMainland;this.activityCollision=new FacilityCollision({...map,facilities:activityFacilities()});this.lagoonRails=[...lagoonBridges(map),...waterfrontRails];this.facilities=new FacilityCollision(map);this.beaches=makeBeachProfiles(map);this.monuments=monumentSolids(map.monuments||[]);this.smallBridges=new SmallBridgeCollision(makeSmallBridgePlan(map,(x,z)=>this.height(x,z)));this.decks=map.roads.filter(r=>r.bridge||r.points.some(p=>map.water.some(w=>this.contains(p[0],p[1],w.points)&&!w.holes.some(h=>this.contains(p[0],p[1],h))))); for(const r of this.decks)for(let i=1;i<r.points.length;i++)this.deckSegments.push({a:r.points[i-1],b:r.points[i],radius:r.width*.5,bounds:bounds([r.points[i-1],r.points[i]],r.width*.5)}); const districtBuildings=new Set(connectedMainland?districtCollisionBuildings:[]);for(const b of [...map.buildings,...districtBuildings]){if(map.facilities?.sites.some(s=>s.id===b.id&&s.kind==='shelter')&&!ENCLOSED_SHELTERS.has(b.id))continue;if(b.id===YACHT.id||map.dossin?.ids.includes(b.id)||b.id===map.conservatory?.id||b.id===map.aquarium?.id)continue;if(b.id==='107208288'){
   this.monuments.push({x:livingstone.x,z:livingstone.z,radius:1.88*livingstoneWidthAt(2),height:.87});
- }const xs=b.points.map(p=>p[0]),zs=b.points.map(p=>p[1]);this.boxes.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),height:REFERENCE_HEIGHTS[b.id]??b.height,base:districtBuildings.has(b)?this.height(...b.points[0]):2,points:b.points});}}
+ }const xs=b.points.map(p=>p[0]),zs=b.points.map(p=>p[1]);this.boxes.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),height:REFERENCE_HEIGHTS[b.id]??b.height,base:districtBuildings.has(b)?this.height(...b.points[0]):2,points:b.points});}
+  this.mapBuildingCount=this.boxes.length;
+ }
  boxes:{minX:number;maxX:number;minZ:number;maxZ:number;height:number;base?:number;points?:Point[]}[]=[];
  bridge(x:number,z:number){const b=this.map.bridge,dx=b.b[0]-b.a[0],dz=b.b[1]-b.a[1],t=((x-b.a[0])*dx+(z-b.a[1])*dz)/(b.length*b.length),side=((x-b.a[0])*dz-(z-b.a[1])*dx)/b.length;return{t,side,active:t>=-1e-7&&t<=1+1e-7&&Math.abs(side)<=13.05};}
  height(x:number,z:number,referenceY?:number){const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;if(mainlandY!==undefined)return mainlandY;if(clubPierDeck(x,z))return .87;if(clubQuay(x,z))return 2;if(pierDeck(x,z))return 2.04;const clockRise=clockHillHeight(x,z)-2;const yacht=yachtFloor(x,z);if(yacht!==null)return yacht;if(this.map.aquarium){const floor=aquariumFloor(this.map.aquarium,x,z);if(floor!==null)return floor;}const b=this.bridge(x,z),s=b.t*this.map.bridge.length;if(b.active){if(referenceY!==undefined&&referenceY<4)return 2;return 6+4*Math.sin(Math.PI*b.t);}
@@ -207,6 +248,10 @@ export class ParkTerrain implements TerrainSampler{
   const local=this.rideWindow,pad=half+2*roundoff;
   if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&
      minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;
+  else if(bounded&&boxes===this.boxes&&this.buildingIndex){
+   const reach=Math.max(Math.abs(endX-o.x),Math.abs(endZ-o.z))+pad;
+   boxes=this.nearbyBoxes(o.x,o.z,reach);
+  }
   let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonRails,o,d,max,half)??max+1);for(const b of boxes){if(bounded&&(maxX<b.minX-half||minX>b.maxX+half||maxZ<b.minZ-half||minZ>b.maxZ+half))continue;const base=b.base??2;if(Math.min(o.y,o.y+d.y*max)>base+b.height+.2||Math.max(o.y,o.y+d.y*max)<base)continue;let t0=0,t1=max;for(const [p,v,lo,hi]of [[o.x,d.x,b.minX-half,b.maxX+half],[o.z,d.z,b.minZ-half,b.maxZ+half],[o.y,d.y,base,base+b.height]]){if(Math.abs(v)<1e-7){if(p<lo||p>hi){t0=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));}}if(t0<=t1&&t0<hit){if(!b.points)hit=t0;else{const end=Math.min(t1,max),steps=Math.max(1,Math.ceil((end-t0)/.15));for(let i=0;i<=steps;i++){const t=t0+(end-t0)*i/steps,x=o.x+d.x*t,z=o.z+d.z*t;if(inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=half)){hit=t;break;}}}}}
 
  for(const m of this.monuments){const t=rayMonument(o,d,max,m,half);if(t!==null&&t<hit)hit=t;}
