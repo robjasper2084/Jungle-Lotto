@@ -8,6 +8,14 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## Sunset Point crown indexing · 2026-12-26
+
+GPT-6 Codex reviewed [the native desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51903942989/job/160487215450) and report.json from artifact 17902010583. PR head 4f7a2d9c was tested as 42040cd2 with main 64310cae. High at 1440×900 on Apple Paravirtual Metal recorded all 1,267 frames, 116.8 ms p95 and two intervals above 250 ms. At X 311.76 Z 563.11 the 316.7 ms interval followed 314.1 ms of CPU render submission. At X 393.29 Z 710.37 the 393.8 ms interval followed only 12.4 ms of submission. Submission p95 was 18.5 ms. Neither GPU execution time nor the cause of the longest interval is established.
+
+Hypothesis — the first Sunset Point view repeats vertex processing on non-indexed inner crowns. Share only identical position, normal and UV tuples within each prototype, retaining every triangle in order. Near storage falls from 540 to 101 vertex records, distant from 240 to 57. Leave the limestone and leaf meshes alone. At two simulated 60° forward views near the logged positions the same 520 and 290 visible instances referenced 29,640 and 16,530 distinct per-instance vertex records, down from 124,800 and 69,600. These are input counts, not measured shader invocations.
+
+The new test failed before the change. All 14 garden and packet tests and focused strict TypeScript checks passed with Node 24.24.0 and Three r185. A mapped garden comparison matched all 240 flight solids and 310 ray hits. Ten 1440×900 Chromium SwiftShader images of the garden fixture (five views at each High and Ultra garden setting with shadows) matched byte for byte with unchanged draw and triangle counts. These isolated checks do not certify full-scene visual equivalence or Metal timing. The original native acceptance test is required.
+
 ## MacArthur span boundaries · 2026-12-26
 
 GPT-6 Codex reviewed the [90-second native Metal failure](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51883982941/job/160445643417) on 4cb73c28. High at 1440×900 produced 1,783 frames, 100.0 ms p95, 118 ms p99, 234 ms maximum and zero intervals above 250 ms. The two longest intervals followed 233.4 ms and 216.4 ms CPU render submissions on the bridge and island landing. Submission p95 was only 16 ms. These outliers do not identify the cause of sustained frame time.

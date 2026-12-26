@@ -207,3 +207,33 @@ test('maple outline detail accounts for projection and stays stable near the tra
   assert.deepEqual(d.geometry.drawRange,{start:0,count:d.originalCount});
  }
 });
+test('garden crown indices preserve triangle order, seams and picking at each detail',async()=>{
+ const garden=await addSunsetGarden(new T.Scene(),map,new ParkTerrain(map));
+ for(const quality of ['high','ultra']){
+  garden.setQuality(quality);
+  const tile=garden.root.children.find(o=>o instanceof T.InstancedMesh&&o.material.name==='Reference shaded inner canopy') as T.InstancedMesh;
+  const {center,radius}=tile.boundingSphere!;
+  const matrix=new T.Matrix4();tile.getMatrixAt(0,matrix);
+  const ray=new T.Raycaster(new T.Vector3().setFromMatrixPosition(matrix).add(new T.Vector3(0,20,0)),new T.Vector3(0,-1,0));
+  for(const far of [false,true]){
+   garden.update(center.x,center.z,center.x+radius+(far?200:0),center.z);
+   const detail=far?1:2;
+   const source=new T.IcosahedronGeometry(1,detail),display=tile.geometry;
+   assert(display instanceof T.IcosahedronGeometry);
+   assert(display.index);
+   assert.equal(display.index.count,source.attributes.position.count);
+   assert(display.attributes.position.count<source.attributes.position.count/3);
+   const expanded=display.toNonIndexed();
+   for(const key of ['position','normal','uv']){
+    const bytes=(geometry:T.BufferGeometry)=>new Uint8Array(geometry.attributes[key].array.buffer);
+    assert.deepEqual(bytes(expanded),bytes(source));
+   }
+   source.computeBoundingSphere();display.computeBoundingSphere();
+   assert.deepEqual(display.boundingSphere,source.boundingSphere);
+   const hits=()=>ray.intersectObject(tile).map(h=>[h.instanceId,h.faceIndex,h.distance,h.point,h.normal,h.uv]);
+   const actual=hits();assert(actual.some(h=>h[0]===0));
+   tile.geometry=source;
+   try{assert.deepEqual(actual,hits());}finally{tile.geometry=display;}
+  }
+ }
+});

@@ -39,6 +39,83 @@
     },
     "releaseQualified": false
   },
+  "metalSunsetCrownIndices20261226": {
+    "model": "GPT-6 Codex",
+    "source": "4f7a2d9cf561939e8af1bb357d2d372d71074a3c",
+    "testedMerge": "42040cd2fb6e9dc3ebc076a4a445feb40d5d771f",
+    "run": 51903942989,
+    "job": 160487215450,
+    "artifact": 17902010583,
+    "metal": {
+      "passed": false,
+      "quality": "high",
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "p95Ms": 116.8,
+      "over250ms": 2,
+      "maxMs": 393.8,
+      "p99Ms": 154.7,
+      "frames": 1267,
+      "droppedFrameSamples": 0,
+      "renderSubmitCpuP95Ms": 18.5,
+      "slowFrames": [
+        {
+          "x": 393.29,
+          "z": 710.37,
+          "ms": 393.8,
+          "previousRenderSubmitCpuMs": 12.4
+        },
+        {
+          "x": 311.76,
+          "z": 563.11,
+          "ms": 316.7,
+          "previousRenderSubmitCpuMs": 314.1
+        }
+      ]
+    },
+    "hypothesis": "Use indexed crown meshes to reuse bit-identical vertices across triangles when Sunset Point enters the bridge view.",
+    "local": {
+      "focusedTests": 14,
+      "strictTypecheck": true,
+      "crownVertices": {
+        "near": [
+          540,
+          101
+        ],
+        "far": [
+          240,
+          57
+        ]
+      },
+      "fixtureVisibleInstances": [
+        520,
+        290
+      ],
+      "fixturePositionRecords": [
+        [
+          124800,
+          29640
+        ],
+        [
+          69600,
+          16530
+        ]
+      ],
+      "matchingRayHits": 310,
+      "matchingFlightSolids": 240,
+      "matchingFrames": 10,
+      "renderer": "Chromium SwiftShader",
+      "resolution": [
+        1440,
+        900
+      ],
+      "matchingTriangleAndDrawCounts": true
+    },
+    "releaseQualified": false
+  },
   "metalMacArthurSpanEdges20261226": {
     "model": "GPT-6 Codex",
     "source": "4cb73c289b1d964e830c9c95309f10cc2c049424",
