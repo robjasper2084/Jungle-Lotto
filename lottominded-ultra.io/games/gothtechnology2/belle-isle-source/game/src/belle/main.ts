@@ -268,6 +268,7 @@ let appliedAaMode=readAntiAliasingMode(aaSelect.value);
 const appliedFilter=textureFiltering(filtering.value);
 const aaDevice={coarsePointer:matchMedia('(pointer:coarse)').matches,deviceMemoryGB:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,logicalCores:navigator.hardwareConcurrency};
 const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
+if(ipad)primeTabletSky();
 const requestedMsaa=enableHardwareAntialiasing(appliedAaMode,aaDevice);
 let msaaSamples:number|undefined,surfaceFilter:number|undefined;
 const aaStatus=el<HTMLElement>('aa-status'),aaApply=el<HTMLButtonElement>('aa-apply');
@@ -346,7 +347,6 @@ const modelTasks=[
  './belle/vehicles/speedboat.glb',
  ...(DETROIT_RIVER_REALISM_ENABLED?[new URL('./jet-ski.glb',import.meta.url).href]:[])
 ].map(url=>{const job=loader.loadAsync(url);void job.catch(()=>{});return job});
-if(ipad)primeTabletSky();
 startup.status('Loading island models');
 const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
@@ -411,6 +411,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // Select the static display layout before world construction. The asset
  // loaders and the map, wildlife and collision data stay independent of it.
  const appleTablet=ipad&&appleTouchGpu;
+ if(appleTablet&&graphics.value==='ultra')ecologyModule?.primeJeffersonFlora(scene);
  // Use the same exact-material groups on WebKit when it exposes native
  // multi-draw. Per-piece visibility and shadow eligibility remain live.
  if(desktopMetal||(appleTablet&&graphics.value==='ultra'&&renderer.extensions.has('WEBGL_multi_draw')))

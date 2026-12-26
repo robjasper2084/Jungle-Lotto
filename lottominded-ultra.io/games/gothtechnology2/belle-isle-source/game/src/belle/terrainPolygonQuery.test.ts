@@ -5,6 +5,16 @@ import {ParkTerrain,inside,type ParkMap,type Point} from './terrain.ts';
 import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
 
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+test('startup selects the exact original road decks, including lagoon holes',()=>{
+ const decks=map.roads.filter(r=>r.bridge||r.points.some(([x,z])=>
+  map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))));
+ assert.ok(decks.length);
+ for(const connected of [false,true]){
+  const selected=new ParkTerrain(map,connected).decks;
+  assert.equal(selected.length,decks.length);
+  decks.forEach((road,index)=>assert.equal(selected[index],road));
+ }
+});
 type PolygonSampler={contains(x:number,z:number,p:Point[]):boolean};
 const contains=(terrain:ParkTerrain,x:number,z:number,p:Point[])=>(terrain as unknown as PolygonSampler).contains(x,z,p);
 

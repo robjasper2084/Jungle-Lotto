@@ -45,7 +45,8 @@ import {createWater as createPreviewWater} from './waterPreview.ts';
 import {addKoi,addFountainFlow} from './waterLife.ts';
 import {addLagoonBridge} from './lagoonBridgeScene.ts';
 import {addSmallBridgesStaged} from './smallBridgeScene.ts';
-import {startupResource,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
+import {startupResource,warmObjectTextures,warmTextureList,yieldStartupTask} from './startupWork.ts';
+import {primeRiverGraph} from './riverGraphPreload.ts';
 import {addLakeHabitat} from './lakeHabitat.ts';
 import {addBirds} from './birds.ts';
 import {addWaterfowl} from './waterfowl.ts';
@@ -116,6 +117,7 @@ function poly(p:Point[],y:number,holes:Point[][]=[]){const s=new T.Shape(p.map(v
 function road(points:Point[],width:number,height:(x:number,z:number)=>number){const p:number[]=[],uv:number[]=[],routeUV:number[]=[],idx:number[]=[];let len=0;for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(i+1,points.length-1)],before=new T.Vector2(points[i][0]-a[0],points[i][1]-a[1]).normalize(),after=new T.Vector2(b[0]-points[i][0],b[1]-points[i][1]).normalize(),v=before.clone().add(after).normalize(),miter=Math.min(1.8,1/Math.max(.56,v.dot(i===points.length-1?before:after)));if(i)len+=Math.hypot(points[i][0]-a[0],points[i][1]-a[1]);for(const side of[-1,1]){const x=points[i][0]+v.y*width*.5*side*miter,z=points[i][1]-v.x*width*.5*side*miter;p.push(x,height(x,z),z);uv.push(x/8,z/8);routeUV.push(side*width*.5,len);}if(i){const j=i*2;idx.push(j-2,j,j-1,j,j+1,j-1);}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('routeCoord',new T.Float32BufferAttribute(routeUV,2));g.setIndex(idx);g.computeVertexNormals();return g;}
 const mat=(color:number,roughness=.8)=>new T.MeshStandardMaterial({color,roughness});
 export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:ParkMap,terrain:ParkTerrain,status:(s:string)=>void,renderProbe?:NatureRenderProbe,appleTablet=false,tabletUltra=false,waterStart=false){
+ if(appleTablet&&tabletUltra&&RIVER_EXPLORATION_ENABLED)primeRiverGraph(terrain);
  status('Preparing island surfaces and sky');
  // Optional downloads retain their own serial lane. Only decoded assets acquire
  // the GPU lane shared with Detroit, berths and strict ride view preparation.
@@ -442,6 +444,10 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // retain Three's normal automatic updates.
  scene.updateMatrix();scene.matrixAutoUpdate=false;
  freezeStaticWorldTransforms([landmarks.scene,skyline.scene,historic.scene]);
+ // The first patch of lilies is visible from the road at Shelter #1.
+ // Keep only its two maps warm while the remaining water assets stay lazy.
+ if(appleTablet&&tabletUltra&&!waterStart&&nativeFish?.shoreMaps)
+  await warmTextureList(renderer,nativeFish.shoreMaps);
  // Keep full quality shadow maps, but avoid redrawing identical static shadows at 60 Hz.
  const shadowCadence=new ShadowMapCadence();
  renderer.shadowMap.autoUpdate=false;

@@ -155,7 +155,7 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
  const point=new T.Vector3(),hits:{patch:Patch;d:number}[]=[];
  let previous=-Infinity;
  return {
-  patches,mesh,scales,relief,
+  patches,mesh,scales,relief,shoreMaps:[flora,flex] as const,
   update(time:number,eye:T.Vector3,view:T.Frustum,quality:string){
    clock.value=time;
    if(time!==previous&&time-previous<1/30)return;

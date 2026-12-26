@@ -5,7 +5,8 @@ import * as T from 'three';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {createBeachShelf} from './shorelineDepth.ts';
-import {aquaticCandidates,isFloating,planAquaticPatches,skinCoordinates} from './aquaticDetail.ts';
+import {aquaticCandidates,createAquaticDetail,isFloating,planAquaticPatches,skinCoordinates} from './aquaticDetail.ts';
+import {warmTextureList} from './startupWork.ts';
 import {createNativeFishGeometry,NATIVE_FISH,type NativeFishSpecies} from './nativeFish.ts';
 
 test('aquatic candidate cells preserve all nearby patches in authored order across boundaries and quality changes',()=>{
@@ -19,6 +20,24 @@ test('aquatic candidate cells preserve all nearby patches in authored order acro
  }
 });
 
+test('Shelter 1 warms the actual full-resolution lily atlas and flex map exactly once without the fish',async t=>{
+ const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+ const terrain=new ParkTerrain(map),scene=new T.Scene(),surface=registerDisplayedWater(scene,map,terrain);
+ t.mock.method(T.TextureLoader.prototype,'load',(url:string)=>{
+  const tex=new T.Texture({width:4096,height:2048});tex.name=url.split('/').at(-1)!;tex.needsUpdate=true;return tex;
+ });
+ const detail=createAquaticDetail(scene,map,terrain,surface);
+ t.after(()=>detail.dispose());
+ const seen:T.Texture[]=[],renderer={initTexture:(map:T.Texture)=>{seen.push(map);}};
+ assert.equal(detail.mesh.visible,false);
+ assert.equal(detail.shoreMaps[0],detail.mesh.material.map);
+ assert.equal(detail.shoreMaps[0].image.width,4096);
+ await warmTextureList(renderer,detail.shoreMaps);
+ await warmTextureList(renderer,detail.shoreMaps);
+ assert.deepEqual(seen.map(tex=>tex.name),['flora.webp','flex.webp']);
+ assert.ok(!seen.includes(detail.scales)&&!seen.includes(detail.relief));
+ assert.equal(detail.mesh.visible,false);
+});
 test('skin UVs keep fins and eyes neutral and isolate all four species',()=>{
  for(const [tile,species] of (Object.keys(NATIVE_FISH) as NativeFishSpecies[]).entries()){
   const g=createNativeFishGeometry(species,0),n=g.userData.bodyVertices;
