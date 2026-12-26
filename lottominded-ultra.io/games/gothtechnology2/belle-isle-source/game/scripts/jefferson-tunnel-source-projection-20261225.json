@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+  "inputs": {
+    "src/belle/terrain.ts": {
+      "integratedBlob": "dac3586186c315e81812fc6ea60c6380fc450eeb",
+      "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
+      "edits": [
+        {
+          "offset": 1439,
+          "length": 88,
+          "currentText": "import {clipTrenchView,trenchBlocked,trenchHeight,trenchRay} from './tunnelPhysics.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 6184,
+          "length": 284,
+          "currentText": " // Activate only once the historical road, cutouts and water mask are ready.\n private jeffersonTunnel=false;\n enableJeffersonTunnel(){this.jeffersonTunnel=true;}\n clipJeffersonCamera(target:ObstacleVector,eye:ObstacleVector){\n  if(this.jeffersonTunnel)clipTrenchView(target,eye);\n }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 11199,
+          "length": 2,
+          "currentText": ",y",
+          "previousText": ""
+        },
+        {
+          "offset": 12019,
+          "length": 101,
+          "currentText": ",referenceY?:number){\n  if(this.jeffersonTunnel&&trenchBlocked(x,z,margin,referenceY))return true;\n  ",
+          "previousText": "){"
+        },
+        {
+          "offset": 12985,
+          "length": 66,
+          "currentText": "  if(this.jeffersonTunnel&&trenchBlocked(x,z,margin))return true;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 15827,
+          "length": 142,
+          "currentText": "\n  if(this.jeffersonTunnel&&referenceY!==undefined){\n   const floor=trenchHeight(x,z,referenceY);\n   if(floor!==undefined)return floor;\n  }\n  ",
+          "previousText": ""
+        },
+        {
+          "offset": 18227,
+          "length": 91,
+          "currentText": "&&(!this.jeffersonTunnel||referenceY===undefined||trenchHeight(x,z,referenceY)===undefined)",
+          "previousText": ""
+        },
+        {
+          "offset": 20426,
+          "length": 103,
+          "currentText": "const tunnelHit=this.jeffersonTunnel?trenchRay(o,d,max,half):null;\n  let hit=Math.min(tunnelHit??max+1,",
+          "previousText": "let hit=Math.min("
+        }
+      ]
+    },
+    "src/belle/world.ts": {
+      "integratedBlob": "6a26251c5e8cc61a1299fee9a4297e5d3769e098",
+      "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
+      "edits": [
+        {
+          "offset": 6628,
+          "length": 172,
+          "currentText": "import {loadUnderpass,installUnderpass} from './tunnelScene.ts';\nimport {tunnelWorld} from './jeffersonTunnel.ts';\nimport {clearTunnelStreetDetails} from './tunnelCut.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 9688,
+          "length": 90,
+          "currentText": " const crossing=loadUnderpass(loader).then(model=>({model}), (error:unknown)=>({error}));\n",
+          "previousText": ""
+        },
+        {
+          "offset": 14403,
+          "length": 5,
+          "currentText": ",true",
+          "previousText": ""
+        },
+        {
+          "offset": 17624,
+          "length": 167,
+          "currentText": " const underpass=await crossing;\n if('error' in underpass)throw underpass.error;\n installUnderpass(underpass.model,scene,renderer,terrain);\n await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 20156,
+          "length": 447,
+          "currentText": "learTunnelStreetDetails(streetPlan);const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();\n // Keep the modern welcome sign and planting on the east verge, clear of the trench.\n addEntrance(scene,data.entranceSign?{...data,entranceSign:{...data.entranceSign,point:tunnelWorld(55,-29)}}:",
+          "previousText": "onst streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();\n addEntrance(scene,"
+        }
+      ]
+    }
+  }
+}

@@ -69,11 +69,17 @@ export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,bridgeVie
 const prelinkViews=new WeakMap<Camera,{coldView:boolean;extra:Object3D[]}>();
 export function queueLaunchPrelink(view:Camera,coldView=false,extra:Object3D[]=[]){prelinkViews.set(view,{coldView,extra});}
 
+// Only the private D3D11 camera used under the initial loading screen opts in.
+// Consume the request even if preparation fails or the caller needs a full draw.
+const coveredCrossings=new WeakSet<Camera>();
+export function queueCoveredCrossing(view:Camera){coveredCrossings.add(view);}
+
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
 export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false,desktopMetal=false){
+ const coveredCrossing=launchView&&coveredCrossings.delete(launchView);
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const light=renderer.shadowMap.enabled
@@ -199,11 +205,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.setScissorTest(!fullLaunchDraw);
    const restore=stageColour?.();
    try{
-    // The covered one-pixel Metal pass only needs each original program and
-    // vertex binding. Full-screen views and auxiliary passes render normally.
-    if(desktopMetal&&!softwareStartup&&!fullLaunchDraw){
+    // A one-pixel scissor still transforms millions of vertices. Exercise
+    // each binding once on the covered screen. Preserve auxiliary passes.
+    if((desktopMetal||(coveredCrossing&&!prelink))&&!softwareStartup&&!fullLaunchDraw){
      renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
-      if(view!==launchView||drawScene!==scene){
+      if(view!==launchView||drawScene!==scene||(coveredCrossing&&(nesting!==1||renderer.getRenderTarget()!==null))){
        draw.call(this,view,drawScene,geometry,material,object,group);
        return;
       }

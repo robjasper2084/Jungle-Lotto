@@ -1,4 +1,5 @@
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
+import {moveTunnelMeadow} from './tunnelPlanting.ts';
 import * as T from 'three';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {loadStartupBytes} from './startupAssets.ts';
@@ -40,6 +41,7 @@ function uploadMeadowRange(attribute:T.InstancedBufferAttribute,first:number,end
 export async function addMeadow(scene:T.Scene){
  const bytes=await loadStartupBytes('./belle/nature/meadow.json');
  const plan=JSON.parse(new TextDecoder().decode(bytes)) as MeadowPlan,cells=new Map(plan.cells.map(c=>[c[0]*65536+c[1],c]));
+ moveTunnelMeadow(cells,plan.cellSize);
  const positions:number[]=[],normals:number[]=[],colors:number[]=[],indices:number[]=[],distantIndices:number[]=[];
  // Narrow curved ribbons, with varied bends and visible grass tips instead of flat cards.
  for(let blade=0;blade<14;blade++){

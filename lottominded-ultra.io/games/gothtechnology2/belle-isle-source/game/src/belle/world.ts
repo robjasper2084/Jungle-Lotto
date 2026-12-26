@@ -104,6 +104,9 @@ import {createJeffersonSignals} from './jeffersonSignals.ts';
 import jeffersonSidewalkData from './jeffersonSidewalks.json' with {type:'json'};
 import {createJeffersonSidewalkSurface,type JeffersonSidewalkData} from './jeffersonSidewalks.ts';
 import {createJeffersonPedestrianClearance,type JeffersonWalkingCorridor} from './jeffersonPedestrianClearance.ts';
+import {loadUnderpass,installUnderpass} from './tunnelScene.ts';
+import {tunnelWorld} from './jeffersonTunnel.ts';
+import {clearTunnelStreetDetails} from './tunnelCut.ts';
 import {addPavement} from './pavement.ts';
 import {finishAsphalt} from './surfaceFinish.ts';
 import {buildRiverBank,riverBankMaterial} from './riverBank.ts';
@@ -125,6 +128,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const wildlifePreview=import.meta.env.VITE_BELLE_WILDLIFE_PREVIEW==='1';
  // The two reference buildings are the first large scenery upload on the
  // bridge. Decode them alongside the normal loading work when available.
+ const crossing=loadUnderpass(loader).then(model=>({model}), (error:unknown)=>({error}));
  const referenceBuildings=new T.Group();
  let decodedBuildings:Awaited<ReturnType<typeof addReferenceArchitecture>>|undefined;
  const buildingLoad=addReferenceArchitecture(referenceBuildings,loader).then(
@@ -174,7 +178,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const photoWalls=await (earlyWalls??loadWalls());
  if(appleTablet)await yieldStartupTask();
  const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls);
- const jeffersonSidewalks=createJeffersonSidewalkSurface(jeffersonSidewalkData as unknown as JeffersonSidewalkData,(x,z)=>terrain.height(x,z));
+ const jeffersonSidewalks=createJeffersonSidewalkSurface(jeffersonSidewalkData as unknown as JeffersonSidewalkData,(x,z)=>terrain.height(x,z),true);
  jeffersonSidewalks.addToScene(scene,renderer.extensions.has('WEBGL_multi_draw'));terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
  if(appleTablet)await yieldStartupTask();
@@ -195,6 +199,10 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  `);};m.customProgramCacheKey=()=>kind+'-joined-pavement-detail-v3';}
  surfaceDetail(pathMat,'concrete');surfaceDetail(pavers,'pavers');surfaceDetail(wood,'wood');surfaceDetail(gravel,'gravel');
  await addPavement(scene,{asphalt:pavement,concrete:pathMat,gravel,wood,pavers},terrain.roadContact);
+ const underpass=await crossing;
+ if('error' in underpass)throw underpass.error;
+ installUnderpass(underpass.model,scene,renderer,terrain);
+ await yieldStartupTask();
  const bridgePts:Point[]=Array.from({length:151},(_,i)=>[data.bridge.a[0]+(data.bridge.b[0]-data.bridge.a[0])*i/150,data.bridge.a[1]+(data.bridge.b[1]-data.bridge.a[1])*i/150]);const deckY=(x:number,z:number)=>6+4*Math.sin(Math.PI*T.MathUtils.clamp(terrain.bridge(x,z).t,0,1));
  const concreteDeck=road(bridgePts,26,(x,z)=>deckY(x,z)+.015),asphaltDeck=road(bridgePts,20,(x,z)=>deckY(x,z)+.06);
  add(concreteDeck,bridgeConcrete);add(asphaltDeck,pavement);
@@ -214,8 +222,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const lagoonBridge=addLagoonBridge(scene,data);await yieldStartupTask();const smallBridges=await addSmallBridgesStaged(scene,terrain.smallBridges.plan);await yieldStartupTask();
  if(appleTablet)await yieldStartupTask();
  addServiceBuildings(scene,data,islandSky.nightAmount);const facilities=addParkFacilities(scene,data,renderer.extensions.has('WEBGL_multi_draw'));addWoodsideBank(scene,data);
- status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();
- addEntrance(scene,data,terrain);await yieldStartupTask();
+ status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});clearTunnelStreetDetails(streetPlan);const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();
+ // Keep the modern welcome sign and planting on the east verge, clear of the trench.
+ addEntrance(scene,data.entranceSign?{...data,entranceSign:{...data.entranceSign,point:tunnelWorld(55,-29)}}:data,terrain);await yieldStartupTask();
  status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  status('Loading landmark architecture');const landmarks=await loadLandmarks(loader);scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};}});
  

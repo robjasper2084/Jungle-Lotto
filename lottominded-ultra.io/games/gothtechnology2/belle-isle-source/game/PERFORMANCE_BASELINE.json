@@ -1,4 +1,93 @@
 {
+  "jeffersonTunnelRevision20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "parent": "787f78a3799c54013c79aefe7ab851dee824a2f0",
+    "entry": "assets/main-BWiGaMs5.js",
+    "entrySha256": "f52156d39fa75f496dbca1f8241658a39a605966106fd3a610e1d02915beaa41",
+    "localGameBytes": 320880459,
+    "priorColdLaunch": {
+      "fenceWallMs": 3002.4,
+      "screenTriangles": 6890741,
+      "screenCalls": 941,
+      "polls": 182,
+      "deadlineMs": 3000,
+      "failed": true
+    },
+    "verified": {
+      "productionBuild": true,
+      "typescript": true,
+      "combinedTestsPassed": 295,
+      "packagingTestsPassed": 26,
+      "chromeRoute": [
+        "East Grand Boulevard",
+        "Belle Isle Tunnel",
+        "MacArthur Bridge approach",
+        "MacArthur Bridge"
+      ],
+      "stationaryTireSamples": 5816,
+      "rollingTireSamples": 3056,
+      "maximumRollingGapMm": 0.652,
+      "isolatedPinCount": 42,
+      "isolatedPinBytes": 164085611
+    },
+    "limitations": "Browser inspection timed out once at bridge entry. Local route verified, cold-cache and sustained performance pending. Prior timing data applies only to the parent. Keep release pending hosted checks, Metal, required physical tablet and full Pages size."
+  },
+  "jeffersonTunnel20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "source": "787f78a3799c54013c79aefe7ab851dee824a2f0",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "entry": "assets/main-BQuERZ78.js",
+    "gameDistributionBytes": 320879475,
+    "tunnelGzipBytes": 9149945,
+    "graphics": "Windows Chrome, D3D11, RTX 3080, 1440 × 900, High, 60 FPS cap",
+    "delivery": "Production build with all nine Pages flags, served from local files through browser request handling. External model and media URLs matched to checkout files.",
+    "route": {
+      "vehicle": "silver-cadillac",
+      "input": "Guide > Belle Isle Tunnel > Drive to tunnel, hold W",
+      "lowestGameY": -3.65,
+      "visual": {
+        "metres": 370.683,
+        "seconds": 26.3335,
+        "frames": 1487,
+        "p95Ms": 16.8,
+        "maxMs": 216.7,
+        "over250ms": 0
+      },
+      "timing": {
+        "metres": 360.994,
+        "seconds": 25.7169,
+        "frames": 1516,
+        "p95Ms": 16.8,
+        "p99Ms": 16.8,
+        "maxMs": 166.7,
+        "over250ms": 0
+      },
+      "errors": 0,
+      "failedRequests": 0
+    },
+    "sustained": {
+      "vehicle": "onewheel",
+      "seconds": 90.1675,
+      "frames": 4984,
+      "movingSeconds": 67.6007,
+      "metres": 1243.022,
+      "p95Ms": 16.8,
+      "p99Ms": 50.1,
+      "maxMs": 250,
+      "over250ms": 0,
+      "passed": true
+    },
+    "gpsSynthetic": {
+      "functionalPass": true,
+      "offP95Ms": 21.1,
+      "markerP95Ms": 20.9,
+      "followP95Ms": 69.6,
+      "followOver250ms": 2
+    },
+    "releaseStatus": "Hold for hosted verification, native Metal and full Pages package. No physical iPad performance result for this change."
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

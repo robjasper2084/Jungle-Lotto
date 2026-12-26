@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {loadStartupBytes} from './startupAssets.ts';
+import {cutTunnelGeometry} from './tunnelCut.ts';
 import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
 import type {RoadContactSurface} from './roadContactSurface.ts';
 export type PavementPart={kind:string;offset:number;vertices:number;indices:number[];ranges?:GroundRange[]};
@@ -31,9 +32,10 @@ export async function addPavement(scene:T.Scene,materials:Record<string,T.Materi
  for(const part of meta.groups){
   if(!part.vertices)continue;
   const g=createPavementGeometry(buffer,part,meta.stride);
+  const ranges=cutTunnelGeometry(g,part.ranges);
   roadContact.add(g);
   const mesh=new T.Mesh(g,materials[part.kind]);mesh.name='Joined island pavement · '+part.kind;
-  mesh.receiveShadow=true;limitGroundDrawRange(mesh,part.ranges);scene.add(mesh);
+  mesh.receiveShadow=true;limitGroundDrawRange(mesh,ranges);scene.add(mesh);
  }
  return {triangles:meta.triangles,bytes:meta.bytes};
 }
