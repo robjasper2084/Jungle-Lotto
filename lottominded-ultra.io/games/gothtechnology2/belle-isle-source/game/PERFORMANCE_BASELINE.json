@@ -1,4 +1,25 @@
 {
+  "bridgeMirrorWorldReplay474": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "parent": "7f941721ac8826b68fd1cae7fb17e2e91638d9f0",
+    "previousMerge": "f60e23a52b3eaf6b06e783a46e68a216dc6a3d8a",
+    "previousRun": 52024893770,
+    "originalSourceFailures": 15,
+    "previousNative": {
+      "job": 160860094676,
+      "conclusion": "skipped",
+      "p95Ms": null
+    },
+    "restoredWorldBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
+    "local": {
+      "strictTypes": true,
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    },
+    "nativeCandidateVerified": false
+  },
   "detroitRiver474BeforeMirrorCulling": {
     "date": "2026-12-26",
     "model": "GPT-6 Codex",

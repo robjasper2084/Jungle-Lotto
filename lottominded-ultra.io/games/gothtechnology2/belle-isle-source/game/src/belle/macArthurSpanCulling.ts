@@ -1,3 +1,4 @@
+import {takeSpanMirrorCopies} from './spanMirror.mjs';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
@@ -31,6 +32,8 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
  * draw but order its opaque triangles by span, so a camera halfway across can
  * skip spans behind it. A span's bounds include all three triangle vertices. */
 export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>,mirrorCopies?:ReadonlyMap<T.Mesh,T.Mesh>){
+ const linked=takeSpanMirrorCopies(root);
+ mirrorCopies??=linked;
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
   const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;

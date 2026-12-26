@@ -130,3 +130,31 @@ test('indexed mirror keeps authored order and falls back outside its static refl
  renderer.xr.isPresenting=true;check(20,0,Infinity);renderer.xr.isPresenting=false;
  material.displacementMap=new T.Texture();check(20,0,Infinity);
 });
+
+test('the original two-call world setup binds each reflection to its own bridge exactly once',async()=>{
+ const {takeSpanMirrorCopies}=await import('./spanMirror.mjs');
+ const bridge=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')).bridge;
+ const a=new T.Group(),b=new T.Group(),world=new T.Scene(),renderer={} as T.WebGLRenderer;
+ addMacArthurSpandrels(a,bridge);addMacArthurSpandrels(b,bridge);
+ const first=a.children[0] as T.Mesh,second=b.children[0] as T.Mesh;
+ const left=new Map<T.Mesh,T.Mesh>(),right=new Map<T.Mesh,T.Mesh>();
+ spanMirror(world,a,renderer,left);spanMirror(world,b,renderer,right);
+ const copy=left.get(first)!,other=right.get(second)!;
+ assert.equal(copy.geometry,first.geometry);assert.equal(other.geometry,second.geometry);
+ const original=first.geometry;
+ cullMacArthurSpans(a);
+ assert.notEqual(copy.geometry,original,'the original world call must still install reflection ranges');
+ assert.equal(other.geometry,second.geometry);
+ const originalB=second.geometry;
+ cullMacArthurSpans(b);
+ assert.notEqual(other.geometry,originalB);
+ assert.deepEqual(copy.geometry.drawRange,{start:0,count:Infinity});
+ assert.deepEqual(other.geometry.drawRange,{start:0,count:Infinity});
+ assert.equal(takeSpanMirrorCopies(a),undefined);
+ assert.equal(takeSpanMirrorCopies(b),undefined);
+ const plain=new T.Group();
+ const arch=new T.Mesh(original,first.material);arch.name=first.name;plain.add(arch);
+ spanMirror(world,plain,renderer);
+ assert.equal(takeSpanMirrorCopies(plain)?.get(arch)?.geometry,original);
+ assert.equal(takeSpanMirrorCopies(plain),undefined);
+});

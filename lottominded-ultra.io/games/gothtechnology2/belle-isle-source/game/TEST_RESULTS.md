@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## PR #474 bridge reflection setup and source checks | 2026-12-26
+
+GPT-6 Codex reviewed the [opt-in build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52024893770/job/160857596023), [default tests](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52024893770/job/160857596062) and [Pages validation](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52024893650/job/160857512025) on 7f941721, test merge f60e23a5. The three jobs stopped at the same 15 historical source checks. The dependent native job was skipped, so this revision produced no Detroit River frame measurement.
+
+Passing the mirror map through world.ts changed its exact source. Restore the complete parent file, blob cfa8427fa9a12ada1c19aede4d9190fcf74aa89d, and transfer the map once per landmark root inside the renderer. The other bridge assets, original projection rules, reference hashes and assertions remain unchanged.
+
+All 15 failures reproduced locally before the fix. Strict TypeScript and all 37 tests in the bridge spandrel, aquarium roof and waterfront readiness suites passed after the change. Coverage includes independent bridge roots, High and Ultra reflection ranges, original collision inputs and mutation rejection. The seven scheduling checks passed on the parent. Full hosted validation, the original native ride and physical-device acceptance remain outstanding.
+
 ## PR #474 Detroit River and reflected bridge geometry | 2026-12-26
 
 GPT-6 Codex reviewed [the native desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51988234973/job/160743205608) on 108cf814 against 64310cae, test merge ed81b205. The original 90-second ANGLE Metal ride failed at 130.2 ms p95 across 1,147 frames. Median time was 82.2 ms and p99 was 167.7 ms. The main summary did not report the count over 250 ms. The separate synthetic GPS results do not supply that count.

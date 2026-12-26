@@ -1,15 +1,24 @@
 import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
+// The mirror is built first, while its meshes still share the authored buffers.
+// Transfer those copies once, indexed by their own landmark root.
+const pendingCopies=new WeakMap();
+export function takeSpanMirrorCopies(root){
+ const copies=pendingCopies.get(root);
+ pendingCopies.delete(root);
+ return copies;
+}
 // Reflection-only scene. Borrow the static arch meshes before spatial batching.
 // No land, shadows, whole-world update, nested water or game UI in this pass.
-export function spanMirror(world,bridge,r,copies){
+export function spanMirror(world,bridge,r,copies=new Map()){
  const scene=new T.Scene(),sun=new T.DirectionalLight(),fill=new T.HemisphereLight(0xdfeaf3,0x465152,1.05);
  scene.add(sun,fill);bridge.updateWorldMatrix(true,true);
  bridge.traverse(o=>{
   if(!o.isMesh||!/^MacArthur[ _]/i.test(o.name)||/rail|lamp/i.test(o.name))return;
   const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy);
-  copies?.set(o,copy);
+  copies.set(o,copy);
  });
+ pendingCopies.set(bridge,copies);
  const probe=world.userData.dayProbe;
  const u=world.userData.bridgeReflection={biMirror:{value:null},biUV:{value:new T.Matrix4()},biReflect:{value:0}};
  const center=new T.Vector3(264,7,467),prev=new T.Vector3(),rot=new T.Quaternion(),frustum=new T.Frustum(),proj=new T.Matrix4();
