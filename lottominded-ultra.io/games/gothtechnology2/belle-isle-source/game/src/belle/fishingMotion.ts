@@ -13,17 +13,17 @@ export function castMotion(s:Pick<FishingSession,'phase'|'age'|'elapsed'|'tensio
  const casting=s.phase==='casting',t=casting?T.MathUtils.clamp(s.age/CAST_SECONDS,0,1):0;
  const load=ramp(t,0,.30)*(1-ramp(t,.30,.56));
  const send=ramp(t,.31,.57)*(1-ramp(t,.57,1));
- const strike=s.phase==='reeling'?ramp(s.age,0,.15)*(1-ramp(s.age,.15,.53)):0;
+ const strike=s.phase==='reeling'?ramp(s.age,0,.18)*(1-ramp(s.age,.18,.70)):0;
  const pull=s.phase==='reeling'?ramp(s.age,0,.30)*T.MathUtils.clamp(s.tension,0,1)*(1-ramp(s.progress,.94,1)):
   s.phase==='lost'&&s.tension>=1?1-ramp(s.age,0,.24):0;
  if(reduced)return {lean:0,crouch:0,pitch:.45,reach:.225,lift:0,sweep:0,flight:casting?t:1};
  const idle=casting?0:.009*Math.sin(s.elapsed*2.1);
  return {
-  lean:(-.27*load+.19*send-.12*pull-.13*strike),
-  crouch:(.49*load+.27*send+.31*pull+.15*strike),
-  pitch:.45+(1.34*load-.31*send+.37*strike+.30*pull+idle),
+  lean:(-.27*load+.19*send-.34*pull-.23*strike),
+  crouch:(.49*load+.27*send+.65*pull+.24*strike),
+  pitch:.45+(1.34*load-.31*send+.57*strike+.48*pull+idle),
   reach:.225+(-.04*load+.045*send-.028*pull),
-  lift:(.23*load+.065*send+.07*strike+idle),
+  lift:(.23*load+.065*send+.095*strike+.054*pull+idle),
   sweep:(.10*load-.042*send),
   flight:casting?T.MathUtils.clamp((t-CAST_RELEASE)/(1-CAST_RELEASE),0,1):1,
  };

@@ -1,5 +1,16 @@
 # Belle Isle test evidence
 
+## Feather skins and fishing response · #469 · December 25, 2026
+
+GPT-6 Codex verified the development branch against parent `a8497b35313bd0e706dabe74a9abbf7c7dc70a94`. No release or performance clearance.
+
+- A 2,048-pixel-square Higgsfield macro feather sheet was reduced to one shared 1,024-pixel WebP (259,280 bytes). Wings, mottled duck plumage, white down and gray flanks have separate texture coordinates. The first UV test caught sphere-pole overshoot. Clamping the pole offset fixed it across all ten variants. WebGL close-ups prompted changes to the drake collar, hen stripe and swan breast.
+- The three photo meshes retain one draw each. Swan, drake and hen measured 4,400, 4,632 and 4,408 triangles against 4,636, 5,040 and 4,788 limits. The diving ducks and shore birds now carry additional detail. Flight and head shapes share geometry between individuals. A stationary photographer no longer provokes repeated takeoffs.
+- A silent eight-second Higgsfield render using the prior game footage informed the hook set and sustained knee bend. The game applies authored motion to the existing Kimodo stance. Rod guides follow a constant-length flexible shaft. The line, float impact and tension use the existing fishing session. No generated movie is loaded by the game.
+- Strict integrated TypeScript checking passed. Node 24 passed 102 targeted tests with no skips, including UV bounds, flight, rearming, gliding, rod deflection, break, reduced motion and water height. Flat rig playback passed across 6,615 frames at three headings including reduced motion with no missed grips, invalid transforms or wheel drift.
+- Chromium software WebGL rendered staged lagoon close-ups and 192 frames at 1280 by 720. This preview uses a fixed camera, staged waterbird paths and cached scenery. Both H.264 previews decoded successfully. The clip stops during the fight.
+- Selected local source checkout with cached dependencies. Full island and sloped bank gameplay, 90-second rides, package size, native GPU and physical iPad remain unverified.
+
 ## Bank fishing motion and wildlife · #469 · December 25, 2026
 
 GPT-6 Codex on `upgrade-redesign-belle-469-park-and-explore`, parent `b70d217ff5c9aaff267dcf476234032e27cb7cd1`. Development checks only.

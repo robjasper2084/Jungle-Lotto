@@ -1,3 +1,8 @@
+import {swimmingGeometry,waterfowlMaterial} from './waterfowl.ts';
+import {animateWaterfowl} from './waterfowlMotion.ts';
+import {shoreBirdGeometry} from './shoreBirds.ts';
+import {Mesh} from 'three';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -85,4 +90,63 @@ test('a diving flock leaves the scene and returns with its original meshes and s
  assert.equal(diving.parent,group);
  assert.equal(diving.children[0],mesh);
  assert.equal(group.children.filter(bird=>bird.visible).length,flock.stats.visible);
+});
+
+test('every flock uses the padded plumage tiles without bleeding into adjacent skins',()=>{
+ const tiles=new Set<string>();
+ for(const g of [
+  ...(['white','hen','drake','redhead','bufflehead','canvasback'] as const).map(swimmingGeometry),
+  ...(['robin','jay','wader','goose'] as const).map(shoreBirdGeometry)
+ ]){
+  const {uv,position,color}=g.attributes;
+  assert.equal(uv.count,position.count);
+  assert.equal(color.count,position.count);
+  for(let i=0;i<uv.count;i++){
+   const u=uv.getX(i),v=uv.getY(i);
+   for(const x of [u,v])assert(x>.015&&x<.985&&Math.abs(x-.5)>.015);
+   tiles.add(String(u>.5)+String(v>.5));
+  }
+  g.dispose();
+ }
+ assert.equal(tiles.size,4);
+});
+
+test('swimming birds look around independently, spread wings on takeoff, and refold at touchdown',()=>{
+ const material=waterfowlMaterial();
+ for(const kind of ['drake','white','hen','redhead','canvasback','bufflehead'] as const){
+  const g=swimmingGeometry(kind),a=new Mesh(g,material),b=new Mesh(g,material);
+  for(const attr of [...g.morphAttributes.position!,...g.morphAttributes.normal!])assert(attr.array.every(Number.isFinite));
+  const swan=kind==='white';
+  animateWaterfowl(a,1,.8,swan);animateWaterfowl(b,1,2,swan);
+  assert.notDeepEqual(a.morphTargetInfluences,b.morphTargetInfluences);
+  const w=a.morphTargetInfluences!;
+  assert.equal(w[0]+w[1],0);
+  animateWaterfowl(a,1,.8,swan,1.5);
+  assert(Math.abs(w[0]+w[1]-1)<1e-6);
+  assert.equal(w[2]+w[3],0);
+  const [up,down]=g.morphAttributes.position!;
+  let reach=0;
+  for(let i=0;i<up.count;i++)reach=Math.max(reach,Math.abs(g.attributes.position.getX(i)+up.getX(i)*w[0]+down.getX(i)*w[1]));
+  assert(reach>(swan?.85:.34));
+  animateWaterfowl(a,5,.8,swan,4.5);
+  assert.equal(w[0]+w[1],0);
+  g.dispose();
+ }
+ material.dispose();
+});
+
+test('photos do not re-trigger takeoff while standing still and visible birds glide between culls',t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const paint=new Proxy({},{get:()=>()=>{}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>paint})}});
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');});
+ const scene=new Scene(),flock=addWaterfowl(scene),bird=flock.warmupBody.parent!;
+ const {x,z}=WATERFOWL[0];
+ flock.update(0,x,z);flock.update(1,x,z);assert(bird.position.y>2);
+ flock.update(20,x,z);flock.update(22,x,z);
+ assert(bird.visible&&bird.position.y<1.08);
+ const p=bird.position.clone();flock.update(22.035,x,z);
+ assert(p.distanceTo(bird.position)>.001);
+ flock.update(24,x+32,z);flock.update(25,x,z);flock.update(26,x,z);
+ assert(bird.position.y>2);
 });

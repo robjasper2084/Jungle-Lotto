@@ -1,4 +1,30 @@
 {
+  "wildlifeTacklePreview20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "a8497b35313bd0e706dabe74a9abbf7c7dc70a94",
+    "scope": "Staged development checks only. No change to release gates.",
+    "focusedTests": {
+      "passed": 102,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "passed",
+    "atlasBytes": 259280,
+    "photoMeshTriangles": {
+      "white": 4400,
+      "drake": 4632,
+      "hen": 4408
+    },
+    "rigFrames": 6615,
+    "missedGripFrames": 0,
+    "nonfiniteTransforms": 0,
+    "stagedFrames": 192,
+    "physicalIPadVerified": false,
+    "nativeGpuVerified": false,
+    "releaseVerified": false
+  },
   "bankMotionPreview20261225": {
     "date": "2026-12-25",
     "model": "GPT-6 Codex",

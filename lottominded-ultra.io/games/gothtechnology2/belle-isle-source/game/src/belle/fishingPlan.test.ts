@@ -1,3 +1,5 @@
+import {RodBlank,lineLoad,bendAngle,FloatWake} from './fishingTackle.ts';
+import {Group,MeshBasicMaterial,Vector3} from 'three';
 import {castMotion,CAST_RELEASE} from './fishingMotion.ts';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {FishingSession,fishingSpots,CAST_SECONDS} from './fishingPlan.ts';import {ParkTerrain,type ParkMap} from './terrain.ts';
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
@@ -52,4 +54,33 @@ test('tension release eases the body at line break and landing',()=>{
  almost.tick(.05,true);
  assert.equal(almost.phase,'caught');
  assert(Math.abs(castMotion(almost).pitch-before.pitch)<.01);
+});
+
+test('rod guides follow tension, release and break while the handle stays fixed',()=>{
+ const s=new FishingSession(),rod=new Group(),m=new MeshBasicMaterial(),blank=new RodBlank(rod,m,m);
+ const end=blank.bend(0).clone();
+ assert(Math.abs(end.z+1.86)<1e-6);
+ s.cast(0);s.age=.45*CAST_SECONDS;assert(bendAngle(s,false)>0);
+ s.age=.62*CAST_SECONDS;assert(bendAngle(s,false)<0);
+ s.phase='reeling';s.age=2;s.tension=.27;
+ const light=lineLoad(s),start=blank.bend(bendAngle(s,false)).clone();
+ s.tension=.96;
+ const heavy=blank.bend(bendAngle(s,false));
+ assert(lineLoad(s)>light&&heavy.y<start.y-.24&&heavy.z>start.z);
+ assert.equal(bendAngle(s,true),0);
+ assert(rod.position.equals(new Vector3()));
+ assert(heavy.equals(rod.children.at(-1)!.position));
+ s.phase='lost';s.tension=1;s.age=0;assert.equal(lineLoad(s),1);
+ s.age=.25;assert.equal(lineLoad(s),0);assert(blank.bend(bendAngle(s,false)).equals(end));
+});
+test('landing wakes use the water datum, expire, and respect reduced motion',()=>{
+ const wake=new FloatWake(),s=new FishingSession(),bob=new Vector3(3,1.07,5);
+ for(const level of [0,1.05]){
+  s.phase='waiting';s.age=.08;wake.show(s,bob,level,false);assert(wake.root.visible);
+  assert.equal(wake.root.position.y,level+.015);
+  s.age=1.5;wake.show(s,bob,level,false);assert(!wake.root.visible);
+  s.phase='bite';s.age=.18;wake.show(s,bob,level,true);assert(!wake.root.visible);
+  s.phase='reeling';wake.show(s,bob,level,false);assert(wake.root.visible);
+  s.phase='lost';wake.show(s,bob,level,false);assert(!wake.root.visible);
+ }
 });
