@@ -147,6 +147,9 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // This fixture never queues a covered software launch; its real receipt
+  // lifecycle is tested by the actual software preparation module.
+  takeCoveredLaunch:(camera,owner)=>{assert.equal(camera,view);assert.equal(owner,epoch);return false;},
   // No berth policy is installed in this dependency-free fixture. Its real
   // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
   renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},
