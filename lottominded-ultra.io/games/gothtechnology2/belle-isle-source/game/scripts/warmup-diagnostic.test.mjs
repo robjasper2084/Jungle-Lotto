@@ -46,6 +46,25 @@ test('guarded transforms parse and preserve the completion window and native bri
  assert.match(instrumentDetroitAssets(detroitAssets),/labelTextureOwner\(renderer,stage,\{assetUrl:url,caller:"streamDetroitArt.load"\}\);\s*await warmObjectTextures\(renderer,stage,epoch\);/);
 });
 
+test('texture owner observations preserve legacy and deferred aquatic preparation signatures',()=>{
+ const signatures=[
+  'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){',
+  'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>){',
+ ];
+ const sources=signatures.map(signature=>signature+'\n if(!renderer.initTexture)return 0;\n return 1;\n}');
+ const hook='\n warmupDiagnostic.registerTextureOwners(renderer,root);';
+ for(const source of sources){
+  const result=instrumentStartupWork(source);
+  assert.equal(result,'const warmupDiagnostic=(globalThis as any).__belleWarmupProbe;\n'+source.replace('return 0;','return 0;'+hook));
+  assert.throws(()=>instrumentStartupWork(source+source),/anchor/);
+  assert.throws(()=>instrumentStartupWork(source.replace('if(!renderer.initTexture)','if(false)')),/anchor/);
+  assert.throws(()=>instrumentStartupWork(source.replace('signal?:AbortSignal','signal:AbortSignal')),/anchor/);
+ }
+ assert.throws(()=>instrumentStartupWork(sources.join('\n')),/anchor/);
+ const observed=instrumentStartupWork(startupWork);
+ assert.equal(observed.replace('const warmupDiagnostic=(globalThis as any).__belleWarmupProbe;\n','').replace(hook,''),startupWork);
+});
+
 test('receipt and legacy diagnostic calls preserve metrics and reject ambiguous sources',()=>{
  const current="timed(metrics,'reflectionCpuMs',()=>reflect.call(entry));checkEntry(entry,receipt);";
  const original='reflect.call(entry);checkEntry(entry,receipt);';
