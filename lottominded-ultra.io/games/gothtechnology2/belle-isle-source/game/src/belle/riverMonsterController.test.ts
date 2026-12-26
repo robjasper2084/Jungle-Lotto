@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RiverMonsterController,riverMonsterPath,RIVER_MONSTER_POLICY,type RiverMonsterEnvironment,type RiverMonsterNode,type RiverMonsterObserver} from './riverMonsterController.ts';
 import {ParkTerrain,inside} from './terrain.ts';
+import {buildRiverGraph,riverSafety,type RiverGraph} from './riverGraph.ts';
+import {primeRiverGraph,takeRiverGraph} from './riverGraphPreload.ts';
 import {validateRiverBedField,conservativeRiverBedDepth,type RiverBedField} from './riverExplorationPlan.ts';
 
 function environment():RiverMonsterEnvironment{
@@ -106,7 +108,7 @@ test('graph search is bounded and does not cross an excluded approach path',()=>
  assert(checks<=RIVER_MONSTER_POLICY.maxGraphVisits+3);
 });
 
-test('all three actual Blender canyons support a safe scripted encounter through the current game map',t=>{
+test('all three actual Blender canyons support a safe scripted encounter through the current game map',async t=>{
  const field=validateRiverBedField(JSON.parse(readFileSync(new URL('./riverExploration/detroit-river-canyons.json',import.meta.url),'utf8')) as RiverBedField);
  const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')),terrain=new ParkTerrain(map,true);
  const wet=(x:number,z:number)=>!terrain.land(x,z,0)&&!terrain.map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)));
@@ -140,6 +142,16 @@ test('all three actual Blender canyons support a safe scripted encounter through
   counts.push(nodes.length-begin);
  }
  assert.equal(counts.length,3);assert(counts.every(n=>n>20));
+ const local=await buildRiverGraph(field,riverSafety(terrain,field),async()=>{});
+ assert.deepEqual(local.nodes,nodes);
+ assert.deepEqual(local.tileNodes.map(ids=>ids.length),counts);
+ let received:RiverGraph|undefined;
+ const scope={onmessage:undefined as unknown as (event:{data:typeof map})=>Promise<void>,
+  postMessage(value:RiverGraph){received=structuredClone(value);}};
+ Object.assign(globalThis,{self:scope});t.after(()=>{Reflect.deleteProperty(globalThis,'self');});
+ await import('./riverGraph.worker.ts');
+ await scope.onmessage({data:structuredClone(map)});
+ assert.deepEqual(received,local);
  const env:RiverMonsterEnvironment={nodes,certifiedGraph:true,safePoint,clearSegment,surfaceHeight:()=>0};
  let slowest=0;
  for(const [x,z] of [[64,556],[1182,1628],[3480,1086]]){
@@ -153,4 +165,17 @@ test('all three actual Blender canyons support a safe scripted encounter through
   assert(observed,'Expected a reachable rare encounter at '+x+','+z);assert.equal(c.snapshot().sightings,1);
  }
  t.diagnostic('Actual graph nodes per canyon: '+counts.join('/')+'; longest Node simulation update '+slowest.toFixed(2)+' ms. This is CPU logic evidence, not native rendering performance.');
+});
+
+test('river preloading does not wait for a blocked or late worker',t=>{
+ const terrain=new ParkTerrain(JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')),true);
+ let stopped=0;
+ class TestWorker {
+  postMessage(data:unknown){assert.equal(data,terrain.map);}
+  terminate(){stopped++;}
+ }
+ Object.assign(globalThis,{Worker:TestWorker});t.after(()=>{Reflect.deleteProperty(globalThis,'Worker');});
+ primeRiverGraph(terrain);primeRiverGraph(terrain);
+ assert.equal(takeRiverGraph(terrain),undefined);assert.equal(stopped,1);
+ assert.equal(takeRiverGraph(terrain),undefined);assert.equal(stopped,1);
 });

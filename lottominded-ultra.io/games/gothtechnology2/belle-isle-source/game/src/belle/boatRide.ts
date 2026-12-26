@@ -203,7 +203,7 @@ export class BoatRide{
    e.preventDefault();if(!e.repeat&&this.hooks.allowed())this.hooks.view(center?'center':surfaceViews[index]!);
    return true;
   }
-  if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyF','KeyR'].includes(e.code))return false;e.preventDefault();this.keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)this.exit();if(e.code==='KeyR'&&!e.repeat){if(this.kind==='race')this.boardRace();else this.board(this.kind)};return true;}
+  if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyF','KeyR'].includes(e.code))return false;e.preventDefault();this.keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)this.exit();if(e.code==='KeyR'&&!e.repeat){if(this.kind==='race')this.boardRace();else this.board(this.kind)}return true;}
  keyUp(code:string){this.keys.delete(code);}
  clear(){this.pad.reset();this.keys.clear();this.sim.stop();}
  leave(){this.hatch.hidden=true;this.offshore?.reset();this.passenger.dismount();if(this.racer)this.racer.root.visible=false;this.clear();if(this.kind==='race')this.kind='offshore';this.trail.break();this.riding=false;this.pad.d.hidden=true;this.hud.hidden=true;this.dockBoats();document.body.classList.remove('on-boat');delete document.body.dataset.boatKind;}

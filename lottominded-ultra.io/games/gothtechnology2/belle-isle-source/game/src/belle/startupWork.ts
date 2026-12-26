@@ -1,8 +1,27 @@
 import type {Object3D,Texture,WebGLRenderer} from 'three';
 import {preparationEpoch,assertPreparationEpoch,type PreparationRenderer} from './gpuPreparationEpoch.ts';
 
-/** A real task boundary, not a resolved Promise: lets input and loading UI paint. */
-export const yieldStartupTask=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
+// Safari clamps nested timers even when the next startup slice is ready.
+// Dispatch one real task per waiter so input, painting and GPU polls still
+// get event-loop boundaries. Explicit deadlines and fence polling stay timed.
+const tabletTasks=typeof window!=='undefined'&&typeof navigator!=='undefined'&&
+ navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
+let channel:MessageChannel|undefined;
+const waiters:Array<()=>void>=[];
+export const yieldStartupTask=()=>new Promise<void>(resolve=>{
+ if(tabletTasks&&typeof MessageChannel!=='undefined'&&!document.hidden){
+  try{
+   if(!channel){
+    channel=new MessageChannel();
+    channel.port1.onmessage=()=>waiters.shift()?.();
+   }
+   channel.port2.postMessage(null);
+   waiters.push(resolve);
+   return;
+  }catch{/* Timer fallback when the embedding page blocks message ports. */}
+ }
+ setTimeout(resolve,0);
+});
 const abortError=(signal?:AbortSignal)=>signal?.reason??new DOMException('Preparation cancelled','AbortError');
 export function checkStartupAbort(signal?:AbortSignal){if(signal?.aborted)throw abortError(signal);}
 

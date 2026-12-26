@@ -9,7 +9,7 @@ import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts'
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
-import {createJeffersonLoader,disposeJeffersonSource,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
+import {JEFFERSON_BUILDING_URL,JEFFERSON_STREET_URL,createJeffersonLoader,disposeJeffersonSource,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS,JEFFERSON_PROP_PLACEMENTS} from './jeffersonPlacements.ts';
 import models from './districtModelUrls.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
@@ -93,7 +93,7 @@ export function districtBatchVisible(scene:T.Scene,batch:T.InstancedMesh):boolea
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
-export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set(),readStreetProxyVisibility:(buildingId:string)=>boolean|null=()=>null,preparation=new ScenePreparationQueue()){
+export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set(),readStreetProxyVisibility:(buildingId:string)=>boolean|null=()=>null,preparation=new ScenePreparationQueue(),tabletLand=false){
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  // An explicit view now awaits these formerly background requests. Use the
  // existing optional-landmark asset budget and dispose late, unpublished data.
@@ -103,7 +103,36 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   return startupResource(loader.loadAsync(url),45_000,'Detroit district model',
    ({scene:source})=>disposeJeffersonSource(source),epoch);
  }
- const jeffersonLoader=createJeffersonLoader({loadAsync:url=>loadModel(url)});
+ // Decode the two nested kits while the rider is being fitted. Only their
+ // normal consumers deduplicate sources, fit geometry, upload and publish.
+ // The staged models are never reused across a context reset.
+ const kits=new Map<string,()=>ReturnType<typeof loadModel>>();
+ const jeffersonLoader=createJeffersonLoader({loadAsync:url=>{
+  const take=kits.get(url);
+  return take?take():loadModel(url);
+ }});
+ function stageBridgeKits(includeApproach=false){
+  if(!tabletLand||!jeffersonEnabled||kits.size||started.size)return;
+  const epoch=preparationEpoch(renderer);
+  if(epoch.aborted)return;
+  const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL];
+  if(includeApproach)urls.push(models['detroit-scenery'],models['street-at-sunset']);
+  for(const url of urls){
+   const pending=loadModel(url,epoch);
+   const take=()=>{
+    epoch.removeEventListener('abort',discard);
+    kits.delete(url);
+    return pending;
+   };
+   const discard=()=>{
+    if(kits.get(url)===take)void take().then(({scene})=>disposeJeffersonSource(scene),()=>{});
+   };
+   kits.set(url,take);
+   epoch.addEventListener('abort',discard,{once:true});
+   // An early transfer failure still gets the normal request on demand.
+   void pending.catch(discard);
+  }
+ }
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
  const state={enabled:jeffersonEnabled,buildings:jeffersonEnabled?'waiting':'disabled',props:jeffersonEnabled?'waiting':'disabled',errors:[] as string[]};
  type JeffersonBatch={mesh:T.InstancedMesh;buildingIds:readonly string[]};
@@ -124,13 +153,19 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  const verticalPreview=typeof window!=='undefined'&&verticalFlightPreview(window.location.search);
  // Keep the map proxies visible until an entire pack is prepared against the
  // active lights. Only register its tiles after upload and program reflection.
- type PublishPack=(()=>void)&{abort?:()=>void};
+ type Cell=ReturnType<typeof instances>[number];
+ type PublishPack=(()=>void)&{abort?:()=>void;streetCells?:Cell[]};
+ // GPU prefetch only. All cells retain their original meshes, materials,
+ // shader linkage and drawing distance even on an instant teleport.
+ const coldCells=new Set<Cell>(),uploading=new Set<Promise<unknown>>();
+ const approaching=(tile:Cell,x:number,z:number)=>
+  Math.hypot(x-tile.cx,z-tile.cz)<tile.range+160;
  type PreparePack=(pack:T.Group,stage:T.Group,camera:T.Camera)=>PublishPack|Promise<PublishPack>;
  function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group){
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
   const epoch=preparationEpoch(renderer);if(epoch.aborted)return;
   retry.delete(url);started.add(url);
-  const task=loadModel(url,epoch).then(({scene:pack})=>{
+  const task=(kits.get(url)?.()??loadModel(url,epoch)).then(({scene:pack})=>{
    return preparation.run(async()=>{
     const stage=new Stage();let publish:PublishPack|undefined;
     // Only unpublished, newly owned resources are released. Existing district
@@ -144,7 +179,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
      assertPreparationEpoch(renderer,epoch);
      publish=await prepare(pack,stage,camera);
      assertPreparationEpoch(renderer,epoch);
-     await warmObjectTextures(renderer,stage,epoch);
+     if(publish.streetCells){
+      for(const tile of publish.streetCells){
+       if(approaching(tile,camera.position.x,camera.position.z)||approaching(tile,terrain.map.spawn.x,terrain.map.spawn.z))
+        await warmObjectTextures(renderer,tile.mesh,epoch);
+      }
+     }else{
+      await warmObjectTextures(renderer,stage,epoch);
+     }
      await warmLandmarkPrograms(renderer,stage,camera,scene);
      assertPreparationEpoch(renderer,epoch);
      // A context loss between readiness and the next frame must not publish
@@ -199,9 +241,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
     }
    }
    }catch(error){selection?.dispose();jeffersonBatches.length=0;throw error;}
-  // The existing load() transaction warms every source first. Original map
-  // proxies are hidden only when this combined original/new stage publishes.
-   const publish:PublishPack=()=>{packs.push({stage,tiles:batches});jeffersonBatches.push(...selectedBatches);streetsReady=true;if(selection)state.buildings='published';};
+  // Publish the complete geometry and switch proxies in one transaction.
+   const publish:PublishPack=()=>{
+    packs.push({stage,tiles:batches});jeffersonBatches.push(...selectedBatches);streetsReady=true;
+    if(selection)state.buildings='published';
+    if(publish.streetCells)for(const tile of batches)if(!approaching(tile,terrain.map.spawn.x,terrain.map.spawn.z))coldCells.add(tile);
+   };
+   if(tabletLand)publish.streetCells=batches;
    publish.abort=()=>{selection?.dispose();jeffersonBatches.length=0;if(jeffersonEnabled)state.buildings='fallback';};
   return publish;
  }
@@ -253,6 +299,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  function publishAt(x:number,z:number){
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
+  for(const cell of coldCells)if(approaching(cell,x,z)){
+   coldCells.delete(cell);
+   const epoch=preparationEpoch(renderer);
+   const task=preparation.run(()=>warmObjectTextures(renderer,cell.mesh,epoch)).catch(()=>{
+    if(!epoch.aborted)coldCells.add(cell);
+   }).finally(()=>uploading.delete(task));
+   uploading.add(task);
+  }
   if(streetsReady)updateStreetProxies(x,z);
   for(const {stage,tiles} of packs)updateDistrictPack(scene,stage,tiles,x,z);
   for(const p of propTiles)p.object.visible=Math.hypot(x-p.x,z-p.z)<140;
@@ -266,6 +320,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   publishAt(x,z);
  };
  return Object.assign(update,{
+  stageBridgeKits,
   async prepareAt(x:number,z:number,camera:T.Camera){
    update(x,z,camera);
    // A download may not have reached the GPU lane yet. Own its entire task,
@@ -274,6 +329,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    // while publishing this already-requested view.
    while(pending.size)await Promise.all(pending.values());
    publishAt(x,z);
+   if(uploading.size)await Promise.all(uploading);
   }
  });
 }

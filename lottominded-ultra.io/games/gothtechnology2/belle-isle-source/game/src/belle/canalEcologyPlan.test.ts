@@ -1,10 +1,11 @@
 import test from 'node:test';
-import {PerspectiveCamera,Vector3} from 'three';
+import {Mesh,PerspectiveCamera,Scene,Texture,Vector3} from 'three';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createCanalEcologyClearance,makeCanalEcologyPlan,canalFoliageY,canalPhotoEye,CANAL_FOLIAGE_BOTTOM} from './canalEcologyPlan.ts';
 import {CANAL_FLORA_SPECIES,createCanalFloraModel} from './canalFloraModels.ts';
 import {ParkTerrain,inside,segment,type ParkMap,type Point} from './terrain.ts';
+import {addShoreStrata,shoreStrataBuffers} from './shoreStrata.ts';
 
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
 const envelopes=Object.fromEntries(CANAL_FLORA_SPECIES.map(s=>{
@@ -52,6 +53,28 @@ test('whole-disk clearance rejects small unsampled holes, nested islets, channel
  assert.equal(createCanalEcologyClearance(base,{...stub,obstructed:()=>true}).wet(0,0,1),undefined);
 });
 
+
+test('canal clearance reuses only the matching scene bank and includes off-camera triangles',()=>{
+ const scene=new Scene(),scree=new Texture();
+ const {stats}=addShoreStrata(scene,map,scree);
+ const mesh=scene.getObjectByName('Joined canal and lagoon banks');
+ assert(mesh instanceof Mesh&&mesh.geometry.index&&!Array.isArray(mesh.material));
+ mesh.geometry.setDrawRange(0,0);
+ assert.equal(shoreStrataBuffers(new Scene(),map),undefined);
+ assert.equal(shoreStrataBuffers(scene,{...map}),undefined);
+ const buffers=shoreStrataBuffers(scene,map);
+ assert(buffers);
+ assert.equal(buffers.positions,mesh.geometry.attributes.position.array);
+ assert.equal(buffers.indices,mesh.geometry.index.array);
+ const bank=createCanalEcologyClearance(map,terrain,buffers).bank;
+ assert.equal(bank.triangles,stats.triangles);
+ assert.equal(bank.foliageOpen(414.652,968.666,.341*.905,canalFoliageY('fragrant-water-lily',.905)),false);
+ for(const p of plan.plants)assert(bank.foliageOpen(p.x,p.z,envelopes[p.species]*p.scale,canalFoliageY(p.species,p.scale,p.y)));
+ assert.equal(mesh.geometry.drawRange.count,0);
+ mesh.removeFromParent();
+ assert.equal(shoreStrataBuffers(scene,map),undefined);
+ mesh.geometry.dispose();mesh.material.dispose();scree.dispose();
+});
 
 test('native foliage clears the rendered bank slope, with species-specific foliage floors rather than root stems',()=>{
  const clearance=createCanalEcologyClearance(map,terrain);

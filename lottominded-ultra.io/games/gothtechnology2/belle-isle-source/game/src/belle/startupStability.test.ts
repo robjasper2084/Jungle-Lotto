@@ -80,6 +80,26 @@ test('aborted uploads stop before the next resource and can retry cached work sa
  assert.equal(count,3);
 });
 test('material and shader uniform textures are collected without drawing or mutating visibility',async()=>{const t=texture(),u=texture(),root=new Group();root.visible=false;root.add(new Mesh(new BoxGeometry(),new MeshStandardMaterial({map:t,roughnessMap:t})),new Mesh(new BoxGeometry(),new ShaderMaterial({uniforms:{a:{value:u},b:{value:[u,t]}}})));let count=0;await warmObjectTextures({initTexture:()=>{count++;}},root);assert.equal(count,2);assert.equal(root.visible,false);});
+test('covered tablet views compile the scene without forcing hidden uploads or claiming full preparation',async()=>{
+ const scene=new Scene(),geometry=new BoxGeometry(),[visibleMap,hiddenMap,uniformMap]=[texture(),texture(),texture()];
+ const visible=new Mesh(geometry,new MeshStandardMaterial({map:visibleMap}));
+ const hidden=new Group(),submerged=new Mesh(geometry,new MeshStandardMaterial({map:hiddenMap}));
+ const shader=new Mesh(geometry,new ShaderMaterial({uniforms:{detail:{value:uniformMap}}}));
+ hidden.visible=false;hidden.add(submerged,shader);scene.add(visible,hidden);
+ const sent:Texture[]=[];let compiles=0;
+ const renderer={initTexture:(map:Texture)=>{sent.push(map);},compileAsync:async()=>{compiles++;return scene;}};
+ const warm=new SceneWarmup(renderer,scene,new PerspectiveCamera(),()=>{},async()=>{});
+ await warm.prepare(undefined,undefined,undefined,undefined,true,'covered-draws');
+ assert.ok(compiles>0);assert.deepEqual(sent,[]);
+ assert.equal(visible.material.map,visibleMap);assert.equal(submerged.material.map,hiddenMap);
+ assert.equal(shader.material.uniforms.detail.value,uniformMap);assert.equal(hidden.visible,false);
+ // Explicit vehicle and water preparations retain their full upload policy,
+ // even on the same graphics lifetime as the covered land pass.
+ await warm.prepare(hidden,undefined,undefined,undefined,true,'covered-draws');
+ assert.deepEqual(sent,[hiddenMap,uniformMap]);assert.equal(hidden.visible,false);
+ await warm.prepare();
+ assert.deepEqual(sent,[hiddenMap,uniformMap,visibleMap]);
+});
 test('land warmup can defer only nominated empty hidden pools until a full water warmup',async()=>{
  const scene=new Scene(),maps=Array.from({length:5},texture),geometry=new BoxGeometry();
  const pools=maps.map(map=>new InstancedMesh(geometry,new MeshStandardMaterial({map}),1));

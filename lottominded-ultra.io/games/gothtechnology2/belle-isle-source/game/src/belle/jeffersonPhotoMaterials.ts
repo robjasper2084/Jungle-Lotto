@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {startupPool} from './startupWork.ts';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 
 export type PhotoMode='ktx2'|'png';
@@ -37,14 +38,15 @@ export async function loadJeffersonPhotoMaterials(renderer:T.WebGLRenderer,mode:
  const owned:T.Texture[]=[],walls=new Map<string,T.MeshStandardMaterial>();
  try{
   for(const [building,id,w,h] of PHOTO_WALLS){
-   const maps:T.Texture[]=[];
-   for(const role of ['baseColor','normal','orm']){
+   // Overlap network waits for one facade only. The decoder still runs one
+   // job at a time. Wait for siblings on failure before disposing their maps.
+   const maps=await startupPool(['baseColor','normal','orm'],mode==='ktx2'?3:1,async role=>{
     const t=await loader.loadAsync(root+id+'/'+role+'.'+mode);owned.push(t);
     if(t.image.width!==512||t.image.height!==512)throw Error('Unexpected Jefferson photo map dimensions: '+id+'/'+role);
     if(mode==='ktx2'&&(!(t instanceof T.CompressedTexture)||Number(t.format)===Number(T.RGBAFormat)||t.mipmaps.length!==10))
      throw Error('Jefferson preview requires GPU-transcoded KTX2 and complete mip chain: '+id+'/'+role);
-    maps.push(t);
-   }
+    return t;
+   });
    walls.set(building,photoWallMaterial(id,maps[0],maps[1],maps[2],w,h,mode));
   }
   return walls;

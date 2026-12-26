@@ -5,6 +5,7 @@ import * as T from 'three';
 import {createPavementGeometry,type PavementPart} from './pavement.ts';
 import {limitGroundDrawRange} from './groundDrawRange.ts';
 import {RoadContactSurface} from './roadContactSurface.ts';
+import {ParkTerrain,type ParkMap} from './terrain.ts';
 
 const meta=JSON.parse(readFileSync(new URL('../../public/belle/pavement.json',import.meta.url),'utf8')) as {stride:number;groups:PavementPart[]};
 const bytes=readFileSync(new URL('../../public/belle/pavement.bin',import.meta.url));
@@ -114,4 +115,39 @@ test('actual asphalt camera ranges, hook restoration and road contact are unchan
  assert.equal(mesh.material,material);assert(mesh.receiveShadow);assert.equal(mesh.castShadow,false);
  assert.deepEqual(geometry.index!.array,indices);assert.equal(JSON.stringify(asphalt.ranges),originalRanges);
  t.after(()=>{geometry.dispose();original.dispose();material.dispose();});
+});
+
+test('the two MacArthur trail approaches follow the bank at the wire fence without floating pavement',t=>{
+ const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+ const terrain=new ParkTerrain(map,true),contact=new RoadContactSurface();
+ const surfaces=meta.groups.filter(part=>part.vertices).map(part=>createPavementGeometry(buffer,part,meta.stride));
+ t.after(()=>surfaces.forEach(g=>g.dispose()));
+ for(const surface of surfaces)contact.add(surface);
+ const samples={islandLeft:0,islandRight:0,jefferson:0};
+ function sample(v:T.Vector3){
+  const {t,side}=terrain.bridge(v.x,v.z);
+  const island=t>.5,depth=(island?t-1:-t)*map.bridge.length;
+  if(Math.abs(depth)>20||Math.abs(side)<27||Math.abs(side)>42)return;
+  // The original path at +30 m rose almost a metre above the crossing.
+  // Match the builder's 65 mm skin offset and 18 mm interpolation budget.
+  const ground=terrain.height(v.x,v.z,2);
+  assert(Math.abs(v.y-ground-.065)<.0181,'the path stays on the graded bank');
+  assert(Math.abs(contact.height(v.x,v.z,ground)-v.y)<.001,'rider support matches the visible surface');
+  samples[!island?'jefferson':side>0?'islandRight':'islandLeft']++;
+ }
+ const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),point=new T.Vector3();
+ for(const surface of surfaces){
+  const p=surface.getAttribute('position'),index=surface.getIndex()!;
+  for(let i=0;i<index.count;i+=3){
+   a.fromBufferAttribute(p,index.getX(i));
+   b.fromBufferAttribute(p,index.getX(i+1));
+   c.fromBufferAttribute(p,index.getX(i+2));
+   sample(a);sample(b);sample(c);
+   sample(point.addVectors(a,b).multiplyScalar(.5));
+   sample(point.addVectors(b,c).multiplyScalar(.5));
+   sample(point.addVectors(c,a).multiplyScalar(.5));
+   sample(point.addVectors(a,b).add(c).divideScalar(3));
+  }
+ }
+ for(const [bank,count] of Object.entries(samples))assert(count>=30,bank+' has a real crossing path');
 });

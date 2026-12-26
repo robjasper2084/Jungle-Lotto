@@ -13,7 +13,7 @@ export function riverPreparationBudget(islandStarted:number,now:number){
 type RiverOpticsPreparation={preparationRoot:T.Scene|null;preparationCamera:T.Camera;prepareCapture:(renderer:T.WebGLRenderer,transient?:boolean)=>()=>void};
 
 export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:RiverOpticsPreparation,scene:T.Scene,camera:T.Camera,busy:(value:boolean)=>void,islandStarted:number,
- tablet?:{releaseLandCapture?:boolean;deferEmpty?:ReadonlySet<T.Object3D>;submerged?:ReadonlySet<object>}){
+ tablet?:{releaseLandCapture?:boolean;deferEmpty?:ReadonlySet<T.Object3D>;submerged?:ReadonlySet<object>;uploads?:'eager'|'covered-draws'}){
  if(!optics.preparationRoot)return;
  const deadline=islandStarted+90_000,cancel=new AbortController();
  const remaining=riverPreparationBudget(islandStarted,performance.now())*2;
@@ -26,7 +26,7 @@ export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:Ri
   const restore=optics.prepareCapture(renderer,tablet?.releaseLandCapture);
   try{
    checkDeadline();
-   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal,tablet?.deferEmpty,tablet?.submerged,!!tablet);
+   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal,tablet?.deferEmpty,tablet?.submerged,!!tablet,tablet?.uploads);
   }finally{restore();}
   checkDeadline();
   await new SceneWarmup(renderer,optics.preparationRoot,optics.preparationCamera,busy).prepare(undefined,cancel.signal,undefined,undefined,!!tablet);

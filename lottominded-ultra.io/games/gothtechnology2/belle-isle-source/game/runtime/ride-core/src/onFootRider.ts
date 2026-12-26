@@ -22,6 +22,7 @@ import {KIMODO_WHEEL} from './kimodoWheelData.ts';
 import type {FootPose} from './onFoot.ts';
 import type {GroundSample} from './terrain.ts';
 import {supportedFootHeight} from './footSupport.ts';
+import {ContactVertices} from './contactVertices.ts';
 type Rig={sampleFootGround?:(x:number,z:number,referenceY:number)=>GroundSample|undefined;combatLocomotion?:number;walkStyle?:'tactical'|'kimodo';riderId?:string;root:T.Object3D;ground:T.Object3D;lean:T.Object3D;rider:T.Object3D;vehicle:T.Object3D;mountHeight:number;motionScale:number;bones:{o:T.Object3D;p:T.Vector3;q:T.Quaternion}[]};
 type Binding={bone:T.Object3D;offset:T.Quaternion;channel:number};
 type Leg={upper:T.Object3D;knee:T.Object3D;foot:T.Object3D;rest:T.Vector3;strideCenter:number;strideX:number;rotation:T.Quaternion;ankleRest:T.Quaternion;sole:T.Vector3[];length:number;upperLength:number;lowerLength:number};
@@ -142,11 +143,15 @@ async function measureStandingRig(h:Rig,yieldTask:()=>Promise<void>){
   count+=mesh.geometry.attributes.position.count;meshes.push(mesh);
  });
  if(unsupported)return;
- const vertices=new Float64Array(count*3),vertex=v();
+ const vertices=new Float64Array(count*3),vertex=v(),contacts=new ContactVertices();
  let minimum=Infinity,index=0,deadline=performance.now()+8;
  for(const mesh of meshes){
+  // This private bind pose stays fixed for the entire scan. Reuse the
+  // double-precision joint transforms without touching GPU bone textures.
+  // Custom vertex readers still see the loader's original skeleton state.
+  contacts.setMesh(mesh,false);
   for(let i=0;i<mesh.geometry.attributes.position.count;i++){
-   mesh.getVertexPosition(i,vertex).applyMatrix4(mesh.matrixWorld);
+   contacts.point(i,vertex);
    minimum=Math.min(minimum,vertex.y);
    vertex.toArray(vertices,index*3);index++;
    if(index%256===0&&performance.now()>=deadline){await yieldTask();deadline=performance.now()+8;}

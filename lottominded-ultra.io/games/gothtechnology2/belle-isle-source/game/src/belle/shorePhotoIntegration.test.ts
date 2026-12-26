@@ -36,6 +36,24 @@ test('photo-guided riprap retains real beach access and bridge envelopes',()=>{
  assert(approach.filter(s=>s.y<.65).length>=15,'partly submerged stones should break up the waterline');
  assert(approach.filter(s=>s.y>1.65).length>=15,'smaller dry stones should reach the turf');
  assert(plan.walls.length>0,'Detroit seawalls must remain');
+ // Probe the full bank below the arch along the surveyed shoreline.
+ // The panels close the edge of the flat lawn, never the open channel.
+ const panels=plan.walls.filter(p=>Math.hypot(p.x-110,p.z-196)<42);
+ let probes=0;
+ for(let i=1;i<map.shoreline.length;i++){
+  const [x,z]=map.shoreline[i-1],[u,v]=map.shoreline[i];
+  const steps=Math.ceil(Math.hypot(x-u,z-v)*5);
+  for(let j=0;j<=steps;j++){
+   const a=x+(u-x)*j/steps,b=z+(v-z)*j/steps;
+   if(!terrain.bridge(a,b).active)continue;
+   probes++;
+   assert(panels.some(p=>{
+    const dx=a-p.x,dz=b-p.z,c=Math.cos(p.heading),s=Math.sin(p.heading);
+    return Math.abs(dx*c-dz*s)<.01&&Math.abs(dx*s+dz*c)<=p.length/2;
+   }),'no missing seawall behind the Jefferson pier');
+  }
+ }
+ assert(probes>=130);
  const swatches=new Set(plan.stones.map(s=>s.color));
  assert(swatches.size>10,'avoid one uniform limestone gray');
  for(const stone of plan.stones){

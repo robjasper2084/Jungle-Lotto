@@ -34,7 +34,7 @@ test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
 });
 const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 async function compileClient(production){
- const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl,stageStartupModel} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
+ const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl,stageStartupModel,stageStartupBytes} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
  return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 }
 const [client,authoring]=await Promise.all([compileClient(true),compileClient(false)]);
@@ -200,4 +200,22 @@ test('a packed model parser failure is reported to the caller',async t=>{
  t.mock.method(globalThis,'fetch',async ()=>new Response(new Uint8Array([1,2,3,4])));
  const failure=Error('Malformed model');
  await assert.rejects(client.loadStartupModel({loadAsync(){assert.fail('Packed model cannot use a raw fallback');},parseAsync(){return Promise.reject(failure);}},'./belle/detroit-skyline.glb'),error=>error===failure);
+});
+
+test('tablet scenery starts each compressed transfer once and keeps the exact input bytes and query',async t=>{
+ const paths=['./belle/pavement.json','./belle/pavement.bin','./belle/nature/meadow.json','./belle/nature/gardens.json?v=oudolf-20261103'];
+ const requests=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  requests.push(url);
+  return new Response(gzipSync(Buffer.from(url)));
+ });
+ const take=paths.map(path=>client.stageStartupBytes(path,true));
+ const expected=paths.map(path=>path.replace(/(?=\?|$)/,'.gz'));
+ assert.deepEqual(requests,expected);
+ for(const [i,read] of take.entries())assert.equal(new TextDecoder().decode(await read()),expected[i]);
+ assert.deepEqual(requests,expected);
+ const lazy=client.stageStartupBytes(paths[0],false);
+ assert.deepEqual(requests,expected);
+ await lazy();
+ assert.deepEqual(requests,[...expected,expected[0]]);
 });

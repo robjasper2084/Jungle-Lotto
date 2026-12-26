@@ -1,9 +1,10 @@
-import {PCFShadowMap,type Camera,type DirectionalLight,type InstancedMesh,type MeshStandardMaterial,type Scene,type WebGLRenderer,type WebGLRenderTarget} from 'three';
+import {DepthFormat,PCFShadowMap,RedFormat,RGBAFormat,UnsignedByteType,type Camera,type DirectionalLight,type InstancedMesh,type MeshStandardMaterial,type Scene,type WebGLRenderer,type WebGLRenderTarget} from 'three';
 
 /** Reuse the exact depth contribution of the static maple batches when the
  * directional light and the selected instance transforms have not changed. */
 export function installMapleShadowReuse(
- renderer:WebGLRenderer,world:Scene,maples:readonly InstancedMesh[],enabled:()=>boolean,
+ renderer:WebGLRenderer,world:Scene,maples:readonly InstancedMesh[],reuseDepth:()=>boolean,
+ compactTabletColor?:()=>boolean,
 ){
  const shadowMap=renderer.shadowMap;
  const nativeRender=shadowMap.render;
@@ -11,9 +12,13 @@ export function installMapleShadowReuse(
  let source:WebGLRenderTarget|undefined,cache:WebGLRenderTarget|undefined,key:(number|string)[]|undefined;
  let sameViewCount=0,cacheReady=false,failed=false;
  let scratch:(number|string)[]=[],snapshots=new WeakMap<InstancedMesh,Float32Array>();
+ const discardCopy=()=>{
+  cache?.dispose();cache=undefined;cacheReady=false;
+ };
  const release=()=>{
-  cache?.dispose();cache=undefined;source=undefined;key=undefined;
-  sameViewCount=0;cacheReady=false;
+  source?.removeEventListener('dispose',release);
+  discardCopy();source=undefined;key=undefined;
+  sameViewCount=0;
   snapshots=new WeakMap();scratch.length=0;
  };
  renderer.domElement.addEventListener('webglcontextlost',release);
@@ -21,8 +26,37 @@ export function installMapleShadowReuse(
  shadowMap.render=function(lights,scene,camera){
   const native=()=>nativeRender.call(shadowMap,lights,scene,camera);
   const light=lights[0] as DirectionalLight|undefined;
-  if(scene!==world||failed||!enabled()||lights.length!==1||!light?.isDirectionalLight||
-     !shadowMap.enabled||shadowMap.type!==PCFShadowMap||renderer.xr.isPresenting||
+  if(scene!==world)return native();
+  if(!shadowMap.enabled||shadowMap.type!==PCFShadowMap){
+   if(source)release();
+   return native();
+  }
+  if(lights.length!==1||!light?.isDirectionalLight)return native();
+  if(source&&source!==light.shadow.map)release();
+  // r185 creates the target immediately before its first bind. Keep its
+  // exact depth texture, comparison/filter settings and PCF draw sequence.
+  // Only the unused RGBA8 attachment becomes R8, including in map.clone().
+  if(light.shadow.map===null&&compactTabletColor?.()&&!renderer.xr.isPresenting){
+   const bind=renderer.setRenderTarget;
+   renderer.setRenderTarget=function(target,face,level){
+    if(target&&target===light.shadow.map&&!target.samples&&target.textures.length===1&&
+       target.depthTexture?.format===DepthFormat&&!Array.isArray(target.texture)&&
+       target.texture.format===RGBAFormat&&target.texture.type===UnsignedByteType){
+     target.texture.format=RedFormat;
+    }
+    bind.call(this,target,face,level);
+   };
+   try{return native();}finally{renderer.setRenderTarget=bind;}
+  }
+  // The first bind can still compact the unused color channel when the
+  // device needs a single native depth target. Never retain a second
+  // target across a transition out of a cacheable quality mode.
+  if(!reuseDepth()){
+   if(source)release();
+   return native();
+  }
+  if(failed||
+     renderer.xr.isPresenting||
      renderer.capabilities.reversedDepthBuffer||renderer.localClippingEnabled||renderer.getRenderTarget()||
      (camera as Camera&{isArrayCamera?:boolean}).isArrayCamera) return native();
   const shadow=light.shadow,map=shadow.map as WebGLRenderTarget|null,depth=map?.depthTexture;
@@ -60,7 +94,10 @@ export function installMapleShadowReuse(
    }
    staticMeshes.add(mesh);
   }
-  if(!staticMeshes.size){sameViewCount=0;return native();}
+  if(!staticMeshes.size){
+   if(cache&&compactTabletColor?.())discardCopy();
+   sameViewCount=0;return native();
+  }
   let unchanged=source===map&&key?.length===next.length&&next.every((value,i)=>Object.is(value,key![i]));
   // Check active transforms even when a caller has not marked the attribute
   // dirty. Keep large instance buffers out of the per-refresh metadata key.
@@ -73,8 +110,14 @@ export function installMapleShadowReuse(
    }
   }
   if(!unchanged){
+   // A moving tablet no longer samples the previous maple depth copy.
+   // Give that allocation back before drawing the new view, keeping the
+   // primary PCF target and the full native caster pass intact.
+   if(cache&&compactTabletColor?.())discardCopy();
    if(source!==map){
-    cache?.dispose();cache=undefined;source=map;snapshots=new WeakMap();
+    // RenderTarget.setSize disposes in place. Never reuse a depth copy
+    // across a resize, even when the renderer keeps the same map object.
+    source=map;source.addEventListener('dispose',release);
    }
    for(const mesh of staticMeshes){
     const length=mesh.count*16,live=mesh.instanceMatrix.array as Float32Array;

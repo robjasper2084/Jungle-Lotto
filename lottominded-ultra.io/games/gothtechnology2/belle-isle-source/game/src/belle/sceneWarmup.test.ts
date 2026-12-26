@@ -406,6 +406,24 @@ test('tablet submission yields between bounded batches without losing hidden mes
  assert.equal(sun.parent,scene);assert.ok(meshes.every(m=>m.parent===scene));
 });
 
+test('tablet priming shares only repeated plain layouts on the same material',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),material=new MeshStandardMaterial();
+ const plain=new Mesh(new BoxGeometry(),material),repeat=new Mesh(new BoxGeometry(),material);
+ const hidden=new Mesh(new BoxGeometry(),material);hidden.geometry.deleteAttribute('normal');hidden.visible=false;
+ const pool=new InstancedMesh(new BoxGeometry(),material,1);
+ const other=new Mesh(new BoxGeometry(),material.clone());
+ const morph=plain.clone();morph.geometry=plain.geometry.clone();
+ morph.geometry.morphAttributes.position=[plain.geometry.attributes.position.clone()];
+ scene.add(plain,repeat,hidden,pool,other,morph,repeat.clone());
+ const draws:Object3D[]=[];
+ const gl={getExtension:()=>({}),isContextLost:()=>false,flush(){}};
+ const renderer={shadowMap:{enabled:true},getContext:()=>gl,compile(group:Group){group.traverse(o=>draws.push(o));}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{});
+ await warmup.primeIsland(true);
+ assert.deepEqual(draws.map(m=>m.uuid),[plain,hidden,pool,other,morph,scene.children[6]].map(m=>m.uuid));
+ assert.equal(scene.children.length,7);assert.equal(hidden.visible,false);
+});
+
 test('tablet verification moves past pending links but still checks every exact handle',async()=>{
  const scene=new Scene(),camera=new PerspectiveCamera();scene.add(new Mesh());
  const reflected:number[]=[],linked:number[]=[];

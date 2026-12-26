@@ -139,6 +139,18 @@ export function buildShoreStrata(map:ParkMap){
  return {positions,colors,uv,gardenEdge,indices,ranges,stones,sedges,stats:{edges,triangles:indices.length/3}};
 }
 
+// The bank is static. Ecology can query its full uploaded geometry even
+// when the current view restricts the draw range to a few shoreline cells.
+const joinedBanks=new WeakMap<T.Scene,{map:ParkMap;mesh:T.Mesh}>();
+export type ShoreStrataBuffers={positions:Float32Array;indices:Uint16Array|Uint32Array};
+export function shoreStrataBuffers(scene:T.Scene,map:ParkMap):ShoreStrataBuffers|undefined{
+ const bank=joinedBanks.get(scene);
+ if(!bank||bank.map!==map||bank.mesh.parent!==scene)return;
+ const geometry=bank.mesh.geometry;
+ const positions=geometry.getAttribute('position').array,indices=geometry.index?.array;
+ if(positions instanceof Float32Array&&(indices instanceof Uint16Array||indices instanceof Uint32Array))return {positions,indices};
+}
+
 export function addShoreStrata(scene:T.Scene,map:ParkMap,scree:T.Texture){
  const data=buildShoreStrata(map),geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
@@ -178,5 +190,6 @@ export function addShoreStrata(scene:T.Scene,map:ParkMap,scree:T.Texture){
  mesh.receiveShadow=true;
  limitGroundDrawRange(mesh,data.ranges);
  scene.add(mesh);
+ joinedBanks.set(scene,{map,mesh});
  return {stats:data.stats,stones:data.stones,sedges:data.sedges};
 }

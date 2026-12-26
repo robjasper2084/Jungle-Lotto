@@ -21,7 +21,7 @@ import {uploadInstancePrefix} from './instanceUpload.ts';
 import {trunkRootHeight,replacedByCherry,cherryTreeSite} from './treeGrounding.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {yieldStartupTask} from './startupWork.ts';
-import {loadStartupModel} from './startupAssets.ts';
+import {stageStartupModel} from './startupAssets.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {natureBudget,type Plant,type NaturePlan} from './naturePlan.ts';
 import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts';
@@ -34,11 +34,60 @@ const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
 export function setNaturePreviewReplacements(scene:T.Scene,sites?:ReadonlySet<string>){
  if(sites?.size)previewReplacementsByScene.set(scene,new Set(sites));else previewReplacementsByScene.delete(scene);
 }
-export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
+// One shot, like the packed GLBs. A failed early transfer retries at the
+// original load point. Never reuse a plan after addNature mutates its arrays.
+function stageNatureJson<A>(base:string,name:string,early:boolean){
+ const load=async():Promise<A>=>{
+  const response=await fetch(base+name);
+  if(!response.ok)throw Error('Nature asset '+name+': '+response.status);
+  return response.json();
+ };
+ let pending=early?load().catch(()=>undefined):undefined;
+ return async()=>{
+  const request=pending;pending=undefined;
+  return (await request)??load();
+ };
+}
+
+// Safari can fetch the next card while building the current tree pool. Keep
+// decoded images bounded and hand ownership to the scene in manifest order.
+function* treeCardRequests(entries:Entry[],textures:T.TextureLoader,base:string,appleTablet:boolean){
+ const pending:Promise<T.Texture>[]=[];
+ let next=0;
+ try{
+  for(const entry of entries){
+   while(next<entries.length&&pending.length<(appleTablet?2:1)){
+    const request=textures.loadAsync(base+entries[next++].card);
+    // A later card may reject before its turn. Await the original promise
+    // below so failures still surface at the corresponding manifest entry.
+    request.catch(()=>{});
+    pending.push(request);
+   }
+   yield {entry,takeImage:()=>pending.shift()!};
+  }
+ }finally{
+  for(const request of pending)void request.then(image=>image.dispose(),()=>{});
+ }
+}
+
+export function stageNatureModels(appleTablet:boolean){
+ const base='./belle/nature/';
+ return {
+  loadTrees:stageStartupModel(base+'seasonal-trees.glb',appleTablet&&!SUNSET_REFERENCE),
+  loadCherry:stageStartupModel(base+'cherry.glb?v=blossom-20261110',appleTablet),
+  loadManifest:stageNatureJson<Manifest>(base,'manifest.json',appleTablet),
+  loadPlacements:stageNatureJson<NaturePlan>(base,'placements.json',appleTablet)
+ };
+}
+
+export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,appleTablet=false,models=stageNatureModels(appleTablet)){
  const previewReplacementSites=previewReplacementsByScene.get(scene);previewReplacementsByScene.delete(scene);
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
- const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
- const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
+ // Overlap packed transfers with placement work. Consume and parse the
+ // originals in scene order, including the normal retry on transfer failure.
+ const {loadTrees,loadCherry,loadManifest,loadPlacements}=models;
+ const [manifest,plan]=await Promise.all([loadManifest(),loadPlacements()]);
+ if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
  // Created once; exact source positions and original encounter order remain.
  plan.trees=plan.trees.filter(keepOriginalTree);
  if(terrain){
@@ -79,7 +128,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  // Photo-textured trees are used on normal rides. The illustrated trees
  // belong to the opt-in sunset comparison.
  const referenceTrees=SUNSET_REFERENCE;
- const treeSource=referenceTrees?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
+ const treeSource=referenceTrees?new T.Group():(await loadTrees(loader)).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
  if(referenceTrees)for(const entry of manifest.trees)for(const low of [false,true]){
@@ -140,7 +189,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   }
   return placement;
  }
- for(const entry of manifest.trees){
+ for(const {entry,takeImage} of treeCardRequests(manifest.trees,textures,base,appleTablet)){
   const originalPlants=plan.trees.filter(p=>p.id===entry.id&&!replacedByCherry(p));
   const plants=originalPlants.filter(p=>!replacedInPreview(p));
   const trunk=treeSource.getObjectByName(entry.id+'__trunk') as T.Mesh;
@@ -167,7 +216,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   // Visual preview replacement retains every original tree collision record.
   for(const p of originalPlants)terrain?.flightSolids.add({x:p.x,z:p.z,bottom:p.y,top:p.y+Math.max(4,(entry.cardCenter?.[1]??8)*1.3*p.scale),radius:.28*p.scale,kind:'tree'});
   const size=entry.cardSize!,center=entry.cardCenter!,a=new T.PlaneGeometry(size,size),b=a.clone().rotateY(Math.PI/2),cards=mergeGeometries([a,b])!;a.dispose();b.dispose();cards.translate(center[0],center[1],center[2]);
-  const image=await textures.loadAsync(base+entry.card);image.colorSpace=T.SRGBColorSpace;
+  const image=await takeImage();image.colorSpace=T.SRGBColorSpace;
   const cardSeason=seasonalMaterial(new T.MeshBasicMaterial({map:image,alphaTest:.35,side:T.DoubleSide,toneMapped:true}),false,true,entry.id==='pine',month,false,true);cardSeason.material.alphaTest=.35;cardSeason.material.alphaToCoverage=true;seasons.push(cardSeason);
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
@@ -190,7 +239,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  // Source objects never enter the scene. Pool geometries are the only copies
  // retained; textures and materials stay shared between instances.
  for(const source of [treeSource,ground.scene])source.traverse(o=>{if((o as T.Mesh).isMesh)(o as T.Mesh).geometry.dispose();});
- const cherry=await loadStartupModel(loader,base+'cherry.glb?v=blossom-20261110');cherry.scene.name='Peacock Sundial flowering cherry';cherry.scene.position.set(cherryTreeSite.x,cherryTreeSite.y,cherryTreeSite.z);cherry.scene.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;const m=o.material as T.MeshStandardMaterial;if(/blossom|leaf/.test(m.name))m.side=T.DoubleSide;}});scene.add(cherry.scene);
+ const cherry=await loadCherry(loader);cherry.scene.name='Peacock Sundial flowering cherry';cherry.scene.position.set(cherryTreeSite.x,cherryTreeSite.y,cherryTreeSite.z);cherry.scene.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;const m=o.material as T.MeshStandardMaterial;if(/blossom|leaf/.test(m.name))m.side=T.DoubleSide;}});scene.add(cherry.scene);
  const calendar=document.createElement('label');calendar.textContent='Island season';const monthSelect=document.createElement('select');monthSelect.id='season-month';monthSelect.setAttribute('aria-label','Island season month');['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>monthSelect.add(new Option(name,String(i+1))));monthSelect.value=String(month.value);calendar.append(monthSelect);document.querySelector('#settings .settings-body')?.append(calendar);if(!calendar.isConnected)document.getElementById('settings')?.append(calendar);monthSelect.onchange=()=>{manualMonth=Number(monthSelect.value);month.value=manualMonth;localStorage.setItem('belle-season-month',String(manualMonth));lastX=Infinity;};
  const diagnostic=localPerformanceProbe();
  let quality:keyof typeof natureBudget='automatic',lastX=Infinity,lastZ=Infinity,splitDetail=false,lastMonth=-1;
@@ -287,7 +336,10 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
   if(!mapleReuseInstalled&&mapleCasters?.length){
-   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high');
+   // A duplicate 2048² depth + R8 target costs 20 MiB. On Apple tablet
+   // Ultra render the same casters directly into the primary PCF map.
+   const singleTarget=()=>appleTablet&&ultraDetail;
+   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high'&&!singleTarget(),singleTarget);
    mapleReuseInstalled=true;
   }
   const useCards=!xr&&(singleSample?!target?.samples:!target);

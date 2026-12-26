@@ -3,6 +3,7 @@ import placementData from './jeffersonEcologyPlacements.json' with {type:'json'}
 import type {JeffersonEcologyPlan} from './jeffersonEcologyPlan.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {addJeffersonFlora} from './jeffersonFlora.ts';
+export {primeJeffersonFlora} from './jeffersonFloraPreload.ts';
 import {addJeffersonFauna} from './jeffersonFauna.ts';
 import {installJeffersonShallows} from './jeffersonShallows.ts';
 import canalPlacementData from './canalEcologyPlacements.json' with {type:'json'};

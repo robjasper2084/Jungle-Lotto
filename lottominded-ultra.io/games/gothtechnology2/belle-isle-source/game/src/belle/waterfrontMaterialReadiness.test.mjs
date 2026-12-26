@@ -1,4 +1,4 @@
-import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedLandingSource,landingProjectionInputs,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -179,7 +179,9 @@ test('source conservation rejects changes to the world, staged foliage option, r
  for(const changed of [text.replace('roughness=.8','roughness=.7'),text.replace(addition,''),text.replace(addition,addition+addition),
   text.replace("from './waterfrontMaterialReadiness.ts'","from './unreviewed-readiness.ts'"),
   text.replace('.register(waterfrontMaterialReadiness)','.register(otherReadiness)'),text.replace('.register(waterfrontMaterialReadiness)',''),
-  text.replace('antialias===false);','antialias===true);')]){
+  text.replace('antialias===false,appleTablet,earlyTrees);','antialias===true,appleTablet,earlyTrees);'),
+  text.replace('antialias===false,appleTablet,earlyTrees);','antialias===false,!appleTablet,earlyTrees);'),
+  text.replace('antialias===false,appleTablet,earlyTrees);','antialias===false,appleTablet,undefined);')]){
   assert.notEqual(changed,text,'Negative control must actually mutate source');
   assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
  }
@@ -510,6 +512,55 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('MacArthur landing and tablet inputs recover exact parents for historical replay and reject mutations',async()=>{
+ const parents={
+  'src/belle/flightCollision.ts':'8b73c99b0b98a0af646eabe5141ff0fcca2799b3',
+  'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
+  'src/belle/sceneWarmup.ts':'55926eb626631fd7c6e4f14aa80805b9a0463ab2',
+  'src/belle/startupWork.ts':'9c07619b3cb2e2c869fe27ed5ede8145ec325033',
+  'src/belle/sunsetGarden.ts':'737dd58434e0671341aae7ccdab9d852fea011ad',
+  'src/belle/referenceIsland.ts':'b90fe8c86c872fb609e1b8c255211098c24509f1',
+  'src/belle/streetLightPlan.ts':'5831fc72b1aa39f1299c4801a065176ed01b7583',
+  'runtime/ride-core/src/terrain.ts':'3c3ad92de75211ad387efa7daffaeecd3b140bbd',
+  'runtime/ride-core/src/ridecore.ts':'c0c11708d54f1f6d1e58392f8ce27c91435c1a48',
+  'src/belle/world.ts':'cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',
+ };
+ assert.deepEqual(Object.keys(landingProjectionInputs).sort(),Object.keys(parents).sort());
+ for(const [file,parent] of Object.entries(parents)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw),pin=landingProjectionInputs[file];
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+  const prior=reviewedLandingSource(file,raw);
+  assert.equal(collisionSourceBlob(prior),parent);
+  assert.deepEqual(reviewedLandingSource(file,prior),prior);
+  assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,prior));
+  assert.deepEqual(raw,saved);
+  for(const offset of [0,...pin.edits.map(e=>e.offset),raw.length-1]){
+   const changed=Buffer.from(raw);changed[offset]^=1;
+   assert.deepEqual(reviewedLandingSource(file,changed),changed);
+   if(file==='src/belle/referenceIsland.ts'||file==='src/belle/streetLightPlan.ts'||file==='runtime/ride-core/src/terrain.ts'||file==='runtime/ride-core/src/ridecore.ts'){
+    assert.deepEqual(historicalCollisionSource(file,changed),changed);
+    assert.notEqual(collisionSourceBlob(changed),parent);
+   }else if(file==='src/belle/startupWork.ts'){
+    const unknown=historicalCollisionSource(file,changed);
+    assert.deepEqual(unknown,changed);
+    assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),'5659cf6b176d624275255bbb8fa1acd78032dd91');
+    assert.notEqual(collisionSourceBlob(unknown),'5659cf6b176d624275255bbb8fa1acd78032dd91');
+   }else if(file==='src/belle/sceneWarmup.ts'){
+    // Shader preparation isn't a collider. An unknown file must pass
+    // through byte-for-byte and fail the archived sampler's input pin.
+    const unknown=historicalCollisionSource(file,changed);
+    assert.deepEqual(unknown,changed);
+    assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+    assert.notEqual(collisionSourceBlob(unknown),'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+   }else if(file==='src/belle/world.ts'){
+    assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed world wildlife integration/);
+   }else if(file==='src/belle/sunsetGarden.ts'){
+    assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed integrated collision source/);
+   }else assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed wildlife source/);
+  }
+ }
+});
+
 test('the Safari release restores five exact parent files and rejects every changed edit',async()=>{
  const parents={
   'src/belle/flightCollision.ts':'6fbfbe5d86d92702f633183eb22c0dab09e63498',
@@ -520,7 +571,7 @@ test('the Safari release restores five exact parent files and rejects every chan
  };
  assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){
-  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const pin=safariProjectionInputs[file],raw=reviewedLandingSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const original=reviewedSafariSource(file,raw);
   assert.equal(collisionSourceBlob(original),parent,file);

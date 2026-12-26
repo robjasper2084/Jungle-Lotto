@@ -8,6 +8,7 @@ import {yieldStartupTask} from './startupWork.ts';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {segment,type ParkTerrain} from './terrain.ts';
+import {shoreStrataBuffers} from './shoreStrata.ts';
 import {applyCanalPlantSway,CANAL_PLANT_MAX_SWAY,canalBankReflection,canalSiltOptics,featherCanalShallows,installCanalBankFinish,mappedCanalEdges,syncCanalPlantSway} from './canalRealism.ts';
 
 type Budget={near:number;far:number};
@@ -198,7 +199,7 @@ function installPlantShader(material:T.Material,near:boolean,uniforms:PlantUnifo
  * planting clearances and reuses the existing bank and water materials. */
 export async function addCanalEcology(scene:T.Scene,terrain:ParkTerrain,plan:CanalEcologyPlan,options:{yieldStartup?:boolean;listenToSeason?:boolean;realism?:boolean}={}){
  if(plan.version!==1||plan.plants.length>720||plan.zones.length>3||plan.margins.length>36)throw Error('Invalid bounded canal ecology plan');
- const clearance=createCanalEcologyClearance(terrain.map,terrain),plants:CanalEcologyPlant[]=[],rejected:{index:number;reason:string}[]=[];
+ const clearance=createCanalEcologyClearance(terrain.map,terrain,shoreStrataBuffers(scene,terrain.map)),plants:CanalEcologyPlant[]=[],rejected:{index:number;reason:string}[]=[];
  for(let i=0;i<plan.plants.length;i++){
   const p=plan.plants[i],radius=plan.envelopes[p.species]*p.scale;
   if(!CANAL_FLORA_SPECIES.includes(p.species)||![p.x,p.y,p.z,p.scale,p.yaw,p.tint,radius].every(Number.isFinite)||p.scale<=0||p.scale>1.15||p.y!==1.05||p.tint<.5||p.tint>1.5||radius<=0)throw Error('Invalid canal plant '+i);

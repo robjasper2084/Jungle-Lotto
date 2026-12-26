@@ -50,17 +50,20 @@ export class RideCore {
     this.down={hop:actions.hop,reset:actions.reset,trick:actions.trick,dismount:!!actions.dismount,recover:!!actions.recover};
     const droppedSeconds=Math.max(0,seconds-.25);this.accumulator+=Math.min(seconds,.25);
     const events:RideEvent[]=[];let steps=0;
-    while(this.accumulator+1e-10>=STEP&&steps<30){
-      copyPose(this.current,this.previous);const crashed=this.controller.crashed;
-      this.controller.step(STEP,{...actions,...this.pending});
-      this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.capture();
-      // A blocked recovery may relocate to the last safe point across a barrier.
-      if(crashed&&!this.controller.crashed)copyPose(this.current,this.previous);
-      if(this.controller.tricks.event||this.controller.tricks.award)events.push({type:'trick',message:this.controller.tricks.event,points:this.controller.tricks.award});
-      if(this.controller.touchedDown)events.push({type:'landing',impact:this.controller.lastLandingImpact,quality:this.controller.lastLandingQuality});
-      if(!crashed&&this.controller.crashed)events.push({type:'crash',reason:this.controller.crashCause});
-      this.accumulator=Math.max(0,this.accumulator-STEP);steps++;
-    }
+    const release=this.accumulator+1e-10>=STEP?this.controller.terrain.beginRideFrame?.(this.current.x,this.current.z):undefined;
+    try{
+      while(this.accumulator+1e-10>=STEP&&steps<30){
+        copyPose(this.current,this.previous);const crashed=this.controller.crashed;
+        this.controller.step(STEP,{...actions,...this.pending});
+        this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.capture();
+        // A blocked recovery may relocate to the last safe point across a barrier.
+        if(crashed&&!this.controller.crashed)copyPose(this.current,this.previous);
+        if(this.controller.tricks.event||this.controller.tricks.award)events.push({type:'trick',message:this.controller.tricks.event,points:this.controller.tricks.award});
+        if(this.controller.touchedDown)events.push({type:'landing',impact:this.controller.lastLandingImpact,quality:this.controller.lastLandingQuality});
+        if(!crashed&&this.controller.crashed)events.push({type:'crash',reason:this.controller.crashCause});
+        this.accumulator=Math.max(0,this.accumulator-STEP);steps++;
+      }
+    }finally{release?.();}
     lerpPose(this.previous,this.current,this.accumulator/STEP,this.renderPose);
     return {pose:this.renderPose,events,steps,droppedSeconds};
   }

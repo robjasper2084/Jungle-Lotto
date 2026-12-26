@@ -34,6 +34,59 @@ async function model(red){
 const road={map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,
  land:()=>true,obstructed:()=>false,bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null};
 const vector=()=>new T.Vector3();
+test('traffic trunk checks the full parked sweep in bounded slices, including connecting rays',async t=>{
+ const base=await model(false),samples=[],reference=[];
+ let calls=reference,block=false;
+ const terrain={...road,obstructed(...p){calls.push(['point',...p]);return false;},
+  raycastObstacle(o,d,length,r){calls.push(['ray',o.x,o.y,o.z,d.x,d.y,d.z,length,r]);return block?length:null;}};
+ const a=new CadillacRide(base,terrain);
+ t.after(()=>a.dispose());
+ a.riding=true;
+ Object.assign(a.sim.pose,{speed:0,x:0,z:0,y:0,heading:0});
+ // Compare both scans on the same rig so fitting cannot change any sample.
+ reference.length=0;
+ assert.equal(a.toggleTrunk().accepted,true);
+ a.access.reset();
+ calls=samples;let slices=0;
+ for(;slices<12;slices++){
+  const start=calls.length;
+  const ready=a.updateTrafficTrunk(true);
+  assert.ok(calls.length-start<reference.length/4);
+  if(ready)break;
+  assert.equal(a.accessSnapshot().trunk.open,false);
+ }
+ assert.equal(slices,7);assert.deepEqual(samples,reference);
+ a.present(1/30,0,true);
+ assert.equal(a.updateTrafficTrunk(false),false);
+ block=true;
+ assert.equal(a.updateTrafficTrunk(false),false);
+ assert.equal(a.accessSnapshot().trunk.open,true);
+ assert.equal(a.accessSnapshot().reason,'blocked');
+ block=false;
+ for(let i=0;i<7;i++)assert.equal(a.updateTrafficTrunk(false),false);
+ assert.equal(a.updateTrafficTrunk(null),false);
+ assert.equal(a.updateTrafficTrunk(false),false);
+ a.sim.pose.speed=1;assert.equal(a.updateTrafficTrunk(false),false);
+ a.sim.pose.speed=0;for(let i=0;i<8;i++)a.updateTrafficTrunk(false);
+ assert.equal(a.accessSnapshot().trunk.open,false);
+});
+test('hidden traffic keeps chassis physics and restores the exact current suspension mesh',async t=>{
+ const source=await model(false);
+ const rides=[source,source.clone(true)].map(scene=>new CadillacRide(scene,road,undefined,'cadillac'));
+ t.after(()=>rides.forEach(ride=>ride.dispose()));
+ const panels=rides.map(r=>r.model.getObjectByName('PanelReveals').geometry);
+ const initial=panels[1].attributes.position.version;
+ for(let step=0;step<36;step++){
+  for(const [i,ride] of rides.entries()){
+   Object.assign(ride.sim.pose,{speed:7+step*.1,heading:step*.03,steering:.2*Math.sin(step),pitch:step*.0007});
+   ride.present(1/30,0,false,undefined,0,undefined,0,i===0||step===35);
+  }
+  assert.deepEqual(rides[1].body.matrix.elements,rides[0].body.matrix.elements);
+  if(step<35)assert.equal(panels[1].attributes.position.version,initial);
+ }
+ assert.ok(panels[0].attributes.position.version>initial+1);
+ for(const key of ['position','normal'])assert.deepEqual(panels[1].attributes[key].array,panels[0].attributes[key].array);
+});
 for(const red of [false,true]){
  const variant=red?'hydraulic-cadillac':'cadillac';
  test(variant+' leaves the source floor intact and releases the recessed floor on preview disposal',async()=>{

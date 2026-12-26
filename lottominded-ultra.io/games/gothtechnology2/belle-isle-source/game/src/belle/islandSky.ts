@@ -1,11 +1,13 @@
 import {REFERENCE_STYLE,SUNSET_REFERENCE} from './sunsetReferencePolicy.ts';
 import {LiveCloudMotion} from './liveCloudMotion.ts';
+import {cloudField} from './cloudField.ts';
 import {sampleLiveAtmosphere,type LiveAtmosphereProfile} from './liveAtmosphereProfile.ts';
 import {DetroitLiveClock,DetroitCloudObservations,cloudTransition} from './detroitLiveEarth.ts';
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
 import {DAY_HDR,takeTabletSky} from './tabletSky.ts';
+import {retainTabletDaylight} from './tabletDaylight.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,setDetroitRiverLighting} from './detroitRiverEnvironment.ts';
@@ -29,10 +31,7 @@ import {SharedSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
 
 // Lightweight cloud field remains available as an explicitly selected fallback.
 function cloudTexture(){
- const size=512,pixels=new Uint8Array(size*size*4);
- const hash=(x:number,y:number)=>{let n=Math.imul(x,374761393)^Math.imul(y,668265263);n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295;};
- const noise=(x:number,y:number,n:number)=>{let ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;u=u*u*(3-2*u);v=v*v*(3-2*v);const h=(a:number,b:number)=>hash((a+n)%n,(b+n)%n);return T.MathUtils.lerp(T.MathUtils.lerp(h(ix,iy),h(ix+1,iy),u),T.MathUtils.lerp(h(ix,iy+1),h(ix+1,iy+1),u),v);};
- for(let y=0;y<size;y++)for(let x=0;x<size;x++){let f=0,amp=.55;for(let o=0;o<5;o++){const n=8<<o;f+=noise(x/size*n,y/size*n,n)*amp;amp*=.5;}const i=(y*size+x)*4;pixels[i]=Math.round(f*255);pixels[i+1]=Math.round(noise(x/size*64,y/size*64,64)*255);pixels[i+2]=Math.round(noise(x/size*128,y/size*128,128)*255);pixels[i+3]=255;}
+ const {size,pixels}=cloudField();
  const texture=new T.DataTexture(pixels,size,size);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;return texture;
 }
 const fragment=`
@@ -157,7 +156,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const clearLiveCloud=()=>{cloudMotion.reset();liveCloud=undefined;liveCloudTarget=undefined;liveCloudTime=-Infinity;liveCloudMode=undefined;if(scene.userData.detroitLiveMonth!==undefined){delete scene.userData.detroitLiveMonth;getWorldWeather(scene)?.clearLiveObservation();}};
  const setLiveEarth=(enabled:boolean)=>{liveSelected=enabled&&liveAllowed;if(liveSelected)goldLight=false;else{liveWeather.cancel();clearLiveCloud();}};
  const liveStatus=()=>!liveAllowed?'Live Earth is disabled for the fixed reference review':liveSelected?(sharedEnvironment.active?'Room sky takes precedence':titlePreview?'Live Detroit sky begins when exploring':liveWeather.status(Date.now())+(getWorldWeather(scene)?'':' · full precipitation needs Live Earth reload')):'Cinematic time and weather';
- const dayProbe=scene.userData.dayProbe={islandDayHDR:{value:null as T.DataTexture|null},islandPhoto:{value:0}};
+ const dayProbe=scene.userData.dayProbe={islandDayHDR:{value:null as T.DataTexture|null},islandDayUpperHalf:{value:false},islandPhoto:{value:0}};
  const uniforms={...dayProbe,liveCloudOffset:{value:new T.Vector2()},cloudDetail:{value:null as T.Texture|null},cloudDetailReady:{value:0},volumeRadiance:skyRadiance.texture,volumeReady:skyRadiance.ready,startupRipples:{value:0},startupSunset:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},cloudColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDirection:{value:new T.Vector3()},moonDirection:{value:new T.Vector3()},liveLunar:{value:0},lunarIllumination:{value:1},meteorHead:{value:new T.Vector3()},meteorTail:{value:new T.Vector3()},meteorOpacity:{value:0},cloudNoise:{value:cloudTexture()},cloudTime:{value:0},coverage:{value:0},density:{value:0},stretch:{value:1},cloudScale:{value:1},overcast:{value:0},daylight:{value:1},night:{value:0}};
  const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,depthFunc:T.LessEqualDepth,vertexShader:'varying vec3 skyDirection;void main(){skyDirection=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:'uniform sampler2D cloudDetail;uniform float cloudDetailReady;\n'+riverSkyGL+livingSkyFragment(fragment).replace('gl_FragColor=vec4(max(color',dayClouds+'gl_FragColor=vec4(max(color')}));sky.material.toneMapped=true;sky.name='Belle Isle changing sky';sky.scale.setScalar(9000);sky.frustumCulled=false;sky.renderOrder=islandRenderOrder.sky;scene.add(sky);scene.background=null;
 
@@ -167,8 +166,15 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   status('Preparing sky reflections');const prepared=await takeTabletSky();
   const hdr=prepared?.hdr??await new HDRLoader().setDataType(T.HalfFloatType).loadAsync(DAY_HDR);
   let bounded:T.DataTexture|undefined,generator:T.PMREMGenerator|undefined;
-  try{bounded=prepared?.bounded??boundedSkyProbe(hdr);generator=new T.PMREMGenerator(renderer);scene.environment=generator.fromEquirectangular(bounded).texture;}
-  finally{generator?.dispose();bounded?.dispose();hdr.wrapS=T.RepeatWrapping;dayProbe.islandDayHDR.value=hdr;}
+  try{
+   bounded=prepared?.bounded??boundedSkyProbe(hdr);generator=new T.PMREMGenerator(renderer);
+   scene.environment=generator.fromEquirectangular(bounded).texture;
+   dayProbe.islandDayUpperHalf.value=retainTabletDaylight(hdr,scene.userData.compactSkyPanorama===true);
+  }
+  finally{
+   generator?.dispose();bounded?.dispose();hdr.wrapS=T.RepeatWrapping;
+   dayProbe.islandDayHDR.value=hdr;
+  }
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;
  const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value);

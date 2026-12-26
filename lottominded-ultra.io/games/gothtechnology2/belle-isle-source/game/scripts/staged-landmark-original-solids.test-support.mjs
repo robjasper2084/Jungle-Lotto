@@ -18,9 +18,22 @@ function projectPath(url) {
   return file.split(sep).join('/');
 }
 
+// The four returns changed only six Jefferson plant heights. Require the
+// exact new file, then recover the original data for the archived walk.
+const placements='public/belle/nature/placements.json';
+function originalPlants(bytes) {
+  assert.equal(collisionSourceBlob(bytes),'7ab3584d98647f118d2e967ee096577a24448abf');
+  const plan=JSON.parse(bytes);
+  plan.trees[4076].y=5.304;
+  for(const [i,y] of [4.618,5.504,5.669,5.109,5.322].entries())plan.ground[7084+i].y=y;
+  return Buffer.from(JSON.stringify(plan));
+}
+
 async function loadHistoricalTerrain() {
+  const plants=originalPlants(readFileSync(new URL(placements,game)));
   for (const file of ['public/belle/map.json','public/belle/nature/manifest.json','public/belle/nature/placements.json']) {
-    assert.equal(collisionSourceBlob(readFileSync(new URL(file, game))), historicalReplayInputs[file], 'Historical replay data '+file);
+    const bytes=file===placements?plants:readFileSync(new URL(file, game));
+    assert.equal(collisionSourceBlob(bytes), historicalReplayInputs[file], 'Historical replay data '+file);
   }
   // Only imports in this fixture's module graph carry the query. Production
   // modules and other tests continue to load their normal on-disk source.
@@ -40,6 +53,13 @@ async function loadHistoricalTerrain() {
       assert(pin, 'Missing historical replay source pin for '+file);
       const source = historicalCollisionSource(file, readFileSync(new URL(url)));
       assert.equal(collisionSourceBlob(source), pin, 'Historical replay source '+file);
+      if(file==='scripts/staged-landmark-terrain.test-support.mjs'){
+        // Supply the pinned historical bytes only to this verified module.
+        const read="await json('../"+placements+"')";
+        const parts=source.toString().split(read);
+        assert.equal(parts.length,2,'Expected one placement read in original terrain');
+        return {...loaded,source:parts.join('JSON.parse('+JSON.stringify(plants.toString())+')')};
+      }
       return {...loaded, source};
     },
   });

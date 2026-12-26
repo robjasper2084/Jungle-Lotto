@@ -1,4 +1,4 @@
-import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {Color,DynamicDrawUsage,Group,Mesh,type Material,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
@@ -264,7 +264,27 @@ export class SceneWarmup {
   if(!this.renderer.compile||!this.renderer.shadowMap?.enabled||!gl||gl.isContextLost()||!gl.getExtension('KHR_parallel_shader_compile'))return;
   if(tablet){
    const meshes:Object3D[]=[];
-   this.scene.traverse(object=>{if('material' in object)meshes.push(object);});
+   // Repeated static meshes share a compiled program by material and
+   // vertex layout. Deduplicate only the speculative submission. The later
+   // verification and draw passes still visit every required object.
+   const previous=new Map<Material,number>();
+   this.scene.traverse(object=>{
+    if(!('material' in object))return;
+    if(object instanceof Mesh&&object.constructor===Mesh&&!Array.isArray(object.material)&&
+       !Object.keys(object.geometry.morphAttributes).length){
+     const {position,normal,tangent,color,uv}=object.geometry.attributes;
+     const layout=Number(!!position)+2*Number(!!normal)+4*Number(!!tangent)+
+      8*Number(color?.itemSize===4)+16*Number(!!uv)+32*Number(!!color);
+     if(previous.get(object.material)===layout)return;
+     previous.set(object.material,layout);
+    }else{
+     // Preserve ordering across arrays, skinning, instancing and morphs.
+     const material=object.material as Material|Material[];
+     if(Array.isArray(material))for(const m of material)previous.delete(m);
+     else previous.delete(material);
+    }
+    meshes.push(object);
+   });
    const prime:TabletPrime={epoch:preparationEpoch(this.renderer),handles:new Set()};
    this.prime=prime;
    return submitTabletBatches(this.renderer,meshes,this.camera,this.scene,prime);
@@ -276,13 +296,14 @@ export class SceneWarmup {
   this.prime?.prefetch?.();
   await yieldStartupTask();
  }
- prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet){
+ prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet,uploads:'eager'|'covered-draws'='eager'){
   if(signal?.aborted)return Promise.reject(cancelled(signal));
   const epoch=preparationEpoch(this.renderer);
   if(epoch.aborted)return Promise.reject(epoch.reason);
   if(this.epoch!==epoch){this.completed.clear();this.epoch=epoch;}
   const mappedShadows=this.renderer.shadowMap?.enabled!==false;
-  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
+  const drawUploads=tablet&&!model&&uploads==='covered-draws';
+  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact')+(drawUploads?'-draws':'');
   if(this.completed.has(key))return Promise.resolve();
   const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
   const cancel=new AbortController(),abort=()=>cancel.abort(signal?.reason);
@@ -328,12 +349,15 @@ export class SceneWarmup {
     // Paint the existing Preparing label before shader submission begins.
     await readyOrCancelled(this.paint(),cancel.signal);
     checkDeadline();
-    // Upload material textures under the loading lock, not in the first ridden frame.
-    // A Guide trip can immediately expose a previously hidden island sector.
-    // Upload its textures here while still compiling only the active shader set.
-    stage='uploading scene textures';
-    await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);
-    checkDeadline();
+    // Tablet Ultra land starts draw the actual bridge, landing and spawn views
+    // under cover. Let Three upload the maps those passes use. A whole-scene
+    // traversal also allocates every hidden sector, race and underwater map
+    // while both sets of shader programs are linking. Keep all bindings intact.
+    if(!drawUploads){
+     stage='uploading scene textures';
+     await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);
+     checkDeadline();
+    }
     // Smooth has no shadow-map pass. A later prepare in a mapped mode
     // gets a distinct cache entry and still warms both lighting variants.
     const varyingShadow=shadows.some(({light})=>!light.userData.fixedShadowLayout);

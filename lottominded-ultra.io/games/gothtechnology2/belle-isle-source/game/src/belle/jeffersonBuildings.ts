@@ -117,6 +117,9 @@ function makePalette(){return{
  glass:material('Jefferson recessed glazing',0x44616b,.29,.28),iron:material('Jefferson ironwork',0x1c292a,.68,.35),
 };}
 class Parts{
+ // Repeated window frames, reveals and trim have the same dimensions and
+ // orientation. Keep this CPU template private to one facade until merging.
+ private readonly boxes=new Map<string,T.BufferGeometry>();
  groups=new Map<T.Material,T.BufferGeometry[]>();
  footprintTriangles:Point[][]=[];clipMaterials:Set<T.Material>;
  constructor(source:SourceBuilding,palette:Palette){
@@ -156,18 +159,42 @@ class Parts{
   if(g.index){const previous=g;g=g.toNonIndexed();previous.dispose();}
   const p=g.getAttribute('position');if(!g.getAttribute('normal'))g.computeVertexNormals();
   if(!g.getAttribute('uv'))g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(p.count*2),2));
-  const c=new Float32Array(p.count*3),col=color??new T.Color(1,1,1);for(let i=0;i<p.count;i++)c.set([col.r,col.g,col.b],i*3);
+  const c=new Float32Array(p.count*3);
+  if(color)for(let i=0;i<c.length;i+=3){c[i]=color.r;c[i+1]=color.g;c[i+2]=color.b;}
+  else c.fill(1);
   g.setAttribute('color',new T.BufferAttribute(c,3));
   const group=this.groups.get(m)??[];group.push(g);this.groups.set(m,group);
  }
  box(x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,m:T.Material,color?:T.Color,clip=false){
-  if(Math.min(w,h,d)<=0)return;const g=new T.BoxGeometry(w,h,d);g.rotateY(yaw);g.translate(x,y,z);this.add(g,m,color,clip);
+  if(Math.min(w,h,d)<=0)return;
+  if(clip||this.clipMaterials.has(m)){
+   const g=new T.BoxGeometry(w,h,d);g.rotateY(yaw);g.translate(x,y,z);this.add(g,m,color,clip);return;
+  }
+  const key=w+'|'+h+'|'+d+'|'+(Object.is(yaw,-0)?'-0':yaw);
+  let template=this.boxes.get(key);
+  if(!template){
+   const box=new T.BoxGeometry(w,h,d);
+   box.rotateY(yaw);
+   template=box.toNonIndexed();box.dispose();
+   // Translation applies the identity normal matrix and normalizes it once.
+   template.getAttribute('normal').applyNormalMatrix(new T.Matrix3());
+   this.boxes.set(key,template);
+  }
+  // Preserve the Float32 rounding boundary between rotation and translation.
+  const geometry=new T.BufferGeometry();
+  const position=template.getAttribute('position').clone();
+  position.applyMatrix4(new T.Matrix4().makeTranslation(x,y,z));
+  geometry.setAttribute('position',position);
+  for(const attribute of ['normal','uv'])geometry.setAttribute(attribute,template.getAttribute(attribute));
+  this.add(geometry,m,color);
  }
  plane(x:number,y:number,z:number,w:number,h:number,yaw:number,m:T.Material,color?:T.Color){
   const g=new T.PlaneGeometry(w,h);const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w,uv.getY(i)*h);
   g.rotateY(yaw);g.translate(x,y,z);this.add(g,m,color);
  }
  finish(root:T.Group,name:string){
+  for(const box of this.boxes.values())box.dispose();
+  this.boxes.clear();
   let triangles=0;
   for(const [m,parts]of this.groups){const g=mergeGeometries(parts);if(!g)throw Error('Jefferson geometry batch failed');for(const p of parts)p.dispose();g.computeBoundingBox();g.computeBoundingSphere();
    const mesh=new T.Mesh(g,m);mesh.name=name+' · '+m.name;mesh.castShadow=true;mesh.receiveShadow=true;mesh.updateMatrix();mesh.matrixAutoUpdate=false;root.add(mesh);triangles+=g.getAttribute('position').count/3;
@@ -440,15 +467,64 @@ export function registerJeffersonBuildingSolids(terrain:ParkTerrain,plans:readon
   }
  }return added;
 }
-export function addJeffersonBuildings(scene:T.Object3D,terrain:ParkTerrain,photoWalls?:ReadonlyMap<string,T.MeshStandardMaterial>){
+function buildFront(near:T.Group,p:JeffersonBuildingPlan,pal:Palette,zones:WellsHeightZones|undefined,photoWall?:T.MeshStandardMaterial){
+ const parts=new Parts(p.source,pal);
+ detailedFacade(parts,p,pal,zones,photoWall);
+ if(zones)parts.setFootprint(zones.main.source);
+ frontDetails(parts,zones?.main??p,pal);
+ return parts.finish(near,p.profile.name);
+}
+
+// Only geometry crosses the worker boundary. Use the real live photo material,
+// shadow policy and building plan at the original attachment point.
+const channels=['position','normal','color','uv'] as const;
+type FrontPart={finish:keyof Palette|'photo';attributes:Float32Array[]};
+export type JeffersonFront={plan:string;parts:FrontPart[]};
+export function buildFrontBuffers(plans:JeffersonBuildingPlan[]):JeffersonFront[]{
+ const pal=makePalette(),photo=new T.MeshStandardMaterial();
+ const finishes=new Map<T.Material,FrontPart['finish']>();
+ for(const key of Object.keys(pal) as (keyof Palette)[])finishes.set(pal[key],key);
+ finishes.set(photo,'photo');
+ return plans.map(p=>{
+  const near=new T.Group();
+  buildFront(near,p,pal,wellsHeightZones(p),photo);
+  const parts=near.children.map(object=>{
+   const mesh=object as T.Mesh,finish=finishes.get(mesh.material as T.Material);
+   if(!finish||mesh.geometry.index)throw Error('Unexpected Jefferson geometry');
+   const attributes=channels.map(key=>{
+    const attr=mesh.geometry.getAttribute(key);
+    if(!(attr.array instanceof Float32Array)||attr.itemSize!==(key==='uv'?2:3)||attr.normalized)throw Error('Unexpected Jefferson attribute');
+    return attr.array;
+   });
+   return {finish,attributes};
+  });
+  return {plan:JSON.stringify(p),parts};
+ });
+}
+
+function installFront(near:T.Group,p:JeffersonBuildingPlan,pal:Palette,photo:T.MeshStandardMaterial,front:JeffersonFront){
+ let triangles=0;
+ for(const {finish,attributes} of front.parts){
+  const geometry=new T.BufferGeometry(),m=finish==='photo'?photo:pal[finish];
+  channels.forEach((key,i)=>geometry.setAttribute(key,new T.BufferAttribute(attributes[i],key==='uv'?2:3)));
+  geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  const mesh=new T.Mesh(geometry,m);mesh.name=p.profile.name+' · '+m.name;
+  mesh.castShadow=mesh.receiveShadow=true;mesh.updateMatrix();mesh.matrixAutoUpdate=false;
+  near.add(mesh);triangles+=geometry.getAttribute('position').count/3;
+ }
+ return triangles;
+}
+
+export function addJeffersonBuildings(scene:T.Object3D,terrain:ParkTerrain,photoWalls?:ReadonlyMap<string,T.MeshStandardMaterial>,fronts?:JeffersonFront[]){
  const plans=planJeffersonBuildings(terrain.map,(x,z)=>terrain.height(x,z)),pal=makePalette(),sites:{near:T.Group;far:T.Group;center:Point;range:number}[]=[];
  const stats={buildings:plans.length,photoFacades:0,triangles:0,meshes:0,distantTriangles:0,distantMeshes:0,additionalCollisionEnvelopes:registerJeffersonBuildingSolids(terrain,plans),heights:'Palms: documented overall height; other heights: photo/story model estimates',sourceIds:plans.map(p=>p.profile.id)};
  for(const p of plans){
   const root=new FixedSceneryGroup();root.name='Jefferson replica · '+p.profile.name;root.userData.jeffersonId=p.profile.id;root.userData.reference=p.profile.reference;
   const near=new T.Group(),far=new T.Group();near.name=p.profile.name+' · facade detail';far.name=p.profile.name+' · distant massing';near.userData.warmIslandShaders=true;far.userData.warmIslandShaders=true;root.add(near,far);
-  const zones=wellsHeightZones(p),parts=new Parts(p.source,pal),photoWall=photoWalls?.get(p.profile.id);detailedFacade(parts,p,pal,zones,photoWall);
-  if(zones)parts.setFootprint(zones.main.source);
-  frontDetails(parts,zones?.main??p,pal);stats.triangles+=parts.finish(near,p.profile.name);stats.meshes+=near.children.length;
+  const zones=wellsHeightZones(p),photoWall=photoWalls?.get(p.profile.id),front=fronts?.[sites.length];
+  stats.triangles+=front&&photoWall&&front.plan===JSON.stringify(p)
+   ?installFront(near,p,pal,photoWall,front):buildFront(near,p,pal,zones,photoWall);
+  stats.meshes+=near.children.length;
   if(photoWall&&near.children.some(child=>child instanceof T.Mesh&&child.material===photoWall))stats.photoFacades++;
   // A persistent, cheap silhouette retains mainland architecture from the
   // island. Only facade detail is distance-limited; the buildings never vanish.

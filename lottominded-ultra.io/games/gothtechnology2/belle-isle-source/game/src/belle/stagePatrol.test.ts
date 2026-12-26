@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {stagePatrolForView,queuePatrolDraw,takePatrolDraw} from './stagePatrol.ts';
+import {stagePatrolForView,queuePatrolDraw,queueRoadPatrolDraw,takePatrolDraw} from './stagePatrol.ts';
 import {prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 
@@ -39,3 +39,22 @@ for(const mode of ['covered','colour','full-colour'])for(const fail of [false,tr
   restored();assert.equal(takePatrolDraw(view),undefined);assert.equal(rendered,1);assert.equal(fences,fail?0:1);
  });
 }
+
+test('covered road paint shares its geometry and texture, restores the scene and never advances a car',()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),car=new T.Group();
+ const paint=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({map:new T.Texture()}));
+ paint.receiveShadow=true;car.add(paint);scene.add(car);car.position.set(10,4,12);camera.position.z=30;
+ const before=car.position.clone();
+ queueRoadPatrolDraw(camera,scene,paint);
+ const prepare=takePatrolDraw(camera)!;
+ assert.equal(takePatrolDraw(camera),undefined);
+ for(let i=0;i<2;i++){
+  const restore=prepare()!;
+  const sample=scene.children[1] as T.Mesh;
+  assert.notEqual(sample,paint);assert.equal(sample.material,paint.material);assert.equal(sample.geometry,paint.geometry);
+  assert.equal(sample.receiveShadow,true);assert.equal(sample.frustumCulled,false);
+  assert.equal(paint.parent,car);assert.deepEqual(before,car.position);
+  restore();
+  assert.deepEqual(scene.children,[car]);
+ }
+});

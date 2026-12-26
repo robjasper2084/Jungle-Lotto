@@ -1,31 +1,11 @@
 import * as T from 'three';
 import type {StreetPlan,StreetBox} from './streetPlan.ts';
-import {CURB_PROFILE} from './curbProfile.ts';
+import {buildStreetTiles,streetGeometry,type StreetTile} from './streetGeometry.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
-
-/** Index the stock templates by the exact position and normal bits. Preserve
- * the non-indexed triangle order and every discontinuity at a hard edge. */
-function streetTemplate(geometry:T.BufferGeometry,topOnly=false){
- const position=geometry.attributes.position,normal=geometry.attributes.normal;
- if(!(position instanceof T.BufferAttribute)||!(normal instanceof T.BufferAttribute))
-  throw Error('Street templates require packed vertex attributes');
- const bits=(attribute:T.BufferAttribute)=>new Uint32Array(attribute.array.buffer,attribute.array.byteOffset,attribute.array.length);
- const positionBits=bits(position),normalBits=bits(normal),vertices:number[]=[],indices:number[]=[];
- const seen=new Map<string,number>();
- for(let i=0;i<position.count;i++){
-  if(topOnly&&normal.getY(i)<.5)continue;
-  const j=i*3;
-  const key=[positionBits[j],positionBits[j+1],positionBits[j+2],normalBits[j],normalBits[j+1],normalBits[j+2]].join(',');
-  let index=seen.get(key);
-  if(index===undefined){index=vertices.length;seen.set(key,index);vertices.push(i);}
-  indices.push(index);
- }
- return {position,normal,vertices,indices};
-}
 
 // Build once from the offline plan. Group by material AND 256 m tile so the
 // renderer can discard distant detail without per-frame object traversal.
-export function addStreetDetails(scene:T.Scene,plan:StreetPlan){
+export function addStreetDetails(scene:T.Scene,plan:StreetPlan,prepared?:{tiles:StreetTile[];count:number}){
  const materials:Record<StreetBox['material'],T.MeshStandardMaterial>={
   white:new T.MeshStandardMaterial({color:0xd6d5c7,roughness:.94}),
   yellow:new T.MeshStandardMaterial({color:0xd4ab35,roughness:.93}),
@@ -50,31 +30,10 @@ export function addStreetDetails(scene:T.Scene,plan:StreetPlan){
   };
   material.customProgramCacheKey=()=>'street-antialiased-weather-v4';
  }
- const unit=new T.BoxGeometry(1,1,1).toNonIndexed();
- // Chamfer the upper edges rather than making curb runs look like sharp blocks.
- const section=new T.Shape();CURB_PROFILE.forEach(([x,y],i)=>i?section.lineTo(x,y):section.moveTo(x,y));section.closePath();
- const curbUnit=new T.ExtrudeGeometry(section,{depth:1,bevelEnabled:false,steps:1});curbUnit.translate(0,0,-.5);
- const solid=streetTemplate(unit),curb=streetTemplate(curbUnit),paint=streetTemplate(unit,true);
- const groups=new Map<string,{p:number[];n:number[];indices:number[];m:StreetBox['material']}>();
- for(const b of plan.boxes){
-  const {position:pos,normal:nor,vertices,indices}=b.h<.03?paint:b.material==='curb'&&b.h>.03?curb:solid;
-  const key=Math.floor(b.x/256)+','+Math.floor(b.z/256)+','+b.material;
-  if(!groups.has(key))groups.set(key,{p:[],n:[],indices:[],m:b.material});const g=groups.get(key)!,co=Math.cos(b.yaw),si=Math.sin(b.yaw);
-  const start=g.p.length/3;
-  for(const index of indices)g.indices.push(start+index);
-  for(const i of vertices){
-   const x=pos.getX(i)*b.w,y=pos.getY(i)*b.h,z=pos.getZ(i)*b.l,nx=nor.getX(i),nz=nor.getZ(i);
-   g.p.push(b.x+co*x+si*z,b.y+y+(b.grade||0)*z,b.z-si*x+co*z);const ny=nor.getY(i),normalZ=nz-(b.grade||0)*ny,normalLength=Math.hypot(nx,ny,normalZ);g.n.push((co*nx+si*normalZ)/normalLength,ny/normalLength,(-si*nx+co*normalZ)/normalLength);
-  }
- }
- unit.dispose();curbUnit.dispose();
  const tiles:{mesh:T.Mesh;x:number;z:number;material:StreetBox['material']}[]=[];
- for(const [key,b]of groups){
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(b.p,3));
-  geometry.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));
-  geometry.setIndex(b.indices);
-  geometry.computeBoundingSphere();
+ const groups=prepared?.tiles??buildStreetTiles(plan.boxes);
+ for(const b of groups){
+  const key=b.key,geometry=streetGeometry(b);
   const mesh=new T.Mesh(geometry,materials[b.m]);
   mesh.name='Street detail '+key;
   mesh.receiveShadow=true;
@@ -123,7 +82,7 @@ export function addStreetDetails(scene:T.Scene,plan:StreetPlan){
  const front=new T.Mesh(frontG,new T.MeshStandardMaterial({map:atlas,roughness:.8}));front.name='Belle Isle wayfinding · shared text atlas';scene.add(cacheStaticLocalTransform(front));
  const backG=new T.BufferGeometry();backG.setAttribute('position',new T.Float32BufferAttribute(backP,3));backG.setAttribute('normal',new T.Float32BufferAttribute(backN,3));scene.add(cacheStaticLocalTransform(new T.Mesh(backG,materials.metal)));
  const posts=new T.InstancedMesh(new T.BoxGeometry(1,1,1),materials.metal,poleMatrices.length);poleMatrices.forEach((m,i)=>posts.setMatrixAt(i,m));posts.computeBoundingSphere();scene.add(cacheStaticLocalTransform(posts));
- return {batches:groups.size+3,signs:plan.signs.length,boxes:plan.boxes.length,atlas:[canvas.width,canvas.height],
+ return {batches:groups.length+3,signs:plan.signs.length,boxes:prepared?.count??plan.boxes.length,atlas:[canvas.width,canvas.height],
   // The original tiles remain authoritative for visibility and raycasting.
   // Metal also belongs to the ordinary sign backs and instanced posts: leave
   // that mixed material on its native path so its draw ordering stays intact.

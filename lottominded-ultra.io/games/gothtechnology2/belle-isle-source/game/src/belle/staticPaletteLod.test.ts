@@ -34,6 +34,27 @@ function drawn(scene:T.Scene,palette:StaticPaletteBatch,sources:T.Mesh[]){
  return found.sort();
 }
 const levelPieces=(level:number)=>[`level-${level}-piece-0`,`level-${level}-piece-1`];
+test('adjacent pieces preserve independent visibility across reparenting and new camera passes',()=>{
+ const scene=new T.Scene(),branch=new T.Group(),hidden=new T.Group(),home=new T.Group();
+ const material=new T.MeshStandardMaterial(),geometry=new T.BoxGeometry();
+ const pieces=Array.from({length:6},(_,i)=>{const m=new T.Mesh(geometry,material);m.name=String(i);return m;});
+ scene.add(branch,hidden);branch.add(home);home.add(...pieces);hidden.visible=false;
+ const palette=new StaticPaletteBatch(pieces);
+ scene.add(palette.root);
+ const check=(names:string[],shadows=false)=>{
+  const original=pieces.map(p=>p.visible);palette.beginView(shadows);
+  assert.deepEqual(drawn(scene,palette,pieces),names);
+  palette.endView();assert.deepEqual(pieces.map(p=>p.visible),original);
+ };
+ pieces[1].visible=false;check(['0','2','3','4','5']);
+ hidden.add(pieces[2]);check(['0','3','4','5']);
+ branch.visible=false;check([]);
+ hidden.visible=true;check(['2']);
+ scene.remove(branch);branch.visible=true;check(['2']);
+ scene.add(branch);pieces[0].castShadow=true;pieces[4].castShadow=true;
+ check(['0','2','3','4','5'],true);
+ palette.dispose();geometry.dispose();material.dispose();
+});
 const renderer={extensions:{has:()=>true},xr:{isPresenting:false},shadowMap:{enabled:false,autoUpdate:false,needsUpdate:false}} as unknown as T.WebGLRenderer;
 function before(scene:T.Scene,camera:T.Camera){
  camera.updateMatrixWorld();Reflect.apply(scene.onBeforeRender,scene,[renderer,scene,camera,null]);

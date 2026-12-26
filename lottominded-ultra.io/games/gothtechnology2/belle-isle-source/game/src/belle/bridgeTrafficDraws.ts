@@ -16,7 +16,9 @@ export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclis
  collect(jetson,(mesh,name)=>mesh.name==='Jetson_Rotor_Blur'||mesh.name==='JetsonCanopyGlass'||mesh.name==='Dash_Dynamic_Surface'||/Carbon fiber 2x2 twill|Master_Standard_Industrial_Paint|06 \| Ivory seat upholstery|Pilot_Armor/i.test(name));
  // The Fleetwood's clearcoat uses a distinct physical shader. Prepare it
  // alongside its wheels before traffic reaches the bridge sightline.
- collect(cadillac,(_mesh,name)=>name==='Whitewall and tread'||name==='Fleetwood silver');
+ // The suspension refits PanelReveals with vertex colours. The traffic
+ // car can be hidden during both passes, then link this variant at X285.
+ collect(cadillac,(mesh,name)=>mesh.name==='PanelReveals'||name==='Whitewall and tread'||name==='Fleetwood silver');
  collect(unicyclist,(mesh)=>mesh.name==='DS_Hoodie_Woman_01_Hoodie_Surface_0');
  return meshes;
 }

@@ -5,7 +5,7 @@ import {skyRadiance} from './volumetricSky.ts';
 import {riverWaveGLSL,riverSwellSlopeGL} from './riverWaves.ts';
 import {prepareOptics} from './islandOptics.mjs';
 import {RIVER_BROAD_NORMALS,riverPhotoGlintGLSL} from './riverSurfaceDetail.ts';
-import {flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
+import {cutClockRiver,flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
 import type {ShipWake} from './riverTraffic.ts';
 import {scottLayout} from './fountainLayout.ts';
@@ -151,7 +151,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
   }
   return m;
  }
- const ring=riverFarRing(),farGeometry=new T.BufferGeometry();farGeometry.setAttribute('position',new T.Float32BufferAttribute(ring.positions,3));farGeometry.setAttribute('uv',new T.Float32BufferAttribute(ring.uv,2));farGeometry.setIndex(ring.indices);farGeometry.computeVertexNormals();
+ const farGeometry=new T.BufferGeometry();
  // Smooth mode keeps the same visible river geometry without GPU-heavy
  // multiscale normal/reflection shaders at low-end software render rates.
  // High/Automatic retain the original reactive surfaces and water effects.
@@ -161,15 +161,24 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  beachWater?.patchMaterial(farShader);beachWater?.patchMaterial(nearShader);
  const calmWater=new T.MeshBasicMaterial({color:0x355f6b,depthWrite:true});
  optics?.attach(calmWater,'calm');
- maskDistrictGround([farShader,nearShader,calmWater]);
+ const dryRows=maskDistrictGround([farShader,nearShader,calmWater],map);
  installWaterWeather(scene,farShader,'river');installWaterWeather(scene,nearShader,'river');installWaterWeather(scene,calmWater,'calm');
  const far:T.Mesh=new T.Mesh(farGeometry,farShader);far.name='Detroit River distant water';scene.add(far);
  const near:T.Mesh=new T.Mesh(new T.PlaneGeometry(RIVER_PATCH_SIZE,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,RIVER_PATCH_SEGMENTS).rotateX(-Math.PI/2),nearShader);near.name='Detroit River rolling waves';near.frustumCulled=false;scene.add(near);
- trimRiverWaveRows(near);
+ trimRiverWaveRows(near,dryRows);
  const waveIndex=near.geometry.getIndex()!,flatIndex=new T.BufferAttribute(flatRiverPatchIndex(),1);
  // Both river materials are opaque. The deck can reject covered river samples,
  // then the visible river depth can reject covered sky samples.
  near.renderOrder=far.renderOrder=islandRenderOrder.river;
+ const updateCut=cutClockRiver(near,far,map,dryRows);
+ // The shoreline builder already supplies the far sheet. Allocate an
+ // uncut fallback ring only if the map could not be clipped.
+ const ring=updateCut?undefined:riverFarRing();
+ if(ring){
+  farGeometry.setAttribute('position',new T.Float32BufferAttribute(ring.positions,3));
+  farGeometry.setAttribute('uv',new T.Float32BufferAttribute(ring.uv,2));
+  farGeometry.setIndex(ring.indices);farGeometry.computeVertexNormals();
+ }
  const lagoon=material('lagoon');const koiPond=map.waterSources?.find(w=>w.id===KOI_POND_ID);const isKoi=(w:ParkMap['water'][number])=>!!koiPond&&inside(1336,1149,w.points);const pond=material('lagoon');pond.transparent=true;pond.opacity=.42;pond.depthWrite=false;pond.color.set(0x75958a);pond.roughness=.18;
  installWaterWeather(scene,lagoon,'lagoon');installWaterWeather(scene,pond,'lagoon');
  for(const w of map.water){const koi=isKoi(w),mesh=new T.Mesh(polygon(w.points,1.05,w.holes),koi?pond:lagoon);mesh.name=koi?'Koi pond · clear surface':'Lagoon · '+w.name;scene.add(mesh);if(koi){const bed=new T.Mesh(polygon(w.points,.2,w.holes),new T.MeshStandardMaterial({color:0x685f47,roughness:.95}));bed.name='Koi pond gravel bed';scene.add(bed);}}
@@ -199,8 +208,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
    // the original interior grid to displace the surface.
    near.geometry.setIndex(lightweight?flatIndex:waveIndex);
    near.material=lightweight?calmWater:nearShader;
-   far.material=lightweight?calmWater:farShader;
-  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot(),presentation=riverRealism?getDetroitRiverPresentation(scene):undefined;if(riverRealism)updateDetroitRiverEnvironment(scene,weather);camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??presentation?.time??t,weather?.running??presentation?.running??true,weather?.reducedMotion??presentation?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);shallow.update(waterEye.x,waterEye.z,t);beachWater?.update(camera);
+   far.material=lightweight?calmWater:farShader;updateCut?.();
+  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot(),presentation=riverRealism?getDetroitRiverPresentation(scene):undefined;if(riverRealism)updateDetroitRiverEnvironment(scene,weather);camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??presentation?.time??t,weather?.running??presentation?.running??true,weather?.reducedMotion??presentation?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);updateCut?.();shallow.update(waterEye.x,waterEye.z,t);beachWater?.update(camera);
    if(active&&!terrain.land(active.x,active.z)){const level=waterLevel(map,active.x,active.z),power=active.rpm*Math.max(0,1-Math.max(0,active.y-level)/7);vehicle.value.set(active.x,active.z,power,level);if(power>.05&&t-lastRipple>.32){ripples.value[cursor].set(active.x,active.z,t,power);cursor=(cursor+1)%12;lastRipple=t;}}else vehicle.value.z=0;
    bottom?.update(waterEye,t);
    // Match the five-second lifetime in the shader, including on a clock reset.

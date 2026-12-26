@@ -277,6 +277,12 @@ function flowerClump(builder:PlantBuilder,species:'wild-bergamot'|'black-eyed-su
  }
 }
 
+export function jeffersonFloraMaterial(species:JeffersonFloraSpecies){
+ const material=new T.MeshStandardMaterial({name:'Jefferson native '+species,color:0xffffff,vertexColors:true,roughness:.91,metalness:0,side:T.DoubleSide});
+ material.userData.jeffersonEcologyAsset=true;material.userData.ecologySpecies=species;
+ return material;
+}
+
 export function createJeffersonFloraModel(species:JeffersonFloraSpecies,detail:JeffersonFloraDetail,compact=false):JeffersonFloraModel {
  const spec=JEFFERSON_FLORA_SPECS[species];
  if(!spec)throw new Error('Unknown Jefferson flora species: '+species);
@@ -292,8 +298,7 @@ export function createJeffersonFloraModel(species:JeffersonFloraSpecies,detail:J
   if(p.getY(i)<.15)basal=Math.max(basal,r);
  }
  const bounds={minY:box.min.y,maxY:box.max.y,heightMeters:box.max.y-box.min.y,radiusMeters:radius,basalRadiusMeters:basal};
- const material=new T.MeshStandardMaterial({name:'Jefferson native '+species,color:0xffffff,vertexColors:true,roughness:.91,metalness:0,side:T.DoubleSide});
- material.userData.jeffersonEcologyAsset=true;material.userData.ecologySpecies=species;
+ const material=jeffersonFloraMaterial(species);
  geometry.userData={...geometry.userData,ecologySpecies:species,ecologyDetail:detail,leafCount:builder.leafCount,flowerCount:builder.flowerCount,authoredGeometry:true,leafShape:spec.leafShape};
  return{species,detail,geometry,material,bounds,triangleCount:p.count/3,leafCount:builder.leafCount,flowerCount:builder.flowerCount};
 }

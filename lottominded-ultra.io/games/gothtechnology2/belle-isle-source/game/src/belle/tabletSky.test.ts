@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {boundedSkyProbe} from './skyProbe.ts';
+import {tabletSkyPixels} from './tabletSkyPixels.ts';
 import {primeTabletSky,restoreSky,takeTabletSky,DAY_HDR,type SkyPixels} from './tabletSky.ts';
 
 test('worker transfers unchanged day HDR and filtered half floats with identical sampling',async t=>{
@@ -23,6 +24,12 @@ test('worker transfers unchanged day HDR and filtered half floats with identical
   assert.deepEqual(actual.image,expected.image);
   for(const k of ['format','type','mapping','colorSpace','flipY','minFilter','magFilter','generateMipmaps','unpackAlignment','wrapS','wrapT'] as const)
    assert.equal(actual[k],expected[k],k);
+ }
+});
+test('unrecognized daylight encodings and damaged scanlines fall back to the standard loader',()=>{
+ const header='#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1024 +X 2048\n';
+ for(const data of ['','#?RADIANCE\n',header,header+'\x02\x02\x08\0\0',header+'\x02\x02\x08\0\x08abc']){
+  assert.equal(tabletSkyPixels(new TextEncoder().encode(data).buffer),undefined);
  }
 });
 test('tablet preload requests the same pinned or local HDR as the main loader',async t=>{

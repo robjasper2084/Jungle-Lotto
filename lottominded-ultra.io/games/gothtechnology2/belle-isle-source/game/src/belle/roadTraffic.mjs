@@ -110,15 +110,11 @@ export function streets(scene,map,terrain,city,street,junctions){
   };
   // The swept hinge clearance guard is the same one as in the playable car.
   // Open only after a complete parking maneuver, then close before merging.
-  const trunk=ride.accessSnapshot()?.trunk;
-  if(v.kind==='cadillac'&&v.mode==='parked'&&!v.trunkOpened&&time-(v.parkedAt??time)>.9){
-   if(ride.toggleTrunk().accepted)v.trunkOpened=true;
-  }
-  if(v.kind==='cadillac'&&v.mode==='predepart'&&trunk?.open){
-   if(ride.toggleTrunk().accepted)v.trunkOpened=false;
-  }
+  const request=v.mode==='parked'&&!v.trunkOpened&&time-(v.parkedAt??time)>.9?true:
+   v.mode==='predepart'?false:null;
+  if(ride.updateTrafficTrunk(request))v.trunkOpened=request;
   if(v.mode==='driving')v.trunkOpened=false;
-  ride.present(1/30,night,matchMedia('(prefers-reduced-motion: reduce)').matches);
+  ride.present(1/30,night,reducedMotion.matches,undefined,0,undefined,0,visible);
   const after=ride.accessSnapshot()?.trunk;
   v.trunkStowed=!after?.open&&(after?.progress??0)<.015;
  }

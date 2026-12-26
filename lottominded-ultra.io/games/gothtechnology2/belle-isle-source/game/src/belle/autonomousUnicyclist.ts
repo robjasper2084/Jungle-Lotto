@@ -1,10 +1,13 @@
 import {batchWheelDisplay} from './wheelDisplay.ts';
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {buildUnicycleGraph,createUnicycleExplorer} from './unicycleWayfinding.mjs';
 import {stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
 import {loadOwnedModelPair,releaseOwnedModel} from './unicyclistAssetPreparation.ts';
+import {stageUnicyclistModel} from './unicyclistTransfer.ts';
 
 const EUC_ASSET='./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb';
 const RIDER_ASSET='./exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb';
@@ -78,8 +81,16 @@ export class AutonomousUnicyclist{
   body.position.y=1.1;this.fallback.add(body);
   this.fallback.visible=false;this.group.add(this.fallback);
   this.scene.add(this.group);
+  // Outside the mid-distance range update() advances navigation only. A
+  // forced bridge preview, attachment or visible frame still walks the rig.
+  cacheIdleVehicleMatrices(this.group,this.scene);
   this.scene.userData.unicyclistTrafficActor=this.actor;
   worldUnicyclists.set(scene,this);
+ }
+ private transfers?:{wheel:ReturnType<typeof stageUnicyclistModel>;rider:ReturnType<typeof stageUnicyclistModel>};
+ stageTransfers(){
+  if(this.isDisposed||this.isLoading||this.isLoaded||this.loadError||this.transfers)return;
+  this.transfers={wheel:stageUnicyclistModel(EUC_ASSET),rider:stageUnicyclistModel(RIDER_ASSET)};
  }
  /** Decode the identical authored actor without starting its navigation. */
  async preload(){await this.prepare();return this.isLoaded&&!this.isDisposed?this.group:undefined;}
@@ -115,8 +126,12 @@ export class AutonomousUnicyclist{
   try{
    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-   const pair=await loadOwnedModelPair(()=>loader.loadAsync(EUC_ASSET),()=>loader.loadAsync(RIDER_ASSET),
-    model=>this.releaseModel(model.scene),()=>this.isDisposed);
+   const transfers=this.transfers;this.transfers=undefined;
+   const pair=transfers
+    ?await loadOwnedModelPair(()=>transfers.wheel(loader),()=>transfers.rider(loader),
+      model=>this.releaseModel(model.scene),()=>this.isDisposed)
+    :await loadOwnedModelPair(()=>loader.loadAsync(EUC_ASSET),()=>loader.loadAsync(RIDER_ASSET),
+      model=>this.releaseModel(model.scene),()=>this.isDisposed);
    if(!pair)return;
    const [asset,hoodie]=pair;
    owned.push(asset.scene,hoodie.scene);
@@ -138,6 +153,12 @@ export class AutonomousUnicyclist{
    if(this.isDisposed||wheel.parent!==this.group||rider.root.parent!==this.group)
     throw Error('Unicyclist attachment interrupted');
    batchWheelDisplay(wheel,this.group,asset.animations,true);
+   // This dedicated actor uses only the procedural joints in update(). Keep
+   // native skin and world updates, including all descendants of moving bones.
+   const moving=new Set([wheelPivot,rider.leftLeg,rider.rightLeg,rider.leftArm,rider.rightArm,rider.spine]);
+   for(const root of [wheel,hoodie.scene])root.traverse(object=>{
+    if(!moving.has(object))cacheStaticLocalTransform(object);
+   });
    this.group.userData.warmIslandShaders=true;
    this.isLoaded=true;
   }catch(error){

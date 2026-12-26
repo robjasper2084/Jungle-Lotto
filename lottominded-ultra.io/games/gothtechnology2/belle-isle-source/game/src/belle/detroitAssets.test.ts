@@ -245,7 +245,7 @@ function deferred<T>(){
  const promise=new Promise<T>((done,fail)=>{resolve=done;reject=fail;});
  return {promise,resolve,reject};
 }
-function districtPreparationFixture(t:TestContext,{holdDownloads=false,holdUrls=[] as readonly string[]}={}){
+function districtPreparationFixture(t:TestContext,{holdDownloads=false,holdUrls=[] as readonly string[],tabletLand=false}={}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),canvas=new EventTarget();
  camera.position.set(209.8698,8,369.5784);
  const requests:string[]=[],events:string[]=[],warnings:unknown[][]=[];
@@ -258,7 +258,7 @@ function districtPreparationFixture(t:TestContext,{holdDownloads=false,holdUrls=
  const preparation=new OwnedQueue();
  const fits=[{id:'fixture',x:209.8698,z:369.5784,yaw:0,w:12,h:8,d:10},
   ...JEFFERSON_BUILDING_SOURCE_AUDIT.map(({buildingId,fit})=>({id:buildingId,...fit}))];
- const terrain={height:()=>2,land:()=>true,obstructed:()=>false,map:{roads:[],areas:[]}} as unknown as ParkTerrain;
+ const terrain={height:()=>2,land:()=>true,obstructed:()=>false,map:{roads:[],areas:[],spawn:{x:0,z:0}}} as unknown as ParkTerrain;
  const proxy=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial());proxy.name='original proxy';scene.add(proxy);
  function model(url:string):GLTF{
   const source=new T.Group();source.name=url;sources.push(source);
@@ -292,10 +292,36 @@ function districtPreparationFixture(t:TestContext,{holdDownloads=false,holdUrls=
   initTexture(texture:T.Texture){assert.equal(inLane,1,'Every texture upload belongs to the shared preparation lane');events.push('texture:'+texture.name);},
   compile(){assert.equal(inLane,1,'Nested and outer program preparation use the same lane');events.push('compile');return new Set<T.Material>();},
  } as unknown as T.WebGLRenderer;
- const update=streamDetroitArt(scene,renderer,terrain,fits,()=>{proxy.visible=false;},new Map(),new Set(),()=>proxy.visible,preparation);
+ const update=streamDetroitArt(scene,renderer,terrain,fits,()=>{proxy.visible=false;},new Map(),new Set(),()=>proxy.visible,preparation,tabletLand);
  const resolve=(url:string)=>{const load=downloads.get(url);assert(load,'The existing load must be requested');const value=model(url);load.resolve(value);return value;};
  return {scene,camera,canvas,requests,events,warnings,downloads,textures,sources,preparation,proxy,update,resolve};
 }
+
+test('tablet land prepares distant facade maps on approach, retaining exact materials and the original visibility range',async t=>{
+ const f=districtPreparationFixture(t,{tabletLand:true});
+ await f.update.prepareAt(210,370,f.camera);
+ const uploads=()=>f.events.filter(e=>e.startsWith('texture:'+JEFFERSON_BUILDING_URL));
+ assert.equal(uploads().length,0);
+ assert.ok(f.events.includes('texture:'+models['street-at-sunset']+'#SunsetBlock1'));
+ assert.ok(f.events.some(e=>e.startsWith('texture:'+JEFFERSON_STREET_URL)));
+ const source=f.textures.find(tex=>tex.name===JEFFERSON_BUILDING_URL+'#JEF_detroit_38139');
+ assert.ok(source);
+ const shown=()=>{
+  let found=false;
+  f.scene.traverseVisible(o=>{if(o instanceof T.InstancedMesh&&o.material.map===source)found=true;});
+  return found;
+ };
+ // Assigned cell center (-840,360), 405 m visibility, 160 m prefetch.
+ assert.equal(shown(),false);
+ await f.update.prepareAt(-340,360,f.camera);
+ assert.deepEqual(uploads(),['texture:'+source.name]);assert.equal(shown(),false);
+ await f.update.prepareAt(-436,360,f.camera);
+ assert.equal(shown(),true);
+ await f.update.prepareAt(210,370,f.camera);
+ await f.update.prepareAt(-840,360,f.camera);
+ assert.equal(shown(),true);assert.equal(uploads().length,1);
+ assert.equal(f.warnings.length,0);
+});
 
 test('explicit district preparation waits for unresolved downloads and nested GPU work before publishing the warmup view',async t=>{
  const f=districtPreparationFixture(t,{holdDownloads:true});
@@ -376,6 +402,43 @@ test('a lost context rejects queued district GPU work without publishing stale a
  assert.equal(f.warnings.length,2);
  assert(f.warnings.every(args=>String(args[2]).includes('context lost')));
  assert.deepEqual(f.scene.children,[f.proxy]);
+});
+
+test('tablet bridge kits decode once without publishing or warming ahead of the strict view',async t=>{
+ const f=districtPreparationFixture(t,{tabletLand:true});
+ f.update.stageBridgeKits();f.update.stageBridgeKits();
+ await nextTask();
+ assert.deepEqual(f.requests,[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL]);
+ assert.equal(f.events.length,0);assert.deepEqual(f.scene.children,[f.proxy]);
+ await f.update.prepareAt(210,370,f.camera);
+ for(const url of [JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL])assert.equal(f.requests.filter(r=>r===url).length,1);
+ assert.equal(f.warnings.length,0);
+ assert.ok(f.events.some(e=>e.startsWith('texture:'+JEFFERSON_STREET_URL)));
+});
+test('Ultra approach packs are decoded once and only published by the real view',async t=>{
+ const f=districtPreparationFixture(t,{tabletLand:true});
+ f.update.stageBridgeKits(true);f.update.stageBridgeKits(true);
+ await nextTask();
+ const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL,models['detroit-scenery'],models['street-at-sunset']];
+ assert.deepEqual(f.requests,urls);assert.equal(f.events.length,0);assert.deepEqual(f.scene.children,[f.proxy]);
+ await f.update.prepareAt(210,370,f.camera);
+ for(const url of urls)assert.equal(f.requests.filter(r=>r===url).length,1);
+ assert.ok(f.events.includes('texture:'+models['street-at-sunset']+'#SunsetBlock1'));
+ assert.equal(f.warnings.length,0);
+});
+
+test('GPU loss releases both unclaimed kits and restored views use fresh assets',async t=>{
+ const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL];
+ const f=districtPreparationFixture(t,{tabletLand:true,holdUrls:urls});
+ f.update.stageBridgeKits();
+ const checks=urls.map(url=>watchDisposal(f.resolve(url).scene));
+ await nextTask();f.canvas.dispatchEvent(new Event('webglcontextlost'));
+ await nextTask();checks.forEach(check=>check());
+ assert.deepEqual(f.events,[]);assert.deepEqual(f.scene.children,[f.proxy]);
+ f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ f.update.stageBridgeKits();assert.deepEqual(f.requests,[...urls,...urls]);
+ for(const url of urls)f.resolve(url);
+ await nextTask();f.canvas.dispatchEvent(new Event('webglcontextlost'));
 });
 
 const flushPreparations=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};

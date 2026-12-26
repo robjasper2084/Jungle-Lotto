@@ -147,6 +147,17 @@ export class TreeCameraVisibility {
 
 const cameraViews=new WeakMap<T.Camera,TreeCameraVisibility>();
 
+// The least supported corner of the padded cell must be strictly inside
+// every plane. Any boundary or indeterminate result keeps the per-tree test.
+function fullyInside(frustum:T.Frustum,{min,max}:T.Box3){
+ for(let i=0;i<6;i++){
+  const {normal:n,constant}=frustum.planes[i];
+  const distance=n.x*(n.x<0?max.x:min.x)+n.y*(n.y<0?max.y:min.y)+n.z*(n.z<0?max.z:min.z)+constant;
+  if(!(distance>0))return false;
+ }
+ return true;
+}
+
 export class TreeInstanceVisibility {
  private readonly boundsCounts?:TreeBoundsCounts;
  private readonly parts:Part[];
@@ -166,7 +177,7 @@ export class TreeInstanceVisibility {
  private lastMargin=NaN;
  private lastRefined=false;
  private lastReversed=false;
- private farCells:{box:T.Box3;outside:boolean}[]=[];
+ private farCells:{box:T.Box3;outside:boolean;inside:boolean;count:number}[]=[];
  private farCellOf:Uint32Array|null=null;
  private rebuildFarCells(){
   this.lastMargin=NaN;
@@ -180,8 +191,9 @@ export class TreeInstanceVisibility {
    if(!Number.isFinite(r)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))continue;
    const key=Math.floor(x/128)+','+Math.floor(z/128);
    let id=ids.get(key);
-   if(id===undefined){id=this.farCells.length+1;ids.set(key,id);this.farCells.push({box:new T.Box3(),outside:false});}
+   if(id===undefined){id=this.farCells.length+1;ids.set(key,id);this.farCells.push({box:new T.Box3(),outside:false,inside:false,count:0});}
    cellOf[i]=id;
+   this.farCells[id-1].count++;
    const box=this.farCells[id-1].box;
    box.min.min(this.box.min.set(x-r,y-r,z-r));
    box.max.max(this.box.max.set(x+r,y+r,z+r));
@@ -400,8 +412,8 @@ export class TreeInstanceVisibility {
   // original conservative sphere policy stays in charge until it switches back.
   const refine=this.refineBounds&&this.parts.every(part=>part.mesh.geometry===part.geometry);
   // A cell encloses the original paired spheres, including wind and float32 padding.
-  // Only a wholly hidden cell bypasses the ordinary per-tree test. Source order
-  // and all instance streams follow the same compaction path as before.
+  // Reject hidden cells and accept dense cells wholly inside the view. Keep
+  // testing sparse and straddling cells individually. Compaction stays ordered.
   const cells=cull&&!shadow&&this.farCellOf;
   if(cells){
    if(this.lastMargin===cameraMargin&&this.lastRefined===refine&&this.lastReversed===camera.reversedDepth&&this.lastProjection.equals(view.projection)){
@@ -413,17 +425,22 @@ export class TreeInstanceVisibility {
   }else this.lastMargin=NaN;
   if(cells)for(const cell of this.farCells){
    cell.outside=!view.frustum.intersectsBox(this.box.copy(cell.box).expandByScalar(cameraMargin+.02));
+   cell.inside=!cell.outside&&cell.count>=4&&fullyInside(view.frustum,this.box);
   }
   let kept=0,shadowCount=0,dirtyStart=this.count,dirtyEnd=0;
   for(let i=0;i<this.count;i++){
-   if(cells&&cells[i]&&this.farCells[cells[i]-1].outside)continue;
-   const j=i*4,radius=this.bounds[j+3];
-   this.sphere.center.set(this.bounds[j],this.bounds[j+1],this.bounds[j+2]);this.sphere.radius=radius+cameraMargin;
-   if(cull&&Number.isFinite(radius)&&!this.intersects(view.frustum,i,cameraMargin,refine)){
-    this.sphere.radius=radius+(shadowView?.margin??0);
-    if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
-    if(this.colorCamera){this.shadowOnly[shadowCount++]=i;continue;}
-   }else this.colorCount=kept+1;
+   const cell=cells&&cells[i]?this.farCells[cells[i]-1]:undefined;
+   if(cell?.outside)continue;
+   if(cell?.inside)this.colorCount=kept+1;
+   else{
+    const j=i*4,radius=this.bounds[j+3];
+    this.sphere.center.set(this.bounds[j],this.bounds[j+1],this.bounds[j+2]);this.sphere.radius=radius+cameraMargin;
+    if(cull&&Number.isFinite(radius)&&!this.intersects(view.frustum,i,cameraMargin,refine)){
+     this.sphere.radius=radius+(shadowView?.margin??0);
+     if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
+     if(this.colorCamera){this.shadowOnly[shadowCount++]=i;continue;}
+    }else this.colorCount=kept+1;
+   }
    if(kept>=this.shown||this.indices[kept]!==i){
     dirtyStart=Math.min(dirtyStart,kept);dirtyEnd=kept+1;
    }

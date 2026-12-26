@@ -4,7 +4,42 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {addJeffersonBuildings} from './jeffersonBuildings.ts';
-import {PHOTO_WALLS,photoWallMaterial} from './jeffersonPhotoMaterials.ts';
+import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {PHOTO_WALLS,photoWallMaterial,loadJeffersonPhotoMaterials} from './jeffersonPhotoMaterials.ts';
+
+const mockRenderer={extensions:{has:()=>false}} as unknown as T.WebGLRenderer;
+test('Jefferson overlaps one facade at a time, preserving role order',async t=>{
+ let pending=0,peak=0;
+ t.mock.method(KTX2Loader.prototype,'loadAsync',async(url:string)=>{
+  peak=Math.max(peak,++pending);
+  const tex=new T.CompressedTexture([],512,512,T.RGB_S3TC_DXT1_Format);
+  tex.mipmaps.length=10;tex.name=url;
+  await new Promise(resolve=>setTimeout(resolve,url.includes('baseColor')?5:1));
+  --pending;return tex;
+ });
+ const walls=await loadJeffersonPhotoMaterials(mockRenderer,'ktx2');
+ assert.equal(peak,3);assert.equal(walls.size,PHOTO_WALLS.length);
+ for(const [key,id] of PHOTO_WALLS){
+  const m=walls.get(key)!;
+  assert.ok(m.map?.name.endsWith(id+'/baseColor.ktx2'));
+  assert.ok(m.normalMap?.name.endsWith(id+'/normal.ktx2'));
+  assert.ok(m.aoMap?.name.endsWith(id+'/orm.ktx2'));
+  assert.equal(m.aoMap,m.roughnessMap);assert.equal(m.aoMap,m.metalnessMap);
+ }
+});
+test('Jefferson disposes in-flight siblings before rejecting a broken facade',async t=>{
+ let started=0,disposed=0;
+ t.mock.method(KTX2Loader.prototype,'loadAsync',async(url:string)=>{
+  started++;
+  if(url.includes('normal'))throw Error('transcode failed');
+  await new Promise(resolve=>setTimeout(resolve,4));
+  const tex=new T.CompressedTexture([],512,512,T.RGB_S3TC_DXT1_Format);
+  tex.mipmaps.length=10;tex.addEventListener('dispose',()=>disposed++);
+  return tex;
+ });
+ await assert.rejects(loadJeffersonPhotoMaterials(mockRenderer,'ktx2'),/transcode failed/);
+ assert.equal(started,3);assert.equal(disposed,2);
+});
 
 const map=()=>JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 function collect(root:T.Object3D,photoWall?:T.Material,oldWallName?:string){

@@ -1,3 +1,5 @@
+import {cutLandingFlatLand} from '../game/src/belle/mainlandLanding.ts';
+import {approachRise} from '../game/src/belle/macArthurGrade.ts';
 // Local MacArthur island-landing repair for the generated pavement and dry-land assets.
 // The separate authored bridge deck already owns the span. Ground approach ways
 // share its OSM endpoints a fraction of a metre before the abutment, which used
@@ -7,45 +9,16 @@ export function islandLandingFrame(bridge){
  return {world:(s,w)=>[bridge.b[0]+ux*s+uz*w,bridge.b[1]+uz*s-ux*w],
   local:(x,z)=>{const dx=x-bridge.b[0],dz=z-bridge.b[1];return [dx*ux+dz*uz,dx*uz-dz*ux];},half:bridge.width/2};
 }
-const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 // Same local grade as ParkTerrain.height on the island side of the abutment.
 // Only seam vertices (well outside the Floral Clock hill) use this sampler.
-const apronHeight=(s,w)=>2+4*(1-smooth(Math.max(0,s)/110))*(1-smooth((Math.abs(w)-13)/25));
+const apronHeight=(s,w)=>2+approachRise(Math.max(0,s),w,true);
 function normal(frame,x,z){
  const height=(a,b)=>apronHeight(...frame.local(a,b)),step=.15;
  const dx=(height(x+step,z)-height(x-step,z))/(2*step),dz=(height(x,z+step)-height(x,z-step))/(2*step),n=Math.hypot(dx,1,dz);
  return [-dx/n,1/n,-dz/n];
 }
-function inside(point,ring){
- let yes=false;
- for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-  const a=ring[j],b=ring[i];
-  if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;
- }
- return yes;
-}
-function area(ring){return ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+p[0]*q[1]-q[0]*p[1];},0)/2;}
-function touchesFootprint(frame,a,b){
- const p=frame.local(...a),q=frame.local(...b);let low=0,high=1;
- for(const [i,min,max] of [[0,0,110],[1,-38,38]]){
-  const d=q[i]-p[i];
-  if(Math.abs(d)<1e-10){if(p[i]<min||p[i]>max)return false;continue;}
-  const t=(min-p[i])/d,u=(max-p[i])/d;
-  low=Math.max(low,Math.min(t,u));high=Math.min(high,Math.max(t,u));
-  if(low>high)return false;
- }
- return true;
-}
-/** The grade replaces, rather than sits above, the flat land in this footprint.
- * Refuse to cut a shore, pond or existing hole if the mapped landing changes. */
 export function cutIslandLandingFlatLand(map,dryLand){
- const frame=islandLandingFrame(map.bridge);
- const ring=[[0,-38],[110,-38],[110,38],[0,38],[0,-38]].map(p=>frame.world(...p));
- const owners=dryLand.map((p,i)=>({p,i})).filter(({p})=>ring.every(q=>inside(q,p[0])&&!p.slice(1).some(h=>inside(q,h)))&&
-  !p.some(r=>r.some((q,i)=>touchesFootprint(frame,q,r[(i+1)%r.length]))));
- if(owners.length!==1)throw Error('MacArthur island landing must occupy one uninterrupted dry-land polygon');
- const {p,i}=owners[0],hole=area(ring)*area(p[0])>0?ring.slice().reverse():ring;
- return dryLand.map((part,j)=>i===j?[...part,hole]:part);
+ return cutLandingFlatLand(map.bridge,dryLand,'island');
 }
 /** Correct only the measured ground-level caps at the island abutment.
  * Preserve all other packed vertex bits, triangle order, materials and ranges.
@@ -138,7 +111,7 @@ export function repairMainlandLandingPavement(map,meta,bytes){
  const bridge=map.bridge,ux=(bridge.b[0]-bridge.a[0])/bridge.length,uz=(bridge.b[1]-bridge.a[1])/bridge.length;
  const local=(x,z)=>[(x-bridge.a[0])*ux+(z-bridge.a[1])*uz,(x-bridge.a[0])*uz-(z-bridge.a[1])*ux];
  const world=(s,w)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w];
- const grade=(s,w)=>2+4*smooth((s+180)/180)*(1-smooth((Math.abs(w)-13)/25));
+ const grade=(s,w)=>2+approachRise(Math.max(0,-s),w,false);
  const normal=(x,z)=>{const h=(x,z)=>grade(...local(x,z)),step=.15,dx=(h(x+step,z)-h(x-step,z))/(2*step),dz=(h(x,z+step)-h(x,z-step))/(2*step),n=Math.hypot(dx,1,dz);return [-dx/n,1/n,-dz/n];};
  const groups=[],chunks=[],repairs=[];let offset=0,triangles=0;
  for(const part of meta.groups){
