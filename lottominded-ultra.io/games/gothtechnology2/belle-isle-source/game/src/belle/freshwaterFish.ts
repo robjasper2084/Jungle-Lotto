@@ -89,7 +89,7 @@ export function fishGeometry(art:FishArt,name:string,forward:'x'|'z'='x',length=
 export function fishMaterial(art:FishArt,sheet:0|1,clock:Clock,phase:'fishPhase'|'faunaPhase'|'slot'='slot'){
  const m=new T.MeshStandardMaterial({name:'Freshwater • animated flank',map:art.maps[sheet],
   side:T.DoubleSide,roughness:.39,metalness:.09,alphaTest:sheet===0 ? .36 : 0});
- m.customProgramCacheKey=()=>'freshwater-swim-v1-'+phase;
+ m.customProgramCacheKey=()=>'freshwater-swim-v2-'+phase;
  m.onBeforeCompile=shader=>{
   shader.uniforms.swimClock=clock;
   shader.vertexShader=`
@@ -102,15 +102,20 @@ export function fishMaterial(art:FishArt,sheet:0|1,clock:Clock,phase:'fishPhase'
   `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
    #include <beginnormal_vertex>
    flankUV=underFin;
-   float angle=swimClock*swimRate;
+   // Alternate active strokes with a coast without dropping a frame
+   // of the authored clip or putting the whole school in lockstep.
+   float offset=0.;
    #ifdef USE_INSTANCING
-    angle+=${phase==='slot'?'float(gl_InstanceID)*2.399963':phase};
+    offset=${phase==='slot'?'float(gl_InstanceID)*2.399963':phase};
    #endif
+   float pulse=swimClock*1.67+offset;
+   float angle=swimClock*swimRate+offset+.48*sin(pulse);
+   float power=.68+.32*smoothstep(-.9,.18,cos(pulse));
    float s=sin(angle),c=cos(angle);
-   objectNormal=normalize(objectNormal+turn0*s+turn1*c);
+   objectNormal=normalize(objectNormal+power*(turn0*s+turn1*c));
   `).replace('#include <begin_vertex>',`
    #include <begin_vertex>
-   transformed+=stroke0*s+stroke1*c+stroke2*(2.*s*c)+stroke3*(c*c-s*s);
+   transformed+=power*(stroke0*s+stroke1*c+stroke2*(2.*s*c)+stroke3*(c*c-s*s));
   `);
   shader.fragmentShader='varying vec3 flankUV;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>

@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## Boerboel and wildlife release candidate · December 25, 2026
+
+GPT-6 Codex isolated the animal changes from #469 at `04a3bdce504f49a932f74fef9cb640f747c30e47` on production base `64310cae5f55dfb55eab83e05fdd6347b6e062c3`. Vehicle, outing, photography and fishing changes remain separate.
+
+- The production copier originally missed both atlas files. The same Vite copy function now reproduced their 628,938 bytes exactly in a targeted packaging check. A simulated 503 on coats recovered on the second attempt. Both maps uploaded before play. The check repeated for a new renderer.
+- A blocked duck family used to slide backward. It now turns before moving. An overlay could advance animation time. The wildlife clock now discards paused time. Deer respond to the nearby visitor even with a distant dog active.
+- Strict entry and modified test type checks passed. The focused suite passed 164 cases. The subsequent 20-case waterfowl rerun includes one new copier regression, bringing the distinct total to 165. Maximum accumulated toe slide was 0.52 mm. The High rock route had no measured skin penetration over 860 sampled frames.
+- Chromium SwiftShader rendered the island and active companion at the lagoon in 1440×900 desktop and 1194×834 touch viewports with cached scenery. Both recovered from the injected error, held the bank flock during pause and resumed without a jump. The software renderer uses the existing quality policy and cannot qualify native Ultra.
+- Pending full Pages packaging and hosted checks, native frame and quality evidence and physical M1 iPad verification. No release clearance from emulated views.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.

@@ -1,3 +1,5 @@
+import {trackCompanion} from '../belle/wildlifeAwareness.ts';
+import {BoerboelExpression} from './boerboelExpression.ts';
 import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -16,13 +18,14 @@ export class DogView {
   root=new T.Group();model:T.Object3D;mixer:T.AnimationMixer;
   private ground=new T.Group();private actions:T.AnimationAction[];private weights=[1,0,0];
   private phase=0;private seated?:T.AnimationAction;private lying?:T.AnimationAction;
-  private accents:{node:T.Object3D;base:T.Quaternion;kind:string}[]=[];
+  private barkJaw?:{node:T.Object3D;base:T.Quaternion};
   private paddles:{node:T.Object3D;base:T.Quaternion;kind:string;side:number}[]=[];
   private supports:{mesh:T.SkinnedMesh;indices:number[];pad:number[]}[]=[];
   private supportPoint=new T.Vector3();private supportMatrix=new T.Matrix4();private groundInverse=new T.Matrix4();
   private hind:{sign:number;upper:T.Object3D;lower:T.Object3D;paw:T.Object3D}[]=[];
   private supportAge=1;private supportSit=-1;private supportLie=-1;private supportLift=0;
   private pawIK?:DogPawIK;
+  private expression:BoerboelExpression;
   private gallop?:BoerboelGallop;
   gait='idle';
   private footing?:DogFooting;
@@ -50,9 +53,24 @@ export class DogView {
   }
   constructor(asset:GLTF,coat:'fawn'|'chestnut'='fawn'){
     this.model=clone(asset.scene);this.root.name='Digital Static Boerboel companion';
+    trackCompanion(this.root);
     this.root.add(this.ground);this.ground.add(this.model);
-    this.model.traverse(o=>{const m=o as T.Mesh;if(m.isMesh){m.castShadow=m.receiveShadow=true;m.frustumCulled=false;if(coat==='chestnut'){const tint=(original:T.Material)=>{const material=original.clone() as T.MeshStandardMaterial;if(material.color)material.color.multiply(new T.Color('#cfa17c'));return material;};m.material=Array.isArray(m.material)?m.material.map(tint):tint(m.material);}}});
+    this.model.traverse(o=>{
+      const mesh=o as T.Mesh;if(!mesh.isMesh)return;
+      mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
+      if(coat==='chestnut'){
+        const tint=(original:T.Material)=>{
+          const material=original.clone() as T.MeshStandardMaterial;
+          material.onBeforeCompile=original.onBeforeCompile;
+          material.customProgramCacheKey=original.customProgramCacheKey;
+          if(material.color)material.color.multiply(new T.Color('#cfa17c'));
+          return material;
+        };
+        mesh.material=Array.isArray(mesh.material)?mesh.material.map(tint):tint(mesh.material);
+      }
+    });
     this.gallop=BoerboelGallop.create(this.model);
+    this.expression=new BoerboelExpression(this.model);
     this.mixer=new T.AnimationMixer(this.model);
     this.actions=['Dog_Idle','Dog_Trot','Dog_Run'].map(name=>{
       const clip=asset.animations.find(c=>c.name===name);if(!clip)throw new Error('Missing companion animation: '+name);
@@ -61,7 +79,8 @@ export class DogView {
     });
     this.mixer.update(0);
     for(const [name,key]of [['Dog_Sit','seated'],['Dog_Down','lying']] as const){const clip=asset.animations.find(c=>c.name===name);if(clip){const fixed=fitBoerboelClip(clip);fixed.tracks=fixed.tracks.filter(t=>!t.name.startsWith('tail.'));this[key]=this.mixer.clipAction(fixed).setEffectiveWeight(0).play();}}
-    for(const kind of ['head','jaw']){const node=this.model.getObjectByName(kind);if(node)this.accents.push({node,base:node.quaternion.clone(),kind});}
+    const jaw=this.model.getObjectByName('jaw');
+    if(jaw)this.barkJaw={node:jaw,base:jaw.quaternion.clone()};
     for(const kind of ['front_upper','front_lower','front_paw','hind_upper','hind_lower','hind_paw'])for(const side of [-1,1]){
       const node=this.model.getObjectByName(kind+(side<0?'_L':'_R'));if(node)this.paddles.push({node,base:node.quaternion.clone(),kind,side});
     }
@@ -90,8 +109,9 @@ export class DogView {
     this.gait=swim>.5?'swim':pose.waterMode==='wading'?'wade':(pose.clamberBlend??0)>.1?'clamber':lie>.5?'down':sit>.5?'sit':dog.speed<.15?'idle':dog.speed<3.2?'trot':'run';
     // Remove last frame's additive pose before the mixer (also when paused).
     this.pawIK?.restore();
+    this.expression.restore();
     this.gallop?.restore();
-    for(const accent of this.accents)accent.node.quaternion.copy(accent.base);
+    if(this.barkJaw)this.barkJaw.node.quaternion.copy(this.barkJaw.base);
     for(const limb of this.paddles)limb.node.quaternion.copy(limb.base);
     this.mixer.update(dt);
     // Water propulsion has a recovery fold followed by a backward power
@@ -104,16 +124,18 @@ export class DogView {
       const bend=limb.kind==='neck'?-.14:limb.kind.endsWith('upper')?.34+stroke*.52:limb.kind.endsWith('lower')?-.22-recovery*.55:.14+recovery*.24;
       limb.node.rotateX(bend*swim);
     }
-    for(const accent of this.accents){
-      accent.base.copy(accent.node.quaternion);
-      if(pose.excitement===undefined)continue;
-      if(accent.kind==='head')accent.node.rotateZ(pose.lookYaw??0);
-      if(accent.kind==='jaw'&&pose.barking)accent.node.rotateX(Math.max(0,Math.sin((1.3-pose.barking)*Math.PI*5))*.16);
-    }
+    this.applyBark(pose.barking);
     this.gallop?.apply(this.phase,this.actions[2].getEffectiveWeight()*(1-swim)*(1-(pose.clamberBlend??0)),
       run,this.root.rotation.y,dog.speed,dt,!!pose.reducedMotion,!!pose.barking);
+    this.expression.apply(pose,dt,this.phase,Math.max(swim,pose.clamberBlend??0),!!pose.reducedMotion);
     this.groundPose(sit,lie,dt,swim);
     this.pawIK?.update({speed:dog.speed,phase:this.phase,run,swim,sit,lie,reducedMotion:pose.reducedMotion??false,clamber:pose.clamberBlend??0});
+  }
+  private applyBark(barking=0){
+    if(!this.barkJaw)return;
+    const {node,base}=this.barkJaw;
+    base.copy(node.quaternion);
+    if(barking>0)node.rotateX(Math.max(0,Math.sin((1.3-barking)*Math.PI*5))*.16);
   }
   private gaitBlend(speed:number,dt:number){
     // Ease out of the last stride as the feet lock. A rapid transition
@@ -210,19 +232,16 @@ export class DogView {
     this.mixGaits(goals,blend,sit,lie,dog.speed,run,dt);
     this.gait=lie>.5?'down':sit>.5?'sit':dog.speed<.15?'idle':dog.speed<3.2?'trot':'run';
     // Remove last frame's additive pose before the mixer (also when paused).
+    this.expression.restore();
     this.gallop?.restore();
-    for(const accent of this.accents)accent.node.quaternion.copy(accent.base);
+    if(this.barkJaw)this.barkJaw.node.quaternion.copy(this.barkJaw.base);
     for(const limb of this.paddles)limb.node.quaternion.copy(limb.base);
     this.mixer.update(dt);
     for(const limb of this.paddles)limb.base.copy(limb.node.quaternion);
-    for(const accent of this.accents){
-      accent.base.copy(accent.node.quaternion);
-      if(pose.excitement===undefined)continue;
-      if(accent.kind==='head')accent.node.rotateZ(pose.lookYaw??0);
-      if(accent.kind==='jaw'&&pose.barking)accent.node.rotateX(Math.max(0,Math.sin((1.3-pose.barking)*Math.PI*5))*.16);
-    }
+    this.applyBark(pose.barking);
     this.gallop?.apply(this.phase,this.actions[2].getEffectiveWeight()*(1-this.paddling),
       run,this.root.rotation.y,dog.speed,dt,!!surface.reduced,!!pose.barking);
+    this.expression.apply(pose,dt,this.phase,this.paddling,!!surface.reduced);
     this.groundPose(sit,lie,dt,this.paddling);
     if(surface&&(surface.rock||this.paddling>.002)){
       this.footing??=new DogFooting(this.model);

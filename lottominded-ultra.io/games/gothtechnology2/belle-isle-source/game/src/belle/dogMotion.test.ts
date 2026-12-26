@@ -5,6 +5,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import type {DogCompanion} from '../detroit/companion.ts';
 import {DogView} from '../detroit/dog-view.ts';
+import {dogAttention} from '../detroit/boerboelExpression.ts';
 import {pawInStance,strideTravel} from '../detroit/dog-motion.ts';
 
 const bytes=readFileSync(new URL('../../public/exports/glb/DS_Boerboel_01/DS_Boerboel_Elmwood.glb',import.meta.url));
@@ -267,4 +268,52 @@ test('on either companion path the dog banks into turns and still honors pause, 
  assert(left[0]*right[0]<0&&Math.abs(left[1]-right[1])>.05);
  assert(right.every((v,i)=>Math.abs(v-preview[i])<1e-6));
  for(const live of [true,false])assert.equal(pose(1,live,true)[2],0);
+});
+
+test('grounded companion watches the handler on either side without winding up the neck or moving a paw',()=>{
+ for(const live of [true,false]){
+  const {view,dog,paws}=fixture(),surface=live?flat:undefined;
+  const head=view.model.getObjectByName('head')!,tail=view.model.getObjectByName('tail')!;
+  const tips=(view.model.getObjectByName('Boerboel_Body') as T.SkinnedMesh).morphTargetInfluences!;
+  const face=(x:number)=>{
+   Object.assign(dog,{lookYaw:dogAttention(dog,{x,z:1}),excitement:.7});
+   for(let i=0;i<40;i++)view.update(dog,1/60,surface);
+   view.root.updateMatrixWorld(true);
+   return new T.Vector3(0,1,0).transformDirection(head.matrixWorld).x;
+  };
+  assert(face(2)>.4);
+  // Compare at the same point of the idle clip, whose root breathes.
+  const control=fixture();
+  for(let i=0;i<80;i++)control.view.update(control.dog,1/60,surface);
+  control.view.root.updateMatrixWorld(true);
+  const planted=control.paws.map(p=>p.sole());
+  assert(face(-2)<-.4);
+  for(const [i,p] of paws.entries())assert(Math.abs(p.sole()-planted[i])<.001);
+  assert.equal(Math.abs(dogAttention(dog,{x:.0001,z:-1})),0);
+  const state=()=>[...head.quaternion.toArray(),...tail.quaternion.toArray(),...tips];
+  const still=state();
+  for(let i=0;i<80;i++)view.update(dog,0,surface);
+  assert.deepEqual(state(),still);
+  assert(face(2)>.4);
+  assert(Math.abs(tail.rotation.z-still[6])>.03);
+  Object.assign(dog,{reducedMotion:true});
+  view.update(dog,1/60,live?{...flat,reduced:true}:undefined);
+  assert.deepEqual(tips,[0,0]);
+ }
+});
+
+test('panting eases off after braking and relinquishes the jaw during a bark',()=>{
+ const {dog,view}=fixture(),jaw=view.model.getObjectByName('jaw')!;
+ const move=(speed:number,n:number)=>{
+  dog.speed=speed;
+  for(let i=0;i<n;i++)view.update(dog,1/60);
+  return jaw.rotation.x;
+ };
+ const neutral=move(0,50);
+ move(5,180);
+ assert(move(0,18)>neutral+.036);
+ Object.assign(dog,{barking:1.3});
+ assert(Math.abs(move(0,2)-neutral)<.005);
+ Object.assign(dog,{barking:0});
+ assert(Math.abs(move(0,840)-neutral)<.005);
 });

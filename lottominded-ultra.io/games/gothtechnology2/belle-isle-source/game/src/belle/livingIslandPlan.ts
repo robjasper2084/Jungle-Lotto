@@ -42,12 +42,22 @@ export function perchPose(site:{x:number;z:number;endX:number;endZ:number;phase:
 export function livingPose(site:LivingSite,time:number){
  const t=Math.max(0,Number.isFinite(time)?time:0)+site.phase;
  const bird=site.species==='cardinal'||site.species==='chickadee';
- const period=bird?13:22,cycle=((t%period)+period)%period;
- const flight=bird&&cycle<4?Math.sin(Math.PI*cycle/4)**2:0;
- const angle=site.phase+t*(bird?.18:.105)+.23*Math.sin(t*.38);
+ if(!bird){
+  // Each bound covers one segment of a foraging circuit. Hold x/z at
+  // contact, including the longer pause to listen after the third hop.
+  const rabbit=site.species==='cottontail',step=rabbit?.83:.56,group=step*3+(rabbit?1.26:.97);
+  const n=Math.floor(t/group),local=t-n*group,part=Math.min(2,Math.floor(local/step));
+  const u=Math.min(1,(local-part*step)/(step*.61)),arc=4*u*(1-u);
+  const at=n*3+part+u*u*(3-2*u),angle=site.phase+at*(rabbit?.186:.158);
+  const radius=site.radius*(.72+.13*Math.sin(at*.27+site.phase));
+  return {x:site.x+Math.cos(angle)*radius,z:site.z+Math.sin(angle)*radius,
+   yaw:-angle,up:(rabbit?.12:.063)*arc,flight:0,flap:arc*(1-2*u)};
+ }
+ const period=13,cycle=((t%period)+period)%period;
+ const flight=cycle<4?Math.sin(Math.PI*cycle/4)**2:0;
+ const angle=site.phase+t*.18+.23*Math.sin(t*.38);
  const radius=site.radius*(.65+.2*Math.sin(t*.42));
- const hop=bird?.035*Math.max(0,Math.sin(t*4))**8:
-  (site.species==='cottontail'?.12:.055)*Math.max(0,Math.sin(t*2.8))**6;
+ const hop=.035*Math.max(0,Math.sin(t*4))**8;
  return {x:site.x+Math.cos(angle)*radius,z:site.z+Math.sin(angle)*radius,
   yaw:-angle,up:flight*1.6+hop,flight,flap:flight*Math.sin(t*16)};
 }
