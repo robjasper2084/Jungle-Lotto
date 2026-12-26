@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {isStaticAtmosphereProgram,registerAtmosphereProgram,inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
+import {WorldAtmosphere} from './worldAtmosphere.ts';
 import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 
@@ -150,4 +152,71 @@ test('shadow and reflection draws cannot stage a packet or hide a changed tile',
  const changed=frame();
  assert.equal(changed.length,3);
  assert.deepEqual(frame()[0].matrix,changed.flatMap(d=>d.matrix));
+});
+
+test('static maple draws omit only complete trailing groups outside this colour camera',()=>{
+ const scene=new T.Scene(),garden=new T.Group(),grove=new T.Group();
+ garden.name='Sunset Point reference garden';grove.name='Reference full autumn maple canopies';
+ scene.add(garden);garden.add(grove);
+ const geometry=new T.PlaneGeometry(1,1);
+ const material=new T.MeshStandardMaterial({name:'Reference autumn leaves',side:T.DoubleSide});
+ const leaves=new T.InstancedMesh(geometry,material,7200);
+ leaves.name='Sunset Point maple leaves 0,0';leaves.castShadow=true;leaves.receiveShadow=true;
+ const matrix=new T.Matrix4();
+ for(let i=0;i<leaves.count;i++){
+  const x=i<2400?0:i<4800?30:60;
+  leaves.setMatrixAt(i,matrix.makeTranslation(x,0,-8));
+ }
+ grove.add(leaves);scene.updateMatrixWorld(true);
+ const camera=new T.PerspectiveCamera(60,1,.1,200);
+ let submitted=0,playing=true,offscreen=false,fail=false;
+ const mock={xr:{isPresenting:false},getRenderTarget:()=>offscreen?{}:null,
+  renderBufferDirect(){submitted=leaves.count;if(fail)throw Error('draw aborted');}};
+ const renderer=mock as unknown as T.WebGLRenderer;
+ const atmosphere=new WorldAtmosphere(scene,new T.Texture());
+ atmosphere.flush();
+ assert.notEqual(material.onBeforeCompile,T.Material.prototype.onBeforeCompile);
+ installGardenPackets(renderer,scene,()=>playing);
+ function draw(x=0){
+  camera.position.x=x;camera.updateMatrixWorld();submitted=0;
+  renderer.renderBufferDirect(camera,scene,geometry,material,leaves,null!);
+  assert.equal(leaves.count,7200);
+  return submitted;
+ }
+ assert.equal(draw(0),2400);
+ assert.equal(draw(30),4800);
+ assert.equal(draw(60),7200);
+ assert.equal(draw(90),0);
+ submitted=0;renderer.renderBufferDirect(camera,null!,geometry,material,leaves,null!);assert.equal(submitted,7200);
+ const compile=material.onBeforeCompile;
+ material.onBeforeCompile=()=>{};assert.equal(draw(),7200);material.onBeforeCompile=compile;
+ offscreen=true;assert.equal(draw(),7200);offscreen=false;
+ playing=false;assert.equal(draw(),7200);playing=true;
+ mock.xr.isPresenting=true;assert.equal(draw(),7200);mock.xr.isPresenting=false;
+ scene.overrideMaterial=material;assert.equal(draw(),7200);scene.overrideMaterial=null;
+ material.displacementMap=new T.Texture();assert.equal(draw(),7200);material.displacementMap=null;
+ leaves.position.x=-30;leaves.updateMatrixWorld(true);assert.equal(draw(),4800);
+ fail=true;assert.throws(()=>draw(),/draw aborted/);assert.equal(leaves.count,7200);fail=false;
+ leaves.setMatrixAt(7199,matrix.makeTranslation(30,0,-8));leaves.instanceMatrix.needsUpdate=true;
+ assert.equal(draw(),7200);
+ atmosphere.dispose();
+});
+
+test('the static atmosphere receipt never whitelists wind or unknown shader wrappers',()=>{
+ const owner={},material=new T.MeshStandardMaterial();
+ const native=material.onBeforeCompile;
+ material.onBeforeCompile=()=>{};
+ registerAtmosphereProgram(material,owner,true,native);
+ assert.equal(isStaticAtmosphereProgram(material.onBeforeCompile),false);
+ const wind=material.onBeforeCompile;
+ material.onBeforeCompile=()=>{};
+ registerAtmosphereProgram(material,owner,false,wind);
+ assert.equal(isStaticAtmosphereProgram(material.onBeforeCompile),false);
+ material.onBeforeCompile=()=>{};
+ registerAtmosphereProgram(material,owner,false,native);
+ const approved=material.onBeforeCompile;
+ assert.equal(isStaticAtmosphereProgram(approved),true);
+ material.onBeforeCompile=()=>{};
+ inheritAtmosphereProgram(material,approved);
+ assert.equal(isStaticAtmosphereProgram(material.onBeforeCompile),false);
 });

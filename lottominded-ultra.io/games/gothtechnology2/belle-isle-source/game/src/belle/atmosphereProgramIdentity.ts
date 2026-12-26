@@ -1,4 +1,4 @@
-import type * as T from 'three';
+import * as T from 'three';
 
 // A material can already have a cached program and uniform table. Reusing its
 // key is safe only for the same atmosphere owner, whose bindings are unchanged.
@@ -11,7 +11,16 @@ export function hasAtmosphereProgram(compile:T.Material['onBeforeCompile'],owner
  return identity?.owner===owner&&!identity.wind;
 }
 
+// A single non-wind atmosphere wrapper over Three's native shader does
+// not move vertices. Do not infer this from a cache key or pass it to
+// inherited wrappers, which may add their own position changes.
+const staticAtmosphere=new WeakSet<T.Material['onBeforeCompile']>();
+export function isStaticAtmosphereProgram(compile:T.Material['onBeforeCompile']){
+ return staticAtmosphere.has(compile);
+}
+
 export function registerAtmosphereProgram(material:T.Material,owner:object,wind:boolean,previous:T.Material['onBeforeCompile']):void {
+ if(!wind&&previous===T.Material.prototype.onBeforeCompile)staticAtmosphere.add(material.onBeforeCompile);
  composed.set(material.onBeforeCompile,{owner,wind:wind||composed.get(previous)?.wind===true});
 }
 

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {isStaticAtmosphereProgram} from './atmosphereProgramIdentity.ts';
+import {localViewFrustum} from './localViewFrustum.ts';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {readInstanceRowCount} from './instanceRowCulling.ts';
 
@@ -20,9 +22,55 @@ function uploadPrefix(attribute:T.InstancedBufferAttribute,count:number){
  attribute.needsUpdate=true;
 }
 
+// The static canopy is filled one tree at a time. Keep the existing mesh,
+// material and draw order. Only a trailing run of fully clipped trees may go.
+// The bounds include both the original and folded leaf positions.
+const mapleTails=new WeakMap<T.Object3D,(camera:T.Camera)=>number>();
+function prepareMapleTails(grove:T.Group){
+ for(const tile of grove.children){
+  const block=2400;
+  if(!(tile instanceof T.InstancedMesh)||!tile.name.startsWith('Sunset Point maple leaves ')||
+     !(tile.material instanceof T.MeshStandardMaterial)||tile.material.name!=='Reference autumn leaves'||
+     tile.count<=block||tile.count%block||tile.count!==tile.instanceMatrix.count)continue;
+  const mesh:Tile=tile,geometry=mesh.geometry,material=mesh.material,matrices=mesh.instanceMatrix;
+  const compile=material.onBeforeCompile;
+  const pos=geometry.getAttribute('position'),count=mesh.count;
+  if(!(pos instanceof T.BufferAttribute)||pos.itemSize!==3||!pos.count||geometry.morphAttributes.position||
+     (compile!==T.Material.prototype.onBeforeCompile&&!isStaticAtmosphereProgram(compile))||material.displacementMap)continue;
+  const mv=matrices.version,pv=pos.version,data=matrices.array,points=pos.array;
+  const box=new T.Box3().setFromBufferAttribute(pos);
+  const x=Math.max(Math.abs(box.min.x),Math.abs(box.max.x));
+  const y=Math.max(Math.abs(box.min.y),Math.abs(box.max.y));
+  const z=Math.max(Math.abs(box.min.z),Math.abs(box.max.z));
+  const bounds:T.Box3[]=[];
+  for(let first=0;first<count;first+=block){
+   const b=new T.Box3();
+   for(let i=first*16,end=(first+block)*16;i<end;i+=16){
+    // Absolute linear transform of the origin-centred leaf box.
+    for(let axis=0;axis<3;axis++){
+     const j=i+axis,c=data[j+12],r=x*Math.abs(data[j])+y*Math.abs(data[j+4])+z*Math.abs(data[j+8]);
+     if(c-r<b.min.getComponent(axis))b.min.setComponent(axis,c-r);
+     if(c+r>b.max.getComponent(axis))b.max.setComponent(axis,c+r);
+    }
+   }
+   bounds.push(b.expandByScalar(.05));
+  }
+  mapleTails.set(mesh,camera=>{
+   if(mesh.count!==count||mesh.geometry!==geometry||mesh.material!==material||
+      mesh.instanceMatrix!==matrices||matrices.version!==mv||matrices.array!==data||
+      geometry.attributes.position!==pos||pos.version!==pv||pos.array!==points||geometry.morphAttributes.position||
+      material.onBeforeCompile!==compile||material.displacementMap||material.wireframe)return mesh.count;
+   const frustum=localViewFrustum(camera,mesh.matrixWorld);
+   let end=bounds.length;
+   while(end&&!frustum.intersectsBox(bounds[end-1]))end--;
+   return end*block;
+  });
+ }
+}
+
 const owned=new WeakSet<T.Object3D>();
-// Gardens are complete before the renderer is installed. Only the original
-// rock, crown and flower tiles are eligible. Moving leaves and custom assets stay native.
+// Gardens are complete before installation. Rock, crown and flower tiles can
+// share draws. Static maple tiles keep their own draws and independent bounds.
 function collectGardenTiles(scene:T.Scene){
  for(const root of scene.children){
   if(!(root instanceof T.Group)||!root.name.endsWith(' reference garden'))continue;
@@ -37,6 +85,7 @@ function collectGardenTiles(scene:T.Scene){
   // meshes are direct children and retain their normal single draws.
   for(const group of root.children){
    if(!(group instanceof T.Group))continue;
+   if(group.name==='Reference full autumn maple canopies')prepareMapleTails(group);
    for(const tile of group.children){
     if(!(tile instanceof T.InstancedMesh)||!(tile.material instanceof T.MeshStandardMaterial)||tile.castShadow||tile.receiveShadow)continue;
     const name=tile.material.name;
@@ -83,6 +132,19 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
  const packets=new WeakMap<T.Material,WeakMap<T.BufferGeometry,Packet>>(),direct=renderer.renderBufferDirect;
  const hidden=new T.MeshStandardMaterial();hidden.visible=false;
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){
+  const tail=mapleTails.get(object);
+  if(tail&&this===renderer&&world===scene&&playing()&&!group&&!scene.overrideMaterial&&
+     camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&
+     !renderer.xr.isPresenting&&renderer.getRenderTarget()===null&&object instanceof T.InstancedMesh&&
+     object.geometry===geometry&&object.material===material){
+   const full=object.count,visible=tail(camera);
+   if(visible===0)return;
+   if(visible<full){
+    object.count=visible;
+    try{return direct.call(this,camera,world,geometry,material,object,group);}
+    finally{object.count=full;}
+   }
+  }
   if(world===scene&&this===renderer&&owned.has(object)&&!group&&(playing()||stagingViews.has(camera))&&
    camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&renderer.getRenderTarget()===null&&
    !scene.overrideMaterial&&!renderer.xr.isPresenting&&material instanceof T.MeshStandardMaterial&&

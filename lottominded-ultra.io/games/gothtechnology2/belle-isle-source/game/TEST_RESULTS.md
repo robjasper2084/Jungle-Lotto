@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Sunset Point maple draws · December 26, 2026
+
+GPT-6 Codex reviewed the [native Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51929025349/job/160700507358) for 60f51d55 tested as 4dac8c04. High recorded 1,301 frames at 1440 × 900, 116.6 ms p95, 233.4 ms maximum and zero intervals over 250 ms during the ride. The GPS follow prelude recorded one interval over 250 ms. The ride failed the 50 ms p95 limit. CPU render submission measured 17.6 ms p95 and peaked at 230 ms before the frame near X 311.12, Z 561.96. This does not identify the cause of the sustained delay.
+
+The distant limestone prototype had 60 distinct records for 60 corners, so reindexing it would not help. The next hypothesis concerns static maple leaves. Where a visible tile ends in fully clipped trees, omit those trailing instances for this colour view alone. Use bounds covering both authored leaf shapes. Preserve the original draw order, shadows, reflections, camera detail thresholds and collisions. Accept only native or verified non-wind atmosphere hooks. Fall back when the source buffers or shader change.
+
+The regression failed before clipping and again with the real atmosphere applied before shader recognition was added. Strict TypeScript and 16 focused tests passed with the current main garden dependencies. A Windows Node 24.16.0 fixture used the mapped Sunset Point garden, WorldAtmosphere, 191 simulated bridge positions, two camera modes and High and Ultra. In 488 of 764 views, the candidate skipped 792 groups of 2,400 leaves. Independent transformed bounds for every omitted group were completely outside a camera plane. This removes 1,900,800 of 50,577,600 cumulative leaf submissions across those views. These counts do not measure frame time. Full-scene pixel and collision comparisons, the native Metal ride and physical tablet checks remain open.
+
 ## Public road fleet and Race Day handoff · 2026-12-20
 
 GPT-6 Codex checked the #464 sources at 1be4544bec. The public test waited for ten vehicles and both candidate tests still named a Charger. All three now wait for the simulation to publish its count and require exactly four unique cars with the correct roles and island routes. The Guide follows the black Chrysler to its nearest accessible path before visiting Scott Fountain for the Jetson. The original 180-second timeout and the mobile Cadillac trunk checks remain in force.

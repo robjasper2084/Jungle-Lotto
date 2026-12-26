@@ -1,4 +1,40 @@
 {
+  "metalMapleTails20261226": {
+    "model": "GPT-6 Codex",
+    "source": "60f51d554dd03c812f652accb38dd69239df3718",
+    "testedMerge": "4dac8c040de7b580429d74c07cff3eeee59be2b0",
+    "main": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "run": 51929025349,
+    "job": 160700507358,
+    "environment": "Apple Paravirtual Metal, High, 1440 x 900",
+    "result": "failure",
+    "frameP95Ms": 116.6,
+    "maxFrameMs": 233.4,
+    "stallsOver250": 0,
+    "renderSubmissionP95Ms": 17.6,
+    "peakSubmissionMs": 230,
+    "peakAt": [
+      311.12,
+      561.96
+    ],
+    "separateGpsFollowOver250": 1,
+    "hypothesis": "Fully clipped trailing blocks of static Sunset Point maple leaves can be excluded from the main colour draw without altering any projected geometry.",
+    "local": {
+      "environment": "Windows Node 24.16.0, Three 0.185.1, isolated TypeScript build with current main garden dependencies",
+      "focusedPassed": 16,
+      "focusedFailed": 0,
+      "strictTypeScript": true,
+      "simulatedViews": 764,
+      "affectedViews": 488,
+      "excludedGroups": 792,
+      "candidateLeafInstances": 50577600,
+      "excludedLeafInstances": 1900800,
+      "excludedTriangles": 3801600,
+      "invalidExclusions": 0,
+      "measure": "Summed instance submissions in CPU fixtures, not GPU time or FPS"
+    },
+    "releaseQualified": false
+  },
   "publicFleetRaceDay20261220": {
     "model": "GPT-6 Codex",
     "source": "1be4544bec757291e994b7cc9b9d84506a858e76",
