@@ -276,13 +276,14 @@ export class SceneWarmup {
   this.prime?.prefetch?.();
   await yieldStartupTask();
  }
- prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet){
+ prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet,uploads:'eager'|'covered-draws'='eager'){
   if(signal?.aborted)return Promise.reject(cancelled(signal));
   const epoch=preparationEpoch(this.renderer);
   if(epoch.aborted)return Promise.reject(epoch.reason);
   if(this.epoch!==epoch){this.completed.clear();this.epoch=epoch;}
   const mappedShadows=this.renderer.shadowMap?.enabled!==false;
-  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
+  const drawUploads=tablet&&!model&&uploads==='covered-draws';
+  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact')+(drawUploads?'-draws':'');
   if(this.completed.has(key))return Promise.resolve();
   const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
   const cancel=new AbortController(),abort=()=>cancel.abort(signal?.reason);
@@ -328,12 +329,15 @@ export class SceneWarmup {
     // Paint the existing Preparing label before shader submission begins.
     await readyOrCancelled(this.paint(),cancel.signal);
     checkDeadline();
-    // Upload material textures under the loading lock, not in the first ridden frame.
-    // A Guide trip can immediately expose a previously hidden island sector.
-    // Upload its textures here while still compiling only the active shader set.
-    stage='uploading scene textures';
-    await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);
-    checkDeadline();
+    // Tablet Ultra land starts draw the actual bridge, landing and spawn views
+    // under cover. Let Three upload the maps those passes use. A whole-scene
+    // traversal also allocates every hidden sector, race and underwater map
+    // while both sets of shader programs are linking. Keep all bindings intact.
+    if(!drawUploads){
+     stage='uploading scene textures';
+     await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);
+     checkDeadline();
+    }
     // Smooth has no shadow-map pass. A later prepare in a mapped mode
     // gets a distinct cache entry and still warms both lighting variants.
     const varyingShadow=shadows.some(({light})=>!light.userData.fixedShadowLayout);

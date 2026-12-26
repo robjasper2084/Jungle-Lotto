@@ -1468,6 +1468,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    // and hidden-water upload policy consistent with the display warmup.
    const land=world.quality.ultraActive&&!startup.choice.water;
    const tablet=appleTablet?{releaseLandCapture:land,deferEmpty:land?world.aquaticPools:undefined,
+    uploads:land&&!SUNSET_REFERENCE?'covered-draws' as const:undefined,
     submerged:land?world.riverExploration?.submergedMaterials:undefined}:undefined;
    try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started,tablet);}
    finally{scenePreparing=wasPreparing;resetFrameClock=true;}
@@ -1501,7 +1502,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // The two water launch warmups below still upload every map. Leave land
  // launches free of hidden fish/plant uploads during peak shader linking.
  if(appleTablet&&world.quality.ultraActive&&!startup.choice.water)
-  await sceneWarmup.prepare(undefined,undefined,world.aquaticPools,world.riverExploration?.submergedMaterials);
+  await sceneWarmup.prepare(undefined,undefined,world.aquaticPools,world.riverExploration?.submergedMaterials,true,SUNSET_REFERENCE?'eager':'covered-draws');
  else await sceneWarmup.prepare();
  if(!deferRiver){if(heroOptics?.preparationRoot)status('Preparing river reflections');await ensureRiverOptics(riverWarmupStarted);}
  // Pack immutable display buffers at this preparation boundary. Meshes keep
