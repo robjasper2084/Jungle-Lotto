@@ -1,5 +1,14 @@
 # Belle Isle test evidence
 
+## Wildlife release source checks · December 26, 2026
+
+GPT-6 Codex reproduced 16 waterfront failures and one aquarium failure on #473 at `c0bb3833b5745a1f9e7b98f12e3b7cb6ec7d1d53`. The historical source checks did not account for the animal clock, waterfowl terrain, texture preparation or the private HTTP model verifier. Eleven workflows stopped on these checks, including the build ahead of the native ride. The native ride produced no timing result.
+
+- Verified all 39 candidate files against GitHub. The new test fixture reconstructs the exact `64310cae5f55dfb55eab83e05fdd6347b6e062c3` world and staged loader before replaying the existing history. Tests change a byte in each of 14 world edits and three loader edits and append unexpected data to both files. The historical digests and runtime sources remain unchanged.
+- Local Node 24 results were 34 waterfront and aquarium checks, 190 wildlife checks and 78 additional regression checks. All 302 passed with no skips. Strict TypeScript passed for the game entry and selected tests. The first local type check lacked three sibling dependencies. Restoring the exact files resolved that setup issue.
+- The separate time-trial check on the previous head expected three saved graphics fields. Production also saves resolution scale and texture filtering. The trial script and the settings writer matched the base and remain outside this patch.
+- Release remains on hold pending full CI and package validation, visual checks and fresh native desktop and physical M1 iPad measurements for the updated commit. Use the v3 launcher for that commit.
+
 ## Boerboel and wildlife release candidate · December 25, 2026
 
 GPT-6 Codex isolated the animal changes from #469 at `04a3bdce504f49a932f74fef9cb640f747c30e47` on production base `64310cae5f55dfb55eab83e05fdd6347b6e062c3`. Vehicle, outing, photography and fishing changes remain separate.

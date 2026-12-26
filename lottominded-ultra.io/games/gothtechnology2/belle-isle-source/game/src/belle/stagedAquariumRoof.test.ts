@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {historicalCollisionSource} from './stagedLandmarkCollisionSource.test-support.ts';
+import {reviewedWildlifeReleaseSource} from './ultraWorldSourceProjection.test-support.ts';
 import {originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
 
 const game=new URL('../../',import.meta.url);
@@ -136,7 +137,12 @@ test('other assets and world authority stay exact outside the pinned readiness a
     assert.equal(blob(authority),pin,file+' exact original authority input outside declared changes');
   }
   assert.equal(blob(await readFile(new URL('public/belle/map.json',game))),receipt.collisionInputs.mapBlob);
-  let loader=await readFile(new URL('src/belle/stagedLandmarkStudies.ts',game),'utf8');
+  const loaderFile='src/belle/stagedLandmarkStudies.ts';
+  const currentLoader=await readFile(new URL(loaderFile,game));
+  assert.equal(blob(currentLoader),'18e74ac7227e92276976afbc679baca7930c73ad');
+  const previousLoader=reviewedWildlifeReleaseSource(loaderFile,currentLoader);
+  assert.equal(blob(previousLoader),'7a0f3ca89c6c45977a29ab2809cbdd144545ef96');
+  let loader=previousLoader.toString('utf8');
   // Replay the roof-only revision after verifying the exact two additions
   // that bind today's visual materials to a successfully verified LOD.
   const verifiedLoad='   const root=await loadVerified(loader,spec.files[i],spec.hashes[i]);\n';
