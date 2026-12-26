@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "072daf0ecda7b28d1df6b97a569010310242df7c",
+  "integratedRevision": "cd77bfa6161442264c437173f5a56b347a4f16b9",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "50273c23b1a45d10c6156c2f5bb00eef240c45e4",
@@ -40,7 +40,7 @@
       ]
     },
     "src/belle/terrain.ts": {
-      "integratedBlob": "804a9b78e2342cc9eb2ff9b8e6cfaf7737d85301",
+      "integratedBlob": "00f1f31e51869a2bc58c45abb570ce0bb887f0a7",
       "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
       "edits": [
         {
@@ -87,18 +87,18 @@
         },
         {
           "offset": 19093,
-          "length": 1294,
-          "currentText": "\n  // The two grassy shoulders wrap toward the river outside the piers.\n  // Inside the cheeks the existing low path stays flat. At the joint use\n  // the rider's level only for the short vertical end of the cheek.\n  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);\n  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){\n   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;\n   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;\n  const deck=this.bridge(x,z).active,under=deck&&referenceY!==undefined&&referenceY<4;\n  if(deck&&!under)return true;\n  if(clubPierDeck(x,z)||clubQuay(x,z)||pierDeck(x,z)||yachtDeck(x,z)||this.contains(x,z,this.map.mainland))return true;\n  ",
+          "length": 1503,
+          "currentText": "\n  // The two grassy shoulders wrap toward the river outside the piers.\n  // Inside the cheeks the existing low path stays flat. At the joint use\n  // the rider's level only for the short vertical end of the cheek.\n  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);\n  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){\n   // At the island's coordinates, packing X/Z as Float32 can shift\n   // the shared inner rim by up to 0.04 mm. Snap only that seam to\n   // the upper bank. The lower riverwalk stays at its existing level.\n   if(w>=WING_INNER-.00005)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;\n   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;\n  const deck=this.bridge(x,z).active,under=deck&&referenceY!==undefined&&referenceY<4;\n  if(deck&&!under)return true;\n  if(clubPierDeck(x,z)||clubQuay(x,z)||pierDeck(x,z)||yachtDeck(x,z)||this.contains(x,z,this.map.mainland))return true;\n  ",
           "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;if(clubPierDeck(x,z)||clubQuay(x,z))return true;if(pierDeck(x,z))return true;if(yachtDeck(x,z))return true;const under=this.bridge(x,z).active&&referenceY!==undefined&&referenceY<4;if((this.bridge(x,z).active&&!under)||this.contains(x,z,this.map.mainland))return true;"
         },
         {
-          "offset": 23407,
+          "offset": 23616,
           "length": 821,
           "currentText": "const local=this.rideWindow,pad=half+2*roundoff;\n  let monuments=this.monuments,rails=this.lagoonRails;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ){boxes=local.boxes;monuments=local.monuments;rails=local.rails;}\n  else if(bounded&&boxes===this.boxes&&this.buildingIndex){\n   const reach=Math.max(Math.abs(endX-o.x),Math.abs(endZ-o.z))+pad;\n   boxes=this.nearbyBoxes(o.x,o.z,reach);\n  }\n  let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(r",
           "previousText": "let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonR"
         },
         {
-          "offset": 25084,
+          "offset": 25293,
           "length": 0,
           "currentText": "",
           "previousText": "this."
@@ -154,7 +154,7 @@
       ]
     },
     "src/belle/world.ts": {
-      "integratedBlob": "9ba53b9dc0decdfe75232d6fa56a9833d54a9d52",
+      "integratedBlob": "8a1f1f79ceb23fd3908488e117c5565d1931f943",
       "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
       "edits": [
         {
@@ -266,79 +266,79 @@
           "previousText": ""
         },
         {
-          "offset": 21313,
-          "length": 263,
-          "currentText": " // These are separate CPU-side assets. Retain scene insertion, GPU uploads\n // and the six checked landmark study replacements in their existing order.\n const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));\n",
-          "previousText": ""
+          "offset": 21314,
+          "length": 1021,
+          "currentText": "// These are separate CPU-side assets. Retain scene insertion, GPU uploads\n // and the six checked landmark study replacements in their existing order.\n const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));\n status('Loading landmark architecture');const landmarks=await loadLandmarks(loader);scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}}",
+          "previousText": "status('Loading landmark architecture');const landmarks=await loadLandmarks(loader);scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};"
         },
         {
-          "offset": 25485,
+          "offset": 25484,
           "length": 48,
           "currentText": " if(overlapScenery)unicyclist.stageTransfers();\n",
           "previousText": ""
         },
         {
-          "offset": 27545,
+          "offset": 27544,
           "length": 236,
           "currentText": "// Land launches already draw the actual crossing views under cover.\n  // Linking is still mandatory. Let those draws upload the maps they use\n  // instead of also uploading the underside and cabin of both moored subs.\n  if(!tabletLand)",
           "previousText": ""
         },
         {
-          "offset": 29045,
+          "offset": 29044,
           "length": 15,
           "currentText": ",loadWaterfront",
           "previousText": ""
         },
         {
-          "offset": 33047,
+          "offset": 33046,
           "length": 746,
           "currentText": "takeHistoric();historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees",
           "previousText": "loader.loadAsync('./belle/historic-houses.glb');historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false"
         },
         {
-          "offset": 34293,
+          "offset": 34292,
           "length": 22,
           "currentText": "rockPreview?await take",
           "previousText": "import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await load"
         },
         {
-          "offset": 34464,
+          "offset": 34463,
           "length": 207,
           "currentText": "\n if(overlapScenery&&REFERENCE_STYLE)primeReferenceIsland(scene,data,terrain);\n status('Planting meadow grass');const meadow=await addMeadow(scene,takeMeadow);const gardens=await addGardens(scene,takeGardens",
           "previousText": "status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene"
         },
         {
-          "offset": 36639,
+          "offset": 36638,
           "length": 207,
           "currentText": " // The first covered approach uses the two street packs as well as the\n // nested facade kits. Decode while building the garden, publish in prepareAt.\n if(tabletLand)updateDetroitArt.stageBridgeKits(true);\n",
           "previousText": ""
         },
         {
-          "offset": 37869,
+          "offset": 37868,
           "length": 1,
           "currentText": "\n",
           "previousText": ""
         },
         {
-          "offset": 38619,
+          "offset": 38618,
           "length": 307,
           "currentText": " // Hold the full shoreline atlas out of peak shader preparation. Upload\n // after the covered stations finish, before the first interactive frame.\n const prepareShoreMaps=async()=>{\n  const maps=nativeFish?.shoreMaps;\n  if(tabletLand&&maps)await gpuPreparation.run(()=>warmTextureList(renderer,maps));\n };\n",
           "previousText": ""
         },
         {
-          "offset": 39137,
+          "offset": 39136,
           "length": 181,
           "currentText": " // Avoid reserving two full-size MSAA surfaces during iPad startup.\n // The first quality callback supplies the final DPR and viewport together.\n let needsInitialSize=appleTablet;\n",
           "previousText": ""
         },
         {
-          "offset": 40214,
+          "offset": 40213,
           "length": 158,
           "currentText": "{\n  if(needsInitialSize){\n   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);\n   needsInitialSize=false;\n  }else renderer.setPixelRatio(ratio);\n }",
           "previousText": "renderer.setPixelRatio(ratio)"
         },
         {
-          "offset": 41730,
+          "offset": 41729,
           "length": 17,
           "currentText": "prepareShoreMaps,",
           "previousText": ""

@@ -1,5 +1,29 @@
 # Belle Isle test evidence
 
+## Jefferson alignment and all four abutment corners · cd77bfa6
+
+The original physical river cut stopped before the ends of the graded approaches. The new cut covers the full width of all 187 Jefferson segments, both grades, the clock hill and all four wall returns. Separate wet intervals preserve the channel. Game and preview skip construction of the unused fallback ring on this map. The shore strips retain their separate draw ranges and share the original water materials.
+
+Snapped the western extension join in both flat and collision land data. Float32 rounding placed 28 inner-rim vertices on the lower side of a vertical surface, causing up to 3.96 m of support error. A 0.05 mm seam tolerance now keeps all 7,534 rendered grade vertices within 0.1 mm of their terrain height. The lower riverwalk and bridge deck remain separate routes.
+
+Verified by polygon differences, projected triangle and area tests, open-channel samples 2 cm from shore, clearance tests and repeated crossings. Checked 30 matched camera positions in High and Ultra on the RTX 3080 with no WebGL errors. The 150 desktop GPU samples per tier averaged 16.39 ms in High and 16.22 ms in Ultra.
+
+Audited 2090 tracked paths, 1597 data and script files and 72 GLBs with 9416 nodes. Removed two empty statements in boatRide.ts and world.ts. The follow-up scan found no stray semicolons in paths, keys or model names and no duplicate child links or repeated sibling mesh transforms. Preserved valid syntax, historical source strings and distinct collision and render data. Type checking and 867 local tests passed, with two optional Linux tests skipped.
+
+**Physical M1 iPad Ultra** reached the menu in 58.10 s and gameplay in 60.09 s. The three consecutive rides averaged 17.22 FPS. No reloads, graphics losses or frames over 250 ms. Startup and FPS targets remain open.
+
+| Ride | Active s | Metres | FPS | p95 ms | p99 ms | Jefferson ms | Span ms | Route max ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 90.202 | 1243 | 17.59 | 76 | 84 | 103 | ≤100 | 103 |
+| 2 | 90.199 | 1243 | 17.63 | 76 | 86 | ≤100 | ≤100 | 103 |
+| 3 | 90.227 | 1243 | 16.44 | 82 | 89 | 105 | 110 | 110 |
+
+Location times marked ≤ are bounds because the profiler saves locations only for frames over 100 ms. The island landing and Floral Clock Hill are separate from the span. The comparison with 072daf0e shows mean draws moving from 379.9 to 380.7, measured CPU time from 39.60 to 38.68 ms and frame time from 58.94 to 58.14 ms. These individual series include normal run-to-run variation.
+
+Ultra, 1791 x 1110, 4x MSAA, 16x filtering, 60 FPS cap, three resident 4K architecture maps, shadows, reflections and no diagnostic reduction. No direct iPad GPU timing or exact 1 percent lows. Desktop graphics timer samples are for separate inspection views. Hosted Apple Metal is a separate check.
+
+Tested source `cd77bfa6161442264c437173f5a56b347a4f16b9`. Draft #470 remains unpublished pending the performance targets and required checks.
+
 ## Jefferson Avenue and MacArthur Bridge on M1 iPad · 072daf0e
 
 **Performance targets remain open.** Gameplay began after 61.64 s. Three back-to-back Ultra rides averaged 16.99 FPS. The targets are under 60 s and at least 30 FPS on each ride.
