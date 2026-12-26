@@ -9,6 +9,7 @@ import {dressDetroitSkyline} from './skylineMaterials.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {addReferenceSkyline} from './referenceSkyline.ts';
 import {addDetroitCenterCrown} from './detroitCenter.ts';
+import {addDowntownLandmarks} from './downtownLandmarks.ts';
 import reference from './referenceRoofs.json' with {type:'json'};
 
 test('one reusable cylinder reproduces the complete mapped crown trim byte for byte',t=>{
@@ -295,5 +296,126 @@ test('One Detroit Center keeps its mapped outline, neighbors and peak across the
   const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0];
   surface.onBeforeCompile(shader,{} as T.WebGLRenderer);
   assert.equal(shader.uniforms.cityCenter.value,1);
+ }
+});
+
+async function landmarkScene(){
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const file=readFileSync(new URL('../../public/belle/detroit-skyline.glb',import.meta.url));
+ const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer,'');
+ scene.name='Detroit skyline · Renaissance Center';
+ const walls=scene.children.filter((o):o is T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>=>
+  o instanceof T.Mesh&&/^Detroit (reflective blue glass|limestone|brick)$/.test(o.material.name));
+ const stone=walls.find(m=>m.material.name==='Detroit limestone')!;
+ assert.equal(addDetroitCenterCrown(scene),true);
+ return {scene,stone,walls};
+}
+
+test('downtown details reject transformed or unrecognized geometry without partial changes',async()=>{
+ const {scene,walls,stone}=await landmarkScene();
+ const before=walls.map(m=>m.geometry);
+ const untouched=()=>{
+  assert.equal(addDowntownLandmarks(scene),false);
+  for(const [i,m] of walls.entries())assert.equal(m.geometry,before[i]);
+ };
+ scene.name='Windsor';untouched();scene.name='Detroit skyline';
+ scene.position.z=1;untouched();scene.position.z=0;
+ stone.rotation.y=.01;untouched();stone.rotation.y=0;
+ const attr=stone.geometry.attributes.position;
+ for(const vertex of [2270,13729,15012]){
+  const y=attr.getY(vertex);
+  attr.setY(vertex,y+1);untouched();attr.setY(vertex,y);
+ }
+ assert.equal(addDowntownLandmarks(scene),true);
+ const refined=stone.geometry;
+ assert.equal(addDowntownLandmarks(scene),false);
+ assert.equal(stone.geometry,refined);
+});
+
+test('the three mapped sites keep all source faces and neighbors and add only bounded roof details',async()=>{
+ const {scene,walls,stone}=await landmarkScene();
+ const original=stone.geometry,source=original.clone(),count=scene.children.length;
+ const other=walls.filter(m=>m!==stone).map(m=>[m,m.geometry] as const);
+ const flags=walls.map(m=>[m.material.uuid,m.castShadow,m.receiveShadow]);
+ assert.equal(addDowntownLandmarks(scene),true);
+ assert.equal(scene.children.length,count);
+ assert.deepEqual(walls.map(m=>[m.material.uuid,m.castShadow,m.receiveShadow]),flags);
+ for(const [mesh,prior] of other){
+  assert.equal(mesh.geometry.attributes.position,prior.attributes.position);
+  assert.equal(mesh.geometry.attributes.normal,prior.attributes.normal);
+  assert.equal(mesh.geometry.index,prior.index);
+  assert.ok(!prior.hasAttribute('citySite')&&mesh.geometry.attributes.citySite.array.every(t=>!t));
+ }
+ const detailed=stone.geometry,{position,normal,citySite}=detailed.attributes;
+ const start=source.attributes.position.count;
+ for(const key of ['position','normal']){
+  const a=source.attributes[key].array;
+  assert.deepEqual(original.attributes[key].array,a);
+  assert.deepEqual(detailed.attributes[key].array.slice(0,a.length),a);
+ }
+ assert.deepEqual(detailed.index!.array.slice(0,source.index!.count),source.index!.array);
+ assert.equal((detailed.index!.count-source.index!.count)/3,996);
+ assert.equal(original.hasAttribute('citySite'),false);
+ assert.ok(citySite.array instanceof Uint8Array&&!citySite.normalized);
+ for(let i=0;i<start;i++){
+  const expected=i>=2202&&i<2282?1:i>=13701&&i<13771?2:i>=14964&&i<15064?3:0;
+  assert.equal(citySite.getX(i),expected);
+ }
+ let lens=0,north=0,south=0,pole=0;
+ for(let i=start;i<position.count;i++){
+  const p=new T.Vector3().fromBufferAttribute(position,i),tag=citySite.getX(i);
+  if(p.x< -3720){
+   assert.ok(Math.hypot(p.x+3768.64,p.z-1840.12)<12&&p.y>=167.31&&p.y<204.69);
+   if(tag===5){
+    assert.ok(Math.abs(p.distanceTo(new T.Vector3(-3768.64,202.85,1840.12))-1.83)<.001);
+    lens=Math.max(lens,p.y);
+   }
+  }else{
+   const dx=p.x+3648.43,dz=p.z-1919.27,c=Math.cos(.53),s=Math.sin(.53);
+   const x=c*dx-s*dz,z=s*dx+c*dz;
+   assert.ok(Math.abs(x)<12.45&&Math.abs(z)<41.44&&(z< -20||z>27)&&p.y>122.94);
+   if(tag===4)pole=Math.max(pole,p.y);
+   else if(z<0)north=Math.max(north,p.y);
+   else south=Math.max(south,p.y);
+  }
+ }
+ assert.ok(Math.abs(lens-204.68)<.001&&Math.abs(pole-194.6)<.001);
+ assert.deepEqual([north,south],[153,134]);
+ for(let i=0;i<detailed.index!.count;i+=3){
+  const ids=[0,1,2].map(k=>detailed.index!.getX(i+k));
+  assert.ok(ids.every(j=>citySite.getX(j)===citySite.getX(ids[0])),'mixed landmark triangle');
+  if(i<source.index!.count)continue;
+  const [a,b,c]=ids.map(j=>new T.Vector3().fromBufferAttribute(position,j));
+  const n=b.sub(a).cross(c.sub(a)).normalize();
+  for(const j of ids)assert.ok(n.dot(new T.Vector3().fromBufferAttribute(normal,j))>.9999,'invalid face normal');
+ }
+});
+
+test('both skyline detail levels retain the same landmark IDs, shader and night control',async()=>{
+ const {scene,walls}=await landmarkScene();
+ const night={value:.6},sites=addDowntownLandmarks(scene);
+ assert.ok(sites);
+ dressDetroitSkyline(scene,night,undefined,true,sites);
+ const lod=scene.children.find((child):child is T.LOD=>child instanceof T.LOD)!;
+ const distant=lod.levels[1].object as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+ assert.equal(distant.name,'Detroit atmospheric skyline');
+ assert.equal(distant.geometry.groups.length,0);
+ assert.equal(distant.geometry.index!.count/3,12693);
+ const far=distant.geometry.attributes.citySite;
+ let offset=0;
+ for(const mesh of walls){
+  const a=mesh.geometry.attributes.citySite;
+  assert.deepEqual(far.array.slice(offset,offset+a.count),a.array);
+  offset+=a.count;
+ }
+ assert.equal(offset,far.count);
+ for(const mesh of [...walls,distant]){
+  const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0];
+  mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  assert.equal(shader.uniforms.cityNight,night);
+  assert.equal(shader.uniforms.cityCenter.value,1);
+  assert.match(shader.vertexShader,/cityLandmark=projectLandmark/);
+  assert.match(shader.fragmentShader,/siteGlow\+interior\*siteWindows/);
+  assert.match(mesh.material.customProgramCacheKey(),/-sites/);
  }
 });

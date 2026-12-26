@@ -5,6 +5,7 @@ import {DetroitLiveClock,DetroitCloudObservations,cloudTransition} from './detro
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
+import {addDowntownLandmarks} from './downtownLandmarks.ts';
 import {addDetroitCenterCrown} from './detroitCenter.ts';
 import {DAY_HDR,takeTabletSky} from './tabletSky.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
@@ -202,7 +203,8 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const nightUniform={value:0},skyLife=new SkyLife(scene);
  function dressSkyline(root:T.Object3D){
   const center=addDetroitCenterCrown(root);
-  dressDetroitSkyline(root,nightUniform,liveHorizon,center);
+  const sites=addDowntownLandmarks(root);
+  dressDetroitSkyline(root,nightUniform,liveHorizon,center,sites);
  }
  function configure(next:Partial<SkySettings>){setLiveEarth(false);goldLight=false;settings=normalizeSky({...settings,hour,...next});hour=settings.hour;try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
  function setArtStyle(next:ArtStyleId,applyTime=true){artStyle=normalizeArtStyle(next);if(applyTime)configure(artStyleSkyPreset(artStyle));try{localStorage.setItem(ART_STYLE_KEY,artStyle);}catch{/* local-only */}}

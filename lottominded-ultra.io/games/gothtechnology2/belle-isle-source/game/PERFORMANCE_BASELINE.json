@@ -3126,5 +3126,93 @@
     "nativeMetalP95Ms": null,
     "physicalM1iPadVerified": false,
     "releaseQualified": false
+  },
+  "downtownLandmarks20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "c75f8c944b84683b122f9bccfbddf45d61faa77d",
+    "scope": "Isolated Detroit skyline display meshes. Guardian, Greater Penobscot and Hudson’s Tower.",
+    "localTests": {
+      "passed": 250,
+      "failed": 0,
+      "skipped": 0,
+      "skyline": 12,
+      "focusedStrictTypes": true
+    },
+    "addedTriangles": 996,
+    "distantWallTriangles": [
+      11697,
+      12693
+    ],
+    "extraDraws": 0,
+    "extraTextures": 0,
+    "extraLights": 0,
+    "construction": {
+      "node": "v24.24.0",
+      "three": "185",
+      "baseline": "c75f8c94",
+      "warmups": 20,
+      "iterations": 200,
+      "order": "paired, alternating first version, fresh deep clones",
+      "scope": "CPU wall time for crown, optional downtown landmarks and skyline dressing. Excludes GLB parsing, clone setup, disposal, textures, shader compilation and rendering.",
+      "results": [
+        {
+          "path": "previous",
+          "landmarks": false,
+          "farTriangles": 11697,
+          "medianMs": 2.381494499999917,
+          "p95Ms": 6.384575000000041
+        },
+        {
+          "path": "src/belle",
+          "landmarks": true,
+          "farTriangles": 12693,
+          "medianMs": 3.492782499999862,
+          "p95Ms": 9.510888000000023
+        }
+      ]
+    },
+    "softwareComparison": {
+      "renderer": "Mesa 25.0.7 llvmpipe GLES 3.2",
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "cameraPairs": 10,
+      "framePairs": 20,
+      "programsPerVersionBySet": [
+        8,
+        10
+      ],
+      "glErrors": 0,
+      "unchangedDrawCountPairs": 20,
+      "packedAttributeMatches": 12,
+      "controlMatches": 12,
+      "wideSunsetPointChangedPixels": [
+        416,
+        416
+      ],
+      "islandZoomAndBridgeZoom": {
+        "draws": 5,
+        "triangles": 42436
+      },
+      "aerialApproach": {
+        "draws": 8,
+        "triangles": 64867
+      }
+    },
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "highUltraVisualReview": null,
+    "finalPagesPackageMiB": null,
+    "releaseQualified": false
   }
 }
