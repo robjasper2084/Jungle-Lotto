@@ -4,6 +4,7 @@ import {riverBankFrames,shoreTextureNoise} from './riverBank.ts';
 import {inside,segment,type ParkMap} from './terrain.ts';
 import type {ShoreInstance} from './shoreDetail.ts';
 import {shorePatch,stoneCharacter,stoneHSL} from './shorePhotoPolicy.ts';
+import {INLAND_WATER_DATUM} from './displayedWater.ts';
 
 export const SHORE_STRATA_MAX_EDGES=4600;
 const grade=[2.005,1.86,1.39,.92];
@@ -84,7 +85,7 @@ export function buildShoreStrata(map:ParkMap){
      if(!wet(coords[0],coords[2]))continue;
      const size=.23+random()*.22,sy=size*.57;
      const [h,s,l]=stoneHSL(stoneCharacter(random(),coords[1]<1.12),random());
-     stones.push({x:coords[0],y:coords[1]-.1*sy,z:coords[2],yaw:random()*Math.PI*2,
+     stones.push({waterDatum:INLAND_WATER_DATUM,x:coords[0],y:coords[1]-.1*sy,z:coords[2],yaw:random()*Math.PI*2,
       sx:size*1.27,sy,sz:size*.80,color:tint.setHSL(h,s,l).getHex()});
     }
     return;
@@ -115,7 +116,7 @@ export function buildShoreStrata(map:ParkMap){
     if(!wet(p[0],p[2])||Math.hypot(p[0]-lerp(positions[i],positions[j],along),p[2]-lerp(positions[i+2],positions[j+2],along))<.24)continue;
     const radius=.13+random()*.29,sy=radius*(.56+random()*.36);
     const [h,s,l]=stoneHSL(stoneCharacter(random(),p[1]<1.47),random());
-    stones.push({x:p[0],y:p[1]-sy*.19,z:p[2],yaw:random()*Math.PI*2,
+    stones.push({waterDatum:INLAND_WATER_DATUM,x:p[0],y:p[1]-sy*.19,z:p[2],yaw:random()*Math.PI*2,
      sx:radius*(1+random()*.34),sy,sz:radius*(.72+random()*.20),color:tint.setHSL(h,s,l).getHex()});
    }
   };

@@ -10,16 +10,59 @@ export function waterfowlGeometry(kind:WaterfowlRoute['plumage']){
  const parts:T.BufferGeometry[]=[];
  const add=(g:T.BufferGeometry,color:number)=>{const c=new T.Color(color),a=new Float32Array(g.attributes.position.count*3);for(let i=0;i<a.length;i+=3){a[i]=c.r;a[i+1]=c.g;a[i+2]=c.b;}g.setAttribute('color',new T.BufferAttribute(a,3));if(g.index){parts.push(g.toNonIndexed());g.dispose();}else parts.push(g);};
  const ell=(color:number,p:number[],s:number[],tilt=0)=>{const g=new T.SphereGeometry(1,14,10);g.scale(s[0],s[1],s[2]);g.rotateX(tilt);g.translate(p[0],p[1],p[2]);add(g,color);};
- const white=0xe9e7da,shadow=0xc9cbbf,black=0x151b18;
+ const white=0xf4f1e6,black=0x151b18;
+ // Reshape the existing 14×10 shells in bird space (+Z toward the bill).
+ // Keep the same triangles and bake the feather shading into the shared draw.
+ type Point=[number,number,number];
+ type Shape=(x:number,y:number,z:number)=>Point;
+ const shade=(g:T.BufferGeometry,colors:Float32Array)=>{
+  g.computeVertexNormals();g.setAttribute('color',new T.BufferAttribute(colors,3));
+  parts.push(g.toNonIndexed());g.dispose();
+ };
+ const form=(low:number,high:number,shape:Shape,mark?:(x:number,y:number,z:number)=>number|undefined)=>{
+  const g=new T.SphereGeometry(1,14,10),pos=g.attributes.position;
+  const colors=new Float32Array(pos.count*3),base=new T.Color(low),light=new T.Color(high),tone=new T.Color();
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+   const pigment=mark?.(x,y,z);
+   if(pigment!==undefined)tone.setHex(pigment);
+   else tone.copy(base).lerp(light,T.MathUtils.clamp(.45+.44*y+.12*z,0,1));
+   tone.toArray(colors,3*i);
+   pos.setXYZ(i,...shape(x,y,z));
+  }
+  shade(g,colors);
+ };
+ const eye=(side:number,cx:number,cy:number,cz:number,r:number)=>{
+  form(0x040508,0x302923,(x,y,z)=>[side*cx+x*r,cy+y*r,cz+z*r],
+   (x,y,z)=>side*x>.75&&y>.3&&y<.45&&z>0&&z<.55?0xc4d7ce:undefined);
+ };
  if(kind==='white'){
-  ell(white,[0,.15,-.08],[.34,.29,.62]);
-  for(const s of [-1,1]){ell(0xf4f1e7,[s*.22,.28,-.14],[.16,.24,.45],-.10);for(let i=0;i<4;i++)ell(i%2?white:shadow,[s*(.25+i*.012),.20-i*.016,-.34-i*.045],[.065,.08,.22],-.2);}
-  ell(white,[0,.22,-.64],[.12,.12,.24],-.35);
-  const curve=new T.CatmullRomCurve3([[0,.22,.34],[0,.48,.47],[0,.76,.39],[0,1.02,.37],[0,1.13,.52],[0,1.1,.67]].map(p=>new T.Vector3(...p as [number,number,number])));
-  add(new T.TubeGeometry(curve,22,.075,8,false),white);
-  ell(white,[0,1.09,.65],[.105,.105,.15],.2);
-  ell(0xe68d46,[0,1.055,.815],[.055,.041,.12],.25);ell(black,[0,1.10,.737],[.067,.06,.05]);
-  for(const s of [-1,1])ell(black,[s*.094,1.11,.69],[.013,.015,.016]);
+  form(0xaaa99c,white,(x,y,z)=>[.34*x*(1+.15*z),.154+.26*y+.055*z*z,-.08+.62*z]);
+  for(const side of [-1,1]){
+   form(0xc0c1ba,0xfffcf0,(x,y,z)=>[side*.186+.168*x*(1+.19*z),.277+.208*y-.055*z,-.14+.456*z]);
+   // The four primary tips overlap on the outside of the folded wing.
+   for(let i=0;i<4;i++)form(0x9fa5aa,0xfffcf2,(x,y,z)=>{
+    const rear=(1-z)/2;
+    return [side*(.337-.178*rear*rear-.007*i)+x*.046*(1+.42*z),
+     .17+i*.060+y*.061*(1+.38*z)+rear*(.045+.019*i),-.312-.026*i+z*(.30+.014*i)];
+   });
+  }
+  form(0xbcbcb2,white,(x,y,z)=>[x*.144*(1+.5*z),.226+.093*y-.082*z,-.64+.24*z]);
+  const curve=new T.CatmullRomCurve3([[0,.22,.31],[0,.48,.45],[0,.76,.39],[0,1.02,.37],[0,1.13,.52],[0,1.10,.654]].map(p=>new T.Vector3(...p as Point)));
+  const neck=new T.TubeGeometry(curve,22,.075,8,false),pos=neck.attributes.position;
+  const colors=new Float32Array(pos.count*3),tone=new T.Color(white);
+  for(let i=0;i<pos.count;i++){
+   const t=Math.floor(i/9)/22,center=curve.getPointAt(t),radius=.84+1.18*(1-t)**5+.29*t**6;
+   const v=new T.Vector3().fromBufferAttribute(pos,i).sub(center).multiplyScalar(radius).add(center);
+   pos.setXYZ(i,v.x,v.y,v.z);tone.setHex(white).multiplyScalar(.77+.23*t).toArray(colors,3*i);
+  }
+  shade(neck,colors);
+  form(0xc8c6b7,0xfffcf2,(x,y,z)=>[.105*x*(1-.22*z),1.09+.102*y-.025*z,.65+.153*z],
+   (x,y,z)=>z>.2&&y>-.28&&y<.34+.33*z?0x161b19:undefined);
+  form(0x9f3f16,0xff983d,(x,y,z)=>[x*.057*(1-.19*z),1.047+.035*y*(1-.52*z)-.035*z,.815+.12*z],
+   (x,y,z)=>z>.9||y<-.84?black:undefined);
+  form(0x0c1011,0x292e2d,(x,y,z)=>[x*.061,1.106+.045*y-.016*z,.767+.047*z]);
+  for(const side of [-1,1])eye(side,.091,1.11,.69,.014);
  }else if(kind==='canvasback'||kind==='redhead'||kind==='bufflehead'){
   const small=kind==='bufflehead',long=kind==='canvasback';
   const length=small?.235:long?.36:.31,head=small?0x273e42:long?0x924c32:0x9c512f;
@@ -33,13 +76,32 @@ export function waterfowlGeometry(kind:WaterfowlRoute['plumage']){
   for(const side of [-1,1])ell(long?0xb44638:small?black:0xd4a949,[side*(small?.077:.089),neckY+.027,length*.88],[.008,.009,.009]);
   ell(0x272d30,[0,.12,-length*.87],[length*.23,.045,length*.36],-.22);
  }else{
-  const drake=kind==='drake',body=drake?0x9a9c8e:0x786a4c;
-  ell(body,[0,.10,0],[.18,.17,.32]);ell(drake?0x625241:0x594a34,[0,.17,.17],[.15,.17,.14]);
-  ell(drake?0x244c36:0x8b7652,[0,.30,.28],[.095,.115,.115]);
-  if(drake)ell(white,[0,.20,.22],[.104,.025,.092]);
-  ell(drake?0xbca842:0xa57640,[0,.282,.418],[.071,.025,.095]);
-  for(const s of [-1,1]){ell(drake?0x777e73:0x5f503b,[s*.135,.16,-.035],[.064,.115,.23],-.13);ell(0x3f4c87,[s*.178,.14,-.07],[.017,.04,.075]);ell(black,[s*.087,.329,.32],[.011,.012,.012]);for(let i=0;i<4;i++)ell(drake?0xabb0a4:0xa28c62,[s*.17,.10+i*.023,-.04-i*.04],[.01,.012,.07],-.25);}
-  ell(black,[0,.14,-.30],[.075,.06,.13],-.35);
+  const drake=kind==='drake';
+  form(drake?0x777a73:0x68442b,drake?0xdbd9cb:0xbc935b,
+   (x,y,z)=>[x*.18*(1+.13*z),.095+y*.15+.035*z*z,.32*z]);
+  form(drake?0x562a21:0x62412a,drake?0xa25a36:0xb98b51,
+   (x,y,z)=>[x*.139*(1-.25*y),.147+y*.131,.192+.167*z+.019*y]);
+  form(drake?0x082a26:0x8a5b34,drake?0x20755a:0xe3bb77,
+   (x,y,z)=>[x*.094*(1-.14*z),.30+y*.108-.013*z,.28+.117*z-.015*y],
+   (x,y,z)=>drake?(y>.78?0x0e443c:undefined):
+    y>.76?0x5b3823:y>.22&&y<.46?0x382418:y>.46?0xe2bd82:undefined);
+  if(drake)form(0xccc9b5,white,(x,y,z)=>[.103*x,.223+.013*y-.026*z,.226+.128*z]);
+  form(drake?0xac7015:0x9c4a21,drake?0xffcf38:0xdf8c48,
+   (x,y,z)=>[x*.061*(1+.2*z),.276+y*.023*(1-.38*z)-.017*z,.418+.095*z],
+   (x,y,z)=>z>.91||y<-.88||!drake&&y>.7?0x362c20:undefined);
+  for(const side of [-1,1]){
+   form(drake?0x565952:0x513922,drake?0x9f9d8f:0x9b7545,
+    (x,y,z)=>[side*.128+x*.061*(1+.18*z),.154+y*.087-.027*z,-.049+.23*z]);
+   form(0x192445,0x5267ba,(x,y,z)=>[side*(.182+.018*z)+x*.014,.128+y*.033-.018*z,-.096+.105*z],
+    (x,y,z)=>Math.abs(y)>.73?white:undefined);
+   eye(side,.084,.327,.316,.011);
+   for(let i=0;i<4;i++)form(drake?0x353e42:0x47301c,drake?0xb9b6a6:0xbf965a,(x,y,z)=>{
+    const rear=(1-z)/2;
+    return [side*(.192-.098*rear*rear-.005*i)+x*.014,
+     .164+i*.019+y*.022*(1+.28*z)+.012*rear,-.109-.022*i+z*(.139+.006*i)];
+   },(x,y,z)=>y<-.56?(drake?0xe1ded1:0xd2aa72):undefined);
+  }
+  form(0x131917,drake?0x394241:0x75573c,(x,y,z)=>[x*.083*(1+.44*z),.149+y*.044-.047*z,-.30+.13*z]);
  }
  const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeBoundingSphere();return g;
 }

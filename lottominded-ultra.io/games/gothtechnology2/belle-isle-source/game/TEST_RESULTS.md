@@ -1,5 +1,16 @@
 # Belle Isle test evidence
 
+## Bank fishing motion and wildlife · #469 · December 25, 2026
+
+GPT-6 Codex on `upgrade-redesign-belle-469-park-and-explore`, parent `b70d217ff5c9aaff267dcf476234032e27cb7cd1`. Development checks only.
+
+- A bank session used to force a camera-mounted rod. The on-foot rider now uses the existing Kimodo SOMA-RP duck and paired lean captures with an authored cast path, release, hook and tension timing. The rod grip and moving crank drive the hands after the normal foot solver. Named travel spots retain the existing first-person view. No new Kimodo capture was generated.
+- A fixed knob test missed a rotating-handle reach error of up to 45.49 mm. Moving the rod inward and limiting extension corrected it. A separate 72.48 mm right-hand step on line break came from carrying the reeling age into the lost phase. Resetting phase age and fading the load brought this step to 0.36 mm or less. An initial reduced-motion test distinguished signed zero. The static motion path now returns an explicit resting stance.
+- Headless RideCore and ThreeRiderView exercised the 54-bone armored GLB with a hidden wheel stand-in, a 57 mm rotating crank radius and a flat floor. At 60 Hz over 6,615 simulated frames, headings 0, 1.78, and −2.95 radians (last with reduced motion), all seven phases ran. Hand contact and boot drift rounded to 0.000 mm at three decimals. The largest hand step on phase change was 10.49 mm. No nonfinite transforms, parked-wheel displacement or live-pose mutation. Normal hip travel was 78.19 mm and rod tip travel was 2.344 m. These are rig checks, not frame-rate measurements.
+- Canal and Lake Tacoma stones now measure dampness above 1.05 m. The river uses 0 m. A WebGL material probe using constant skins to isolate height found zero channel difference between matched 256×256 samples at both elevations within each of High and Ultra. One draw per probe. A separate textured bank view retained 426 calls and 1,039,665 triangles with the datum off and on. Swans, drakes and hens kept their original 4,636, 5,040 and 4,788 triangles per mesh. The initial close-up revealed buried feathers and intersecting chest surfaces. The updated silhouettes and graded markings use the existing vertex-color material.
+- Strict TypeScript passed for the integrated main entry and selected tests. Node 24.24.0 passed 97 focused tests with no skips. The first local video render lacked the Perch image base. The repeat used the verified project asset and rendered 156 frames without a loading or WebGL error. The fixed camera study runs the actual fishing session and rider over a staged still shoreline with a parked Cadillac, separate lighting and no HUD. It tests casting through reeling.
+- Selected source checkout with cached dependencies. No full production build, 90-second ride, native desktop, Apple Metal, physical iPad, or package-size certification. Earlier gates and baseline remain in force.
+
 ## Park and explore · #469 preview · December 25, 2026
 
 GPT-6 Codex worked on `upgrade-redesign-belle-469-park-and-explore` from `64310cae5f55dfb55eab83e05fdd6347b6e062c3`. This is a solo development checkpoint. The controls and limits are in ACTIVITIES.md.

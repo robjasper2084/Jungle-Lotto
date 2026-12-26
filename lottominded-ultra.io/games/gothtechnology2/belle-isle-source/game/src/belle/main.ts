@@ -16,6 +16,7 @@ import {Golf} from './golf.ts';
 import {RealLocationPanel} from './realLocationPanel.ts';
 import {REAL_LOCATION_ORIGIN,REAL_LOCATION_AXES,type RealLocationFix} from './realLocation.ts';
 import {LocationPresentation} from './locationPresentation.ts';
+import {BankAngler} from './fishingMotion.ts';
 import {roadContactPresentation} from './roadContactPresentation.ts';
 import {jeffersonAssetSnapshot} from './detroitAssets.ts';
 import {createLocationPerformancePanel} from './locationPerformance.ts';
@@ -1160,10 +1161,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(appleTablet)await yieldStartupTask();
  photo=new Photography(scene,canvas,hero.rider,()=>{if(photo?.active){realLocation?.stopFollow('Avatar follow stopped for photography.');trials?.interrupt();}clear();release();if(photo?.active&&!photoWasActive){photoSaved={first,yaw:cameraYaw,pitch:cameraPitch};first=true;}else if(!photo?.active&&photoWasActive){first=photoSaved.first;cameraYaw=photoSaved.yaw;cameraPitch=photoSaved.pitch;}photoWasActive=!!photo?.active;snap=true;},()=>mixGameAudio([natureAudio.capture(),hover?.captureAudio(),trials?.captureAudio(),radio.capture()]));
  let fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
- fishing=new Fishing(scene,data,{allowed:()=>!locationFollowing&&active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog(),travel:spot=>{activities?.interrupt('Activity ended when fishing started. Your saved records are kept.');fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
+ fishing=new Fishing(scene,data,{angler:new BankAngler(hero),allowed:()=>!locationFollowing&&active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog(),travel:spot=>{activities?.interrupt('Activity ended when fishing started. Your saved records are kept.');fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
   if(spot.id==='fish-here'){
-   clear();first=true;snap=true;
-   cameraPitch=Math.atan2(core.current.y+1.55-spot.level,Math.hypot(spot.cast[0]-spot.stand[0],spot.cast[1]-spot.stand[1]));
+   clear();first=false;snap=true;
+   // A little parallax keeps the float beside the angler in the chase camera.
+   cameraYaw+=.26;cameraPitch=.08;
    return;
   }
   jump(...spot.stand,Math.atan2(spot.cast[0]-spot.stand[0],spot.cast[1]-spot.stand[1]));core.advance(1/60,{dismount:true});first=true;cameraPitch=.10;snap=true;},leave:()=>{first=fishingSaved.first;cameraYaw=fishingSaved.yaw;cameraPitch=fishingSaved.pitch;snap=true;clear();}});
@@ -1805,7 +1807,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   companion.update(companionPose,dt,active&&!vr?.active&&(WILDLIFE_PREVIEW||!locationFollowing),localCompanionRunning&&renderFocused&&!document.hidden,!!cadillac?.riding||!!boat?.dogAboard,swimmer?.wet??false);
   // The seated clone owns character presentation during a Cadillac ride.
   const swimmingView=!!heroWater?.active&&!locationFollowing;
-  if(!cadillac?.riding){if(swimmingView)hero.apply(pose);else hero.apply(!hover?.riding&&!boat?.riding&&!slide?.active&&!race?.active?roadContactPresentation(pose,terrain.roadContact):pose);}
+  if(fishing?.active)fishing.advance(dt,active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog());
+  if(!cadillac?.riding){
+   const base=!swimmingView&&!hover?.riding&&!boat?.riding&&!slide?.active&&!race?.active?roadContactPresentation(pose,terrain.roadContact):pose;
+   hero.apply(fishing?.active?fishing.pose(base):base);
+  }
   swimmer?.animate(hero,pose);
   if(!locationFollowing)heroWater?.present();
   const stowed=!!cadillac?.parked&&!cadillac.parked.gear.has('wheel');
@@ -1830,7 +1836,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     wheelLook.frame(desired,target,forward,lookWeight);
    }else{desired.copy(target).addScaledVector(forward,(slide?.active?-2.5:indoors?-3:-4.8)*framing.distanceScale);desired.x+=Math.cos(yaw)*framing.side;desired.z-=Math.sin(yaw)*framing.side;desired.y+=(slide?.active?.3+Math.min(.15,cameraPitch):indoors?.6+cameraPitch:1.4+cameraPitch*3)+framing.heightDelta;desired.y=Math.max(desired.y,swimmingView?(heroWater!.cameraFloor(desired.x,desired.z)??terrain.height(desired.x,desired.z,pose.y))+.65:(swimmer?.cameraFloor(desired.x,desired.z,pose.y)??terrain.height(desired.x,desired.z,pose.y)+.65));}if(!first&&inAquarium&&data.aquarium){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=aquariumRay(data.aquarium,target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first&&inDossin&&data.dossin){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=dossinRay(data.dossin,target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first&&inYacht){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=yachtRay(target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=terrain.raycastCamera(target,dir,length,.16);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.2));}camera.position.lerp(desired,snap||reduced?1:1-Math.exp(-dt*12)*(first?1-lookWeight:1));
    if(first&&lookWeight>0)wheelLook.orient(camera,target,forward,lookWeight);else camera.lookAt(target);
-   hero.rider.visible=!first&&camera.position.distanceTo(target)>.85;snap=false;world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}fishing?.update(dt,camera,active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog());syncCadillacSound(dt);updateSpatialListener(active&&!paused&&!race?.active&&!vr?.active&&!coop?.active&&!scenePreparing&&!hasOpenDialog()&&renderFocused&&!document.hidden&&!online?.inputBlocked);belleAudio.update(pose,{active:active&&!scenePreparing&&!paused&&renderFocused&&!document.hidden&&!online?.inputBlocked&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),wheel:!locationFollowing&&!cadillac?.riding&&!boat?.riding&&!hover?.riding&&!slide?.active&&!race?.active&&!fishing?.active&&!photo?.active&&!trials?.inputLocked,radioPlaying:radio.playing,
+   hero.rider.visible=!first&&camera.position.distanceTo(target)>.85;snap=false;world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}fishing?.present(camera,hero.rider.visible&&!first);syncCadillacSound(dt);updateSpatialListener(active&&!paused&&!race?.active&&!vr?.active&&!coop?.active&&!scenePreparing&&!hasOpenDialog()&&renderFocused&&!document.hidden&&!online?.inputBlocked);belleAudio.update(pose,{active:active&&!scenePreparing&&!paused&&renderFocused&&!document.hidden&&!online?.inputBlocked&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),wheel:!locationFollowing&&!cadillac?.riding&&!boat?.riding&&!hover?.riding&&!slide?.active&&!race?.active&&!fishing?.active&&!photo?.active&&!trials?.inputLocked,radioPlaying:radio.playing,
    car:cadillac?.riding&&!photo?.active?{
     ignition:cadillac.audioIgnition,engine:cadillac.sim.engine,signal:cadillac.road?.lamps.x?(cadillac.road.motion.z<.5?1:-1):0,
     cadillac:cadillac.variant==='cadillac'||cadillac.variant==='hydraulic-cadillac',

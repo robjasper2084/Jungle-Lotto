@@ -2,10 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WATERFOWL,NATIVE_DIVING_DUCKS,canalWaterfowl,waterfowlPose} from './waterfowlPlan.ts';
-import {addWaterfowl,waterfowlWarmupBody} from './waterfowl.ts';
+import {addWaterfowl,waterfowlGeometry,waterfowlWarmupBody} from './waterfowl.ts';
 import {Scene} from 'three';
 import {inside,segment,type ParkMap} from './terrain.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+test('photo subjects keep one draw, a natural waterline and the original triangle budgets',()=>{
+ for(const [species,budget] of [['white',4636],['drake',5040],['hen',4788]] as const){
+  const geometry=waterfowlGeometry(species);
+  try{
+   const {position,normal,color}=geometry.attributes;
+   assert.equal(geometry.groups.length,0);
+   assert.equal(position.count,color.count);
+   assert.equal(position.count,normal.count);
+   const count=geometry.index?.count??position.count;
+   assert.equal(count%3,0);
+   assert(count>0&&count/3<=budget,species+' exceeds triangle budget');
+   for(const attr of [position,normal,color])assert(attr.array.every(Number.isFinite));
+   geometry.computeBoundingBox();
+   const {min,max}=geometry.boundingBox!;
+   assert(min.y<0&&min.y>-.25);
+   assert(max.y>(species==='white'?1:.3)&&max.y<(species==='white'?1.4:.55));
+   assert(max.z>.40&&min.z<-.32);
+   // Preserve visible plumage variation inside the merged mesh when zooming in.
+   let shaded=0;
+   for(let i=0;i<count;i+=3){
+    const a=geometry.index?.getX(i)??i,b=geometry.index?.getX(i+1)??i+1;
+    if(Math.abs(color.getY(a)-color.getY(b))>.001)shaded++;
+   }
+   assert(shaded>0,species+' has flat colours on every face');
+  }finally{geometry.dispose();}
+ }
+});
 test('lagoon has exactly four swans and two distinct ducks',()=>{assert.equal(WATERFOWL.length,6);assert.equal(WATERFOWL.filter(b=>b.species==='swan').length,4);assert.deepEqual(WATERFOWL.filter(b=>b.species==='duck').map(b=>b.plumage),['drake','hen']);});
 test('entire swimming cycles remain clear of shores, islands and bridges',()=>{
  const lagoon=map.waterSources!.find(w=>w.id==='32613819')!;

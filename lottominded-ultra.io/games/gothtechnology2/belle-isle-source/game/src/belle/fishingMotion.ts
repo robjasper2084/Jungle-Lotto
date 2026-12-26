@@ -1,0 +1,87 @@
+import * as T from 'three';
+import type {RidePose} from '../../runtime/ride-core/src/controller.ts';
+import type {ThreeRiderView} from '../../runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';
+import {solveLimb} from '../../runtime/ride-core/src/limbIK.ts';
+import {CAST_SECONDS,type FishingSpot,type FishingSession} from './fishingPlan.ts';
+
+const ramp=T.MathUtils.smoothstep;
+export const CAST_RELEASE=.46;
+
+/** Use the existing SOMA-RP paired lean and duck captures through the
+ * on-foot solver. The beat timing and rod path are authored for the cast. */
+export function castMotion(s:Pick<FishingSession,'phase'|'age'|'elapsed'|'tension'|'progress'>,reduced=false){
+ const casting=s.phase==='casting',t=casting?T.MathUtils.clamp(s.age/CAST_SECONDS,0,1):0;
+ const load=ramp(t,0,.30)*(1-ramp(t,.30,.56));
+ const send=ramp(t,.31,.57)*(1-ramp(t,.57,1));
+ const strike=s.phase==='reeling'?ramp(s.age,0,.15)*(1-ramp(s.age,.15,.53)):0;
+ const pull=s.phase==='reeling'?ramp(s.age,0,.30)*T.MathUtils.clamp(s.tension,0,1)*(1-ramp(s.progress,.94,1)):
+  s.phase==='lost'&&s.tension>=1?1-ramp(s.age,0,.24):0;
+ if(reduced)return {lean:0,crouch:0,pitch:.45,reach:.225,lift:0,sweep:0,flight:casting?t:1};
+ const idle=casting?0:.009*Math.sin(s.elapsed*2.1);
+ return {
+  lean:(-.27*load+.19*send-.12*pull-.13*strike),
+  crouch:(.49*load+.27*send+.31*pull+.15*strike),
+  pitch:.45+(1.34*load-.31*send+.37*strike+.30*pull+idle),
+  reach:.225+(-.04*load+.045*send-.028*pull),
+  lift:(.23*load+.065*send+.07*strike+idle),
+  sweep:(.10*load-.042*send),
+  flight:casting?T.MathUtils.clamp((t-CAST_RELEASE)/(1-CAST_RELEASE),0,1):1,
+ };
+}
+
+const vec=()=>new T.Vector3();
+/** Only the presentation pose changes. Simulation contacts, the parked wheel
+ * and the original camera heading must survive the return to walking. */
+export class BankAngler {
+ private hero:ThreeRiderView;
+ private motion=castMotion({phase:'ready',age:0,elapsed:0,tension:0,progress:0});
+ private enabled=false;
+ private frame=new T.Quaternion();
+ private rotation=new T.Quaternion();
+ private basis=new T.Matrix4();
+ private origin=vec();private target=vec();private hint=vec();
+ private along=vec();private down=vec();private across=vec();private palm=vec();
+ get flight(){return this.motion.flight;}
+ constructor(hero:ThreeRiderView){this.hero=hero;}
+
+ pose(p:RidePose,spot:FishingSpot,s:FishingSession,reduced:boolean):RidePose{
+  this.enabled=spot.id==='fish-here'&&p.footMode===2&&!p.footJump&&this.hero.arms.length===2;
+  if(!this.enabled)return p;
+  const headingY=Math.atan2(spot.cast[0]-spot.stand[0],spot.cast[1]-spot.stand[1]);
+  this.motion=castMotion(s,reduced);
+  return {...p,headingY,speed:0,velocityX:0,velocityZ:0,footProne:0,
+   footTime:p.footTime+(reduced?0:s.elapsed),footLean:this.motion.lean,footCrouch:this.motion.crouch};
+ }
+
+ // Called after the base rig has solved stance and boot contact, before
+ // computing the line endpoint. Both wrists follow actual prop transforms.
+ grip(rod:T.Group,knob:T.Object3D){
+  if(!this.enabled)return false;
+  const h=this.hero,m=this.motion,[left,right]=h.arms;
+  h.root.getWorldQuaternion(this.frame);
+  left.upper.getWorldPosition(this.origin);
+  this.origin.lerp(right.upper.getWorldPosition(this.target),.5);
+  rod.position.set(.02+m.sweep,-.21+m.lift,m.reach).applyQuaternion(this.frame).add(this.origin);
+  rod.rotation.set(m.pitch,Math.PI,0,'YXZ');
+  rod.quaternion.premultiply(this.frame);
+  rod.updateMatrixWorld(true);
+  for(const side of [0,1]){
+   if(side===0){
+    this.target.set(0,0,-.10).applyMatrix4(rod.matrixWorld);
+    this.along.set(0,0,1).applyQuaternion(rod.quaternion);
+    this.down.set(0,-1,0).applyQuaternion(rod.quaternion);
+   }else{
+    knob.getWorldPosition(this.target);
+    this.along.set(0,1,0).applyQuaternion(this.frame);
+    this.down.set(0,0,1).applyQuaternion(this.frame);
+   }
+   this.across.crossVectors(this.along,this.down);
+   this.rotation.setFromRotationMatrix(this.basis.makeBasis(this.along,this.down,this.across));
+   this.target.sub(this.palm.set(0,.074,.023).applyQuaternion(this.rotation));
+   this.hint.set(side?-.70:.64,-1,-.23).applyQuaternion(this.frame);
+   solveLimb(side?right:left,this.target,this.hint,this.rotation,.995);
+  }
+  h.fingers.apply('MeleeFist','MeleeFist',.08);
+  return true;
+ }
+}

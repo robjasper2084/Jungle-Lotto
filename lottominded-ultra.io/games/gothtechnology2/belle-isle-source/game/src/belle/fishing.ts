@@ -1,10 +1,12 @@
+import {BankAngler} from './fishingMotion.ts';
+import type {RidePose} from '../../runtime/ride-core/src/controller.ts';
 import {fishingReel,caughtFish} from './fishingModels.ts';
 import * as T from 'three';
-import {FishingSession,fishingSpots,FISH,type FishingSpot} from './fishingPlan.ts';
+import {CAST_SECONDS,FishingSession,fishingSpots,FISH,type FishingSpot} from './fishingPlan.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import type {ParkMap} from './terrain.ts';
 import './fishing.css';
-type Hooks={travel:(spot:FishingSpot)=>void;leave:()=>void;allowed:()=>boolean};
+type Hooks={angler:BankAngler;travel:(spot:FishingSpot)=>void;leave:()=>void;allowed:()=>boolean};
 export class Fishing{
  active=false;session=new FishingSession();spots:FishingSpot[];spot?:FishingSpot;reeling=false;
  private readonly motionPreference=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion:reduce)'):undefined;
@@ -33,12 +35,36 @@ export class Fishing{
  key(e:KeyboardEvent){if(!this.active)return false;if(e.code==='Escape'){e.preventDefault();this.stop();return true;}if(e.code==='Space'){e.preventDefault();if(!e.repeat)this.act();}return true;}
  keyUp(code:string){if(code==='Space')this.reeling=false;}
  private act(){if(!this.active||!this.hooks.allowed())return;const s=this.session;if(s.phase==='caught'){this.session=new FishingSession();this.lastPhase='';}else if(s.phase==='bite'){s.hook();this.reeling=true;}else if(s.phase==='reeling')this.reeling=true;else if(s.phase==='ready'||s.phase==='lost')s.cast();this.renderUI();}
- update(dt:number,camera:T.Camera,running:boolean){if(!this.active||!this.spot)return;if(!running){this.reeling=false;return;}const s=this.session;s.tick(dt,this.reeling);if(s.phase!==this.lastPhase){if(s.phase==='caught'){const f=FISH[s.catchIndex];this.journal.push({name:f.name,cm:f.cm,spot:this.spot.name,date:new Date().toISOString()});this.journal=this.journal.slice(-20);try{localStorage.setItem('belle-fishing-journal-v1',JSON.stringify(this.journal));}catch{}}this.lastPhase=s.phase;this.renderUI();}
-  this.rod.position.set(.34,-.12,-.62).applyQuaternion(camera.quaternion).add(camera.position);this.rod.quaternion.copy(camera.quaternion);this.rod.rotateX(.16+(s.phase==='casting'?Math.sin(Math.min(1,s.age/.9)*Math.PI)*.4:0)+(s.phase==='reeling'?.04*Math.sin(s.age*8):0));this.rod.updateMatrixWorld();this.tip.set(0,0,-1.86).applyMatrix4(this.rod.matrixWorld);this.reelModel.update(dt,this.reeling);
-  const visible=!['ready','lost','caught'].includes(s.phase);this.float.visible=this.line.visible=visible;this.fish.visible=s.phase==='caught';const spot=this.spot;this.bob.set(spot.cast[0],spot.level+.055+Math.sin(s.elapsed*3)*.018,spot.cast[1]);if(s.phase==='casting'){const t=Math.min(1,s.age/.9);this.bob.lerpVectors(this.tip,this.bob,t);this.bob.y+=Math.sin(t*Math.PI)*2;}if(s.phase==='bite')this.bob.y-=.11+.05*Math.sin(s.age*17);if(s.phase==='reeling'){this.eye.set(spot.stand[0],spot.level,spot.stand[1]);this.bob.lerp(this.eye,s.progress*.78);this.bob.y+=Math.sin(s.age*10)*.05;}this.float.position.copy(this.bob);
+ advance(dt:number,running:boolean){if(!this.active||!this.spot)return;if(!running){this.reeling=false;return;}const s=this.session;s.tick(dt,this.reeling);if(s.phase!==this.lastPhase){if(s.phase==='caught'){const f=FISH[s.catchIndex];this.journal.push({name:f.name,cm:f.cm,spot:this.spot.name,date:new Date().toISOString()});this.journal=this.journal.slice(-20);try{localStorage.setItem('belle-fishing-journal-v1',JSON.stringify(this.journal));}catch{}}this.lastPhase=s.phase;this.renderUI();}
+  this.reelModel.update(dt,this.reeling&&s.phase==='reeling');
+ }
+ private reduced(){
+  return !!this.motionPreference?.matches||document.documentElement.dataset.reducedMotion==='true';
+ }
+ pose(p:RidePose){
+  return this.active&&this.spot?this.hooks.angler.pose(p,this.spot,this.session,this.reduced()):p;
+ }
+ present(camera:T.Camera,showRider:boolean){
+  if(!this.active||!this.spot)return;
+  const s=this.session;
+  const held=showRider&&this.spot.id==='fish-here'&&this.hooks.angler.grip(this.rod,this.reelModel.knob);
+  if(!held){
+   this.rod.position.set(.34,-.12,-.62).applyQuaternion(camera.quaternion).add(camera.position);
+   this.rod.quaternion.copy(camera.quaternion);
+   const flick=s.phase==='casting'?Math.sin(Math.min(1,s.age/CAST_SECONDS)*Math.PI)*.4:0;
+   this.rod.rotateX(.16+(this.reduced()?0:flick+(s.phase==='reeling'?.04*Math.sin(s.age*8):0)));
+   this.rod.updateMatrixWorld();
+  }
+  this.tip.set(0,0,-1.86).applyMatrix4(this.rod.matrixWorld);
+  const visible=!['ready','lost','caught'].includes(s.phase);this.float.visible=this.line.visible=visible;this.fish.visible=s.phase==='caught';const spot=this.spot;this.bob.set(spot.cast[0],spot.level+.055+Math.sin(s.elapsed*3)*.018,spot.cast[1]);if(s.phase==='casting'){
+   const t=held?this.hooks.angler.flight:Math.min(1,s.age/CAST_SECONDS);
+   this.bob.lerpVectors(this.tip,this.bob,t);
+   this.bob.y+=Math.sin(t*Math.PI)*(this.reduced()?.35:2);
+   if(t===0)this.float.visible=this.line.visible=false;
+  }if(s.phase==='bite')this.bob.y-=.11+.05*Math.sin(s.age*17);if(s.phase==='reeling'){this.eye.set(spot.stand[0],spot.level,spot.stand[1]);this.bob.lerp(this.eye,s.progress*.78);this.bob.y+=Math.sin(s.age*10)*.05;}this.float.position.copy(this.bob);
   const a=this.line.geometry.attributes.position as T.BufferAttribute;for(let i=0;i<a.count;i++){const t=i/(a.count-1);this.eye.lerpVectors(this.tip,this.bob,t);this.eye.y-=Math.sin(Math.PI*t)*.25;a.setXYZ(i,this.eye.x,this.eye.y,this.eye.z);}a.needsUpdate=true;
   if(s.phase==='caught'){this.fish.position.set(-.09,-.04,-.62).applyQuaternion(camera.quaternion).add(camera.position);this.fish.quaternion.copy(camera.quaternion);
-   const reduced=this.motionPreference?.matches??false;
+   const reduced=this.reduced();
    if(!reduced)this.fish.rotateY(.055*Math.sin(s.elapsed*2));
    this.catchModel.show(s.catchIndex);this.catchModel.update(reduced?0:s.elapsed);}
   this.ui.querySelector('meter')!.value=s.tension;this.ui.querySelector('progress')!.value=s.progress;

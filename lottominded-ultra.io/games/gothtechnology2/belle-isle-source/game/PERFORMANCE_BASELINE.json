@@ -1,4 +1,30 @@
 {
+  "bankMotionPreview20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "b70d217ff5c9aaff267dcf476234032e27cb7cd1",
+    "scope": "Development only. Existing release baseline retained.",
+    "targetedTests": { "passed": 97, "failed": 0, "skipped": 0 },
+    "rig": {
+      "simulatedFrames": 6615,
+      "sampleRateHz": 60,
+      "phases": 7,
+      "maxTransitionHandStepMm": 10.49,
+      "failedGrips": 0,
+      "nonfiniteTransforms": 0,
+      "flatGroundOnly": true
+    },
+    "swiftShaderProbe": {
+      "matchedWaterLevelMaxChannelDifference": { "high": 0, "ultra": 0 },
+      "probeDrawCalls": 1,
+      "isolatedPreviewFrames": 156
+    },
+    "nativeDesktopP95Ms": null,
+    "metalP95Ms": null,
+    "physicalIPadVerified": false,
+    "releaseVerified": false
+  },
   "parkAndExplorePreview20261225": {
     "date": "2026-12-25",
     "model": "GPT-6 Codex",
