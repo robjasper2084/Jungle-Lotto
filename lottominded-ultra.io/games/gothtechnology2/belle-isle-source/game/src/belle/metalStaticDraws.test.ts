@@ -12,6 +12,8 @@ test('garden entry follows the launch lane before all original bridge views',()=
  const entry=bridgeGardenEntry(a,b,spawn,26),plan=bridgeGameplayWarmupPlan(a,b,spawn,26);
  assert.equal(plan.length,4);
  assert(entry.x>311&&entry.x<321&&entry.z>562&&entry.z<580);
+ // The two independent Metal rides stalled on adjacent parts of this lane.
+ assert(entry.x>=311.075&&entry.x<=312.899&&entry.z>=561.875&&entry.z<=565.17);
  assert.equal(entry.heading,plan[0].heading);
  assert(Math.abs((plan[0].x-entry.x)*Math.cos(entry.heading)-(plan[0].z-entry.z)*Math.sin(entry.heading))<1e-6);
  assert.throws(()=>bridgeGardenEntry(a,a,spawn,26),/Invalid bridge/);

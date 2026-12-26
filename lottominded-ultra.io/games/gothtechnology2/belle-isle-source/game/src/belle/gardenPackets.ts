@@ -7,6 +7,18 @@ type Tile=T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
 type Item=ReturnType<T.WebGLRenderer['renderLists']['get']>['opaque'][number];
 type Member={tile:Tile;matrix:T.InstancedBufferAttribute;tint:T.InstancedBufferAttribute|null;mv:number;cv:number;count:number};
 type Packet={mesh:Tile;members:Member[];frame:number;skip:Set<T.Object3D>};
+// Only a dedicated covered desktop Metal camera can populate a packet
+// before play. Never replace its draws or affect a shared gameplay camera.
+const stagingViews=new WeakSet<T.Camera>();
+export function stageGardenPackets(camera:T.Camera){stagingViews.add(camera);}
+
+function uploadPrefix(attribute:T.InstancedBufferAttribute,count:number){
+ // A rebuild rewrites every live row, including any still-pending prefix.
+ attribute.clearUpdateRanges();
+ attribute.addUpdateRange(0,count*attribute.itemSize);
+ attribute.needsUpdate=true;
+}
+
 const owned=new WeakSet<T.Object3D>();
 // Gardens are complete before the renderer is installed. Only the original
 // rock, crown and flower tiles are eligible. Moving leaves and custom assets stay native.
@@ -51,7 +63,7 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
  const packets=new WeakMap<T.Material,WeakMap<T.BufferGeometry,Packet>>(),direct=renderer.renderBufferDirect;
  const hidden=new T.MeshStandardMaterial();hidden.visible=false;
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){
-  if(world===scene&&this===renderer&&owned.has(object)&&!group&&playing()&&
+  if(world===scene&&this===renderer&&owned.has(object)&&!group&&(playing()||stagingViews.has(camera))&&
    camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&renderer.getRenderTarget()===null&&
    !scene.overrideMaterial&&!renderer.xr.isPresenting&&material instanceof T.MeshStandardMaterial&&
    material.onBeforeRender===T.Material.prototype.onBeforeRender&&
@@ -90,6 +102,7 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
        const t=list[i].object as Tile,m=members[i-start];
        same=m.tile===t&&m.matrix===t.instanceMatrix&&m.tint===t.instanceColor&&m.count===counts[i-start]&&m.mv===m.matrix.version&&m.cv===(m.tint?.version??0);
       }
+      if(same&&stagingViews.has(camera))return direct.call(this,camera,world,geometry,material,object,group);
       if(same){
        for(let i=start+1;i<end;i++)skip.add(list[i].object);
        mesh.count=total;mesh.receiveShadow=first.receiveShadow;
@@ -104,8 +117,8 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
        if(tint&&mesh.instanceColor)mesh.instanceColor.array.set(tint.array.subarray(0,count*3),offset*3);
        members.push({tile,matrix,tint,count,mv:matrix.version,cv:tint?.version??0});offset+=count;
       }
-      mesh.instanceMatrix.needsUpdate=true;
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+      uploadPrefix(mesh.instanceMatrix,total);
+      if(mesh.instanceColor)uploadPrefix(mesh.instanceColor,total);
      }
     }
    }
