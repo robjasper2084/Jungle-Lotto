@@ -241,6 +241,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},
   bridgePatrolPrograms(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('road-patrol');return [actor];},
   async warmTrafficPrograms(){assert.equal(owner,'view');events.push('traffic-programs');},
+  queueRoadPatrolDraw(camera,s,paint){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(s,scene);assert.equal(paint,actor);events.push('queue-road');},
   queuePatrolDraw(camera,root){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
   async prepareCoveredLaunchPrograms(r,s,root,camera){assert.equal(owner,'view');assert.equal(r,renderer);assert.equal(s,scene);assert.equal(root,rider);assert.equal(camera,view);events.push('covered-software');},
   waterfowlWarmupBody(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('waterfowl');return plumage;},
@@ -403,6 +404,8 @@ test('iPad Ultra submits the hidden patrol once at the covered berth, before han
   await f.prepare(x,12,z,.51,true,full);
   const steps=f.events.slice(start);
   assert.equal(steps.filter(step=>step==='queue-patrol').length,Number(x===399));
+  assert.equal(steps.filter(step=>step==='queue-road').length,Number(!full));
+  assert.equal(steps.includes('road-patrol'),x===399||!full);
   if(x===399)assert(steps.indexOf('traffic-programs')<steps.indexOf('queue-patrol'));
   f.assertRestored();
  }

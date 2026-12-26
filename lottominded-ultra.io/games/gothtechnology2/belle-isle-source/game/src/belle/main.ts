@@ -35,7 +35,7 @@ import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
-import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
+import {queuePatrolDraw,queueRoadPatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeMidspanEntry,bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
@@ -642,9 +642,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       }
       // The road patrol first loads at the five-spotlight berth. Prepare it
       // there and again when restoring the one-spotlight launch camera.
-      if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high'){
+      if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&(graphics.value==='high'||graphics.value==='ultra')){
        const patrol=bridgePatrolPrograms(scene);
-       if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
+       if(patrol.length){
+        await warmTrafficPrograms(renderer,patrol,view,scene);
+        // The Mach-E first appears about 290 m along the bridge. Use the
+        // original far exterior with the one-light layout before launch.
+        if(!fullLaunchDraw&&graphics.value==='ultra')queueRoadPatrolDraw(view,scene,patrol[0]);
+       }
       }
       if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
       // Native preparation keeps its original single absolute GPU deadline.
