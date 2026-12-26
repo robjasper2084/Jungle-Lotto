@@ -797,7 +797,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
     const {x:sx,z:sz}=boatClubWarmup,sy=terrain.height(sx,sz);
     try{
-     if(desktopD3D11&&graphics.value==='ultra'){
+     if(desktopD3D11&&(graphics.value==='ultra'||graphics.value==='high')){
       const span=bridgeMidspanEntry(a,b,[x,z],data.bridge.width);
       await prepareView(span.x,terrain.height(span.x,span.z),span.z,span.heading,true,true,true);
      }
