@@ -3037,5 +3037,94 @@
     "candidateNativeP95Ms": null,
     "physicalM1iPadVerified": false,
     "releaseQualified": false
+  },
+  "oneDetroitCenterAndSoftwareStart20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "priorHead": "c2948ea19d9026163fa776cd123ebe34fc447480",
+    "priorDesktopShoal": {
+      "job": 160415180967,
+      "qualityJob": "high",
+      "status": "OneWheel launch timeout before quality selection",
+      "depthCalls": 8,
+      "depthTriangles": 7,
+      "depthWallMs": 17.6,
+      "fenceWallMs": null
+    },
+    "targetedNodeTests": {
+      "passed": 219,
+      "failed": 0,
+      "skipped": 0
+    },
+    "fenceDeadlineMs": 3000,
+    "geometry": {
+      "trimCylinders": [
+        291,
+        1
+      ],
+      "trimBytesUnchanged": 288672,
+      "trimOnlyIdenticalShots": 8,
+      "newTriangles": 452,
+      "additionalDrawCalls": 0,
+      "mappedPeakY": 186.9,
+      "outlinePoints": 18
+    },
+    "isolatedConstruction": {
+      "node": "24.24.0",
+      "three": "0.185.1",
+      "pairedRunsPerExperiment": 200,
+      "warmupsPerVersion": 20,
+      "order": "alternating",
+      "timings": "Each pair lists original then updated. Construction only, no rendering or loading.",
+      "trimOnly": {
+        "medianMs": [
+          3.927,
+          0.545
+        ],
+        "p95Ms": [
+          6.997,
+          1.038
+        ]
+      },
+      "trimWithNewGables": {
+        "medianMs": [
+          5.153,
+          1.558
+        ],
+        "p95Ms": [
+          16.848,
+          4.686
+        ]
+      }
+    },
+    "pairedRenders": {
+      "renderer": "Mesa llvmpipe GLES 3.2",
+      "size": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "views": 6,
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "programsPerVersion": 9,
+      "errors": 0,
+      "islandZoomAndBridge": {
+        "draws": 5,
+        "triangles": 41440
+      },
+      "flight": {
+        "draws": 8,
+        "triangles": 63871
+      }
+    },
+    "hostedRerunPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
   }
 }

@@ -368,6 +368,9 @@ for(const phase of ['before-color','color'] as const)test(`software ${phase} tim
    assert.equal(e.message,'Graphics warmup GPU completion timed out');
    const details=JSON.parse(e.stack!.split('\nGPU warmup ')[1]);
    assert.deepEqual(details.software,phase==='color'?{phase,first:0,draws:8,total:17}:{phase});
+   const receipt=rideShadowWarmupReceipts(renderer as unknown as WebGLRenderer).at(-1)!;
+   assert.deepEqual(receipt.softwareBatch,details.software);
+   assert.equal(receipt.fencePolls,1);assert.equal(receipt.fenceWallMs,3001);
    return true;
   });
   assert.equal(drawn,phase==='before-color'?0:8);
@@ -552,4 +555,55 @@ test('covered software launch creates cold shadow storage before the unchanged d
   assert.deepEqual(passes,[0,8,8,1,17]);assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}
+});
+
+for(const outcome of ['ready','queued','depth','lost'] as const)test('software ride reuses the title shadow map and separates pending selector work · '+outcome,async t=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),light=new DirectionalLight();
+ const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial());
+ const shadow=new WebGLRenderTarget(64,64),originalTarget=new WebGLRenderTarget(4,4);
+ light.castShadow=true;light.shadow.map=shadow;light.shadow.autoUpdate=false;rider.visible=false;
+ scene.add(light,light.target,rider);
+ let target:WebGLRenderTarget|null=originalTarget,now=0,slot=0,fences=0,deletes=0,lost=false;
+ const passes:number[][]=[],submitted:number[]=[];
+ t.mock.method(performance,'now',()=>now);
+ const gl={isContextLost:()=>lost,flush(){},fenceSync:()=>{submitted.push(passes.length);return ++fences;},
+  ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,clientWaitSync(id:number,flags:number,timeout:number){
+   assert.equal(flags,0);assert.equal(timeout,0);
+   if(outcome==='lost'){lost=true;return 2;}
+   now+=outcome==='queued'&&id===1||outcome==='depth'&&id===2?3001:id===1?321:2;
+   return 1;
+  },deleteSync(){deletes++;}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{assert.equal(mesh.geometry.drawRange.count,3);passes.at(-1)!.push(slot);};
+ const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   if(!target)return;
+   passes.push([]);
+   for(slot=0;slot<17;slot++)this.renderBufferDirect(view,null!,mesh.geometry,mesh.material,mesh,null!);
+  }};
+ const gpu=renderer as unknown as WebGLRenderer,render=renderer.render;
+ try{
+  const result=warmRideShadows(gpu,scene,rider,0,0,view,false,false,true);
+  if(outcome==='ready')await result;
+  else await assert.rejects(result,outcome==='lost'?/context lost/:/Graphics warmup GPU completion timed out/);
+  const receipt=rideShadowWarmupReceipts(gpu).at(-1)!;
+  const all=Array.from({length:17},(_,i)=>i);
+  assert.deepEqual(submitted,outcome==='ready'?[0,1,2,3,4,4]:outcome==='depth'?[0,1]:[0]);
+  assert.deepEqual(passes,outcome==='ready'?[all.slice(0,8),all.slice(8,16),all.slice(16),all]:outcome==='depth'?[all.slice(0,8)]:[]);
+  assert.equal(receipt.status,outcome==='ready'?'complete':'failed');
+  if(outcome!=='lost'){
+   assert.equal(receipt.fencePolls,1);
+   assert.equal(receipt.fenceWallMs,outcome==='ready'?2:3001);
+   assert.equal(receipt.fencePollCpuMs,receipt.fenceWallMs);
+   assert.deepEqual(receipt.softwareBatch,outcome==='ready'?undefined:outcome==='depth'?{phase:'depth',first:0,draws:8,total:17}:{phase:'before-depth'});
+   if(receipt.softwareBatch?.phase==='depth'){
+    receipt.softwareBatch.first=99;
+    assert.deepEqual(rideShadowWarmupReceipts(gpu).at(-1)!.softwareBatch,{phase:'depth',first:0,draws:8,total:17});
+   }
+  }
+  assert.equal(deletes,outcome==='lost'?0:fences);assert.equal(target,originalTarget);assert.equal(renderer.renderBufferDirect,draw);
+  assert.equal(renderer.render,render);assert.equal(rider.visible,false);assert.equal(light.shadow.map,shadow);
+  assert.equal(light.shadow.autoUpdate,false);assert.equal(mesh.geometry.drawRange.count,Infinity);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();shadow.dispose();originalTarget.dispose();}
 });

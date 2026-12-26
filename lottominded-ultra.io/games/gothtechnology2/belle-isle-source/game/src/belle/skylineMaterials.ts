@@ -76,7 +76,7 @@ function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  combined.setAttribute('color',new T.BufferAttribute(tint,3));
  const source=walls[0].material as T.MeshStandardMaterial,mat=source.clone();
  mat.color.set(0xffffff);mat.vertexColors=true;mat.onBeforeCompile=source.onBeforeCompile;
- mat.customProgramCacheKey=()=> liveHorizon?'city-batch-v4-live-horizon':'city-batch-v4';
+ mat.customProgramCacheKey=()=> liveHorizon?'city-batch-v5-live-horizon':'city-batch-v5';
  const far=new T.Mesh(combined,mat),near=new T.Group(),lod=new T.LOD();
  far.name='Detroit atmospheric skyline';lod.position.set(-3087,90,1949);
  root.add(lod);lod.addLevel(near,0);lod.addLevel(far,1250,.09);
@@ -84,7 +84,7 @@ function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  for(const mesh of [...walls,...rings])near.attach(mesh);
 }
 /** Continuous facade LOD. Mapped silhouettes never swap or disappear. */
-export function dressDetroitSkyline(root:T.Object3D,night:Night,liveHorizon?:LiveHorizon){
+export function dressDetroitSkyline(root:T.Object3D,night:Night,liveHorizon?:LiveHorizon,center=false){
  // The procedural windows stay visible during loading or if the image fails.
  const {skin,skinReady}=facadeAtlas(night);
  const seen=new Set<T.Material>();
@@ -99,13 +99,13 @@ export function dressDetroitSkyline(root:T.Object3D,night:Night,liveHorizon?:Liv
    material.roughness=glass?.34:.83;material.metalness=glass?.24:.03;material.envMapIntensity=.7;
    material.onBeforeCompile=shader=>{
     shader.uniforms.citySkin={value:skin};shader.uniforms.citySkinReady=skinReady;
-    shader.uniforms.cityNight=night;shader.uniforms.cityGlassKind={value:glass?1:0};
+    shader.uniforms.cityCenter={value:center?1:0};shader.uniforms.cityNight=night;shader.uniforms.cityGlassKind={value:glass?1:0};
     shader.vertexShader=cityVaryings+towerVertex+'\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
 cityWorld=(modelMatrix*vec4(transformed,1.)).xyz;
 cityNormal=normalize(mat3(modelMatrix)*objectNormal);
 cityTower=towerParts(cityNormal.xz);`);
     if(liveHorizon){shader.uniforms.cityLiveHorizon=liveHorizon.enabled;shader.uniforms.cityHorizonColor=liveHorizon.color;}
-    shader.fragmentShader=cityVaryings+'uniform float cityNight;uniform float cityGlassKind;uniform sampler2D citySkin;uniform float citySkinReady;\n'+(liveHorizon?'uniform float cityLiveHorizon;uniform vec3 cityHorizonColor;\n':'')+shader.fragmentShader;
+    shader.fragmentShader=cityVaryings+'uniform float cityCenter;uniform float cityNight;uniform float cityGlassKind;uniform sampler2D citySkin;uniform float citySkinReady;\n'+(liveHorizon?'uniform float cityLiveHorizon;uniform vec3 cityHorizonColor;\n':'')+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 float cityGlass=cityGlassKind;
 #ifdef USE_COLOR
@@ -128,8 +128,18 @@ float lod=1.-smoothstep(3200.,10000.,cityRange);
 float pane=smoothstep(.12,.20,p.x)*(1.-smoothstep(.73,.81,p.x))*smoothstep(.15,.23,p.y)*(1.-smoothstep(.75,.83,p.y));
 float windowMask=mix(.35,pane,nearDetail)*wall;
 float floorBand=(1.-smoothstep(.035,.09,min(p.y,1.-p.y)))*nearDetail*wall;
-float room=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.5453);
-float floorOccupancy=fract(sin(dot(floor(cell/vec2(4.,3.)),vec2(39.29,17.13)))*13947.31);
+vec2 centerDelta=cityWorld.xz-vec2(-3553.,1863.);
+bool atCenter=cityCenter>.5&&dot(centerDelta,centerDelta)<1100.;
+vec2 roomCell=cell,axis=vec2(0.);
+if(atCenter){
+ vec2 localAxis=mat2(.865324,.501213,-.501213,.865324)*centerDelta;
+ axis=abs(localAxis);
+ float across=axis.x>axis.y?localAxis.y:localAxis.x;
+ float side=axis.x>axis.y?sign(localAxis.x):2.*sign(localAxis.y);
+ roomCell=vec2(across/2.48+side*18.,(cityWorld.y-148.5)/4.07);
+}
+float room=fract(sin(dot(floor(roomCell),vec2(12.9898,78.233)))*43758.5453);
+float floorOccupancy=fract(sin(dot(floor(roomCell/vec2(4.,3.)),vec2(39.29,17.13)))*13947.31);
 float office=step(.55,floorOccupancy)*step(.56,room),variation=1.+.32*(room-.5)*nearDetail;
 vec3 windowColor=mix(vec3(.038,.078,.097),vec3(.28,.43,.49),cityGlass)*variation;
 diffuseColor.rgb=mix(diffuseColor.rgb,windowColor,windowMask*mix(.78,.32,cityGlass));
@@ -179,6 +189,51 @@ silver=mix(silver,.095,smoothstep(.20,.85,span.y));
 float edge=1.-abs(dot(cn,ray));
 vec3 glazing=diffuseColor.rgb*vec3(.27,.39,.50)+vec3(.038,.072,.10)*edge*edge;
 diffuseColor.rgb=mix(diffuseColor.rgb,glazing+vec3(.12,.14,.15)*silver,facadeMask);
+// One Detroit Center has paired vertical windows and a granite frame.
+// Stay in its mapped axes on both batches. Use the continuous derivatives
+// above so the windows converge to their area average at island distance.
+vec3 centerGlow=vec3(0.);
+float centerWindows=0.;
+if(atCenter){
+ float along=min(axis.x,axis.y),depth=max(axis.x,axis.y);
+ float height=cityWorld.y;
+ float gable=step(148.51,height);
+ float pitch=mix(4.96,4.65,gable);
+ float bayEdge=abs(fract(along/pitch)-.5);
+ float level=(height-148.5)/4.07;
+ float row=abs(fract(level)-.5);
+ float fadeX=1.-smoothstep(.25,.78,span.x*2.5/pitch);
+ float fadeY=1.-smoothstep(.23,.78,span.y);
+ float pair=1.-smoothstep(.271,.333,bayEdge);
+ pair*=mix(1.,smoothstep(.009,.036,bayEdge),fadeX*fadeX);
+ float stripe=mix(.57,pair,fadeX);
+ float opening=mix(.71,1.-smoothstep(.32,.40,row),fadeY);
+ float lintel=1.-smoothstep(1.1,1.55,abs(height-148.5));
+ // Sloped metal panels face upward by about 30 degrees. They must
+ // not inherit the window layout of the vertical gables.
+ float roofPitch=gable*(1.-step(.016,abs(cn.y-.498)));
+ float pier=gable*step(.035,abs(depth-23.95));
+ float glassBay=stripe*mix(opening,.98,gable)*(1.-lintel)*(1.-pier)*wall;
+ float beltDistance=abs(fract(level/6.)-.5);
+ float lintelBand=(1.-smoothstep(.047,.066,beltDistance))*(1.-gable);
+ glassBay*=1.-.60*lintelBand;
+ float reveal=1.-smoothstep(.03,.095,row);
+ float joints=mix(1.,.89+.11*smoothstep(.015,.060,abs(fract(level*3.)-.5)),fadeY);
+ vec3 panel=(vec3(.38,.316,.265)+texel*.19)*joints*(.93+.07*belts)*mix(.68,1.,wall);
+ panel*=1.-.27*lintelBand*reveal;
+ float courseGlass=(1.-smoothstep(164.,170.,height))*(1.-smoothstep(.16,.27,row));
+ vec3 slate=mix(vec3(.153,.169,.177),vec3(.027,.046,.068),courseGlass);
+ float seam=1.-smoothstep(.025,.078,abs(fract(depth*.83)-.5));
+ slate*=(.7+.18*columnGlow+.19*sheen)*(1.-.25*seam*(1.-smoothstep(.08,.32,span.x)));
+ vec3 cutStone=mix(panel,slate,roofPitch);
+ vec3 glassPane=(vec3(.016,.032,.05)+texel*.066)*(.56+.57*sheen+.38*variation);
+ diffuseColor.rgb=mix(cutStone,glassPane,glassBay)*shadowLine;
+ float uplight=smoothstep(142.,154.,height)*(.45+.55*smoothstep(153.,186.,height));
+ centerGlow=vec3(.96,.68,.4)*uplight*(1.-glassBay)*mix(.38,.012,roofPitch);
+ centerGlow+=vec3(.018,.038,.061)*roofPitch*(1.-courseGlass);
+ centerGlow+=vec3(.09,.14,.22)*.12*glassBay;
+ centerWindows=glassBay*(1.-smoothstep(143.,149.,height));
+}
 diffuseColor.rgb*=1.-cityNight*.79;
 // Keep occupied groups visible after individual panes fade, then approach
 // their area average. Both patterns stay anchored to the facade as we move.
@@ -197,6 +252,9 @@ crown*=facadeMask*(1.-shaft)*lod;
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
 vec3 interior=mix(vec3(1.,.62,.28),vec3(.61,.79,1.),mix(.32,step(.68,room),nearDetail));
 vec3 rooms=interior*cityLit*mix(.95,.45+.64*floorOccupancy,nearDetail);
+if(atCenter){
+ rooms=(interior*centerWindows*mix(suiteLight,office,nearDetail)*.72+centerGlow)*lod;
+}
 vec3 liftGlow=vec3(.013,.11,.34)*lod*(.18+.82*edge*edge);
 totalEmissiveRadiance+=mix(mix(rooms,liftGlow,shaft),vec3(.036,.37,1.18),crown)*cityNight;
 `);
@@ -211,7 +269,7 @@ outgoingLight=mix(outgoingLight,veilTint,veil);
 #include <opaque_fragment>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=1.-cityNight*.8;');
    };
-   material.customProgramCacheKey=()=>'detroit-facades-lod-v4-'+Number(glass)+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
+   material.customProgramCacheKey=()=>'detroit-facades-lod-v5-'+Number(glass)+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
   }
  });
  if(root.name.startsWith('Detroit skyline'))cityLod(root,liveHorizon);
