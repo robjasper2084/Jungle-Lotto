@@ -1,12 +1,7 @@
 name: Belle Isle dialog-state browser regression
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/belle-open-dialog-state.yml'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/openDialogState.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/modalMeasurementBoundary.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/open-dialog-state-browser.mjs'
+  workflow_call:
 
 permissions:
   contents: read

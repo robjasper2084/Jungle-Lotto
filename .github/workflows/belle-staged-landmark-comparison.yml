@@ -1,15 +1,8 @@
 name: Belle Isle staged landmark matched native comparison
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/belle-staged-landmark-comparison.yml'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/**'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/**'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/staged-architecture/**'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/package*.json'
+  workflow_call:
+
   workflow_dispatch:
 
 permissions:

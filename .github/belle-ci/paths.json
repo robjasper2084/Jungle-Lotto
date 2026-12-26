@@ -1,0 +1,326 @@
+{
+  "aa-comparison": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/antiAliasingPolicy*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/aa-browser-comparison.mjs",
+    ".github/workflows/belle-aa-comparison.yml"
+  ],
+  "autonomous-island-fleet": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/autonomous*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/unicycleWayfinding*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadFlow.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadTraffic.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/coastlinePatrolRoute*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json",
+    "scripts/belle-fleet-guide*.mjs",
+    "scripts/belle-public-live-smoke.mjs",
+    "scripts/belle-autonomous-desktop-smoke.mjs",
+    "scripts/belle-autonomous-mobile-smoke.mjs",
+    ".github/workflows/belle-autonomous-island-fleet.yml"
+  ],
+  "canal-bridges": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**",
+    ".github/workflows/belle-canal-bridges.yml"
+  ],
+  "cinematic-review": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    "scripts/belle-cinematic-browser-smoke.mjs",
+    "scripts/belle-production-jobs*",
+    ".github/workflows/belle-cinematic-review.yml"
+  ],
+  "coop": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**",
+    "lottominded-ultra.io/games/gothtechnology2/swoop-source/public/exports/rigged-heroes/**",
+    "lottominded-ultra.io/games/gothtechnology2/swoop-source/src/detroit/electricVehicles.ts",
+    ".github/workflows/belle-coop.yml"
+  ],
+  "environment-gallery": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**",
+    ".github/workflows/belle-environment-gallery.yml"
+  ],
+  "fixed-scenery-proof": [
+    ".github/workflows/belle-fixed-scenery-proof.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/staticLocalTransform*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/streetDetails.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/gardens.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/lakeHabitat.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixed-scenery-*"
+  ],
+  "four-art-looks": [
+    ".github/workflows/belle-four-art-looks.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/artDirection*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/islandSky.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/skySettings.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurPictureBalustrade*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/art-direction-gallery.mjs"
+  ],
+  "frame-targets": [
+    ".github/workflows/belle-frame-targets.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/**",
+    "lottominded-ultra.io/games/gothtechnology2/package*.json"
+  ],
+  "hover-v3-native": [
+    ".github/workflows/belle-hover-v3-native.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hoverController.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hoverThrustProfile.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hover.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sustained-flight-v3-profile.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/jetson-bridge-render-trace.mjs",
+    ".github/workflows/belle-flight-v2-native.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/verticalFlightController*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/vertical-flight-browser.mjs"
+  ],
+  "hud-layout": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    ".github/workflows/belle-hud-layout.yml"
+  ],
+  "island-zones": [
+    ".github/workflows/belle-island-zones.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/environmentZones*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/shorelineCollisionStress*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/zonePerformancePolicy*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/island-zone-gallery.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/gallery-renderer.mjs"
+  ],
+  "jefferson-art-gallery": [
+    ".github/workflows/belle-jefferson-art-gallery.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/jefferson*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitAssets.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/jefferson/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/jefferson-asset-gallery.mjs"
+  ],
+  "jefferson-gallery": [
+    ".github/workflows/belle-jefferson-gallery.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wintergarden*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wintergarden-browser.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/jefferson*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitGround.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitScene.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitAssets.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitDistricts.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/terrain.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/serviceBuildings.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/style.css",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceHud*.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/jefferson-gallery.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/gallery-renderer.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/coop-static-server.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/run-tests.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/build-jefferson-extension.py",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/build-jefferson-sidewalks.py",
+    "lottominded-ultra.io/games/gothtechnology2/package*.json",
+    "research/geographic/jefferson-realism/**"
+  ],
+  "open-dialog-state": [
+    ".github/workflows/belle-open-dialog-state.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/openDialogState.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/modalMeasurementBoundary.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/open-dialog-state-browser.mjs"
+  ],
+  "polish": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/**",
+    ".github/workflows/belle-polish.yml"
+  ],
+  "polyhaven-review": [
+    ".github/workflows/belle-polyhaven-review.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/polyhaven*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockReview*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/polyhaven-gallery-comparison*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/island-zone-gallery.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/environmentZones.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/geology.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/polyhaven-native-diagnostic*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/native-select-typeahead.mjs"
+  ],
+  "release-evidence": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**",
+    "scripts/belle-release-pages*.mjs",
+    ".github/workflows/belle-release-evidence.yml",
+    ".github/workflows/belle-public-verification.yml",
+    ".github/workflows/pages.yml"
+  ],
+  "ride-preview": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideSetup*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/startup.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/vehicles/models.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/ride-preview-browser-smoke.mjs",
+    ".github/workflows/belle-ride-preview.yml"
+  ],
+  "river-exploration": [
+    ".github/workflows/belle-river-exploration.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/authoredRiverBed.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitRiverBedFoam.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/natureAudio.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverPilot.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/swimShelf.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/productionSourceProjection.test-support.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterfrontMaterialReadiness.test.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-exploration-source-projection-20261212.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverExploration*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverExploration/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverCanyonBed*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverMonster*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-exploration-browser-smoke.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixtures/river-exploration.*"
+  ],
+  "river-fleet-gallery": [
+    ".github/workflows/belle-river-fleet-gallery.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverVessel*.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverFleetGallery.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-fleet-gallery.mjs"
+  ],
+  "seabreacher-review": [
+    ".github/workflows/belle-seabreacher-review.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZ*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-browser-review.mjs"
+  ],
+  "shallow-water-visual": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    ".github/workflows/belle-shallow-water-visual.yml"
+  ],
+  "showcase-gallery": [
+    ".github/workflows/belle-showcase-gallery.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/showcaseStops*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/showcase-gallery.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/gallery-renderer.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts"
+  ],
+  "sky-circuit": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixtures/sky-*.html",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixtures/sky-*.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sky-circuit-component-smoke.mjs",
+    ".github/workflows/belle-sky-circuit.yml"
+  ],
+  "staged-architecture-native": [
+    ".github/workflows/belle-staged-architecture-native.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/stagedLandmarkProof*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/stagedLandmarkGroundFit*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-walk-proof*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-exterior-proof*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-exterior-envelope.test.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-route-transport.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/cadillac-cdp-viewport-png.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/stagedLandmarkStudies*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/sunsetGarden*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/staged-architecture/**"
+  ],
+  "staged-landmark-comparison": [
+    ".github/workflows/belle-staged-landmark-comparison.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/staged-architecture/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts",
+    "lottominded-ultra.io/games/gothtechnology2/package*.json"
+  ],
+  "startup-menu": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/startup*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/loadingFilm*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assetDelivery*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideThumbnail*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/entry.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideSetup.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideSetup.css",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/cadillacRide.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadCars.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/loadingShots/chrysler.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/vehicles/models.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wheelProfile.ts",
+    "lottominded-ultra.io/games/gothtechnology2/swoop-source/src/detroit/electricVehicles.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assets/ride-thumbnails.*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-ride-thumbnails*.mjs",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/startup-menu-browser-smoke.mjs",
+    ".github/workflows/belle-startup-menu.yml"
+  ],
+  "startup": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/**",
+    "scripts/belle-startup-browser-smoke.mjs",
+    ".github/workflows/belle-startup.yml"
+  ],
+  "street-batch-proof": [
+    ".github/workflows/belle-street-batch-proof.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**"
+  ],
+  "sustained-profile": [
+    ".github/workflows/belle-sustained-profile.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**"
+  ],
+  "sustained-trace": [
+    ".github/workflows/belle-sustained-trace.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**"
+  ],
+  "trials": [
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/**",
+    ".github/workflows/belle-trials.yml"
+  ],
+  "ultra-quality-gallery": [
+    ".github/workflows/belle-ultra-quality-gallery.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ultra*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/worldQuality.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/realisticMaterials.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/ultra-*"
+  ],
+  "warmup-diagnostic": [
+    ".github/workflows/belle-warmup-diagnostic.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideShadowWarmup.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/berthLampView*.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riderInkBatch.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/trialStartPresentation.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/landmarkPrograms.ts"
+  ],
+  "wintergarden": [
+    ".github/workflows/belle-wintergarden.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/frameBudget.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wintergarden*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wintergarden-browser.mjs"
+  ],
+  "gds-real-capture": [
+    "lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics/**",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/swoop-source/src/detroit/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/elmwood-source/src/detroit/elmwood.ts",
+    ".github/workflows/gds-real-capture.yml"
+  ],
+  "detroit-river": [
+    ".github/workflows/belle-detroit-river.yml",
+    ".github/workflows/belle-ci-plan.yml",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitRiver*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/heroWaterOptics*",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/water*.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/shorelineWater.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+    "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/detroit-river-*",
+    ".github/belle-ci/**"
+  ]
+}

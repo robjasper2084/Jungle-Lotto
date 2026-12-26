@@ -1,12 +1,7 @@
 name: Belle Isle Ultra Cinematic matched quality evidence
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/belle-ultra-quality-gallery.yml'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ultra*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/worldQuality.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/realisticMaterials.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/ultra-*'
+  workflow_call:
+
   workflow_dispatch:
 permissions:
   contents: read

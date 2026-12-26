@@ -1,20 +1,8 @@
 name: Belle Isle autonomous island fleet
 
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/autonomous*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/unicycleWayfinding*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadFlow.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadTraffic.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/coastlinePatrolRoute*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
-      - 'scripts/belle-fleet-guide*.mjs'
-      - 'scripts/belle-public-live-smoke.mjs'
-      - 'scripts/belle-autonomous-desktop-smoke.mjs'
-      - 'scripts/belle-autonomous-mobile-smoke.mjs'
-      - '.github/workflows/belle-autonomous-island-fleet.yml'
+  workflow_call:
+
   workflow_dispatch:
 
 permissions:

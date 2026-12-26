@@ -1,9 +1,7 @@
 name: Belle Isle shallow-water real-game visual acceptance
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
-      - '.github/workflows/belle-shallow-water-visual.yml'
+  workflow_call:
+
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +9,31 @@ concurrency:
   group: belle-shallow-visual-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      proof: ${{ steps.proof.outputs.proof }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate the common source before expanding the matrix
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          npm test
+      - name: Identify this exact test context
+        id: proof
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" publish
+
   real-game-shoal-closeup:
+    needs: source-checks
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
@@ -33,10 +55,14 @@ jobs:
           node-version: 24
       - name: Check and build exact source (never published baseline)
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          SOURCE_PROOF: ${{ needs.source-checks.outputs.proof }}
         run: |
           npm ci
-          npm run check
-          npm test
+          if ! node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" match "$SOURCE_PROOF"; then
+            npm run check
+            npm test
+          fi
           node --check scripts/shallow-water-visual-acceptance.mjs
           npm run build
       - name: Install actual Chromium runtime

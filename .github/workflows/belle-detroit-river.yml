@@ -3,13 +3,26 @@ name: Belle Isle Detroit River opt-in validation
 on:
   pull_request:
     paths:
-      - '.github/workflows/belle-detroit-river.yml'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitRiver*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/heroWaterOptics*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/water*.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/shorelineWater.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/detroit-river-*'
+      - '.github/belle-ci/**'
+      - '.github/workflows/belle-*.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**'
+      - 'scripts/belle-fleet-guide*.mjs'
+      - 'scripts/belle-public-live-smoke.mjs'
+      - 'scripts/belle-autonomous-desktop-smoke.mjs'
+      - 'scripts/belle-autonomous-mobile-smoke.mjs'
+      - 'scripts/belle-cinematic-browser-smoke.mjs'
+      - 'scripts/belle-production-jobs*'
+      - 'lottominded-ultra.io/games/gothtechnology2/swoop-source/public/exports/rigged-heroes/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/swoop-source/src/detroit/electricVehicles.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/package*.json'
+      - 'research/geographic/jefferson-realism/**'
+      - 'scripts/belle-release-pages*.mjs'
+      - '.github/workflows/pages.yml'
+      - 'scripts/belle-startup-browser-smoke.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/swoop-source/src/detroit/main.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/elmwood-source/src/detroit/elmwood.ts'
+      - '.github/workflows/gds-real-capture.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,7 +33,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Keep the original ride and all of its failure evidence in this workflow.
+  # Missing PR metadata expands coverage instead of suppressing checks.
+  plan:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/belle-ci-plan.yml
+
   build:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.metal != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -55,6 +79,7 @@ jobs:
           retention-days: 1
   native-desktop:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -95,3 +120,285 @@ jobs:
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop
           if-no-files-found: warn
           retention-days: 14
+
+  # CPU-only preparation can overlap the primary build. No secondary
+  # browser or GPU workload is submitted until native-desktop terminates.
+  default-source:
+    name: Default source checks
+    needs: plan
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|environment-gallery|') ||
+      contains(needs.plan.outputs.lanes, '|hud-layout|') ||
+      contains(needs.plan.outputs.lanes, '|canal-bridges|') ||
+      contains(needs.plan.outputs.lanes, '|sustained-profile|') ||
+      contains(needs.plan.outputs.lanes, '|jefferson-gallery|') ||
+      contains(needs.plan.outputs.lanes, '|island-zones|') ||
+      contains(needs.plan.outputs.lanes, '|showcase-gallery|')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    outputs:
+      proof: ${{ steps.suite.outcome == 'success' && steps.identity.outputs.proof || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Verify identical hosted TypeScript evidence or check locally
+        id: identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" lookup
+      - name: TypeScript ${{ steps.identity.outputs.key }}
+        if: steps.identity.outputs.verified != 'true'
+        run: npm run check
+      - name: Run the full default regression suite for this revision
+        id: suite
+        run: npm test
+
+  # A failed ride stays red. It must not hide any other required result.
+  # A cancelled run must not start new work.
+
+  aa-comparison:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|aa-comparison|')) }}
+    uses: ./.github/workflows/belle-aa-comparison.yml
+
+  autonomous-island-fleet:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|autonomous-island-fleet|')) }}
+    uses: ./.github/workflows/belle-autonomous-island-fleet.yml
+
+  canal-bridges:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|canal-bridges|')) }}
+    uses: ./.github/workflows/belle-canal-bridges.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  cinematic-review:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|cinematic-review|')) }}
+    uses: ./.github/workflows/belle-cinematic-review.yml
+
+  coop:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|coop|')) }}
+    uses: ./.github/workflows/belle-coop.yml
+
+  environment-gallery:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|environment-gallery|')) }}
+    uses: ./.github/workflows/belle-environment-gallery.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  fixed-scenery-proof:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|fixed-scenery-proof|')) }}
+    uses: ./.github/workflows/belle-fixed-scenery-proof.yml
+
+  four-art-looks:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|four-art-looks|')) }}
+    uses: ./.github/workflows/belle-four-art-looks.yml
+
+  frame-targets:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|frame-targets|')) }}
+    uses: ./.github/workflows/belle-frame-targets.yml
+
+  hover-v3-native:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|hover-v3-native|')) }}
+    uses: ./.github/workflows/belle-hover-v3-native.yml
+
+  hud-layout:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|hud-layout|')) }}
+    uses: ./.github/workflows/belle-hud-layout.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  island-zones:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|island-zones|')) }}
+    uses: ./.github/workflows/belle-island-zones.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  jefferson-art-gallery:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|jefferson-art-gallery|')) }}
+    uses: ./.github/workflows/belle-jefferson-art-gallery.yml
+
+  jefferson-gallery:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|jefferson-gallery|')) }}
+    uses: ./.github/workflows/belle-jefferson-gallery.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  open-dialog-state:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|open-dialog-state|')) }}
+    uses: ./.github/workflows/belle-open-dialog-state.yml
+
+  polish:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|polish|')) }}
+    uses: ./.github/workflows/belle-polish.yml
+
+  polyhaven-review:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|polyhaven-review|')) }}
+    uses: ./.github/workflows/belle-polyhaven-review.yml
+
+  release-evidence:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|release-evidence|')) }}
+    uses: ./.github/workflows/belle-release-evidence.yml
+
+  ride-preview:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|ride-preview|')) }}
+    uses: ./.github/workflows/belle-ride-preview.yml
+
+  river-exploration:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|river-exploration|')) }}
+    uses: ./.github/workflows/belle-river-exploration.yml
+
+  river-fleet-gallery:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|river-fleet-gallery|')) }}
+    uses: ./.github/workflows/belle-river-fleet-gallery.yml
+
+  seabreacher-review:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|seabreacher-review|')) }}
+    uses: ./.github/workflows/belle-seabreacher-review.yml
+
+  shallow-water-visual:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|shallow-water-visual|')) }}
+    uses: ./.github/workflows/belle-shallow-water-visual.yml
+
+  showcase-gallery:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|showcase-gallery|')) }}
+    uses: ./.github/workflows/belle-showcase-gallery.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  sky-circuit:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|sky-circuit|')) }}
+    uses: ./.github/workflows/belle-sky-circuit.yml
+
+  staged-architecture-native:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|staged-architecture-native|')) }}
+    uses: ./.github/workflows/belle-staged-architecture-native.yml
+
+  staged-landmark-comparison:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|staged-landmark-comparison|')) }}
+    uses: ./.github/workflows/belle-staged-landmark-comparison.yml
+
+  startup-menu:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|startup-menu|')) }}
+    uses: ./.github/workflows/belle-startup-menu.yml
+
+  startup:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|startup|')) }}
+    uses: ./.github/workflows/belle-startup.yml
+
+  street-batch-proof:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|street-batch-proof|')) }}
+    uses: ./.github/workflows/belle-street-batch-proof.yml
+
+  sustained-profile:
+    needs: [plan, native-desktop, default-source]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|sustained-profile|')) }}
+    uses: ./.github/workflows/belle-sustained-profile.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
+
+  sustained-trace:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|sustained-trace|')) }}
+    uses: ./.github/workflows/belle-sustained-trace.yml
+
+  trials:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|trials|')) }}
+    uses: ./.github/workflows/belle-trials.yml
+
+  ultra-quality-gallery:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|ultra-quality-gallery|')) }}
+    uses: ./.github/workflows/belle-ultra-quality-gallery.yml
+
+  warmup-diagnostic:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|warmup-diagnostic|')) }}
+    uses: ./.github/workflows/belle-warmup-diagnostic.yml
+
+  wintergarden:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|wintergarden|')) }}
+    uses: ./.github/workflows/belle-wintergarden.yml
+
+  gds-real-capture:
+    needs: [plan, native-desktop]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|gds-real-capture|')) }}
+    uses: ./.github/workflows/gds-real-capture.yml
