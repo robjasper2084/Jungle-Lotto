@@ -510,10 +510,12 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
-test('both MacArthur landing inputs recover exact parents for historical replay and reject mutations',async()=>{
+test('MacArthur landing and tablet inputs recover exact parents for historical replay and reject mutations',async()=>{
  const parents={
   'src/belle/flightCollision.ts':'8b73c99b0b98a0af646eabe5141ff0fcca2799b3',
   'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
+  'src/belle/sceneWarmup.ts':'55926eb626631fd7c6e4f14aa80805b9a0463ab2',
+  'src/belle/world.ts':'cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',
  };
  assert.deepEqual(Object.keys(landingProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){

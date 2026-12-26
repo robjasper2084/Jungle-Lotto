@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "09b9377414ba02f5c5b4068a8f9b837797f53b06",
+  "integratedRevision": "c9e184f3c6fb4cbff09acfad1a5bdd9ff924ba3a",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "dd706e6a1773a446b664c86f0c490856fb553c03",
@@ -54,6 +54,42 @@
           "length": 615,
           "currentText": "\n  // A query on the visible retaining edge must not flicker between the\n  // upper bank and the lower path due to projection round-off. Preserve\n  // the underpass when a low reference height is supplied.\n  if(Math.abs(b.side)<WING_END&&(Math.abs(s)<1e-7||Math.abs(s-this.map.bridge.length)<1e-7)){\n   const rise=wingRise(b.side);\n   return 2+(referenceY!==undefined&&referenceY<2+rise*.5?0:rise)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  ",
           "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}"
+        }
+      ]
+    },
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "30e67b2299e574bb4e0758045002c8cb8756421f",
+      "previousBlob": "55926eb626631fd7c6e4f14aa80805b9a0463ab2",
+      "edits": [
+        {
+          "offset": 15316,
+          "length": 40,
+          "currentText": ",uploads:'eager'|'covered-draws'='eager'",
+          "previousText": ""
+        },
+        {
+          "offset": 15664,
+          "length": 151,
+          "currentText": "drawUploads=tablet&&!model&&uploads==='covered-draws';\n  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact')+(drawUploads?'-draws':'",
+          "previousText": "key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact"
+        },
+        {
+          "offset": 18441,
+          "length": 560,
+          "currentText": "Tablet Ultra land starts draw the actual bridge, landing and spawn views\n    // under cover. Let Three upload the maps those passes use. A whole-scene\n    // traversal also allocates every hidden sector, race and underwater map\n    // while both sets of shader programs are linking. Keep all bindings intact.\n    if(!drawUploads){\n     stage='uploading scene textures';\n     await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);\n     checkDeadline();\n    }",
+          "previousText": "Upload material textures under the loading lock, not in the first ridden frame.\n    // A Guide trip can immediately expose a previously hidden island sector.\n    // Upload its textures here while still compiling only the active shader set.\n    stage='uploading scene textures';\n    await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);\n    checkDeadline();"
+        }
+      ]
+    },
+    "src/belle/world.ts": {
+      "integratedBlob": "f55fc8fc0dad593f962680717fb0eb4436e36523",
+      "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
+      "edits": [
+        {
+          "offset": 32301,
+          "length": 12,
+          "currentText": ",appleTablet",
+          "previousText": ""
         }
       ]
     }
