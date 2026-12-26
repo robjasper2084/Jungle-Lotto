@@ -85,6 +85,13 @@ for(const island of [false,true]){
  test(end+' apron has one upward surface, continuous grade and complete draw ranges',()=>{
   const terrain=new ParkTerrain(map,true),{ground,wings,ranges}=macArthurLanding(b,terrain,island);
   const p=ground.getAttribute('position'),index=ground.getIndex()!;
+  // Use the actual Float32 draw positions. An ideal double-precision
+  // station can miss the discontinuity at the inner lip of either bank.
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   assert(terrain.land(x,z,y),'all vertices rest on dry land');
+   assert(Math.abs(y-terrain.height(x,z,y))<.0001,'drawn approach must meet support at '+[x,y,z]);
+  }
   const banks=[0,0];
   let area=0,start=0;
   for(const [finish,x0,y0,z0,x1,y1,z1] of ranges){

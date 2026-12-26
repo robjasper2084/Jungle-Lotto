@@ -151,7 +151,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
   }
   return m;
  }
- const ring=riverFarRing(),farGeometry=new T.BufferGeometry();farGeometry.setAttribute('position',new T.Float32BufferAttribute(ring.positions,3));farGeometry.setAttribute('uv',new T.Float32BufferAttribute(ring.uv,2));farGeometry.setIndex(ring.indices);farGeometry.computeVertexNormals();
+ const farGeometry=new T.BufferGeometry();
  // Smooth mode keeps the same visible river geometry without GPU-heavy
  // multiscale normal/reflection shaders at low-end software render rates.
  // High/Automatic retain the original reactive surfaces and water effects.
@@ -171,6 +171,14 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  // then the visible river depth can reject covered sky samples.
  near.renderOrder=far.renderOrder=islandRenderOrder.river;
  const updateCut=cutClockRiver(near,far,map,dryRows);
+ // The shoreline builder already supplies the far sheet. Allocate an
+ // uncut fallback ring only if the map could not be clipped.
+ const ring=updateCut?undefined:riverFarRing();
+ if(ring){
+  farGeometry.setAttribute('position',new T.Float32BufferAttribute(ring.positions,3));
+  farGeometry.setAttribute('uv',new T.Float32BufferAttribute(ring.uv,2));
+  farGeometry.setIndex(ring.indices);farGeometry.computeVertexNormals();
+ }
  const lagoon=material('lagoon');const koiPond=map.waterSources?.find(w=>w.id===KOI_POND_ID);const isKoi=(w:ParkMap['water'][number])=>!!koiPond&&inside(1336,1149,w.points);const pond=material('lagoon');pond.transparent=true;pond.opacity=.42;pond.depthWrite=false;pond.color.set(0x75958a);pond.roughness=.18;
  installWaterWeather(scene,lagoon,'lagoon');installWaterWeather(scene,pond,'lagoon');
  for(const w of map.water){const koi=isKoi(w),mesh=new T.Mesh(polygon(w.points,1.05,w.holes),koi?pond:lagoon);mesh.name=koi?'Koi pond · clear surface':'Lagoon · '+w.name;scene.add(mesh);if(koi){const bed=new T.Mesh(polygon(w.points,.2,w.holes),new T.MeshStandardMaterial({color:0x685f47,roughness:.95}));bed.name='Koi pond gravel bed';scene.add(bed);}}

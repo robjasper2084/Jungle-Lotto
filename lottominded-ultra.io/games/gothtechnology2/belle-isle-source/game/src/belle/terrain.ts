@@ -231,7 +231,10 @@ export class ParkTerrain implements TerrainSampler{
   // the rider's level only for the short vertical end of the cheek.
   const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);
   if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){
-   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;
+   // At the island's coordinates, packing X/Z as Float32 can shift
+   // the shared inner rim by up to 0.04 mm. Snap only that seam to
+   // the upper bank. The lower riverwalk stays at its existing level.
+   if(w>=WING_INNER-.00005)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;
    if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;
   }
   if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;

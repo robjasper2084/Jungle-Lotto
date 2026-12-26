@@ -163,20 +163,29 @@ import {floralClock} from './activitiesPlan.ts';
 import {createWater} from './water.ts';
 import {createWater as previewWater} from './waterPreview.ts';
 import {cutClockRiver} from './riverPatch.ts';
+import {JEFFERSON_DRY,JEFFERSON_END} from './jeffersonDryLand.ts';
 
 // Integrate the original shoreline segments, independently of any wave
 // subdivisions. Each convex trapezoid runs from the shoreline to dry land.
 type Apron={left:number;right:number;zl:number;zr:number;back:number};
 function expectedCuts(near:T.Mesh){
- const [cx,cz]=floralClock.center,step=size/n*near.scale.x;
+ const step=size/n*near.scale.x;
  const {x,z}=near.position;
- const x0=x+step*Math.floor((cx-x-50.1)/step),x1=x+step*Math.ceil((cx-x+50.1)/step);
- const z0=z+4*step*Math.floor((cz-z-50.1)/(4*step)),z1=z+4*step*Math.ceil((cz-z+50.1)/(4*step));
- let removed=(x1-x0)*(z1-z0);
- const aprons:Apron[]=[];
+ let removed=0;
+ const aprons:Apron[]=[],street:Apron[]=[];
+ const edge=(u:number)=>x+step*(u===155||u===JEFFERSON_END?Math.floor((u-x)/step):Math.ceil((u-x)/step));
+ for(let i=0;i<JEFFERSON_DRY.length;i++){
+  const [west,north,south]=JEFFERSON_DRY[i];
+  // The entire central run joins the surveyed shore below.
+  if(west===48)continue;
+  const left=edge(west),right=edge(JEFFERSON_DRY[i+1]?.[0]??JEFFERSON_END);
+  const zl=z+step*Math.floor((north-z)/step),back=z+step*Math.ceil((south-z)/step);
+  street.push({left,right,zl,zr:zl,back});
+  removed+=(right-left)*(back-zl);
+ }
  for(const [ring,first,last,low,high,back] of [
-  [map.island,91,96,390,482,z+step*Math.floor((815-z)/step)],
-  [map.mainland,116,126,60,147,z+step*Math.ceil((117-z)/step)]
+  [map.island,89,97,360,538,z+step*Math.floor((914-z)/step)],
+  [map.mainland,116,126,48,155,z+step*Math.floor((-200-z)/step)]
  ] as const){
   const from=x+step*Math.ceil((low-x)/step),to=x+step*Math.floor((high-x)/step);
   for(let i=first;i<last;i++){
@@ -187,12 +196,9 @@ function expectedCuts(near:T.Mesh){
    const zl=shore(left),zr=shore(right);
    aprons.push({left,right,zl,zr,back});
    removed+=(right-left)*Math.abs(back-(zl+zr)/2);
-   // The clock overlaps only the rectangular, inland part of the island cut.
-   assert(Math.max(zl,zr)<z0);
-   removed-=Math.max(0,Math.min(right,x1)-Math.max(left,x0))*Math.max(0,Math.min(back,z1)-z0);
   }
  }
- return {aprons,removed};
+ return {aprons,street,removed};
 }
 
 // Project onto the axes of both polygons. A triangle can cross a dry
@@ -237,7 +243,7 @@ const transects=bridgeTransects();
 // Inspect the submitted vertices, including every strip, independently of
 // material visibility, depth tests and the district fragment mask.
 function verifyClock(near:T.Mesh,far:T.Mesh){
- const [cx,cz]=floralClock.center,{aprons,removed}=expectedCuts(near);
+ const [cx,cz]=floralClock.center,{aprons,street,removed}=expectedCuts(near);
  for(const [x,z] of transects.dry)assert(aprons.some(({left,right,zl,zr,back})=>{
   const shore=zl+(zr-zl)*(x-left)/(right-left);
   return x>=left&&x<=right&&(z-shore)*(z-back)<=0;
@@ -265,9 +271,11 @@ function verifyClock(near:T.Mesh,far:T.Mesh){
    const up=(e-d)*(c-a)-(b-a)*(f-d);
    if(!(up>0))assert.fail(mesh.name+' degenerate or inverted triangle at '+[a,d,b,e,c,f]);
    area+=up/2;
-   // Skip only geometry entirely clear of both mapped approaches.
-   if((right<60||left>147||high<117||low>map.mainland[116][1])&&
-      (right<390||left>482||high<map.island[94][1]-.02||low>815))continue;
+   if(right>=-3545&&left<=600&&low<=2065&&high>=-544){
+    for(const run of street)if(reachesLand(run,a,d,b,e,c,f))assert.fail(mesh.name+' under Jefferson at '+run.left);
+   }
+   if((right<47||left>156||high< -204||low>map.mainland[116][1]+1)&&
+      (right<359||left>539||high<map.island[94][1]-.02||low>915))continue;
    for(const apron of aprons)assert(!reachesLand(apron,a,d,b,e,c,f),mesh.name+' overlaps mapped shore');
    for(let j=wet.length-1;j>=0;j--){
     const [u,v]=wet[j];
@@ -293,7 +301,7 @@ for(const preview of [false,true])test((preview?'preview':'game')+' cuts all clo
  const index=near.geometry.index,strip=(near.children[0] as T.Mesh).geometry.index;
  for(const q of ['ultra','smooth','high']){
   water.setQuality(q);
-  for(const [x,z] of [a,b,[0,0],[468,844],[668,844],[268,844],[468,644],[468,1044],[668,1044],[716,598],[4000,4000]]){
+  for(const [x,z] of [a,b,[0,0],[468,844],[668,844],[268,844],[468,644],[468,1044],[668,1044],[716,598],[-3540,2035],[-2363,1340],[-440,44],[420,-380],[4000,4000]]){
    camera.position.set(x,3,z);water.update(1,camera);scene.updateMatrixWorld();
    near.onBeforeRender(renderer,scene,camera,near.geometry,near.material as T.Material,null!);
    verifyClock(near,far);

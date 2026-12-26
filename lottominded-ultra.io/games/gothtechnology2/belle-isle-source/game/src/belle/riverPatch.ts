@@ -1,3 +1,4 @@
+import {JEFFERSON_DRY,JEFFERSON_END} from './jeffersonDryLand.ts';
 import {inside,type Point} from './terrain.ts';
 import {floralClock} from './activitiesPlan.ts';
 import type {DryRiverRows,LandingWaterMap} from './landingWaterMask.ts';
@@ -113,34 +114,41 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
  if(!inside(cx,cz,map.island)||!clear(map.island)||map.water.some(w=>inside(cx,cz,w.points)||!clear(w.points)))return;
  const n=RIVER_PATCH_SEGMENTS,step=RIVER_PATCH_SIZE/n,outer=9000;
  const grid=near.geometry,original=grid.index!;
- function part(index?:BufferAttribute){
+ function part(name:string,index?:BufferAttribute){
   const g=new BufferGeometry();
   if(index){
    for(const name in grid.attributes)g.setAttribute(name,grid.attributes[name]);
    g.setIndex(index);
   }
   const m=new Mesh(g,near.material);
-  m.renderOrder=near.renderOrder;m.frustumCulled=false;m.name='Detroit River wave strip';near.add(m);
+  m.renderOrder=near.renderOrder;m.frustumCulled=false;m.name='Detroit River · '+name;near.add(m);
   return m;
  }
  // Locate the actual coast, including bends within a single wave cell.
  // The fixed inland limits are on uninterrupted dry land on this map.
- const detroit=landingCoast(map.mainland,60,147,117,1);
- const island=landingCoast(map.island,390,482,815,-1);
+ const detroit=landingCoast(map.mainland,48,155,117,1);
+ const island=landingCoast(map.island,360,538,815,-1);
+ if(island)island.inland=914;
+ const aligned=detroit&&island&&map.bridge.a[0]===94.62&&map.bridge.a[1]===161.41&&
+  map.bridge.b[0]===433.59&&map.bridge.b[1]===773.67;
+ const streets=aligned?JEFFERSON_DRY:[];
+ const streetEdges=new Float64Array(streets.length+1);
+ // Wet gaps between two distinct dry intervals in the same wave row.
+ const gaps=new Map<number,number[]>();
  const banks=[detroit,island].filter(b=>b!==undefined);
- const bottom=part(original);
+ const bottom=part('southern wave rows',original);
  trimRiverWaveRows(bottom,dry);
  // Keep the original, immutable wave grid for the full rows above and
  // below a landing. Only repack indices in rows that straddle a dry area.
  const packed=new Uint16Array(n*n*6);
- const band=part(new BufferAttribute(packed,1).setUsage(DynamicDrawUsage));
+ const band=part('split wave rows',new BufferAttribute(packed,1).setUsage(DynamicDrawUsage));
  const first=new Int16Array(n),end=new Int16Array(n);
  const source=original.array;
  const rowOffsets=new Uint32Array(n+1);
  trimRiverWaveRows(band,dry,rowOffsets);
  // A small extra strip carries only the wet portion of shoreline cells.
  // It uses the same moving wave shader as the patch, even under the span.
- const lip=part();
+ const lip=part('shoreline cells');
  const surface=(g:BufferGeometry,capacity:number)=>{
   const p=new BufferAttribute(new Float32Array(capacity*3),3).setUsage(DynamicDrawUsage);
   const norm=new BufferAttribute(new Float32Array(capacity*3),3);
@@ -172,7 +180,12 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
    bank.right=Math.floor((bank.max-x)/d);
    bank.back=bank.dir*Math.ceil(bank.dir*(bank.inland-z)/d);
   }
-  first.fill(n);end.fill(0);
+  first.fill(n);end.fill(0);gaps.clear();
+  for(let i=0;i<streets.length;i++){
+   const xEdge=streets[i][0];
+   streetEdges[i]=xEdge===155?Math.floor((xEdge-x)/d):Math.ceil((xEdge-x)/d);
+  }
+  streetEdges[streets.length]=Math.floor((JEFFERSON_END-x)/d);
   let ringCount=0,lipCount=0,top=n,base=0;
   const vertex=(px:number,pz:number,wave=false)=>{
    const out=wave?wavePositions:flatPositions;
@@ -264,6 +277,21 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
    if(column){slab(l,r,t,Math.min(-k,b));slab(l,r,Math.max(k,t),b);}
    else slab(l,r,t,b);
   }
+  function omit(l:number,r:number,lo:number,hi:number){
+   const t=Math.max(0,lo+k),b=Math.min(n,hi+k);
+   if(t>=b)return;
+   top=Math.min(top,t);base=Math.max(base,b);
+   for(let row=t;row<b;row++){
+    if(end[row]&&end[row]<l+k){
+     let rowGaps=gaps.get(row);
+     if(!rowGaps)gaps.set(row,rowGaps=[]);
+     rowGaps.push(end[row],l+k);
+    }
+    first[row]=Math.min(first[row],l+k);
+    end[row]=r+k;
+   }
+  }
+  let street=-1;
   for(let l=-limit;l<limit;){
    let r=l>=-k&&l<k?l+1:l< -k?-k:limit;
    let lo=limit,hi=-limit;
@@ -275,24 +303,31 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
      lo=Math.min(front,bank.back);hi=Math.max(front,bank.back);
     }
    }
-   if(l<x0)r=Math.min(r,x0);
-   else if(l<x1){
-    r=Math.min(r,x1);
-    // The island return and clock overlap on this map.
-    lo=Math.min(lo,z0);hi=Math.max(hi,z1);
+   // The enlarged island return contains the whole clock. Retain the
+   // independent clock cut on maps without the matching shoreline.
+   if(!aligned){
+    if(l<x0)r=Math.min(r,x0);
+    else if(l<x1){r=Math.min(r,x1);lo=Math.min(lo,z0);hi=Math.max(hi,z1);}
    }
+   while(street<streets.length&&streetEdges[street+1]<=l)street++;
+   if(street<streets.length)r=Math.min(r,streetEdges[street+1]);
    const column=!flat&&l>=-k&&r<=k;
-   if(column&&lo<hi){
-    const t=Math.max(0,lo+k),b=Math.min(n,hi+k);
-    if(t<b){
-     top=Math.min(top,t);base=Math.max(base,b);
-     for(let row=t;row<b;row++){
-      first[row]=Math.min(first[row],l+k);
-      end[row]=Math.max(end[row],r+k);
-     }
+   let start=-limit;
+   if(street>=0&&street<streets.length){
+    const run=streets[street];
+    const north=Math.floor((run[1]-z)/d),south=Math.ceil((run[2]-z)/d);
+    if(south>=lo){
+     lo=Math.min(north,lo);hi=Math.max(south,hi);
+    }else{
+     // East Jefferson and the island can share X, never merge across Z.
+     if(column)omit(l,r,north,south);
+     wet(l,r,start,north,column);start=south;
     }
    }
-   if(lo<hi){wet(l,r,-limit,lo,column);wet(l,r,hi,limit,column);}else wet(l,r,-limit,limit,column);
+   if(lo<hi){
+    if(column)omit(l,r,lo,hi);
+    wet(l,r,start,lo,column);wet(l,r,hi,limit,column);
+   }else wet(l,r,start,limit,column);
    l=r;
   }
   let count=0;
@@ -302,6 +337,11 @@ export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiv
    const i=row*n*6;
    const a=first[row]*6,b=end[row]*6;
    if(a){packed.set(source.subarray(i,i+a),count);count+=a;}
+   const wetGaps=gaps.get(row);
+   if(wetGaps)for(let j=0;j<wetGaps.length;j+=2){
+    const left=wetGaps[j]*6,right=wetGaps[j+1]*6;
+    packed.set(source.subarray(i+left,i+right),count);count+=right-left;
+   }
    if(b&&b<n*6){packed.set(source.subarray(i+b,i+n*6),count);count+=n*6-b;}
   }
   rowOffsets.fill(count,base);

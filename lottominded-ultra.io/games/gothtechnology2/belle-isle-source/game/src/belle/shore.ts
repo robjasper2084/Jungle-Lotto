@@ -133,7 +133,7 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  const wingWalls:T.BufferGeometry[]=[];
  for(const island of [false,true]){
   const {ground,wings,ranges}=macArthurLanding(data.bridge,terrain,island);
-  const mesh=new T.Mesh(ground,grass);mesh.name='Graded bridge approach';mesh.receiveShadow=true;
+  const mesh=new T.Mesh(ground,grass);mesh.name=island?'MacArthur approach · island':'MacArthur approach · Jefferson';mesh.receiveShadow=true;
   limitGroundDrawRange(mesh,ranges);scene.add(mesh);
   wingWalls.push(...wings);
  }
