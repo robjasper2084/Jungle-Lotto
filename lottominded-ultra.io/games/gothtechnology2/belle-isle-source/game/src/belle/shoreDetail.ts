@@ -73,6 +73,14 @@ function updateRockDraw(root:T.Group,geometry:T.BufferGeometry,material:T.MeshSt
  mesh.visible=true;
 }
 
+function insideRockView(frustum:T.Frustum,sphere:T.Sphere){
+ if(!Number.isFinite(sphere.radius)||sphere.radius<0)return false;
+ for(const plane of frustum.planes){
+  if(!(plane.distanceToPoint(sphere.center)>sphere.radius))return false;
+ }
+ return true;
+}
+
 const rockTileSize=110;
 const rockDetailTileSize=rockTileSize/3;
 
@@ -153,7 +161,13 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     const source=tile.mesh;
     tileWorldBound.copy(source.boundingSphere!).applyMatrix4(source.matrixWorld);
     if(!multipleViews&&!tileFrustum.intersectsSphere(tileWorldBound))continue;
-    tile.visibility?.render(camera,multipleViews,cameraView);
+    // The captured sphere contains every stone, including shader deformation.
+    // An already complete, untransformed tile strictly inside this view needs
+    // neither compaction nor a new scan. Always restore a clipped prefix first.
+    if(multipleViews||!cameraView.canCull||source.count!==source.instanceMatrix.count||
+       !source.matrixWorld.equals(identity)||!insideRockView(tileFrustum,tileWorldBound)){
+     tile.visibility?.render(camera,multipleViews,cameraView);
+    }
     if(!combine||!source.visible||source.material!==material||source.layers.mask!==1||
        source.castShadow||!source.matrixWorld.equals(identity)||!source.instanceColor)continue;
     // Camera compaction can leave a visible node with zero instances. Three
@@ -184,29 +198,38 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
   }
   return result.values();
  }
- function createTile(cell:ShoreInstance[]):RockTile{
+ function createTile(cell:ShoreInstance[],original?:{mesh:T.InstancedMesh;slots:Map<ShoreInstance,number>}):RockTile{
    const tile=new T.InstancedMesh(geometry,material,cell.length);
    tile.name=name+' High';tile.visible=false;tile.receiveShadow=true;
    const bounds=new T.Box2();
    cell.forEach((item,i)=>{
-    place(tile,item,i);
+    if(original){
+     const from=original.slots.get(item)!;
+     tile.instanceMatrix.array.set(original.mesh.instanceMatrix.array.subarray(from*16,from*16+16),i*16);
+     if(!tile.instanceColor)tile.setColorAt(0,tint);
+     tile.instanceColor!.array.set(original.mesh.instanceColor!.array.subarray(from*3,from*3+3),i*3);
+    }else place(tile,item,i);
     const reach=Math.max(item.sx,item.sy,item.sz)*2;
     bounds.min.set(Math.min(bounds.min.x,item.x-reach),Math.min(bounds.min.y,item.z-reach));
     bounds.max.set(Math.max(bounds.max.x,item.x+reach),Math.max(bounds.max.y,item.z+reach));
    });
-   tile.computeBoundingSphere();
-   tile.boundingSphere!.radius+=2; // retain the shader-deformed outer faces
    const visibility=viewBound?new TreeInstanceVisibility([tile],undefined,'near',undefined,false,viewBound):undefined;
+   // Capture already computes the full picking sphere over the selected
+   // sources. Keep the original fallback when the streams cannot be captured.
    visibility?.capture();
+   if(!tile.boundingSphere){tile.computeBoundingSphere();tile.boundingSphere!.radius+=2;}
    return {mesh:cacheStaticLocalTransform(tile),bounds,visibility};
  }
  function prepareTiles(){
   for(const cell of cells(instances,rockTileSize)){
    const detailCells=[...cells(cell,rockDetailTileSize)];
-   const parts=detailCells.length>1?detailCells.map(createTile):[];
+   // Near and whole tiles contain the same immutable source rows. Compose
+   // the rotation, scale and linear color once, before any view compacts them.
+   const whole=createTile(cell);
+   const original=detailCells.length>1?{mesh:whole.mesh,slots:new Map(cell.map((stone,i)=>[stone,i]))}:undefined;
+   const parts=original?detailCells.map(subset=>createTile(subset,original)):[];
    const detailRoot=parts.length?cacheStaticLocalTransform(new T.Group()):undefined;
    if(detailRoot)for(const part of parts)detailRoot.add(part.mesh);
-   const whole=createTile(cell);
    tileRoot.add(whole.mesh);
    tiles.push({whole,parts,detailRoot});
   }

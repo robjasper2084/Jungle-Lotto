@@ -117,6 +117,9 @@ function makePalette(){return{
  glass:material('Jefferson recessed glazing',0x44616b,.29,.28),iron:material('Jefferson ironwork',0x1c292a,.68,.35),
 };}
 class Parts{
+ // Repeated window frames, reveals and trim have the same dimensions and
+ // orientation. Keep this CPU template private to one facade until merging.
+ private readonly boxes=new Map<string,T.BufferGeometry>();
  groups=new Map<T.Material,T.BufferGeometry[]>();
  footprintTriangles:Point[][]=[];clipMaterials:Set<T.Material>;
  constructor(source:SourceBuilding,palette:Palette){
@@ -156,18 +159,42 @@ class Parts{
   if(g.index){const previous=g;g=g.toNonIndexed();previous.dispose();}
   const p=g.getAttribute('position');if(!g.getAttribute('normal'))g.computeVertexNormals();
   if(!g.getAttribute('uv'))g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(p.count*2),2));
-  const c=new Float32Array(p.count*3),col=color??new T.Color(1,1,1);for(let i=0;i<p.count;i++)c.set([col.r,col.g,col.b],i*3);
+  const c=new Float32Array(p.count*3);
+  if(color)for(let i=0;i<c.length;i+=3){c[i]=color.r;c[i+1]=color.g;c[i+2]=color.b;}
+  else c.fill(1);
   g.setAttribute('color',new T.BufferAttribute(c,3));
   const group=this.groups.get(m)??[];group.push(g);this.groups.set(m,group);
  }
  box(x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,m:T.Material,color?:T.Color,clip=false){
-  if(Math.min(w,h,d)<=0)return;const g=new T.BoxGeometry(w,h,d);g.rotateY(yaw);g.translate(x,y,z);this.add(g,m,color,clip);
+  if(Math.min(w,h,d)<=0)return;
+  if(clip||this.clipMaterials.has(m)){
+   const g=new T.BoxGeometry(w,h,d);g.rotateY(yaw);g.translate(x,y,z);this.add(g,m,color,clip);return;
+  }
+  const key=w+'|'+h+'|'+d+'|'+(Object.is(yaw,-0)?'-0':yaw);
+  let template=this.boxes.get(key);
+  if(!template){
+   const box=new T.BoxGeometry(w,h,d);
+   box.rotateY(yaw);
+   template=box.toNonIndexed();box.dispose();
+   // Translation applies the identity normal matrix and normalizes it once.
+   template.getAttribute('normal').applyNormalMatrix(new T.Matrix3());
+   this.boxes.set(key,template);
+  }
+  // Preserve the Float32 rounding boundary between rotation and translation.
+  const geometry=new T.BufferGeometry();
+  const position=template.getAttribute('position').clone();
+  position.applyMatrix4(new T.Matrix4().makeTranslation(x,y,z));
+  geometry.setAttribute('position',position);
+  for(const attribute of ['normal','uv'])geometry.setAttribute(attribute,template.getAttribute(attribute));
+  this.add(geometry,m,color);
  }
  plane(x:number,y:number,z:number,w:number,h:number,yaw:number,m:T.Material,color?:T.Color){
   const g=new T.PlaneGeometry(w,h);const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w,uv.getY(i)*h);
   g.rotateY(yaw);g.translate(x,y,z);this.add(g,m,color);
  }
  finish(root:T.Group,name:string){
+  for(const box of this.boxes.values())box.dispose();
+  this.boxes.clear();
   let triangles=0;
   for(const [m,parts]of this.groups){const g=mergeGeometries(parts);if(!g)throw Error('Jefferson geometry batch failed');for(const p of parts)p.dispose();g.computeBoundingBox();g.computeBoundingSphere();
    const mesh=new T.Mesh(g,m);mesh.name=name+' · '+m.name;mesh.castShadow=true;mesh.receiveShadow=true;mesh.updateMatrix();mesh.matrixAutoUpdate=false;root.add(mesh);triangles+=g.getAttribute('position').count/3;

@@ -1,7 +1,7 @@
 import {inside,segment,ParkTerrain,type ParkMap,type Point,type Landmark} from './terrain.ts';
 import type {CanalFloraSpecies} from './canalFloraModels.ts';
 import {Ray,Vector3} from 'three';
-import {buildShoreStrata} from './shoreStrata.ts';
+import {buildShoreStrata,type ShoreStrataBuffers} from './shoreStrata.ts';
 import {planLivingCanals} from './livingCanals.ts';
 
 export type CanalEcologyPlant={species:CanalFloraSpecies;x:number;y:number;z:number;scale:number;yaw:number;tint:number;zoneId:string;waterId:string};
@@ -23,25 +23,33 @@ type XYZ={x:number;y:number;z:number};
  * dry lip; the rendered slope continues up to 2.4 m into that polygon. Clip
  * only the part above water for plant clearance: submerged roots may enter
  * the substrate, but the complete foliage disk cannot sit inside the bank. */
-export function createCanalBankClearance(map:ParkMap){
- const data=buildShoreStrata(map),positions=new Float32Array(data.positions);
- const triangles:{a:Vector3;b:Vector3;c:Vector3;maxY:number;minX:number;maxX:number;minZ:number;maxZ:number}[]=[],cells=new Map<string,number[]>(),cellSize=24;
- const at=(index:number)=>new Vector3(positions[index*3],positions[index*3+1],positions[index*3+2]);
- for(let i=0;i<data.indices.length;i+=3){
-  const a=at(data.indices[i]),b=at(data.indices[i+1]),c=at(data.indices[i+2]);
-  const item={a,b,c,maxY:Math.max(a.y,b.y,c.y),minX:Math.min(a.x,b.x,c.x),maxX:Math.max(a.x,b.x,c.x),minZ:Math.min(a.z,b.z,c.z),maxZ:Math.max(a.z,b.z,c.z)},index=triangles.length;triangles.push(item);
-  for(let x=Math.floor(item.minX/cellSize);x<=Math.floor(item.maxX/cellSize);x++)for(let z=Math.floor(item.minZ/cellSize);z<=Math.floor(item.maxZ/cellSize);z++){
-   const key=x+','+z;let list=cells.get(key);if(!list){list=[];cells.set(key,list);}list.push(index);
+export function createCanalBankClearance(map:ParkMap,bank?:ShoreStrataBuffers){
+ const {positions:raw,indices}=bank??buildShoreStrata(map);
+ const positions=raw instanceof Float32Array?raw:new Float32Array(raw);
+ // Store offsets into the same indexed triangles used for drawing. Read
+ // candidates into scratch vectors instead of retaining a copy of every face.
+ const cells=new Map<string,number[]>(),cellSize=24;
+ const a=new Vector3(),b=new Vector3(),c=new Vector3(),source=[a,b,c];
+ function readTriangle(i:number){
+  a.fromArray(positions,indices[i]*3);
+  b.fromArray(positions,indices[i+1]*3);
+  c.fromArray(positions,indices[i+2]*3);
+ }
+ for(let i=0;i<indices.length;i+=3){
+  readTriangle(i);
+  const minX=Math.min(a.x,b.x,c.x),maxX=Math.max(a.x,b.x,c.x),minZ=Math.min(a.z,b.z,c.z),maxZ=Math.max(a.z,b.z,c.z);
+  for(let x=Math.floor(minX/cellSize);x<=Math.floor(maxX/cellSize);x++)for(let z=Math.floor(minZ/cellSize);z<=Math.floor(maxZ/cellSize);z++){
+   const key=x+','+z;let list=cells.get(key);if(!list){list=[];cells.set(key,list);}list.push(i);
   }
  }
  function nearby(minX:number,maxX:number,minZ:number,maxZ:number){
   const found=new Set<number>();for(let x=Math.floor(minX/cellSize);x<=Math.floor(maxX/cellSize);x++)for(let z=Math.floor(minZ/cellSize);z<=Math.floor(maxZ/cellSize);z++)for(const i of cells.get(x+','+z)??[])found.add(i);return found;
  }
  const ray=new Ray(),origin=new Vector3(),end=new Vector3(),hit=new Vector3();
- return {triangles:triangles.length,foliageOpen(x:number,z:number,radius:number,foliageY=1.05){
+ return {triangles:indices.length/3,foliageOpen(x:number,z:number,radius:number,foliageY=1.05){
   const r=radius+.05;for(const i of nearby(x-r,x+r,z-r,z+r)){
-   const t=triangles[i];if(t.maxY<foliageY)continue;
-   const source=[t.a,t.b,t.c],above:Point[]=[];
+   readTriangle(i);if(Math.max(a.y,b.y,c.y)<foliageY)continue;
+   const above:Point[]=[];
    for(let j=0;j<3;j++){
     const p=source[j],q=source[(j+1)%3],pAbove=p.y>=foliageY,qAbove=q.y>=foliageY;
     if(pAbove)above.push([p.x,p.z]);
@@ -51,15 +59,15 @@ export function createCanalBankClearance(map:ParkMap){
   }return true;
  },lineOfSight(from:XYZ,to:XYZ){
   origin.set(from.x,from.y,from.z);end.set(to.x,to.y,to.z);const length=origin.distanceTo(end);if(length<.001)return true;ray.set(origin,end.sub(origin).normalize());
-  for(const i of nearby(Math.min(from.x,to.x),Math.max(from.x,to.x),Math.min(from.z,to.z),Math.max(from.z,to.z))){const t=triangles[i];if(ray.intersectTriangle(t.a,t.b,t.c,false,hit)&&origin.distanceTo(hit)<length-.015)return false;}return true;
+  for(const i of nearby(Math.min(from.x,to.x),Math.max(from.x,to.x),Math.min(from.z,to.z),Math.max(from.z,to.z))){readTriangle(i);if(ray.intersectTriangle(a,b,c,false,hit)&&origin.distanceTo(hit)<length-.015)return false;}return true;
  }};
 }
 
 /** Whole plant disks must fit in a single mapped water polygon, including every
  * hole and dry island. These conservative build-time checks also preserve the
  * central navigation band and all source road, bridge and marker clearances. */
-export function createCanalEcologyClearance(map:ParkMap,terrain:Terrain){
- const bank=createCanalBankClearance(map);
+export function createCanalEcologyClearance(map:ParkMap,terrain:Terrain,buffers?:ShoreStrataBuffers){
+ const bank=createCanalBankClearance(map,buffers);
  const water=map.water.map(w=>({w,edges:[...edges(w.points),...w.holes.flatMap(edges)]}));
  const dryEdges=[map.mainland,map.island,...(map.outerIslets??[]).map(i=>i.points)].flatMap(edges);
  const roads=map.roads.flatMap(r=>r.points.slice(1).map((b,i)=>({...edges([r.points[i],b])[0],width:r.width}))).filter(e=>e.a);
