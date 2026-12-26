@@ -1,5 +1,27 @@
 # Belle Isle test evidence
 
+## MacArthur Bridge and repeated Ultra rides · 26c83b75
+
+Physical M1 iPad Safari reached gameplay in **64.98 s** and averaged **17.73 FPS** across three consecutive 90-second rides. The previous run on `07cc23c1` took 67.07 s and averaged 15.97 FPS. Startup under 60 seconds and 30 FPS on each ride remain open.
+
+| Ride | Active s | Metres | FPS | p95 ms | p99 ms | Bridge max ms | Route max ms | Slowest location |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 90.202 | 1243 | 17.59 | 76 | 87 | 105 | 137 | Jefferson Avenue · Bridge approach |
+| 2 | 90.195 | 1243 | 17.65 | 76 | 86 | ≤100 | 108 | Shelter #1 |
+| 3 | 90.237 | 1243 | 17.93 | 75 | 83 | ≤99 | 99 | No frame above 100 ms |
+
+The maximum on the bridge span went from 141 to 105 ms. The worst frame anywhere on the route went from 141 to 137 ms. Across all locations, 11 frames exceeded 100 ms, compared with 13 previously. The profiler captured every frame above 100 ms. The bridge column excludes Jefferson Avenue, the landing and the clock. Bridge frames over 100 ms fell from six to one.
+
+First-to-third FPS change was 1.9% versus -12.6% previously. Every ride reached Shelter #1. One launch, two in-game restarts, no added cooldown, no reload, no graphics loss and no frame over 250 ms. The clock starts at navigation and ends in gameplay. The menu was ready at 63.37 s.
+
+Mean FPS increased 11.0%. Average measured CPU time per frame fell from 42.76 to 37.24 ms including render submission, which still exceeds the entire 33.33 ms budget at 30 FPS. Average draws per frame changed from 380.5 to 379.0. Mean world update time changed from 8.42 to 5.31 ms. Render submission changed from 25.34 to 22.42 ms. Direct GPU duration and the complete slowest 1 percent of frames were unavailable. Physical gameplay and local checks do not certify hosted Apple Metal.
+
+Two diagnostic runs identified new Mach-E geometry, paint and shader work during the crossing. A covered draw now primes these resources without moving the car. The follow-up trace showed no such first draw on the bridge. Hidden traffic keeps simulating while suspension vertices catch up from the rest mesh on return. River strips reuse position buffers. Tablet startup queues real tasks, overlaps the three maps for one facade within the single decoder limit, and avoids submitting duplicate plain shader layouts during the preliminary pass.
+
+Ultra active, native scale 1.5, adaptive 1, 1791 x 1110, 4x MSAA, 16x filtering, cap 60, three resident 4K architectural maps, no diagnostic reduction. Clear weather, same route and unchanged shadow and reflection policies. TypeScript passed, 770 tests passed and two optional Linux CPU tests were skipped on Windows. Position and index buffers, draw ranges and visibility matched the previous river implementation across 1,805 views and scales.
+
+Measured source `26c83b75bf0cb31a459ba72bb5b70d8529b49a9f`. The draft remains blocked on performance and required checks.
+
 ## Shelter #1 and consecutive Ultra rides · 07cc23c1
 
 Safari on the M1 iPad reached gameplay in **67.07 s** and averaged **15.97 FPS** in three consecutive Ultra rides. The baseline on `ea71deff` took 67.69 s and averaged 15.01 FPS. FPS dropped 12.6% from ride 1 to ride 3, compared with 26.8% in the baseline. The targets remain under 60 s and at least 30 FPS on every ride.

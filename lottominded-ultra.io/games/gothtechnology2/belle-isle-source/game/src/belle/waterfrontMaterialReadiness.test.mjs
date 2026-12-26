@@ -517,6 +517,7 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   'src/belle/flightCollision.ts':'8b73c99b0b98a0af646eabe5141ff0fcca2799b3',
   'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
   'src/belle/sceneWarmup.ts':'55926eb626631fd7c6e4f14aa80805b9a0463ab2',
+  'src/belle/startupWork.ts':'9c07619b3cb2e2c869fe27ed5ede8145ec325033',
   'src/belle/sunsetGarden.ts':'737dd58434e0671341aae7ccdab9d852fea011ad',
   'src/belle/referenceIsland.ts':'b90fe8c86c872fb609e1b8c255211098c24509f1',
   'src/belle/streetLightPlan.ts':'5831fc72b1aa39f1299c4801a065176ed01b7583',
@@ -539,6 +540,11 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
    if(file==='src/belle/referenceIsland.ts'||file==='src/belle/streetLightPlan.ts'||file==='runtime/ride-core/src/terrain.ts'||file==='runtime/ride-core/src/ridecore.ts'){
     assert.deepEqual(historicalCollisionSource(file,changed),changed);
     assert.notEqual(collisionSourceBlob(changed),parent);
+   }else if(file==='src/belle/startupWork.ts'){
+    const unknown=historicalCollisionSource(file,changed);
+    assert.deepEqual(unknown,changed);
+    assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),'5659cf6b176d624275255bbb8fa1acd78032dd91');
+    assert.notEqual(collisionSourceBlob(unknown),'5659cf6b176d624275255bbb8fa1acd78032dd91');
    }else if(file==='src/belle/sceneWarmup.ts'){
     // Shader preparation isn't a collider. An unknown file must pass
     // through byte-for-byte and fail the archived sampler's input pin.

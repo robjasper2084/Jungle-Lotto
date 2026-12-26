@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "07cc23c159b50fd2cb7dd924490ca4ee211c0be0",
+  "integratedRevision": "26c83b75bf0cb31a459ba72bb5b70d8529b49a9f",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "50273c23b1a45d10c6156c2f5bb00eef240c45e4",
@@ -100,26 +100,50 @@
       ]
     },
     "src/belle/sceneWarmup.ts": {
-      "integratedBlob": "30e67b2299e574bb4e0758045002c8cb8756421f",
+      "integratedBlob": "2d6e40be69dbeb40e252ff1d89d0f690d5cf1fd0",
       "previousBlob": "55926eb626631fd7c6e4f14aa80805b9a0463ab2",
       "edits": [
         {
-          "offset": 15316,
+          "offset": 37,
+          "length": 19,
+          "currentText": "Mesh,type Material,",
+          "previousText": ""
+        },
+        {
+          "offset": 14774,
+          "length": 1098,
+          "currentText": "// Repeated static meshes share a compiled program by material and\n   // vertex layout. Deduplicate only the speculative submission. The later\n   // verification and draw passes still visit every required object.\n   const previous=new Map<Material,number>();\n   this.scene.traverse(object=>{\n    if(!('material' in object))return;\n    if(object instanceof Mesh&&object.constructor===Mesh&&!Array.isArray(object.material)&&\n       !Object.keys(object.geometry.morphAttributes).length){\n     const {position,normal,tangent,color,uv}=object.geometry.attributes;\n     const layout=Number(!!position)+2*Number(!!normal)+4*Number(!!tangent)+\n      8*Number(color?.itemSize===4)+16*Number(!!uv)+32*Number(!!color);\n     if(previous.get(object.material)===layout)return;\n     previous.set(object.material,layout);\n    }else{\n     // Preserve ordering across arrays, skinning, instancing and morphs.\n     const material=object.material as Material|Material[];\n     if(Array.isArray(material))for(const m of material)previous.delete(m);\n     else previous.delete(material);\n    }\n    meshes.push(object);\n   ",
+          "previousText": "this.scene.traverse(object=>{if('material' in object)meshes.push(object);"
+        },
+        {
+          "offset": 16360,
           "length": 40,
           "currentText": ",uploads:'eager'|'covered-draws'='eager'",
           "previousText": ""
         },
         {
-          "offset": 15664,
+          "offset": 16708,
           "length": 151,
           "currentText": "drawUploads=tablet&&!model&&uploads==='covered-draws';\n  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact')+(drawUploads?'-draws':'",
           "previousText": "key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact"
         },
         {
-          "offset": 18441,
+          "offset": 19485,
           "length": 560,
           "currentText": "Tablet Ultra land starts draw the actual bridge, landing and spawn views\n    // under cover. Let Three upload the maps those passes use. A whole-scene\n    // traversal also allocates every hidden sector, race and underwater map\n    // while both sets of shader programs are linking. Keep all bindings intact.\n    if(!drawUploads){\n     stage='uploading scene textures';\n     await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);\n     checkDeadline();\n    }",
           "previousText": "Upload material textures under the loading lock, not in the first ridden frame.\n    // A Guide trip can immediately expose a previously hidden island sector.\n    // Upload its textures here while still compiling only the active shader set.\n    stage='uploading scene textures';\n    await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);\n    checkDeadline();"
+        }
+      ]
+    },
+    "src/belle/startupWork.ts": {
+      "integratedBlob": "67c8360449457976c8e2d6d44df65961e71565b0",
+      "previousBlob": "9c07619b3cb2e2c869fe27ed5ede8145ec325033",
+      "edits": [
+        {
+          "offset": 168,
+          "length": 909,
+          "currentText": "/ Safari clamps nested timers even when the next startup slice is ready.\n// Dispatch one real task per waiter so input, painting and GPU polls still\n// get event-loop boundaries. Explicit deadlines and fence polling stay timed.\nconst tabletTasks=typeof window!=='undefined'&&typeof navigator!=='undefined'&&\n navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');\nlet channel:MessageChannel|undefined;\nconst waiters:Array<()=>void>=[];\nexport const yieldStartupTask=()=>new Promise<void>(resolve=>{\n if(tabletTasks&&typeof MessageChannel!=='undefined'&&!document.hidden){\n  try{\n   if(!channel){\n    channel=new MessageChannel();\n    channel.port1.onmessage=()=>waiters.shift()?.();\n   }\n   channel.port2.postMessage(null);\n   waiters.push(resolve);\n   return;\n  }catch{/* Timer fallback when the embedding page blocks message ports. */}\n }\n setTimeout(resolve,0);\n}",
+          "previousText": "** A real task boundary, not a resolved Promise: lets input and loading UI paint. */\nexport const yieldStartupTask=()=>new Promise<void>(resolve=>setTimeout(resolve,0)"
         }
       ]
     },

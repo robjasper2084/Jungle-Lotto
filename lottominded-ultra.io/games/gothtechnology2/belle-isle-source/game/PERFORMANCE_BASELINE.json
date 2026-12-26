@@ -1,4 +1,224 @@
 {
+  "physicalM1Patrol20261226": {
+    "testedSource": "26c83b75bf0cb31a459ba72bb5b70d8529b49a9f",
+    "measurement": {
+      "id": "SteadyUltra",
+      "source": "26c83b75bf0cb31a459ba72bb5b70d8529b49a9f",
+      "entry": "assets/main-D_XcSyGb.js",
+      "sha": "104ff1363021464549b3d0c6f806ddb220e71086f9bbd38e22bba241a21a540f",
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "restored": true,
+      "launch": 64.98138640000252,
+      "autoRecovery": false,
+      "method": "One launch, three consecutive in-game rides through the Restart control, original 90 second profiler and no cooldown. Separate from repeated launch acceptance.",
+      "rides": [
+        {
+          "leg": 1,
+          "start": 1798289445.1391675,
+          "finish": 1798289537.5295014,
+          "active": 90.20200000000018,
+          "moving": 76.81100000000013,
+          "metres": 1243.021468424313,
+          "fps": 17.593844925833093,
+          "p95": 76,
+          "p99": 87,
+          "lowOneMeanFps": null,
+          "max": 137,
+          "over250": 0,
+          "places": [
+            "Jefferson Avenue · Bridge approach",
+            "MacArthur Bridge",
+            "Belle Isle · MacArthur Bridge island landing",
+            "Floral Clock Hill · Bridge Entrance",
+            "Loop Canal",
+            "Shelter #1",
+            "Partners: A Newsboy and His Dog"
+          ],
+          "routeComplete": true,
+          "cpuMs": {
+            "render": 22.123503465658477,
+            "world": 5.880907372400756,
+            "simulation": 4.144297416509136,
+            "presentation": 5.069313169502205,
+            "hud": 0.21676118462507876
+          },
+          "losses": 0,
+          "drawCalls": 378.44423440453687,
+          "triangles": 1349755.0674228102,
+          "frameMean": 56.838059231253936,
+          "slowest": "Jefferson Avenue · Bridge approach",
+          "slowFramesOver100": 9,
+          "macArthurOver100": [
+            {
+              "frameMs": 105,
+              "renderSubmitMs": 24,
+              "x": 393,
+              "z": 710
+            }
+          ]
+        },
+        {
+          "leg": 2,
+          "start": 1798289537.6332948,
+          "finish": 1798289630.1626346,
+          "active": 90.19500000000008,
+          "moving": 76.2210000000001,
+          "metres": 1243.0215020033268,
+          "fps": 17.650645822939172,
+          "p95": 76,
+          "p99": 86,
+          "lowOneMeanFps": null,
+          "max": 108,
+          "over250": 0,
+          "places": [
+            "Jefferson Avenue · Bridge approach",
+            "MacArthur Bridge",
+            "Belle Isle · MacArthur Bridge island landing",
+            "Floral Clock Hill · Bridge Entrance",
+            "Loop Canal",
+            "Shelter #1",
+            "Partners: A Newsboy and His Dog"
+          ],
+          "routeComplete": true,
+          "cpuMs": {
+            "render": 23.347989949748744,
+            "world": 5.148241206030151,
+            "simulation": 4.100502512562814,
+            "presentation": 5.050879396984925,
+            "hud": 0.24120603015075376
+          },
+          "losses": 0,
+          "drawCalls": 396.64384422110555,
+          "triangles": 1344043.824120603,
+          "frameMean": 56.655150753768844,
+          "slowest": "Shelter #1",
+          "slowFramesOver100": 2,
+          "macArthurOver100": []
+        },
+        {
+          "leg": 3,
+          "start": 1798289630.3926735,
+          "finish": 1798289722.9345427,
+          "active": 90.23700000000034,
+          "moving": 75.25900000000009,
+          "metres": 1243.0214860133187,
+          "fps": 17.93056063477281,
+          "p95": 75,
+          "p99": 83,
+          "lowOneMeanFps": null,
+          "max": 99,
+          "over250": 0,
+          "places": [
+            "Jefferson Avenue · Bridge approach",
+            "MacArthur Bridge",
+            "Belle Isle · MacArthur Bridge island landing",
+            "Floral Clock Hill · Bridge Entrance",
+            "Loop Canal",
+            "Shelter #1",
+            "Partners: A Newsboy and His Dog"
+          ],
+          "routeComplete": true,
+          "cpuMs": {
+            "render": 21.781211372064277,
+            "world": 4.901112484548825,
+            "simulation": 4.140914709517923,
+            "presentation": 5.34363411619283,
+            "hud": 0.24351050679851668
+          },
+          "losses": 0,
+          "drawCalls": 361.80037082818296,
+          "triangles": 1309661.5271940667,
+          "frameMean": 55.77070457354759,
+          "slowFramesOver100": 0,
+          "macArthurOver100": []
+        }
+      ],
+      "gapsSeconds": [
+        0.10379338264465332,
+        0.23003888130187988
+      ],
+      "threeTimed": true,
+      "accepted": false,
+      "screen": [
+        1791,
+        1110
+      ],
+      "phaseMs": {
+        "boot": 171,
+        "Preparing terrain and canal crossings": 408,
+        "Preparing island surfaces and sky": 152,
+        "Preparing sky reflections": 18890,
+        "Adding road markings and wayfinding": 444,
+        "Loading Detroit skyline": 369,
+        "Loading landmark architecture": 2074,
+        "Verifying and preparing Conservatory/Aquarium study replacements": 2784,
+        "Loading waterfront": 567,
+        "Loading White House and stable yard": 29,
+        "Adding park birds": 498,
+        "Loading varied trees": 828,
+        "Loading rocks, grass and flowers": 1437,
+        "Planting meadow grass": 12319,
+        "Preparing stable sky reflections": 52,
+        "Preparing your rider": 5517,
+        "Fitting your rider": 2801,
+        "Preparing the original Detroit unicyclist": 614,
+        "Warming up island lighting": 426,
+        "Preparing river reflections": 2285,
+        "Preparing rider shadows": 7555
+      },
+      "meanFps": 17.725017127848357
+    },
+    "comparison": {
+      "previous": {
+        "source": "07cc23c159b50fd2cb7dd924490ca4ee211c0be0",
+        "launch": 67.06735830000252,
+        "ready": 65.39075120000052,
+        "meanFps": 15.967715006930538,
+        "meanDraws": 380.4598410804392,
+        "meanTriangles": 1340401.2917175617,
+        "meanCpuSubmissionMs": 25.340301791612188,
+        "meanWorldCpuMs": 8.41703451298028,
+        "meanFrameMs": 62.82369881292311,
+        "meanCpuMs": 42.7568876939962,
+        "firstToLastFpsChangePercent": -12.60445991664768,
+        "over100ms": 13,
+        "maxMs": 141,
+        "bridgeMaxOver100": 141,
+        "meanP99": 90.33333333333333,
+        "bridgeOver100": 6
+      },
+      "current": {
+        "source": "26c83b75bf0cb31a459ba72bb5b70d8529b49a9f",
+        "launch": 64.98138640000252,
+        "ready": 63.365697300003376,
+        "meanFps": 17.725017127848357,
+        "meanDraws": 378.9628164846085,
+        "meanTriangles": 1334486.8062458269,
+        "meanCpuSubmissionMs": 22.4175682624905,
+        "meanWorldCpuMs": 5.310087020993244,
+        "meanFrameMs": 56.42130485285679,
+        "meanCpuMs": 37.24466163109847,
+        "firstToLastFpsChangePercent": 1.9138267408809417,
+        "over100ms": 11,
+        "maxMs": 137,
+        "bridgeMaxOver100": 105,
+        "meanP99": 85.33333333333333,
+        "bridgeOver100": 1
+      },
+      "scope": "Equal-weight means of the three rides under clear weather. MacArthur Bridge excludes the Jefferson approach, landing and clock. Slow-frame records were complete above 100 ms. A null bridge maximum means no frame above 100 ms was recorded there."
+    },
+    "validation": {
+      "platform": "USB-inspected physical M1 iPad, Safari, private HTTP production bundle with the existing SHA-256 test helper, no timing instrumentation. One start and two in-game restarts.",
+      "graphics": "Ultra active, native scale 1.5, adaptive 1, 1791 x 1110, 4x MSAA, 16x filtering, cap 60, three resident 4K architectural maps, no diagnostic reduction.",
+      "typecheck": true,
+      "testsPassed": 770,
+      "testsSkipped": 2,
+      "testsFailed": 0,
+      "exactWaterComparisons": 1805,
+      "limitations": "Direct GPU duration and the complete slowest 1 percent of frames were unavailable. Physical gameplay and local checks do not certify hosted Apple Metal."
+    }
+  },
   "physicalM1Shelter20261226": {
     "testedSource": "07cc23c159b50fd2cb7dd924490ca4ee211c0be0",
     "measurement": {
