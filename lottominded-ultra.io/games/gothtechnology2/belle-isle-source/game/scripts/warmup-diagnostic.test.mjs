@@ -22,6 +22,19 @@ const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,cal
  .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
  .replace(/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/,call.replace('launchView','view'))]));
 
+test('texture instrumentation recognizes exactly one known upload signature',()=>{
+ const start='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal';
+ const end='){\n if(!renderer.initTexture)return 0;';
+ const legacy=start+end;
+ const selective=start+',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>'+end;
+ for(const signature of [legacy,selective]){
+  assert.ok(instrumentStartupWork(signature).endsWith(signature+'\n warmupDiagnostic.registerTextureOwners(renderer,root);'));
+  assert.throws(()=>instrumentStartupWork(signature+signature),/anchor/);
+ }
+ assert.throws(()=>instrumentStartupWork(legacy+selective),/anchor/);
+ assert.throws(()=>instrumentStartupWork(start+',unknown?:boolean'+end),/anchor/);
+});
+
 test('guarded transforms parse and preserve the completion window and native bridge policy',()=>{
  const candidates=[[warmup,instrumentWarmup],[main,instrumentMain],[programs,instrumentPrograms],
   [startupWork,instrumentStartupWork],[detroitAssets,instrumentDetroitAssets]];
@@ -128,6 +141,9 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // The fixture enters the shadow pass directly. No earlier covered
+  // software preparation has registered its view in the epoch map.
+  takeCoveredLaunch:()=>false,
   // No berth policy is installed in this dependency-free fixture. Its real
   // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
   renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},
