@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "de30d23060346ffdf705e94cbc069f17dcb1a3e8",
+  "integratedRevision": "ea71deff4569dce2bb430078ce20a2be917c66ff",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "50273c23b1a45d10c6156c2f5bb00eef240c45e4",
@@ -106,7 +106,7 @@
       ]
     },
     "src/belle/world.ts": {
-      "integratedBlob": "f4dcf00617572420f749f888a6243a218c6abbd2",
+      "integratedBlob": "813303ef3b69aa532076cbb8261dfa08ddf58ecf",
       "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
       "edits": [
         {
@@ -123,132 +123,150 @@
         },
         {
           "offset": 4874,
-          "length": 0,
-          "currentText": "",
-          "previousText": "Bytes,loadStartup"
+          "length": 105,
+          "currentText": "Model,stageStartupModel} from './startupAssets.ts';\nimport {stageRequiredScenery} from './requiredScenery",
+          "previousText": "Bytes,loadStartupModel,stageStartupModel} from './startupAssets"
         },
         {
-          "offset": 5012,
+          "offset": 5071,
           "length": 21,
           "currentText": ",primeReferenceIsland",
           "previousText": ""
         },
         {
-          "offset": 5355,
+          "offset": 5414,
           "length": 55,
           "currentText": "import {stageStreetDetails} from './streetPreload.ts';\n",
           "previousText": ""
         },
         {
-          "offset": 5532,
+          "offset": 5591,
           "length": 18,
           "currentText": ",stageNatureModels",
           "previousText": ""
         },
         {
-          "offset": 5871,
+          "offset": 5930,
           "length": 13,
           "currentText": ",stageGardens",
           "previousText": ""
         },
         {
-          "offset": 6821,
+          "offset": 6880,
           "length": 14,
           "currentText": ",stagePavement",
           "previousText": ""
         },
         {
-          "offset": 9087,
+          "offset": 9146,
           "length": 82,
           "currentText": " if(appleTablet&&tabletUltra&&RIVER_EXPLORATION_ENABLED)primeRiverGraph(terrain);\n",
           "previousText": ""
         },
         {
-          "offset": 13663,
+          "offset": 10775,
           "length": 103,
           "currentText": " const overlapScenery=appleTablet&&tabletUltra;\n const takeStreets=stageStreetDetails(overlapScenery);\n",
           "previousText": ""
         },
         {
-          "offset": 14103,
-          "length": 167,
-          "currentText": "tabletLand=appleTablet&&tabletUltra&&!waterStart;\n const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation,tabletLand",
-          "previousText": "updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation"
-        },
-        {
-          "offset": 15451,
+          "offset": 11400,
           "length": 51,
           "currentText": " const takePavement=stagePavement(overlapScenery);\n",
           "previousText": ""
         },
         {
-          "offset": 17846,
+          "offset": 14213,
+          "length": 167,
+          "currentText": "tabletLand=appleTablet&&tabletUltra&&!waterStart;\n const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation,tabletLand",
+          "previousText": "updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation"
+        },
+        {
+          "offset": 17905,
           "length": 13,
           "currentText": ",takePavement",
           "previousText": ""
         },
         {
-          "offset": 19660,
+          "offset": 19719,
           "length": 252,
           "currentText": "\n const {plan:streetPlan,geometry:streetGeometry}=await takeStreets();\n const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);\n const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined",
           "previousText": "const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0"
         },
         {
-          "offset": 20463,
+          "offset": 20057,
           "length": 89,
           "currentText": " const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);\n",
           "previousText": ""
         },
         {
-          "offset": 24461,
+          "offset": 21605,
+          "length": 263,
+          "currentText": " // These are separate CPU-side assets. Retain scene insertion, GPU uploads\n // and the six checked landmark study replacements in their existing order.\n const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));\n",
+          "previousText": ""
+        },
+        {
+          "offset": 24783,
           "length": 48,
           "currentText": " if(overlapScenery)unicyclist.stageTransfers();\n",
           "previousText": ""
         },
         {
-          "offset": 26521,
+          "offset": 26843,
           "length": 236,
           "currentText": "// Land launches already draw the actual crossing views under cover.\n  // Linking is still mandatory. Let those draws upload the maps they use\n  // instead of also uploading the underside and cabin of both moored subs.\n  if(!tabletLand)",
           "previousText": ""
         },
         {
-          "offset": 27943,
+          "offset": 28265,
           "length": 251,
           "currentText": "// Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.\n const earlyTrees=overlapScenery?stageNatureModels(true):undefined;\n status('Loading waterfront');const waterfront=await addWaterfront(scene,loader,loadWaterfront",
           "previousText": "status('Loading waterfront');const waterfront=await addWaterfront(scene,loader"
         },
         {
-          "offset": 32606,
-          "length": 354,
-          "currentText": "const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees",
-          "previousText": "status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false"
+          "offset": 32503,
+          "length": 904,
+          "currentText": "takeHistoric();historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);\n const rockPreview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1';\n const takeRockReview=stageRequiredScenery(overlapScenery&&rockPreview,loadRockReview);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees",
+          "previousText": "loader.loadAsync('./belle/historic-houses.glb');historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false"
         },
         {
-          "offset": 33669,
+          "offset": 33907,
+          "length": 22,
+          "currentText": "rockPreview?await take",
+          "previousText": "import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await load"
+        },
+        {
+          "offset": 34078,
           "length": 207,
           "currentText": "\n if(overlapScenery&&REFERENCE_STYLE)primeReferenceIsland(scene,data,terrain);\n status('Planting meadow grass');const meadow=await addMeadow(scene,takeMeadow);const gardens=await addGardens(scene,takeGardens",
           "previousText": "status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene"
         },
         {
-          "offset": 37616,
+          "offset": 37276,
+          "length": 51,
+          "currentText": " if(tabletLand)updateDetroitArt.stageBridgeKits();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 38076,
           "length": 307,
           "currentText": " // Hold the full shoreline atlas out of peak shader preparation. Upload\n // after the covered stations finish, before the first interactive frame.\n const prepareShoreMaps=async()=>{\n  const maps=nativeFish?.shoreMaps;\n  if(tabletLand&&maps)await gpuPreparation.run(()=>warmTextureList(renderer,maps));\n };\n",
           "previousText": ""
         },
         {
-          "offset": 38134,
+          "offset": 38594,
           "length": 181,
           "currentText": " // Avoid reserving two full-size MSAA surfaces during iPad startup.\n // The first quality callback supplies the final DPR and viewport together.\n let needsInitialSize=appleTablet;\n",
           "previousText": ""
         },
         {
-          "offset": 39211,
+          "offset": 39671,
           "length": 158,
           "currentText": "{\n  if(needsInitialSize){\n   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);\n   needsInitialSize=false;\n  }else renderer.setPixelRatio(ratio);\n }",
           "previousText": "renderer.setPixelRatio(ratio)"
         },
         {
-          "offset": 40727,
+          "offset": 41187,
           "length": 17,
           "currentText": "prepareShoreMaps,",
           "previousText": ""

@@ -1,4 +1,470 @@
 {
+  "physicalM1Ultra20261226": {
+    "testedSource": "ea71deff4569dce2bb430078ce20a2be917c66ff",
+    "device": "M1 iPad 11-inch (iPad13,4)",
+    "os": "27.0.1",
+    "settings": {
+      "quality": "Ultra",
+      "scale": "native",
+      "adaptiveScale": 1,
+      "pixelRatio": 1.5,
+      "drawingBuffer": [
+        1791,
+        1110
+      ],
+      "msaa": 4,
+      "surfaceFiltering": "16x",
+      "cap": 60,
+      "architecture": [
+        "brick",
+        "concrete",
+        "limestone"
+      ],
+      "architectureCompressedBytes": 33554472
+    },
+    "publication": "Draft #470, no merge or release",
+    "acceptance": {
+      "fpsAtLeast": 30,
+      "startupSecondsBelow": 60,
+      "p95MsAtMost": 50,
+      "secondsAtLeast": 90,
+      "routeMinimumMetres": 1200,
+      "movingSecondsAtLeast": 60,
+      "routePlaces": [
+        "Floral Clock Hill",
+        "Shelter #1"
+      ]
+    },
+    "accepted": false,
+    "validation": {
+      "typecheck": true,
+      "pass": 744,
+      "fail": 0,
+      "skippedLinuxProxies": 2
+    },
+    "gpuTimeMs": null,
+    "peakGpuBytes": null,
+    "notes": [
+      "CPU submission time is measured separately from wall-clock frame intervals. No GPU timer or peak allocation reading was available.",
+      "One launch per series. Settings restored. A missing 1% low means the recorded slow frames were too few for that calculation.",
+      "Separate instrumented baseline on bf83c151 lost graphics during the first 20 seconds and reloaded. Excluded from both timed series."
+    ],
+    "measures": [
+      {
+        "run": "ColdViaUSB",
+        "meanFps": 16.836734693877556,
+        "launchSeconds": 73.74538100001519,
+        "meanSubmissionCpuMs": 23.245718050065875,
+        "maxFrameMs": 142,
+        "passed": false
+      },
+      {
+        "run": "DecUltra",
+        "meanFps": 15.502095753600111,
+        "launchSeconds": 71.60479869999108,
+        "meanSubmissionCpuMs": 26.980401372637843,
+        "maxFrameMs": 275,
+        "passed": false
+      },
+      {
+        "run": "UltraFinal",
+        "meanFps": 15.005731247483553,
+        "launchSeconds": 67.69269490000443,
+        "meanSubmissionCpuMs": 28.348698652430766,
+        "maxFrameMs": 309,
+        "passed": false
+      }
+    ],
+    "series": [
+      {
+        "id": "ColdViaUSB",
+        "source": "bf83c1514ae55879ecae01f7eeb440af067a9995",
+        "entry": "assets/main-Bn5V6dgt.js",
+        "sha": "9e78dbe71506b9030e720ed23d3414be3bba29447c42fcbd92864d117a89f46d",
+        "device": "iPad13,4",
+        "os": "27.0.1",
+        "restored": true,
+        "launch": 73.74538100001519,
+        "autoRecovery": false,
+        "method": "One standalone 90-second baseline ride",
+        "rides": [
+          {
+            "leg": 1,
+            "start": 1798281498.144602,
+            "finish": 1798281590.6346018,
+            "active": 90.15999999999997,
+            "moving": 79.79400000000004,
+            "metres": 1243.0214796173154,
+            "fps": 16.836734693877556,
+            "p95": 79,
+            "p99": 89,
+            "lowOneMeanFps": null,
+            "max": 142,
+            "over250": 0,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance",
+              "Loop Canal",
+              "Shelter #1",
+              "Partners: A Newsboy and His Dog"
+            ],
+            "routeComplete": true,
+            "cpuMs": {
+              "render": 23.245718050065875,
+              "world": 7.601449275362318,
+              "simulation": 4.198287220026351,
+              "presentation": 4.5059288537549405,
+              "hud": 0.22727272727272727
+            },
+            "losses": 0,
+            "drawCalls": 381.31159420289856,
+            "triangles": 1354428.7233201582,
+            "frameMean": 59.39393939393939,
+            "slowest": "MacArthur Bridge"
+          }
+        ],
+        "gapsSeconds": [],
+        "screen": [
+          1791,
+          1110
+        ],
+        "phaseMs": {
+          "boot": 50,
+          "Preparing terrain and canal crossings": 319,
+          "Preparing island surfaces and sky": 148,
+          "Preparing sky reflections": 18284,
+          "Adding road markings and wayfinding": 617,
+          "Loading Detroit skyline": 139,
+          "Loading landmark architecture": 2061,
+          "Verifying and preparing Conservatory/Aquarium study replacements": 2517,
+          "Loading waterfront": 556,
+          "Loading White House and stable yard": 986,
+          "Adding park birds": 1617,
+          "Loading varied trees": 1012,
+          "Loading rocks, grass and flowers": 3661,
+          "Planting meadow grass": 13876,
+          "Preparing stable sky reflections": 59,
+          "Preparing your rider": 2735,
+          "Fitting your rider": 3261,
+          "Preparing the original Detroit unicyclist": 814,
+          "Warming up island lighting": 602,
+          "Preparing river reflections": 2561,
+          "Preparing rider shadows": 12876
+        },
+        "meanFps": 16.836734693877556
+      },
+      {
+        "id": "DecUltra",
+        "source": "76a76fe151c36d44cc2d3becdfa9b882b62686ed",
+        "entry": "assets/main-Zhs02XDt.js",
+        "sha": "3ab12d81a4b93d06e0c13df7f525dcbbd3de988dcf926e09a1df2d0dd0b86b7d",
+        "device": "iPad13,4",
+        "os": "27.0.1",
+        "restored": true,
+        "launch": 71.60479869999108,
+        "autoRecovery": false,
+        "method": "One launch, three consecutive in-game rides through the Restart control, original 90 second profiler and no cooldown. Separate from repeated launch acceptance.",
+        "rides": [
+          {
+            "leg": 1,
+            "start": 1798282035.9374883,
+            "finish": 1798282128.3314502,
+            "active": 90.19900000000001,
+            "moving": 80.65400000000015,
+            "metres": 1243.0214636273095,
+            "fps": 16.618809521169855,
+            "p95": 81,
+            "p99": 89,
+            "lowOneMeanFps": null,
+            "max": 148,
+            "over250": 0,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance",
+              "Loop Canal",
+              "Shelter #1",
+              "Partners: A Newsboy and His Dog"
+            ],
+            "routeComplete": true,
+            "cpuMs": {
+              "render": 23.9472981987992,
+              "world": 7.76450967311541,
+              "simulation": 4.267511674449633,
+              "presentation": 4.42628418945964,
+              "hud": 0.2408272181454303
+            },
+            "losses": 0,
+            "drawCalls": 381.79653102068045,
+            "triangles": 1352531.5683789193,
+            "frameMean": 60.17278185456971,
+            "slowest": "Jefferson Avenue · Bridge approach"
+          },
+          {
+            "leg": 2,
+            "start": 1798282128.5437245,
+            "finish": 1798282221.0801022,
+            "active": 90.17400000000006,
+            "moving": 88.80300000000008,
+            "metres": 1243.0214764193151,
+            "fps": 15.203939051167731,
+            "p95": 87,
+            "p99": 92,
+            "lowOneMeanFps": null,
+            "max": 275,
+            "over250": 1,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance",
+              "Loop Canal",
+              "Shelter #1",
+              "Partners: A Newsboy and His Dog"
+            ],
+            "routeComplete": true,
+            "cpuMs": {
+              "render": 28.00145878920496,
+              "world": 8.86652078774617,
+              "simulation": 4.864332603938731,
+              "presentation": 3.427425237053246,
+              "hud": 0.35521517140773157
+            },
+            "losses": 0,
+            "drawCalls": 381.46097738876733,
+            "triangles": 1333483.6776075857,
+            "frameMean": 65.77242888402625,
+            "slowest": "Shelter #1"
+          },
+          {
+            "leg": 3,
+            "start": 1798282221.2863748,
+            "finish": 1798282313.7728329,
+            "active": 90.1690000000002,
+            "moving": 89.91200000000019,
+            "metres": 1227.786887708967,
+            "fps": 14.683538688462743,
+            "p95": 91,
+            "p99": 95,
+            "lowOneMeanFps": null,
+            "max": 119,
+            "over250": 0,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance",
+              "Loop Canal",
+              "Shelter #1"
+            ],
+            "routeComplete": true,
+            "cpuMs": {
+              "render": 28.992447129909365,
+              "world": 9.697885196374623,
+              "simulation": 5.086102719033232,
+              "presentation": 3.205438066465257,
+              "hud": 0.37462235649546827
+            },
+            "losses": 0,
+            "drawCalls": 379.4939577039275,
+            "triangles": 1336413.1858006043,
+            "frameMean": 68.10347432024169,
+            "slowest": "Belle Isle · MacArthur Bridge island landing"
+          }
+        ],
+        "gapsSeconds": [
+          0.21227431297302246,
+          0.20627260208129883
+        ],
+        "threeTimed": true,
+        "accepted": false,
+        "screen": [
+          1791,
+          1110
+        ],
+        "phaseMs": {
+          "boot": 32,
+          "Preparing terrain and canal crossings": 523,
+          "Preparing island surfaces and sky": 150,
+          "Preparing sky reflections": 19547,
+          "Adding road markings and wayfinding": 616,
+          "Loading Detroit skyline": 137,
+          "Loading landmark architecture": 2104,
+          "Verifying and preparing Conservatory/Aquarium study replacements": 2162,
+          "Loading waterfront": 573,
+          "Loading White House and stable yard": 29,
+          "Adding park birds": 692,
+          "Loading varied trees": 1888,
+          "Loading rocks, grass and flowers": 2383,
+          "Planting meadow grass": 14132,
+          "Preparing stable sky reflections": 63,
+          "Preparing your rider": 2735,
+          "Fitting your rider": 3217,
+          "Preparing the original Detroit unicyclist": 676,
+          "Warming up island lighting": 588,
+          "Preparing river reflections": 2666,
+          "Preparing rider shadows": 11720
+        },
+        "meanFps": 15.502095753600111
+      },
+      {
+        "id": "UltraFinal",
+        "source": "ea71deff4569dce2bb430078ce20a2be917c66ff",
+        "entry": "assets/main-BDDSZN78.js",
+        "sha": "09c0b279f572fe1fba4bbbf09bf28f501145b11c51892e2f378dfebd1b3b6922",
+        "device": "iPad13,4",
+        "os": "27.0.1",
+        "restored": true,
+        "launch": 67.69269490000443,
+        "autoRecovery": false,
+        "method": "One launch, three consecutive in-game rides through the Restart control, original 90 second profiler and no cooldown. Separate from repeated launch acceptance.",
+        "rides": [
+          {
+            "leg": 1,
+            "start": 1798282727.9445362,
+            "finish": 1798282820.4251065,
+            "active": 90.1960000000001,
+            "moving": 78.16500000000003,
+            "metres": 1243.0214876123212,
+            "fps": 17.173710585835273,
+            "p95": 77,
+            "p99": 86,
+            "lowOneMeanFps": null,
+            "max": 163,
+            "over250": 0,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance",
+              "Loop Canal",
+              "Shelter #1",
+              "Partners: A Newsboy and His Dog"
+            ],
+            "routeComplete": true,
+            "cpuMs": {
+              "render": 22.030342156229825,
+              "world": 7.497094899935442,
+              "simulation": 4.193673337637185,
+              "presentation": 4.865719819238218,
+              "hud": 0.2130406714009038
+            },
+            "losses": 0,
+            "drawCalls": 379.37314396384767,
+            "triangles": 1350531.692059393,
+            "frameMean": 58.22853453841188,
+            "slowest": "MacArthur Bridge"
+          },
+          {
+            "leg": 2,
+            "start": 1798282820.506283,
+            "finish": 1798282912.9480047,
+            "active": 90.18899999999978,
+            "moving": 88.30599999999977,
+            "metres": 1243.021502003326,
+            "fps": 15.279025158278763,
+            "p95": 90,
+            "p99": 101,
+            "lowOneMeanFps": 8.211143695014663,
+            "max": 309,
+            "over250": 1,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance",
+              "Loop Canal",
+              "Shelter #1",
+              "Partners: A Newsboy and His Dog"
+            ],
+            "routeComplete": true,
+            "cpuMs": {
+              "render": 27.79245283018868,
+              "world": 9.008708272859216,
+              "simulation": 5.245283018867925,
+              "presentation": 3.725689404934688,
+              "hud": 0.34107402031930334
+            },
+            "losses": 0,
+            "drawCalls": 382.9492017416546,
+            "triangles": 1333939.9775036285,
+            "frameMean": 65.44920174165458,
+            "slowest": "Shelter #1"
+          },
+          {
+            "leg": 3,
+            "start": 1798282913.3147712,
+            "finish": 1798283005.8469038,
+            "active": 90.17499999999961,
+            "moving": 89.88599999999961,
+            "metres": 1045.9163440540144,
+            "fps": 12.564457998336621,
+            "p95": 104,
+            "p99": 126,
+            "lowOneMeanFps": 7.375537799631223,
+            "max": 150,
+            "over250": 0,
+            "places": [
+              "Jefferson Avenue · Bridge approach",
+              "MacArthur Bridge",
+              "Belle Isle · MacArthur Bridge island landing",
+              "Floral Clock Hill · Bridge Entrance"
+            ],
+            "routeComplete": false,
+            "cpuMs": {
+              "render": 35.22330097087379,
+              "world": 11.565754633715798,
+              "simulation": 6.142100617828773,
+              "presentation": 4.024713150926743,
+              "hud": 0.5225066195939982
+            },
+            "losses": 0,
+            "drawCalls": 391.24889673433364,
+            "triangles": 1337801.7007943513,
+            "frameMean": 79.58958517210944,
+            "slowest": "Jefferson Avenue · Bridge approach"
+          }
+        ],
+        "gapsSeconds": [
+          0.0811765193939209,
+          0.36676645278930664
+        ],
+        "threeTimed": true,
+        "accepted": false,
+        "screen": [
+          1791,
+          1110
+        ],
+        "phaseMs": {
+          "boot": 32,
+          "Preparing terrain and canal crossings": 566,
+          "Preparing island surfaces and sky": 155,
+          "Preparing sky reflections": 17507,
+          "Adding road markings and wayfinding": 605,
+          "Loading Detroit skyline": 138,
+          "Loading landmark architecture": 2053,
+          "Verifying and preparing Conservatory/Aquarium study replacements": 2135,
+          "Loading waterfront": 577,
+          "Loading White House and stable yard": 29,
+          "Adding park birds": 818,
+          "Loading varied trees": 2095,
+          "Loading rocks, grass and flowers": 1852,
+          "Planting meadow grass": 12951,
+          "Preparing stable sky reflections": 50,
+          "Preparing your rider": 2730,
+          "Fitting your rider": 3208,
+          "Preparing the original Detroit unicyclist": 696,
+          "Warming up island lighting": 585,
+          "Preparing river reflections": 2645,
+          "Preparing rider shadows": 11586
+        },
+        "meanFps": 15.005731247483553
+      }
+    ]
+  },
   "backToBackUltra20261225": {
     "interrupted": {
       "AnchorUltra2": {
