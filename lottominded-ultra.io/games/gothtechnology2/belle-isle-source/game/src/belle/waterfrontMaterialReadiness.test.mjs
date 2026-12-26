@@ -516,6 +516,8 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   'src/belle/flightCollision.ts':'8b73c99b0b98a0af646eabe5141ff0fcca2799b3',
   'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
   'src/belle/sceneWarmup.ts':'55926eb626631fd7c6e4f14aa80805b9a0463ab2',
+  'src/belle/sunsetGarden.ts':'737dd58434e0671341aae7ccdab9d852fea011ad',
+  'src/belle/streetLightPlan.ts':'5831fc72b1aa39f1299c4801a065176ed01b7583',
   'src/belle/world.ts':'cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',
  };
  assert.deepEqual(Object.keys(landingProjectionInputs).sort(),Object.keys(parents).sort());
@@ -530,7 +532,10 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
   for(const offset of [0,...pin.edits.map(e=>e.offset),raw.length-1]){
    const changed=Buffer.from(raw);changed[offset]^=1;
    assert.deepEqual(reviewedLandingSource(file,changed),changed);
-   if(file==='src/belle/sceneWarmup.ts'){
+   if(file==='src/belle/streetLightPlan.ts'){
+    assert.deepEqual(historicalCollisionSource(file,changed),changed);
+    assert.notEqual(collisionSourceBlob(changed),parent);
+   }else if(file==='src/belle/sceneWarmup.ts'){
     // Shader preparation isn't a collider. An unknown file must pass
     // through byte-for-byte and fail the archived sampler's input pin.
     const unknown=historicalCollisionSource(file,changed);
@@ -539,6 +544,8 @@ test('MacArthur landing and tablet inputs recover exact parents for historical r
     assert.notEqual(collisionSourceBlob(unknown),'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
    }else if(file==='src/belle/world.ts'){
     assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed world wildlife integration/);
+   }else if(file==='src/belle/sunsetGarden.ts'){
+    assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed integrated collision source/);
    }else assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed wildlife source/);
   }
  }
