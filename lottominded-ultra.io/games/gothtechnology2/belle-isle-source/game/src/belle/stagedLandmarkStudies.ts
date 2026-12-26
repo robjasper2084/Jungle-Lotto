@@ -3,6 +3,7 @@
  * Tests and art review must pass before anyone enables this in a live build.
  */
 import * as T from 'three';
+import {assetSha256} from './assetSha256.ts';
 import {conservatoryCloseView,dressStudy} from './stagedLandmarkMaterials.ts';
 import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {excludeWaterfrontSkylineSites} from './waterfrontSkyline.ts';
@@ -46,16 +47,13 @@ export function replaceableLegacyMesh(id:SiteId,name:string):boolean {
  return !/(tank|aquatic plant|river gravel|warm pendant|jade glazed|black glazed|mosaic floor|gallery|fish|interior)/i.test(detail);
 }
 
-function hex(bytes:ArrayBuffer){return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 async function loadVerified(loader:GLTFLoader,name:string,expected:string){
  if(!/^[a-f0-9]{64}$/.test(expected)) throw Error('Missing SHA-256 contract for '+name);
  const url='./belle/staged-architecture/'+encodeURIComponent(name);
  const response=await fetch(url,{cache:'no-store'});
  if(!response.ok)throw Error('Staged GLB unavailable: '+name+' HTTP '+response.status);
  const raw=await response.arrayBuffer();
- const subtle=globalThis.crypto?.subtle;
- if(!subtle)throw Error('Crypto SHA-256 unavailable; refusing unchecked GLB');
- const hash=hex(await subtle.digest('SHA-256',raw));
+ const hash=await assetSha256(raw);
  if(hash!==expected)throw Error('Staged GLB hash mismatch: '+name);
  const gltf=await loader.parseAsync(raw,'./belle/staged-architecture/');
  if(!gltf.scene.children.length)throw Error('Empty staged GLB: '+name);

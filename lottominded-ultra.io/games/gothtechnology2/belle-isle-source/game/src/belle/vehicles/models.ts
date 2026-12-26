@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {assetSha256} from '../assetSha256.ts';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {batchRigidChildren} from '../coop/batchRigid.ts';
@@ -35,7 +36,7 @@ async function asset(file:keyof typeof files){
    const response=await fetch(url,{credentials:'omit'});if(!response.ok)throw Error('Vehicle model unavailable: '+file);
    bytes=await response.arrayBuffer();
   }
-  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+  const sha=await assetSha256(bytes);
   if(sha!==files[file])throw Error('Vehicle integrity check failed: '+file);
   return new GLTFLoader().parseAsync(bytes,'');
  })();cache.set(file,task);task.catch(()=>cache.delete(file));}return task;

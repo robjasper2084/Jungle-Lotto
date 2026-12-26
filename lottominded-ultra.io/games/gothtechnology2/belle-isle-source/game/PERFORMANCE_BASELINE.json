@@ -7,7 +7,14 @@
       "passed": 165,
       "failed": 0
     },
-    "typecheck": "integrated entry and dog, waterfowl and deer tests passed",
+    "wildlifeSuite": {
+      "passed": 190,
+      "failed": 0,
+      "sharedWithTargeted": 87,
+      "distinctAcrossSuites": 268
+    },
+    "lanFixMatchingSoftwareFrames": 3,
+    "typecheck": "integrated entry plus asset, dog, waterfowl and deer tests passed",
     "rockRouteWorstPenetrationM": 0,
     "toeSlideMm": 0.52,
     "textureCopyBytes": 628938,
