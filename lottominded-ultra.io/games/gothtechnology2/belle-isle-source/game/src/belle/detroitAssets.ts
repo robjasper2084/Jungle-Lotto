@@ -9,7 +9,7 @@ import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts'
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
-import {createJeffersonLoader,disposeJeffersonSource,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
+import {JEFFERSON_BUILDING_URL,JEFFERSON_STREET_URL,createJeffersonLoader,disposeJeffersonSource,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS,JEFFERSON_PROP_PLACEMENTS} from './jeffersonPlacements.ts';
 import models from './districtModelUrls.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
@@ -103,7 +103,34 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   return startupResource(loader.loadAsync(url),45_000,'Detroit district model',
    ({scene:source})=>disposeJeffersonSource(source),epoch);
  }
- const jeffersonLoader=createJeffersonLoader({loadAsync:url=>loadModel(url)});
+ // Decode the two nested kits while the rider is being fitted. Only their
+ // normal consumers deduplicate sources, fit geometry, upload and publish.
+ // The staged models are never reused across a context reset.
+ const kits=new Map<string,()=>ReturnType<typeof loadModel>>();
+ const jeffersonLoader=createJeffersonLoader({loadAsync:url=>{
+  const take=kits.get(url);
+  return take?take():loadModel(url);
+ }});
+ function stageBridgeKits(){
+  if(!tabletLand||!jeffersonEnabled||kits.size||started.size)return;
+  const epoch=preparationEpoch(renderer);
+  if(epoch.aborted)return;
+  for(const url of [JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL]){
+   const pending=loadModel(url,epoch);
+   const take=()=>{
+    epoch.removeEventListener('abort',discard);
+    kits.delete(url);
+    return pending;
+   };
+   const discard=()=>{
+    if(kits.get(url)===take)void take().then(({scene})=>disposeJeffersonSource(scene),()=>{});
+   };
+   kits.set(url,take);
+   epoch.addEventListener('abort',discard,{once:true});
+   // An early transfer failure still gets the normal request on demand.
+   void pending.catch(discard);
+  }
+ }
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
  const state={enabled:jeffersonEnabled,buildings:jeffersonEnabled?'waiting':'disabled',props:jeffersonEnabled?'waiting':'disabled',errors:[] as string[]};
  type JeffersonBatch={mesh:T.InstancedMesh;buildingIds:readonly string[]};
@@ -291,6 +318,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   publishAt(x,z);
  };
  return Object.assign(update,{
+  stageBridgeKits,
   async prepareAt(x:number,z:number,camera:T.Camera){
    update(x,z,camera);
    // A download may not have reached the GPU lane yet. Own its entire task,

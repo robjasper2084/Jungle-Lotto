@@ -404,6 +404,31 @@ test('a lost context rejects queued district GPU work without publishing stale a
  assert.deepEqual(f.scene.children,[f.proxy]);
 });
 
+test('tablet bridge kits decode once without publishing or warming ahead of the strict view',async t=>{
+ const f=districtPreparationFixture(t,{tabletLand:true});
+ f.update.stageBridgeKits();f.update.stageBridgeKits();
+ await nextTask();
+ assert.deepEqual(f.requests,[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL]);
+ assert.equal(f.events.length,0);assert.deepEqual(f.scene.children,[f.proxy]);
+ await f.update.prepareAt(210,370,f.camera);
+ for(const url of [JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL])assert.equal(f.requests.filter(r=>r===url).length,1);
+ assert.equal(f.warnings.length,0);
+ assert.ok(f.events.some(e=>e.startsWith('texture:'+JEFFERSON_STREET_URL)));
+});
+test('GPU loss releases both unclaimed kits and restored views use fresh assets',async t=>{
+ const urls=[JEFFERSON_STREET_URL,JEFFERSON_BUILDING_URL];
+ const f=districtPreparationFixture(t,{tabletLand:true,holdUrls:urls});
+ f.update.stageBridgeKits();
+ const checks=urls.map(url=>watchDisposal(f.resolve(url).scene));
+ await nextTask();f.canvas.dispatchEvent(new Event('webglcontextlost'));
+ await nextTask();checks.forEach(check=>check());
+ assert.deepEqual(f.events,[]);assert.deepEqual(f.scene.children,[f.proxy]);
+ f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ f.update.stageBridgeKits();assert.deepEqual(f.requests,[...urls,...urls]);
+ for(const url of urls)f.resolve(url);
+ await nextTask();f.canvas.dispatchEvent(new Event('webglcontextlost'));
+});
+
 const flushPreparations=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
 function watchDisposal(root:T.Object3D){
  const geometry=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();

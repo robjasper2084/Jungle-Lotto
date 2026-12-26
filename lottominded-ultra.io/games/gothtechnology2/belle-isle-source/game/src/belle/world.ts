@@ -76,6 +76,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';
 import {loadStartupModel,stageStartupModel} from './startupAssets.ts';
+import {stageRequiredScenery} from './requiredScenery.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {addReferenceIsland,primeReferenceIsland} from './referenceIsland.ts';
 import {createIslandSky} from './islandSky.ts';
@@ -140,11 +141,14 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // Overlap the serial KTX2 worker with sky and surface setup. Attach in original order.
  const earlyWalls=appleTablet&&photoMode==='ktx2'?loadWalls():undefined;
  const loadLandmarks=stageStartupModel('./belle/landmarks.glb?v=walkthrough-20261103',appleTablet);
+ const overlapScenery=appleTablet&&tabletUltra;
+ const takeStreets=stageStreetDetails(overlapScenery);
  const [islandSky,rockSkins]=await Promise.all([createIslandSky(scene,renderer,status),loadShoreRockSkins(renderer,scene),loadRealisticMaterials(renderer,appleTablet&&tabletUltra)]);if(REFERENCE_STYLE)renderer.toneMappingExposure=1.02;
  if(appleTablet)await yieldStartupTask();
  // Begin the existing single-worker texture pipeline once surface setup
  // has finished. The selector still awaits and validates the same tier.
  if(appleTablet&&tabletUltra)void prepareUltraArchitecturalTextures(renderer,true).catch(()=>{});
+ const takePavement=stagePavement(overlapScenery);
  const localLights=new LocalLightPool(scene);
  // Surface skins are ready before world creation. Do not fetch the discarded PNG fallback atlases.
  const grass=mat(0x8f9b7e);grass.onBeforeCompile=shader=>{shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nterrainXZ=(modelMatrix*vec4(transformed,1.)).xz;');shader.fragmentShader='varying vec2 terrainXZ;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat meadowVariation=.5+.25*sin(terrainXZ.x*.037+sin(terrainXZ.y*.043)*2.)+.25*sin(terrainXZ.y*.077+terrainXZ.x*.019);diffuseColor.rgb*=mix(vec3(.31,.43,.35),vec3(.70,.78,.58),meadowVariation);diffuseColor.rgb*=mix(vec3(1.),vec3(.61,.69,.87),smoothstep(150.,600.,distance(terrainXZ,cameraPosition.xz)));');};const pavement=mat(0x979b99);finishAsphalt(pavement);const pathMat=mat(0x948f81),concrete=mat(0xbebdb2),sand=mat(0xc3b28c);
@@ -170,8 +174,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   if(m===grass||m===bridgeConcrete||m===pavement)mesh.renderOrder=islandRenderOrder.ground;
   scene.add(mesh);groundPatches.push(mesh);return mesh;
  }
- const overlapScenery=appleTablet&&tabletUltra;
- const takeStreets=stageStreetDetails(overlapScenery);
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
  add(buildRiverBank(data,terrain),[riverBankMaterial(rockSkins.scree),beachStats.material]);
  if(appleTablet)await yieldStartupTask();
@@ -189,7 +191,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
  if(appleTablet)await yieldStartupTask();
  const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data,livingIslandPreview);await yieldStartupTask();
- const takePavement=stagePavement(overlapScenery);
  const riverExploration=RIVER_EXPLORATION_ENABLED?await (await import('./riverExploration.ts')).createRiverExploration(scene,renderer,terrain,localLights,{landLaunch:appleTablet&&tabletUltra&&!waterStart}):undefined;
  const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();
@@ -226,12 +227,15 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);
  const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;await yieldStartupTask();
  addEntrance(scene,data,terrain);await yieldStartupTask();
- status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);
+ status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  status('Loading landmark architecture');const landmarks=await loadLandmarks(loader);scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};}});
  
  // Staged architecture preview is never enabled in an ordinary production build.
  const STAGED_BELLE_ARCHITECTURE=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
+ // These are separate CPU-side assets. Retain scene insertion, GPU uploads
+ // and the six checked landmark study replacements in their existing order.
+ const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));
  let stagedProof:ReturnType<typeof createStagedLandmarkProof>|undefined;
  let stagedStudies:Awaited<ReturnType<typeof installStagedLandmarkStudies>>|undefined;
  if(STAGED_BELLE_ARCHITECTURE){
@@ -402,13 +406,15 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  }
  prepareDossinMaterials(landmarks.scene);const dossinLighting=data.dossin?addDossinLighting(scene,data.dossin,localLights):null;prepareAquariumMaterials(landmarks.scene);const aquariumLife=data.aquarium?addAquariumLife(scene,data.aquarium,localLights):null;
  for(const l of data.landmarks.filter(l=>/Yacht Club/.test(l.name))){const b=data.buildings.find(b=>b.id===l.id);if(b)add(poly(b.points,2),concrete);}
- status('Loading White House and stable yard');const historic=await loader.loadAsync('./belle/historic-houses.glb');historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);
+ status('Loading White House and stable yard');const historic=await takeHistoric();historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);
  const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);
+ const rockPreview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1';
+ const takeRockReview=stageRequiredScenery(overlapScenery&&rockPreview,loadRockReview);
  status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees);
  if(appleTablet)await yieldStartupTask();
  const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;
  if(appleTablet)await yieldStartupTask();
- const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;
+ const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=rockPreview?await takeRockReview():undefined;
  if(appleTablet)await yieldStartupTask();
  const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);
  if(overlapScenery&&REFERENCE_STYLE)primeReferenceIsland(scene,data,terrain);
@@ -451,6 +457,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  });
  const landmarkDetail=new LandmarkDetail(landmarks);
  await landmarkDetail.prepareDistant(scene);
+ if(tabletLand)updateDetroitArt.stageBridgeKits();
  const mirrorBridge=spanMirror(scene,landmarks.scene,renderer);
  cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts);
  if(appleTablet)await yieldStartupTask();
