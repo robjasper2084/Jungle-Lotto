@@ -1,3 +1,5 @@
+import {addHistoricTowers,historicVertex,historicGrid,historicSurface} from './historicTowers.ts';
+import {addRiverfront,riverVertex,riverGrid,riverSurface} from './riverfront.ts';
 import {BufferAttribute,BufferGeometry,Matrix4,Mesh,MeshStandardMaterial,Vector3,type Object3D} from 'three';
 
 // These solids share the limestone draw in detroit-skyline.glb. Identify them
@@ -39,25 +41,43 @@ function identify(position:BufferAttribute,normal:BufferAttribute,tags:Uint8Arra
 
 // Geometry for the skyline only. The source roof decks, street geometry,
 // collisions and gameplay height queries are deliberately left in place.
-function buildDetails(){
- const positions:number[]=[],normals:number[]=[],indices:number[]=[],tags:number[]=[];
+function buildDetails(brick:Float32Array,stone:Float32Array,glass:Float32Array,brickIds:Uint8Array,stoneIds:Uint8Array,glassIds:Uint8Array){
+ // Write contiguous buffers while emitting faces. Avoid growing four boxed
+ // arrays and allocating two scratch vectors for every triangle at startup.
+ let positions=new Float32Array(24576*3),normals=new Float32Array(positions.length);
+ let indices=new Uint32Array(36864),tags=new Uint8Array(24576);
+ let vertices=0,elements=0;
+ const n=new Vector3(),ac=new Vector3();
+ function vertex(v:Vector3,id:number){
+  const offset=3*vertices;
+  positions[offset]=v.x;positions[offset+1]=v.y;positions[offset+2]=v.z;
+  normals[offset]=n.x;normals[offset+1]=n.y;normals[offset+2]=n.z;
+  tags[vertices++]=id;
+ }
+ function face(id:number,a:Vector3,b:Vector3,d:Vector3,e?:Vector3){
+  const k=vertices;
+  if(k+4>tags.length||elements+6>indices.length){
+   const v=new Float32Array(positions.length*2),w=new Float32Array(v.length);
+   const ix=new Uint32Array(indices.length*2),t=new Uint8Array(tags.length*2);
+   v.set(positions);w.set(normals);ix.set(indices);t.set(tags);
+   positions=v;normals=w;indices=ix;tags=t;
+  }
+  n.subVectors(b,a).cross(ac.subVectors(d,a)).normalize();
+  vertex(a,id);vertex(b,id);vertex(d,id);
+  indices[elements++]=k;indices[elements++]=k+1;indices[elements++]=k+2;
+  if(e){
+   vertex(e,id);
+   indices[elements++]=k;indices[elements++]=k+2;indices[elements++]=k+3;
+  }
+ }
  function local(site:Site){
   const c=Math.cos(site.angle),s=Math.sin(site.angle);
   const point=(x:number,y:number,z:number)=>new Vector3(site.x+x*c+z*s,y,site.z-x*s+z*c);
-  function face(id:number,a:Vector3,b:Vector3,d:Vector3,e?:Vector3){
-   const n=new Vector3().subVectors(b,a).cross(new Vector3().subVectors(d,a)).normalize();
-   const k=tags.length;
-   for(const v of e?[a,b,d,e]:[a,b,d]){
-    positions.push(v.x,v.y,v.z);normals.push(n.x,n.y,n.z);tags.push(id);
-   }
-   indices.push(k,k+1,k+2);
-   if(e)indices.push(k,k+2,k+3);
-  }
-  return {point,face};
+  return point;
  }
  // Greater Penobscot. A tapered, open steel tower carries the red aviation
  // beacon. Cross braces and collars share the original indexed wall draw.
- const {point,face}=local(sites[0]);
+ const point=local(sites[0]);
  function bar(a:Vector3,b:Vector3,r:number){
   const axis=b.clone().sub(a).normalize();
   const u=new Vector3(Math.abs(axis.y)>.9?1:0,Math.abs(axis.y)>.9?0:1,0).cross(axis).setLength(r);
@@ -94,12 +114,12 @@ function buildDetails(){
  const g=local(sites[1]);
  function tier(z:number,base:number,top:number,w:number,d:number,cut:number,id=guardian){
   const corners=[[-w+cut,d],[w-cut,d],[w,d-cut],[w,-d+cut],[w-cut,-d],[-w+cut,-d],[-w,-d+cut],[-w,d-cut]];
-  const ring=(h:number)=>corners.map(([x,dz])=>g.point(x,h,z+dz));
+  const ring=(h:number)=>corners.map(([x,dz])=>g(x,h,z+dz));
   const bottom=ring(base),rim=ring(top);
   for(let j=0;j<rim.length;j++){
    const next=(j+1)%rim.length;
-   g.face(id,bottom[j],bottom[next],rim[next],rim[j]);
-   g.face(id,rim[j],rim[next],g.point(0,top,z));
+   face(id,bottom[j],bottom[next],rim[next],rim[j]);
+   face(id,rim[j],rim[next],g(0,top,z));
   }
  }
  tier(34,122.95,131.4,11.9,6.78,3.85);
@@ -125,9 +145,13 @@ function buildDetails(){
    face(id,upper[0],upper[1],upper[2],upper[3]);
   }
   for(const u of [-6.25,-1.25,1.25,6.25])pier(point,limestonePier,0,u,side%2?8.58:8.15,167.312,174.16);
-  for(const u of [-3.75,3.75])pier(g.point,terracottaPier,-30.8,u,side%2?8.18:7.28,143.2,150.2);
+  for(const u of [-3.75,3.75])pier(g,terracottaPier,-30.8,u,side%2?8.18:7.28,143.2,150.2);
  }
- return {positions,normals,indices,tags};
+ // Give each independently verified block its own fallback on map changes.
+ const historic=addHistoricTowers(brick,stone,brickIds,stoneIds,face);
+ addRiverfront(stone,glass,stoneIds,glassIds,face);
+ return {positions:positions.subarray(0,vertices*3),normals:normals.subarray(0,vertices*3),
+  indices:indices.subarray(0,elements),tags:tags.subarray(0,vertices),historic};
 }
 
 export function addDowntownLandmarks(root:Object3D){
@@ -149,10 +173,15 @@ export function addDowntownLandmarks(root:Object3D){
  const source=stone.geometry,position=source.attributes.position,normal=source.attributes.normal,index=source.index!;
  const ids=new Uint8Array(position.count);
  if(!(position instanceof BufferAttribute)||!(normal instanceof BufferAttribute)||!identify(position,normal,ids))return false;
- const details=buildDetails();
- const append=(attr:BufferAttribute,more:number[])=>{
-  const array=new Float32Array(attr.array.length+more.length);
-  array.set(attr.array);array.set(more,attr.array.length);
+ const brick=walls.find(m=>m.material.name==='Detroit brick')!;
+ const glass=walls.find(m=>m.material.name==='Detroit reflective blue glass')!;
+ const brickPositions=new Float32Array(brick.geometry.attributes.position.array);
+ const stonePositions=new Float32Array(position.array);
+ const brickIds=new Uint8Array(brickPositions.length/3),glassIds=new Uint8Array(glass.geometry.attributes.position.count);
+ const details=buildDetails(brickPositions,stonePositions,glass.geometry.attributes.position.array as Float32Array,brickIds,ids,glassIds);
+ const append=(attr:ArrayLike<number>,more:Float32Array)=>{
+  const array=new Float32Array(attr.length+more.length);
+  array.set(attr);array.set(more,attr.length);
   return new BufferAttribute(array,3);
  };
  const tagged=new Uint8Array(ids.length+details.tags.length);
@@ -161,13 +190,14 @@ export function addDowntownLandmarks(root:Object3D){
  elements.set(index.array);
  for(let i=0;i<details.indices.length;i++)elements[index.count+i]=position.count+details.indices[i];
  // Keep the same layout on all three inputs to mergeGeometries. The other
- // walls share their source attributes and only need a zero-filled ID byte.
+ // walls reuse all unaffected attributes and their original index buffers.
  for(const wall of walls){
   const g=wall.geometry,next=new BufferGeometry();
-  next.setAttribute('position',wall===stone?append(position,details.positions):g.attributes.position);
-  next.setAttribute('normal',wall===stone?append(normal,details.normals):g.attributes.normal);
+  const base=wall===brick&&details.historic?new BufferAttribute(brickPositions,3):g.attributes.position;
+  next.setAttribute('position',wall===stone?append(stonePositions,details.positions):base);
+  next.setAttribute('normal',wall===stone?append(normal.array,details.normals):g.attributes.normal);
   next.setIndex(wall===stone?new BufferAttribute(elements,1):g.index);
-  const codes=wall===stone?tagged:new Uint8Array(g.attributes.position.count);
+  const codes=wall===stone?tagged:wall===brick?brickIds:glassIds;
   next.setAttribute('citySite',new BufferAttribute(codes,1));
   wall.geometry=next;
  }
@@ -180,6 +210,8 @@ export const siteVertex=`
 attribute float citySite;
 varying vec3 cityLandmark;
 vec3 projectLandmark(){
+${historicVertex}
+${riverVertex}
  if(citySite<.5||citySite>3.5)return vec3(citySite,0.,0.);
  vec2 origin,rotation;
  if(citySite<1.5){
@@ -206,7 +238,9 @@ if(site>0.&&site<4.){
  storey=site==1.?3.444:site==2.?3.78:4.15;
  if(site==2.)cityBrick=1.;
  if(site==3.)cityGlass=1.;
-}`;
+}
+${historicGrid}
+${riverGrid}`;
 
 export const siteSurface=`
 vec3 siteGlow=vec3(0.);
@@ -297,9 +331,11 @@ if(site>0.&&site<4.){
 }else if(site==5.){
  diffuseColor.rgb=vec3(.66,.014,.007);
  siteGlow=vec3(1.32,.002,.0005)*(.65+.35*(1.-edge));
-}else if(site>5.){
+}else if(site>5.&&site<=7.){
  float stone=1.-step(6.5,site);
  float trim=smoothstep(149.1,149.3,cityWorld.y)*(1.-stone);
  diffuseColor.rgb=mix(vec3(.46,.156,.04),vec3(.61,.52,.41),max(stone,trim))*lightSide;
  siteGlow=mix(vec3(.28,.09,.015),vec3(.52,.41,.275),max(stone,trim))*lightSide;
-}`;
+}
+${historicSurface}
+${riverSurface}`;

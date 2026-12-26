@@ -3214,5 +3214,103 @@
     "highUltraVisualReview": null,
     "finalPagesPackageMiB": null,
     "releaseQualified": false
+  },
+  "historicTowersRiverfront20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "ec33b06819a38e56cb9f5a460149b2bfe0aa6c87",
+    "scope": "David Stott Building, Book Tower, Huntington Place, Hart Plaza and RiverWalk",
+    "localTests": {
+      "passed": 257,
+      "failed": 0,
+      "skipped": 0,
+      "skyline": 17,
+      "plazaTerrain": 2,
+      "focusedStrictTypes": true
+    },
+    "terrain": {
+      "probes": 144,
+      "sampledLand": 7620,
+      "floorGrid": 40205,
+      "mismatch": 0,
+      "oldBoxesMatched": true,
+      "decorativeObstacleBoxesAdded": 0
+    },
+    "addedTriangles": {
+      "historicTowers": 630,
+      "waterfrontIncludingPlaza": 9714,
+      "total": 10344
+    },
+    "distantWallTriangles": [
+      12693,
+      23037
+    ],
+    "distantWallVertices": 47293,
+    "extraDraws": 0,
+    "extraTextures": 0,
+    "extraLights": 0,
+    "construction": {
+      "node": "v24.24.0",
+      "three": "185",
+      "baseline": "ec33b068",
+      "warmups": 20,
+      "iterations": 200,
+      "order": "paired, alternating first version, fresh deep clones",
+      "scope": "CPU wall time for crown, optional downtown landmarks and skyline dressing. Excludes GLB parsing, clone setup, disposal, textures, shader compilation and rendering.",
+      "results": [
+        {
+          "path": "prior4",
+          "landmarks": true,
+          "farTriangles": 12693,
+          "medianMs": 3.3792570000000524,
+          "p95Ms": 10.277084000000286
+        },
+        {
+          "path": "src/belle",
+          "landmarks": true,
+          "farTriangles": 23037,
+          "medianMs": 7.7339569999999185,
+          "p95Ms": 19.347081000000117
+        }
+      ]
+    },
+    "softwareComparison": {
+      "renderer": "Mesa 25.0.7 llvmpipe GLES 3.2",
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "cameraCount": 10,
+      "framePairs": 20,
+      "programsPerVersion": 9,
+      "glErrors": 0,
+      "unchangedDrawCountPairs": 20,
+      "controlMatches": 20,
+      "wideSunsetPointChangedPixels": [
+        327,
+        327
+      ],
+      "islandZoomAndBridgeZoom": {
+        "draws": 6,
+        "triangles": 52812
+      },
+      "riverApproach": {
+        "draws": 7,
+        "triangles": 28164
+      }
+    },
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "highUltraVisualReview": null,
+    "finalPagesPackageMiB": null,
+    "releaseQualified": false
   }
 }

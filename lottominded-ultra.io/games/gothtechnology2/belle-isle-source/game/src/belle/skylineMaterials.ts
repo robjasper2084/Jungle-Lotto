@@ -77,7 +77,7 @@ function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  combined.setAttribute('color',new T.BufferAttribute(tint,3));
  const source=walls[0].material as T.MeshStandardMaterial,mat=source.clone();
  mat.color.set(0xffffff);mat.vertexColors=true;mat.onBeforeCompile=source.onBeforeCompile;
- mat.customProgramCacheKey=()=>'city-batch-v6'+(combined.hasAttribute('citySite')?'-sites':'')+(liveHorizon?'-live-horizon':'');
+ mat.customProgramCacheKey=()=>'city-batch-v7'+(combined.hasAttribute('citySite')?'-sites':'')+(liveHorizon?'-live-horizon':'');
  const far=new T.Mesh(combined,mat),near=new T.Group(),lod=new T.LOD();
  far.name='Detroit atmospheric skyline';lod.position.set(-3087,90,1949);
  root.add(lod);lod.addLevel(near,0);lod.addLevel(far,1250,.09);
@@ -275,7 +275,7 @@ outgoingLight=mix(outgoingLight,veilTint,veil);
 #include <opaque_fragment>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=1.-cityNight*.8;');
    };
-   material.customProgramCacheKey=()=>'detroit-facades-lod-v6-'+Number(glass)+(sites?'-sites':'')+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
+   material.customProgramCacheKey=()=>'detroit-facades-lod-v7-'+Number(glass)+(sites?'-sites':'')+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
   }
  });
  if(root.name.startsWith('Detroit skyline'))cityLod(root,liveHorizon);
