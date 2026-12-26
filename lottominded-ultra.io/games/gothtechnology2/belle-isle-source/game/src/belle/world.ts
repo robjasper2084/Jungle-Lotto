@@ -189,6 +189,10 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  jeffersonSidewalks.addToScene(scene,renderer.extensions.has('WEBGL_multi_draw'));terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
  if(appleTablet)await yieldStartupTask();
+ // Request the moss and boulder prototypes after the first tablet asset wave.
+ // A slow moss transfer can now overlap shore, street and landmark setup.
+ const rockPreview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1';
+ const takeRockReview=stageRequiredScenery(overlapScenery&&rockPreview,loadRockReview);
  const shoreStrata=addShoreStrata(scene,data,rockSkins.scree);
  if(appleTablet)await yieldStartupTask();
  const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
@@ -230,6 +234,8 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);
  const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;await yieldStartupTask();
  addEntrance(scene,data,terrain);await yieldStartupTask();
+ // Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.
+ const earlyTrees=overlapScenery?stageNatureModels(true):undefined;
  const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);
  status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  // These are separate CPU-side assets. Retain scene insertion, GPU uploads
@@ -346,8 +352,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // Waterfront remains part of the first island view. The other three
  // mapped assets are visual-only, so they can load before entering view rather
  // than delaying the initial player spawn.
- // Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.
- const earlyTrees=overlapScenery?stageNatureModels(true):undefined;
  status('Loading waterfront');const waterfront=await addWaterfront(scene,loader,loadWaterfront);
  const golfStats={meshes:0,triangles:0,stations:0,loaded:false};
  const playgroundStats={sites:playgrounds.length,meshes:0,triangles:0,loaded:false,batching:{sourceMeshes:0,renderMeshes:0,joinedSources:0,batches:0}};
@@ -411,8 +415,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  for(const l of data.landmarks.filter(l=>/Yacht Club/.test(l.name))){const b=data.buildings.find(b=>b.id===l.id);if(b)add(poly(b.points,2),concrete);}
  status('Loading White House and stable yard');const historic=await takeHistoric();historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);
  const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);
- const rockPreview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1';
- const takeRockReview=stageRequiredScenery(overlapScenery&&rockPreview,loadRockReview);
  status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees);
  if(appleTablet)await yieldStartupTask();
  const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;
