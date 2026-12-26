@@ -1,5 +1,7 @@
-import type {DryRiverRows} from './landingWaterMask.ts';
-import {Frustum,Matrix4,type Camera,type Mesh,type WebGLRenderer} from 'three';
+import {inside,type Point} from './terrain.ts';
+import {floralClock} from './activitiesPlan.ts';
+import type {DryRiverRows,LandingWaterMap} from './landingWaterMask.ts';
+import {BufferAttribute,BufferGeometry,DynamicDrawUsage,Frustum,Matrix4,type Camera,Mesh,type WebGLRenderer} from 'three';
 /** Shared, bounded river patch topology. No per-frame geometry allocation. */
 export const RIVER_PATCH_SIZE=400;
 export const RIVER_PATCH_SEGMENTS=128;
@@ -81,8 +83,124 @@ export function trimRiverWaveRows(mesh:Mesh,dry?:DryRiverRows){
    while(first<end&&dryRow(first,dry))first++;
    while(first<end&&dryRow(end-1,dry))end--;
   }
-  geometry.setDrawRange(first*rowIndices,Math.max(0,end-first)*rowIndices);
+  const start=Math.max(savedStart,first*rowIndices);
+  geometry.setDrawRange(start,Math.max(0,Math.min(end*rowIndices,savedStart+savedCount)-start));
  }
- mesh.onBeforeRender=function(...args){before.apply(this,args);select(args[0],args[2]);};
- mesh.onAfterRender=function(...args){geometry.setDrawRange(0,Infinity);after.apply(this,args);};
+ let savedStart=0,savedCount=Infinity;
+ mesh.onBeforeRender=function(...args){
+  before.apply(this,args);
+  savedStart=geometry.drawRange.start;savedCount=geometry.drawRange.count;
+  select(args[0],args[2]);
+ };
+ mesh.onAfterRender=function(...args){geometry.setDrawRange(savedStart,savedCount);after.apply(this,args);};
+}
+
+/** Camera-centred grid, world-fixed dry clock. The cut is rounded OUT to a
+ * grid column and a group of four rows, so its half extent never exceeds
+ * 50.1 + 4 * 3.125 m. Check the whole larger box, including all inland
+ * water boundaries, once before enabling it on a particular map. */
+export function cutClockRiver(near:Mesh,far:Mesh,map:LandingWaterMap,dry?:DryRiverRows){
+ const [cx,cz]=floralClock.center;
+ function clear(ring:Point[]){
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const a=ring[i],b=ring[j];
+   if(Math.max(a[0],b[0])>=cx-63&&Math.min(a[0],b[0])<=cx+63&&
+      Math.max(a[1],b[1])>=cz-63&&Math.min(a[1],b[1])<=cz+63)return false;
+  }
+  return true;
+ }
+ if(!inside(cx,cz,map.island)||!clear(map.island)||map.water.some(w=>inside(cx,cz,w.points)||!clear(w.points)))return;
+ const n=RIVER_PATCH_SEGMENTS,step=RIVER_PATCH_SIZE/n,half=RIVER_PATCH_SIZE/2,outer=9000;
+ const grid=near.geometry,original=grid.index!;
+ function part(index:BufferAttribute){
+  const g=new BufferGeometry();
+  for(const name in grid.attributes)g.setAttribute(name,grid.attributes[name]);
+  g.setIndex(index);
+  const m=new Mesh(g,near.material);
+  m.renderOrder=near.renderOrder;m.frustumCulled=false;m.name='Detroit River wave strip';near.add(m);
+  return m;
+ }
+ // Full rows above and below, two column-major strips in between.
+ // The side strips share the same immutable index and vertex buffers.
+ // Four-row rounding limits the largest band to 56 rows at 2 m spacing.
+ const offsets:number[]=[];
+ let count=0;
+ for(let h=4;h<=56;h+=4){offsets[h]=count;count+=h*n*6;}
+ const indices=new Uint16Array(count);
+ let at=0;
+ for(let h=4;h<=56;h+=4)for(let col=0;col<n;col++)for(let row=0;row<h;row++){
+  const a=row*(n+1)+col,b=a+n+1;
+  indices[at++]=a;indices[at++]=b;indices[at++]=a+1;
+  indices[at++]=b;indices[at++]=b+1;indices[at++]=a+1;
+ }
+ const sides=new BufferAttribute(indices,1),left=part(sides),right=part(sides),bottom=part(original);
+ trimRiverWaveRows(bottom,dry);
+ // The flat outer sheet has up to five intervals per axis, split at the
+ // near patch edges and the dry box. Keep all 512 seam subdivisions. In
+ // calm mode the same sheet can also fill the flat interior around the cut.
+ const g=far.geometry;
+ const capacity=(4*5*5+4*n)*3;
+ const pos=new BufferAttribute(new Float32Array(capacity*3),3).setUsage(DynamicDrawUsage);
+ const normal=new BufferAttribute(new Float32Array(capacity*3),3);
+ for(let i=0;i<capacity;i++)normal.setY(i,1);
+ g.setIndex(null);g.setAttribute('position',pos);g.setAttribute('normal',normal);
+ g.setAttribute('uv',new BufferAttribute(new Float32Array(capacity*2),2));
+ far.frustumCulled=false;
+ const xs=new Float64Array(6),zs=new Float64Array(6);
+ function axis(a:Float64Array,h:number,low:number,high:number){
+  a[0]=-outer;a[1]=-h;a[2]=h;a[3]=outer;
+  a[4]=Math.max(-outer,Math.min(outer,low));a[5]=Math.max(-outer,Math.min(outer,high));a.sort();
+ }
+ let length=0,mx=0,mz=0;
+ function edge(x:number,z:number,u:number,v:number,split:boolean,spacing:number){
+  const pieces=split?Math.round((Math.abs(x-u)+Math.abs(z-v))/spacing):1;
+  for(let i=0;i<pieces;i++){
+   pos.setXYZ(length++,mx,0,mz);
+   pos.setXYZ(length++,x+(u-x)*i/pieces,0,z+(v-z)*i/pieces);
+   pos.setXYZ(length++,x+(u-x)*(i+1)/pieces,0,z+(v-z)*(i+1)/pieces);
+  }
+ }
+ let lastInteriorScale=NaN;
+ let prevX0=NaN,prevX1=NaN,prevZ0=NaN,prevZ1=NaN,oldScale=NaN,oldFlat=false;
+ function update(){
+  const x=near.position.x,z=near.position.z,s=near.scale.x,flat=grid.index!==original;
+  const h=half*s,d=step*s;
+  const x0=Math.floor((cx-x-50.1+h)/d),x1=Math.ceil((cx-x+50.1+h)/d);
+  const z0=4*Math.floor((cz-z-50.1+h)/(4*d)),z1=4*Math.ceil((cz-z+50.1+h)/(4*d));
+  if(prevX0===x0&&prevX1===x1&&prevZ0===z0&&prevZ1===z1&&s===oldScale&&flat===oldFlat)return;
+  prevX0=x0;prevX1=x1;prevZ0=z0;prevZ1=z1;oldScale=s;oldFlat=flat;
+  const cut=x0<n&&x1>0&&z0<n&&z1>0;
+  bottom.visible=left.visible=right.visible=false;
+  if(cut&&!flat){
+   const top=Math.max(0,z0),end=Math.min(n,z1),rows=end-top;
+   grid.setDrawRange(0,top*n*6);
+   bottom.geometry.setDrawRange(end*n*6,(n-end)*n*6);
+   bottom.visible=end<n;left.visible=x0>0;right.visible=x1<n;
+   left.position.z=right.position.z=top*step;
+   left.geometry.setDrawRange(offsets[rows],Math.max(0,x0)*rows*6);
+   right.geometry.setDrawRange(offsets[rows]+Math.max(0,x1)*rows*6,Math.max(0,n-x1)*rows*6);
+  }else grid.setDrawRange(0,cut?0:Infinity);
+  // A cut wholly inside the moving wave grid cannot change the flat
+  // ring, so walking across the hill never uploads the same ring again.
+  const insideGrid=cut&&!flat&&x0>=0&&z0>=0&&x1<=n&&z1<=n;
+  if(insideGrid&&lastInteriorScale===s)return;
+  lastInteriorScale=insideGrid?s:NaN;
+  const a=insideGrid?0:x0*d-h,b=insideGrid?0:x1*d-h,c=insideGrid?0:z0*d-h,e=insideGrid?0:z1*d-h;
+  axis(xs,h,a,b);axis(zs,h,c,e);length=0;
+  const fill=flat&&cut;
+  for(let i=0;i<5;i++)for(let j=0;j<5;j++){
+   const l=xs[i],r=xs[i+1],t=zs[j],u=zs[j+1];
+   if(l===r||t===u||(l>=a&&r<=b&&t>=c&&u<=e))continue;
+   const innerX=l>=-h&&r<=h,innerZ=t>=-h&&u<=h;
+   if(!fill&&innerX&&innerZ)continue;
+   mx=(l+r)/2;mz=(t+u)/2;
+   edge(l,t,l,u,!fill&&innerZ&&Math.abs(l)===h,d);
+   edge(l,u,r,u,!fill&&innerX&&Math.abs(u)===h,d);
+   edge(r,u,r,t,!fill&&innerZ&&Math.abs(r)===h,d);
+   edge(r,t,l,t,!fill&&innerX&&Math.abs(t)===h,d);
+  }
+  pos.needsUpdate=true;g.setDrawRange(0,length);
+ }
+ update();
+ return update;
 }

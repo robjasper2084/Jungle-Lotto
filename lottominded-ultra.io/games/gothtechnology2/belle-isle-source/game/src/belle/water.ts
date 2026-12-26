@@ -9,7 +9,7 @@ import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {skyRadiance} from './volumetricSky.ts';
 import {riverWaveGLSL,riverSwellSlopeGL} from './riverWaves.ts';
 import {RIVER_BROAD_NORMALS,riverPhotoGlintGLSL} from './riverSurfaceDetail.ts';
-import {flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
+import {cutClockRiver,flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
 import type {ShipWake} from './riverTraffic.ts';
 import {scottLayout} from './fountainLayout.ts';
@@ -172,6 +172,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  // Both river materials are opaque. The deck can reject covered river samples,
  // then the visible river depth can reject covered sky samples.
  near.renderOrder=far.renderOrder=islandRenderOrder.river;
+ const updateCut=cutClockRiver(near,far,map,dryRows);
  const lagoon=material('lagoon');const koiPond=map.waterSources?.find(w=>w.id===KOI_POND_ID);const isKoi=(w:ParkMap['water'][number])=>!!koiPond&&inside(1336,1149,w.points);const pond=material('lagoon');pond.transparent=true;pond.opacity=.42;pond.depthWrite=false;pond.color.set(0x75958a);pond.roughness=.18;
  installWaterWeather(scene,lagoon,'lagoon');installWaterWeather(scene,pond,'lagoon');
  for(const w of map.water){const koi=isKoi(w),mesh=new T.Mesh(polygon(w.points,1.05,w.holes),koi?pond:lagoon);mesh.name=koi?'Koi pond · clear surface':'Lagoon · '+w.name;scene.add(mesh);if(koi){const bed=new T.Mesh(polygon(w.points,.2,w.holes),new T.MeshStandardMaterial({color:0x685f47,roughness:.95}));bed.name='Koi pond gravel bed';scene.add(bed);}}
@@ -207,16 +208,19 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
    // the original interior grid to displace the surface.
    near.geometry.setIndex(lightweight?flatIndex:waveIndex);
    near.material=lightweight?calmWater:nearShader;
-   far.material=lightweight?calmWater:farShader;
+   far.material=lightweight?calmWater:farShader;updateCut?.();
   },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot(),presentation=riverRealism?getDetroitRiverPresentation(scene):undefined;if(riverRealism)updateDetroitRiverEnvironment(scene,weather);camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??presentation?.time??t,weather?.running??presentation?.running??true,weather?.reducedMotion??presentation?.reducedMotion??false,waterEye.y);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);const scale=frame.scale??1;
    if(near.scale.x!==scale){
     // Redistribute the fixed vertex budget towards the camera. The far
     // perimeter stays anchored; the inner ring follows every near edge.
     near.scale.set(scale,1,scale);
-    const pos=farGeometry.getAttribute('position') as T.BufferAttribute;
-    for(let i=0;i<4*RIVER_PATCH_SEGMENTS;i++)pos.setXYZ(i,ring.positions[i*3]*scale,0,ring.positions[i*3+2]*scale);
-    pos.needsUpdate=true;
+    if(!updateCut){
+     const pos=farGeometry.getAttribute('position') as T.BufferAttribute;
+     for(let i=0;i<4*RIVER_PATCH_SEGMENTS;i++)pos.setXYZ(i,ring.positions[i*3]*scale,0,ring.positions[i*3+2]*scale);
+     pos.needsUpdate=true;
+    }
    }
+   updateCut?.();
    shelf(waterEye,t,near.material===nearShader);heights?.update(frame);coastWash?.(frame,waterEye);breaks?.(frame,waterEye);shallow.update(waterEye.x,waterEye.z,t);
    if(active&&!terrain.land(active.x,active.z)){const level=waterLevel(map,active.x,active.z),power=active.rpm*Math.max(0,1-Math.max(0,active.y-level)/7);vehicle.value.set(active.x,active.z,power,level);if(power>.05&&t-lastRipple>.32){ripples.value[cursor].set(active.x,active.z,t,power);cursor=(cursor+1)%12;lastRipple=t;}}else vehicle.value.z=0;
    // Match the five-second lifetime in the shader, including on a clock reset.

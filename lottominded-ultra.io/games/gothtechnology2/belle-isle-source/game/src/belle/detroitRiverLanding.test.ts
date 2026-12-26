@@ -140,3 +140,71 @@ test('every newly omitted visible row falls inside the dry mask, from underwater
   repaired.onAfterRender(alternate,scene,camera,repaired.geometry,material,null!);
  }
 });
+
+import {floralClock} from './activitiesPlan.ts';
+import {createWater} from './water.ts';
+import {createWater as previewWater} from './waterPreview.ts';
+import {cutClockRiver} from './riverPatch.ts';
+
+// Inspect the submitted vertices, including every strip, independently of
+// material visibility, depth tests and the district fragment mask.
+function verifyClock(near:T.Mesh,far:T.Mesh){
+ const [cx,cz]=floralClock.center;
+ let area=0;
+ for(const mesh of [near,...near.children as T.Mesh[],far]){
+  if(!mesh.visible)continue;
+  mesh.updateWorldMatrix(true,false);
+  const g=mesh.geometry,p=g.attributes.position,idx=g.index,m=mesh.matrixWorld.elements;
+  const {start,count}=g.drawRange,end=Math.min(start+count,idx?.count??p.count);
+  const x=(i:number)=>m[12]-cx+m[0]*p.getX(idx?idx.getX(i):i);
+  const z=(i:number)=>m[14]-cz+m[10]*p.getZ(idx?idx.getX(i):i);
+  for(let i=start;i<end;i+=3){
+   const a=x(i),b=x(i+1),c=x(i+2),d=z(i),e=z(i+1),f=z(i+2);
+   assert(Math.max(a,b,c)<-50||Math.min(a,b,c)>50||Math.max(d,e,f)<-50||Math.min(d,e,f)>50,
+    mesh.name+' triangle reaches the clock');
+   const up=(e-d)*(c-a)-(b-a)*(f-d);
+   assert(up>0);area+=up/2;
+  }
+ }
+ // No other hole: total area is the 18 km sheet less the outward-rounded
+ // box. Allow float32 world-coordinate rounding on the outer triangles.
+ const step=size/n*near.scale.x;
+ const extent=(offset:number,pitch:number)=>(Math.ceil((offset+50.1)/pitch)-Math.floor((offset-50.1)/pitch))*pitch;
+ const removed=extent(cx-near.position.x,step)*extent(cz-near.position.z,4*step);
+ assert(Math.abs(18000**2-area-removed)<1,'unexpected missing water '+(18000**2-area)+' vs '+removed);
+}
+
+for(const preview of [false,true])test((preview?'preview':'game')+' cuts all clock triangles, including reflected, distant and calm views',t=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),terrain=new ParkTerrain(map);
+ const renderer={capabilities:{getMaxAnisotropy:()=>1},xr:{isPresenting:false},getRenderTarget:()=>({})} as unknown as T.WebGLRenderer;
+ const polygon=()=>new T.PlaneGeometry(1,1);
+ const water=preview?previewWater(scene,renderer,map,terrain,polygon,{riverRealism:true}):createWater(scene,renderer,map,terrain,polygon);
+ const near=scene.getObjectByName('Detroit River rolling waves') as T.Mesh;
+ const far=scene.getObjectByName('Detroit River distant water') as T.Mesh;
+ t.after(()=>scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.dispose();}}));
+ const index=near.geometry.index,strip=(near.children[0] as T.Mesh).geometry.index;
+ for(const q of ['ultra','smooth','high']){
+  water.setQuality(q);
+  for(const [x,z] of [[0,0],[468,844],[668,844],[268,844],[468,644],[468,1044],[668,1044],[716,598],[4000,4000]]){
+   camera.position.set(x,3,z);water.update(1,camera);scene.updateMatrixWorld();
+   near.onBeforeRender(renderer,scene,camera,near.geometry,near.material as T.Material,null!);
+   verifyClock(near,far);
+   near.onAfterRender(renderer,scene,camera,near.geometry,near.material as T.Material,null!);
+   if(q!=='smooth')assert.equal(near.geometry.index,index);
+   assert.equal((near.children[0] as T.Mesh).geometry.index,strip);
+   assert.equal(strip!.version,0);
+  }
+ }
+});
+
+test('adaptive grid spacing keeps the clock dry without touching the live shoreline',()=>{
+ const near=new T.Mesh(new T.PlaneGeometry(size,size,n,n).rotateX(-Math.PI/2)),far=new T.Mesh();
+ const [x,z]=floralClock.center;
+ assert.equal(cutClockRiver(near,far,{...map,water:[{...map.water[0],points:[[x-80,z],[x+80,z],[x+80,z+80]]}]}),undefined);
+ const refresh=cutClockRiver(near,far,map)!;
+ for(const s of [.64,.73,.83571,.99,1])for(const [u,v] of [[0,0],[1,1],[-1,-1],[1,-1],[-1,1],[0,1.25],[1.35,0]]){
+  near.position.set(Math.round(x+u*200*s),0,Math.round(z+v*200*s));near.scale.set(s,1,s);far.position.copy(near.position);
+  refresh();verifyClock(near,far);
+ }
+ near.traverse(m=>{if(m instanceof T.Mesh)m.geometry.dispose();});far.geometry.dispose();
+});
