@@ -39,6 +39,58 @@
     },
     "releaseQualified": false
   },
+  "metalMacArthurSpanEdges20261226": {
+    "model": "GPT-6 Codex",
+    "source": "4cb73c289b1d964e830c9c95309f10cc2c049424",
+    "run": 51883982941,
+    "job": 160445643417,
+    "metal": {
+      "passed": false,
+      "p95Ms": 100,
+      "over250ms": 0,
+      "maxMs": 234,
+      "p99Ms": 118,
+      "frames": 1783,
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "renderSubmitCpuP95Ms": 16,
+      "slowSubmissions": [
+        {
+          "x": 323.74,
+          "z": 584.75,
+          "ms": 233.4
+        },
+        {
+          "x": 437.1,
+          "z": 789.51,
+          "ms": 216.4
+        }
+      ]
+    },
+    "hypothesis": "Refine the two boundaries of each opaque bridge draw to avoid off-screen vertex work on the crossing.",
+    "local": {
+      "environment": "Node 24.24.0, Three r185, Chromium SwiftShader",
+      "focusedTests": 8,
+      "landmarksSha256": "560632f68f9f68974fef2f2f09f2e436f6742658ac864e35091e1c9a7c79e80f",
+      "syntheticPositions": 81,
+      "colourTriangles": [
+        6371789,
+        6206307
+      ],
+      "shadowTriangles": [
+        3878845,
+        3589252
+      ],
+      "additionalPositions": 2,
+      "omittedOutsidePlane": 462072,
+      "matchingFrames": 8,
+      "matchingRayHits": 126
+    },
+    "releaseQualified": false
+  },
   "metalGardenUploads20261225": {
     "model": "GPT-6 Codex",
     "source": "314b8e96b6458398aa9fa6abcd9896791cece0aa",

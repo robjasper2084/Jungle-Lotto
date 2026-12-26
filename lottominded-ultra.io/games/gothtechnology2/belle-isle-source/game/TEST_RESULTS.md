@@ -8,6 +8,16 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## MacArthur span boundaries · 2026-12-26
+
+GPT-6 Codex reviewed the [90-second native Metal failure](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51883982941/job/160445643417) on 4cb73c28. High at 1440×900 produced 1,783 frames, 100.0 ms p95, 118 ms p99, 234 ms maximum and zero intervals above 250 ms. The two longest intervals followed 233.4 ms and 216.4 ms CPU render submissions on the bridge and island landing. Submission p95 was only 16 ms. These outliers do not identify the cause of sustained frame time.
+
+Hypothesis — the diagonal crossing leaves invisible triangles at both ends of the selected range. Bound contiguous groups of 32 triangles within each span and trim only disjoint ends for each camera and light. Retain one draw, index order, original raycasts and offscreen-target fallback. Reuse the compacted procedural index to avoid a copy and avoid wrapping block numbers above 255.
+
+Node 24.24.0 passed both new cases in src/belle/macArthurSpanCulling.test.ts (both failed before), six garden packet cases and strict targeted type checking. A synthetic 10 m sweep from the mainland along the bridge axis at 81 positions used the five pinned GLB meshes and 19 procedural bays. With a 60° perspective view and 130 m orthographic light, submitted bridge triangles fell from 6,371,789 to 6,206,307 for colour and 3,878,845 to 3,589,252 for shadows. Including two extra samples at the logged positions, every one of 462,072 additional omitted triangles lay fully outside a frustum plane. The six display indices matched byte for byte.
+
+Eight 480×300 Chromium SwiftShader fixture views using standard GLB surface proxies, procedural concrete and directional shadows matched every RGBA byte. All 126 ray hits matched including distance, face index and object name. These checks cover the isolated geometry. Full High/Ultra equivalence and native Metal performance remain unverified for this change.
+
 ## Garden instance uploads · 2026-12-25
 
 GPT-6 Codex reviewed [the original Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50678369901/job/156381282830) on 314b8e96. The 90-second High run produced 1,527 frames at 101.9 ms p95 and one interval above 250 ms (268.7 ms at Shelter #1). MacArthur Bridge at X 313.18, Z 565.67 had a 257.8 ms render submission followed by a 249.7 ms interval.
