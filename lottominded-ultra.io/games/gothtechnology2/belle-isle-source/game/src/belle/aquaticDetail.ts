@@ -116,9 +116,6 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
  scales.colorSpace=flora.colorSpace=T.SRGBColorSpace;
  const patches=planAquaticPatches(map,terrain,surface,shelf),capacity=192;
  const candidates=aquaticCandidates(patches);
- const shoreMaps=[flora,flex] as const;
- const approach=aquaticCandidates(patches);
- let warmShore:((maps:typeof shoreMaps)=>void)|undefined;
  const geom=new T.PlaneGeometry(1,1,6,6);
  const cell=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage);
  geom.setAttribute('plantCell',cell);
@@ -158,22 +155,11 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
  const point=new T.Vector3(),hits:{patch:Patch;d:number}[]=[];
  let previous=-Infinity;
  return {
-  patches,mesh,scales,relief,shoreMaps,
-  warmShoreOnApproach(warm:(maps:typeof shoreMaps)=>void){warmShore=warm;},
-  update(time:number,eye:T.Vector3,view:T.Frustum,quality:string,running=true){
+  patches,mesh,scales,relief,shoreMaps:[flora,flex] as const,
+  update(time:number,eye:T.Vector3,view:T.Frustum,quality:string){
    clock.value=time;
    if(time!==previous&&time-previous<1/30)return;
    previous=time;hits.length=0;
-   // Warm once, 95 m before the largest draw radius, even facing away.
-   // Keep this query separate so the draw candidate cache stays intact.
-   // Covered launch cameras also visit the island landing. Only the
-   // moving world should request speculative shoreline uploads.
-   if(running&&warmShore&&flora.image&&flex.image){
-    const lead=160;
-    if(approach(eye.x,eye.z,lead).some(p=>(p.x-eye.x)**2+(p.z-eye.z)**2<=lead**2)){
-     const warm=warmShore;warmShore=undefined;warm(shoreMaps);
-    }
-   }
    const range=quality==='smooth'?20:quality==='high'?65:40;
    for(const patch of candidates(eye.x,eye.z,range)){
     point.set(patch.x,isFloating(patch.tile)?1.05:patch.bottom+patch.size*.5,patch.z);

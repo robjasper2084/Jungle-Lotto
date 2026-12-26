@@ -38,7 +38,7 @@ test('Shelter 1 warms the actual full-resolution lily atlas and flex map exactly
  assert.ok(!seen.includes(detail.scales)&&!seen.includes(detail.relief));
  assert.equal(detail.mesh.visible,false);
 });
-test('tablet land launch leaves empty shoreline pools cold and warms before Shelter 1, even facing away',async t=>{
+test('tablet land launch leaves empty plants out of shader warmup and uploads both maps before riding',async t=>{
  const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
  const terrain=new ParkTerrain(map),scene=new T.Scene(),surface=registerDisplayedWater(scene,map,terrain);
  const shelf=createBeachShelf(map,(x,z)=>surface.datum(x,z)===0&&surface.isWater(x,z));
@@ -51,11 +51,9 @@ test('tablet land launch leaves empty shoreline pools cold and warms before Shel
  const fish=addNativeFish(scene,map,terrain,shelf,true);
  t.after(()=>fish.dispose());
  const mesh=scene.getObjectByName('Lily pads, eelgrass and pondweed') as T.InstancedMesh;
- assert.ok(fish.aquaticPools?.has(mesh)&&fish.shoreMaps&&fish.warmShoreOnApproach);
+ assert.ok(fish.aquaticPools?.has(mesh)&&fish.shoreMaps);
  const uploads:T.Texture[]=[],renderer={initTexture:(tex:T.Texture)=>{uploads.push(tex);}};
  assert.equal(await warmObjectTextures(renderer,mesh,undefined,fish.aquaticPools),0);
- const jobs:Promise<number>[]=[];
- fish.warmShoreOnApproach(maps=>{jobs.push(warmTextureList(renderer,maps));});
  const camera=new T.PerspectiveCamera(60,1,.1,500);
  let time=0;
  function ride(x:number,z:number,running=true){
@@ -64,21 +62,19 @@ test('tablet land launch leaves empty shoreline pools cold and warms before Shel
  }
  // Replay all four covered Ultra stations before the live crossing.
  for(const [x,z] of [[223,406],[399,708],[472,871],[483,879]])ride(x,z,false);
- assert.equal(jobs.length,0);
- ride(0,0);ride(289,523);ride(442,787);
- assert.equal(jobs.length,0);
- ride(459,820);
- assert.equal(jobs.length,1);
+ assert.equal(uploads.length,0);
+ assert.equal(await warmTextureList(renderer,fish.shoreMaps),2);
+ assert.deepEqual(uploads,[...fish.shoreMaps]);
+ ride(0,0);ride(289,523);ride(442,787);ride(459,820);
  assert.equal(mesh.count,0);
  const patches=planAquaticPatches(map,terrain,surface,shelf);
  const nearest=(x:number,z:number)=>Math.min(...patches.map(p=>Math.hypot(x-p.x,z-p.z)));
  assert.ok(nearest(459,820)>150&&nearest(459,820)<160);
  assert.ok(nearest(621,1054)<65);
  ride(507,908);ride(621,1054);ride(0,0);ride(621,1054);
- assert.equal(jobs.length,1);
- await Promise.all(jobs);
+ assert.equal(await warmTextureList(renderer,fish.shoreMaps),0);
  assert.deepEqual(uploads,[...fish.shoreMaps]);
- // A teleport or an in-flight prefetch cannot suppress the ordinary upload.
+ // Visible, populated and unrestricted water draws keep their normal path.
  mesh.visible=true;
  assert.equal(await warmObjectTextures({...renderer},mesh,undefined,fish.aquaticPools),1);
  mesh.visible=false;mesh.count=1;

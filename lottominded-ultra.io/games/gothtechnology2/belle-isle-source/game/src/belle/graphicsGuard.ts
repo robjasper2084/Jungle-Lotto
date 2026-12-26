@@ -75,11 +75,11 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
  // gives up its WebGL resources and reloads once if the user navigates back.
  type DepartingRenderer=Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>;
  type TabletContext=Pick<WebGLRenderingContext,'isContextLost'>;
- function releaseOnExit(renderer:DepartingRenderer,tabletContext?:TabletContext){
+ function releaseOnExit(renderer:DepartingRenderer,tabletContext?:TabletContext,releaseScene?:()=>void){
   const exit=(event:PageTransitionEvent)=>{
    if((event.persisted&&!tabletContext)||retired)return;
    window.removeEventListener('pagehide',exit);
-   pageHidden(renderer,tabletContext);
+   pageHidden(renderer,tabletContext,releaseScene);
   };
   window.addEventListener('pagehide',exit);
   if(tabletContext)window.addEventListener('pageshow',event=>pageShown(event.persisted));
@@ -87,7 +87,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
  // Safari can keep the old document and its GPU allocations when leaving
  // through the back/forward cache. Retire the context on actual navigation.
  // A visibility change alone must not interrupt the current ride.
- function pageHidden(renderer:DepartingRenderer,tabletContext?:TabletContext){
+ function pageHidden(renderer:DepartingRenderer,tabletContext?:TabletContext,releaseScene?:()=>void){
   if(retired)return;
   retired=true;
   try{renderer.setAnimationLoop(null);}
@@ -98,7 +98,9 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    // another context or resize a context WebKit has already lost.
    if(tabletContext&&release)try{
     release=!tabletContext.isContextLost();
-    if(release){canvas.width=1;canvas.height=1;}
+    if(release){
+     try{releaseScene?.();}finally{canvas.width=1;canvas.height=1;}
+    }
    }catch{/* A rejected resize must not prevent disposal and unlock. */}
    try{renderer.dispose();}
    finally{
