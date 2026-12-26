@@ -1,5 +1,22 @@
 # Belle Isle test evidence
 
+## MacArthur Bridge repair | 2026-12-25
+
+GPT-6 Codex compared local production-mode builds of #468 (64310cae5) and 09b937741 with the same nine Pages flags. The earlier preview with stale compressed pavement is excluded. Matched High and Ultra cameras covered 18 positions per build and tier, including four returns, both underpasses and the X394/Z712 and X402/Z717 views. The probe observed no GL errors, shader compiles, links or active uniform queries during these short visits. These visits cannot establish readiness over an entire ride. Camera intervals include idle time.
+
+| Ultra EUC, clear | Active s | FPS | p95 ms | Max ms | >250 ms | Mean draws | Mean triangles |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RTX 3080 1440×900 base | 90.084 | 59.755 | 16.8 | 233.3 | 0 | 425.587 | 1339416 |
+| RTX 3080 1440×900 09b937741 | 90.118 | 59.644 | 16.8 | 283.4 | 1 | 425.572 | 1338183 |
+| Emulated 390×844 base | 90.018 | 59.822 | 16.8 | 233.3 | 0 | 256.708 | 812297 |
+| Emulated 390×844 09b937741 | 90.101 | 59.822 | 16.8 | 249.9 | 0 | 256.763 | 810363 |
+| M1 Safari 1791×1110 base | 90.14 | 15.687 | 88 | 762 | 2 | 385.593 | 1359064 |
+| M1 Safari 1791×1110 09b937741 | 90.219 | 15.64 | 91 | 234 | 0 | 386.61 | 1362216 |
+
+The 1,243 m route includes time stopped at the statue. Desktop stalled at X286/Z517 immediately after a 292.6 ms submission. Two further M1 launches reloaded in motion. The retry logged an iPadOS WebKit GPU high-water kill at 703,347 KB. This is process accounting, not a measurement of game VRAM. All three attempts remain in the failure record.
+
+Follow-up 83d667d6 addresses the D3D11 lane, removes the initial duplicate canvas resize, defers redundant base pigment uploads on supported tablet Ultra and stores only the two sampled channels of detail maps. On physical iPad13,4 Safari, all 9,786,700 red/green pairs in all mip levels of 28 authored images matched RGBA8 versus RG8. Logical storage drops by 19,573,400 bytes. All 217 targeted tests and TypeScript pass, including dog routing at both levels. No settings, scene quality, release gates or timeouts were reduced. Results above apply only to the listed builds. The follow-up requires fresh gameplay, native Metal, full scenario and package verification. **Release blocked.**
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.
