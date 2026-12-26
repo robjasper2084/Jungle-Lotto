@@ -13,6 +13,20 @@ const all = Object.keys(paths)
 const fileOf = id => (id === 'gds-real-capture' ? '' : 'belle-') + id + '.yml'
 const block = id => caller.split('\n  ' + id + ':\n')[1]?.split(/\n  [a-z][\w-]+:\n/)[0]
 
+test('warmup verifies the head once before building all three diagnostic revisions', () => {
+  const file = workflow('belle-warmup-diagnostic.yml')
+  const [guard, builds] = file.split('\n  build:\n')
+  assert.match(guard, /\n  guards:\n/)
+  for (const command of ['--check scripts/warmup-diagnostic-probe.js', '--check scripts/warmup-diagnostic-runner.mjs', '--test scripts/warmup-diagnostic.test.mjs']) {
+    assert.ok(guard.includes('node ' + command))
+    assert.equal(file.split('node ' + command).length, 2)
+  }
+  assert.match(builds, /^    needs: guards\n/)
+  assert.ok(builds.includes('revision: [baseline, candidate, staged-hover]'))
+  assert.ok(builds.includes('Verify the unmodified source and focused original preparation contracts'))
+  assert.ok(builds.includes('Apply guarded observations only in the diagnostic copy'))
+})
+
 test('CI branch validation cannot start a render, and every shared check has a local fallback', () => {
   const planner = workflow('belle-ci-plan.yml')
   assert.match(planner, /runs-on: ubuntu-latest/)

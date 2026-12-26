@@ -83,8 +83,11 @@ export function instrumentPrograms(source){
 
 export function instrumentStartupWork(source){
  source=fresh(source);
- const begin='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){\n if(!renderer.initTexture)return 0;';
- source=once(source,begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);');
+ // The pinned baseline predates the deferred and submerged texture sets.
+ source=observeOne(source,['',',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>'].map(extra=>{
+  const begin='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal'+extra+'){\n if(!renderer.initTexture)return 0;';
+  return [begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);'];
+ }));
  return prefix+source;
 }
 

@@ -30,7 +30,7 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
 /** Each bridge finish spans the whole crossing in one mesh. Keep that single
  * draw but order its opaque triangles by span, so a camera halfway across can
  * skip spans behind it. A span's bounds include all three triangle vertices. */
-export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){
+export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>,mirrorCopies?:ReadonlyMap<T.Mesh,T.Mesh>){
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
   const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;
@@ -59,6 +59,16 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   const orderedBlocks=source!==authored,indicesPerBlock=192;
   const spanCount=orderedBlocks?Math.ceil(index.count/indicesPerBlock):Math.min(64,Math.ceil(length/20));
   const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0}));
+  // Reflections retain authored order, including on GLB meshes whose
+  // main display indices below are regrouped by position.
+  const copy=mirrorCopies?.get(mesh);
+  const reflect=copy&&copy.geometry===authored&&copy.material===material&&
+   material instanceof T.MeshStandardMaterial&&!material.wireframe&&!material.displacementMap&&
+   !Object.keys(authored.morphAttributes).length&&!('isInstancedMesh' in mesh)&&!('isSkinnedMesh' in mesh);
+  const blocks=reflect&&!orderedBlocks?Array.from({length:Math.ceil(index.count/indicesPerBlock)},(_,i)=>{
+   const start=i*indicesPerBlock;
+   return {bounds:new T.Box3(),start,count:Math.min(indicesPerBlock,index.count-start)};
+  }):null;
   const which=new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   for(let i=0;i<index.count;i+=3){
    a.fromBufferAttribute(pos,index.getX(i));b.fromBufferAttribute(pos,index.getX(i+1));c.fromBufferAttribute(pos,index.getX(i+2));
@@ -66,6 +76,7 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
    const slot=orderedBlocks?Math.floor(i/indicesPerBlock):Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
    which[i/3]=slot;
    const span=spans[slot];span.bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);span.count+=3;
+   if(blocks)blocks[Math.floor(i/indicesPerBlock)].bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);
   }
   let offset=0;
   for(const span of spans){span.start=offset;offset+=span.count;span.bounds.expandByScalar(.01);}
@@ -90,13 +101,29 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
    const active=this.geometry;this.geometry=authored;
    try{raycast.call(this,ray,hits);}finally{this.geometry=active;}
   };
-  function selectSpans(camera:T.Camera){
-   const frustum=localViewFrustum(camera,mesh.matrixWorld);
-   let first=0,last=spans.length-1;
-   while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;
-   while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;
-   if(first>last)display.setDrawRange(0,0);
-   else display.setDrawRange(spans[first].start,spans[last].start+spans[last].count-spans[first].start);
+  function selectSpans(camera:T.Camera,geometry=display,world=mesh.matrixWorld,ranges=spans){
+   const frustum=localViewFrustum(camera,world);
+   let first=0,last=ranges.length-1;
+   while(first<=last&&(!ranges[first].count||!frustum.intersectsBox(ranges[first].bounds)))first++;
+   while(last>=first&&(!ranges[last].count||!frustum.intersectsBox(ranges[last].bounds)))last--;
+   if(first>last)geometry.setDrawRange(0,0);
+   else geometry.setDrawRange(ranges[first].start,ranges[last].start+ranges[last].count-ranges[first].start);
+  }
+  if(reflect){
+   if(blocks)for(const block of blocks)block.bounds.expandByScalar(.01);
+   // Share immutable buffers, never the rider's or shadow camera's range.
+   const mirror=new T.BufferGeometry();
+   const input=orderedBlocks?display:authored;
+   for(const [name,attribute] of Object.entries(input.attributes))mirror.setAttribute(name,attribute);
+   mirror.setIndex(input.index);
+   mirror.boundingBox=input.boundingBox;mirror.boundingSphere=input.boundingSphere;
+   copy.geometry=mirror;
+   copy.onBeforeRender=function(renderer,_scene,camera,geometry,active){
+    mirror.setDrawRange(0,Infinity);
+    if(geometry===mirror&&active===material&&!material.displacementMap&&!material.wireframe&&
+       !renderer.xr.isPresenting&&renderer.getRenderTarget())selectSpans(camera,mirror,this.matrixWorld,blocks??spans);
+   };
+   copy.onAfterRender=()=>mirror.setDrawRange(0,Infinity);
   }
   mesh.onBeforeRender=function(...args){
    before.apply(this,args);

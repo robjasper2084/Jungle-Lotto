@@ -1,4 +1,46 @@
 {
+  "detroitRiver474BeforeMirrorCulling": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "pr": 474,
+    "head": "108cf8145abce582b4d72f1a7ad146a31b7870ff",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "testMerge": "ed81b205f4baf5fa19d4e2517ac306aa3439d81f",
+    "run": 51988234973,
+    "job": 160743205608,
+    "mode": "full",
+    "backend": "angle-metal",
+    "frames": 1147,
+    "p50Ms": 82.2,
+    "p95Ms": 130.2,
+    "p99Ms": 167.7,
+    "over250ms": null,
+    "passed": false,
+    "limits": {
+      "p95Ms": 50,
+      "over250ms": 0
+    },
+    "candidate": {
+      "nativeResult": null,
+      "cpuReflectionSweep": {
+        "views": 144,
+        "profiles": [
+          "High",
+          "Ultra"
+        ],
+        "inputTriangles": 24220800,
+        "rejectedTriangles": 4761584,
+        "potentiallyVisibleTrianglesRejected": 0
+      },
+      "localChecks": {
+        "typescript": true,
+        "bridgeAndRendering": 38,
+        "warmup": 33,
+        "scheduling": 7
+      },
+      "note": "The native baseline summary omits the main ride stall count. The CPU sweep used the mapped bridge with simulated poses and mocked texture loading. It measures geometry submissions only."
+    }
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

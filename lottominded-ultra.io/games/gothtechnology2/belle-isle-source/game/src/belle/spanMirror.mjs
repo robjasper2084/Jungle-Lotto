@@ -2,12 +2,13 @@ import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 // Reflection-only scene. Borrow the static arch meshes before spatial batching.
 // No land, shadows, whole-world update, nested water or game UI in this pass.
-export function spanMirror(world,bridge,r){
+export function spanMirror(world,bridge,r,copies){
  const scene=new T.Scene(),sun=new T.DirectionalLight(),fill=new T.HemisphereLight(0xdfeaf3,0x465152,1.05);
  scene.add(sun,fill);bridge.updateWorldMatrix(true,true);
  bridge.traverse(o=>{
   if(!o.isMesh||!/^MacArthur[ _]/i.test(o.name)||/rail|lamp/i.test(o.name))return;
-  const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy)
+  const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy);
+  copies?.set(o,copy);
  });
  const probe=world.userData.dayProbe;
  const u=world.userData.bridgeReflection={biMirror:{value:null},biUV:{value:new T.Matrix4()},biReflect:{value:0}};

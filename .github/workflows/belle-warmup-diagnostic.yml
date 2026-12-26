@@ -17,13 +17,9 @@ env:
   BELLE_WARMUP_BASELINE: 'c16e1fdc62e061a7cbe703c9b32da9cd0df6724c'
 
 jobs:
-  build:
+  guards:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        revision: [baseline, candidate, staged-hover]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,6 +31,20 @@ jobs:
           node --check scripts/warmup-diagnostic-probe.js
           node --check scripts/warmup-diagnostic-runner.mjs
           node --test scripts/warmup-diagnostic.test.mjs
+
+  build:
+    needs: guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate, staged-hover]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Prepare a separate exact-source worktree
         env:
           REVISION: ${{ matrix.revision }}

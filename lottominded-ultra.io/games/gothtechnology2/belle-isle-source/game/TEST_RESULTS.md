@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## PR #474 Detroit River and reflected bridge geometry | 2026-12-26
+
+GPT-6 Codex reviewed [the native desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51988234973/job/160743205608) on 108cf814 against 64310cae, test merge ed81b205. The original 90-second ANGLE Metal ride failed at 130.2 ms p95 across 1,147 frames. Median time was 82.2 ms and p99 was 167.7 ms. The main summary did not report the count over 250 ms. The separate synthetic GPS results do not supply that count.
+
+The mirror borrowed every bridge triangle before the main display selected spans. A CPU sweep loaded the mapped GLB and procedural arches, stubbed texture loading and used the Three.js reflected camera at 36 poses in both directions for High and Ultra. Of 24,220,800 input triangles across 144 captures, 4,761,584 lay in trimmed edge blocks. All three original vertices of every omitted triangle fell outside a common clip plane. The test kept the original indexed streams and checked independent ranges. This is a geometry check only. Native frame times, pixel equivalence and physical-device acceptance remain unverified for the change.
+
+Strict TypeScript and 38 bridge and rendering checks passed locally. The 33 warmup checks and seven scheduling checks passed. The guarded diagnostic transformations parsed for all five inputs on both c16e1fdc and the candidate. The phone time-trial save from job 160749426733 matched the full five-key assertion from 85837e64. All 11 negative controls were rejected. The phone startup check in job 160749426718 failed on an HTTP 503 for the pinned Race Day video. Its error assertion remains intact.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.

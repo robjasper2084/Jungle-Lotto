@@ -431,8 +431,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  });
  const landmarkDetail=new LandmarkDetail(landmarks);
  await landmarkDetail.prepareDistant(scene);
- const mirrorBridge=spanMirror(scene,landmarks.scene,renderer);
- cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts);
+ const bridgeCopies=new Map<T.Mesh,T.Mesh>();
+ const mirrorBridge=spanMirror(scene,landmarks.scene,renderer,bridgeCopies);
+ cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts,bridgeCopies);
  if(appleTablet)await yieldStartupTask();
  batchStaticArchitecture(scene,renderer,[landmarks.scene,historic.scene],()=>landmarkDetail.isSplitActive,smallBridges.root,streetStats.batchSources());
  stagedStudies?.sealOwnership();
