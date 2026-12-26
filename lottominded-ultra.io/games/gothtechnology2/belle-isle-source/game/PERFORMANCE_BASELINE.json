@@ -39,6 +39,44 @@
     },
     "releaseQualified": false
   },
+  "metalFlowerRows20261226": {
+    "model": "GPT-6 Codex",
+    "parent": "d7816376c0ec54aeae97697003d39d9c23420e81",
+    "previousTestMerge": "6b8fa02585127da710eaecb958239abe3b0c2775",
+    "priorNative": {
+      "run": 51981811682,
+      "attempt": 2,
+      "job": 160852799418,
+      "artifact": 17940694077,
+      "seconds": 90,
+      "device": "desktop",
+      "quality": "High",
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "backend": "angle-metal",
+      "frames": 1644,
+      "p95Ms": 100.4,
+      "over250ms": 1,
+      "maxMs": 262.8,
+      "renderSubmitP95Ms": 17.5,
+      "renderSubmitMaxMs": 266.6,
+      "passed": false
+    },
+    "local": {
+      "strictTypes": true,
+      "focusedTests": 17,
+      "views": 1844,
+      "omittedRows": 27448,
+      "directTriangles": 111659584,
+      "omittedTriangles": 31754240,
+      "scheduledUploads": 288,
+      "scheduledPrefixBytes": 64195616
+    },
+    "nativeCandidateVerified": false
+  },
   "metalMapleTails20261226": {
     "model": "GPT-6 Codex",
     "source": "60f51d554dd03c812f652accb38dd69239df3718",

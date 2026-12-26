@@ -5,6 +5,7 @@ export type InstanceRow={box:T.Box3;end:number};
 type RowSelection={
  before:T.Object3D['onBeforeRender'];after:T.Object3D['onAfterRender'];
  count:(camera:T.Camera)=>number;
+ rows:readonly InstanceRow[];
 };
 const selections=new WeakMap<T.InstancedMesh,RowSelection>();
 
@@ -39,5 +40,10 @@ export function trimOffscreenInstanceRows(mesh:T.InstancedMesh,rows:readonly Ins
   after.apply(this,args);
  };
  if(before===T.Object3D.prototype.onBeforeRender&&after===T.Object3D.prototype.onAfterRender)
-  selections.set(mesh,{before:mesh.onBeforeRender,after:mesh.onAfterRender,count});
+  selections.set(mesh,{before:mesh.onBeforeRender,after:mesh.onAfterRender,count,rows});
+}
+
+export function trustedInstanceRows(mesh:T.InstancedMesh){
+ const s=selections.get(mesh);
+ if(s&&mesh.onBeforeRender===s.before&&mesh.onAfterRender===s.after)return s.rows;
 }

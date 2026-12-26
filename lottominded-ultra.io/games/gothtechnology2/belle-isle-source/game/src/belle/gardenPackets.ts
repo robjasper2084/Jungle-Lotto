@@ -2,7 +2,7 @@ import * as T from 'three';
 import {isStaticAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
-import {readInstanceRowCount} from './instanceRowCulling.ts';
+import {readInstanceRowCount,trustedInstanceRows} from './instanceRowCulling.ts';
 
 // Only opaque, static instance tiles with known row selection are eligible.
 // Three still selects the tiles and owns every shadow/reflection pass.
@@ -126,12 +126,126 @@ function compatibleCount(item:Item,first:Tile,camera:T.Camera):number|undefined{
  return count;
 }
 
+// Only the unsplit, static flower draws use these rows. Leave every native
+// attribute and the selected prefix intact for other passes and raycasts.
+function flowerDraw(tile:Tile,hidden:T.Material){
+ const rows=trustedInstanceRows(tile),parent=tile.parent,material=tile.material;
+ const matrix=tile.instanceMatrix,tint=tile.instanceColor;
+ if(!rows||rows.length<3||!parent||rows[rows.length-1].end!==matrix.count||
+    tile.count!==matrix.count||tile.morphTexture||matrix.itemSize!==16||
+    matrix.normalized||matrix.meshPerAttribute!==1||!(matrix.array instanceof Float32Array)||
+    (tint&&(tint.count!==matrix.count||tint.itemSize!==3||tint.normalized||
+      tint.meshPerAttribute!==1||!(tint.array instanceof Float32Array))))return;
+ const mv=matrix.version,cv=tint?.version,matrices=matrix.array,colors=tint?.array;
+ const stems=tint?null:tile.geometry,stemPosition=stems?.attributes.position;
+ if(stems&&!(stemPosition instanceof T.BufferAttribute))return;
+ const initialVersion=stemPosition instanceof T.BufferAttribute?stemPosition.version:undefined;
+ // The two authored petal levels both fit the original unit box. Validate
+ // each geometry once, then reject attribute changes or indirect instances.
+ const validated=new WeakMap<T.BufferGeometry,{position:T.BufferAttribute;version:number}>();
+ function safeGeometry(geo:T.BufferGeometry){
+  const pos=geo.attributes.position,known=validated.get(geo);
+  if(known)return known.position===pos&&known.version===known.position.version;
+  if(!(pos instanceof T.BufferAttribute)||pos.itemSize!==3||pos.normalized||!pos.count||
+     Object.values(geo.attributes).some(a=>a instanceof T.InstancedBufferAttribute||a instanceof T.InterleavedBufferAttribute))return false;
+  if(stems){
+   if(geo!==stems||pos!==stemPosition||pos.version!==initialVersion)return false;
+  }else{
+   if(!(geo instanceof T.SphereGeometry))return false;
+   const b=new T.Box3().setFromBufferAttribute(pos);
+   if(!(Math.max(b.max.x,b.max.y,b.max.z,-b.min.x,-b.min.y,-b.min.z)<=1))return false;
+  }
+  validated.set(geo,{position:pos,version:pos.version});return true;
+ }
+ const mask=new Uint8Array(rows.length);
+ let packet:T.InstancedMesh|undefined,prepared=0,frame=-1,previous:T.BufferGeometry|undefined;
+ return (camera:T.Camera,currentFrame:number)=>{
+  const geo=tile.geometry,compile=material.onBeforeCompile;
+  if(tile.parent!==parent||tile.material!==material||tile.instanceMatrix!==matrix||
+     tile.instanceColor!==tint||matrix.version!==mv||matrix.array!==matrices||
+     tint?.version!==cv||tint?.array!==colors||tile.morphTexture||
+     trustedInstanceRows(tile)!==rows||tile.count<=0||tile.count>matrix.count||
+     material.onBeforeRender!==T.Material.prototype.onBeforeRender||material.wireframe||
+     material.transparent||material.displacementMap||!safeGeometry(geo)||Object.keys(geo.morphAttributes).length||
+     (compile!==T.Material.prototype.onBeforeCompile&&!isStaticAtmosphereProgram(compile)))return;
+  const frustum=localViewFrustum(camera,tile.matrixWorld);
+  let count=0,begin=0,changed=previous!==geo;
+  for(let i=0;i<rows.length;i++){
+   const {end,box}=rows[i];
+   const keep=end<=tile.count&&frustum.intersectsBox(box)?1:0;
+   if(mask[i]!==keep){mask[i]=keep;changed=true;}
+   if(keep)count+=end-begin;
+   begin=end;
+  }
+  previous=geo;
+  if(changed)prepared=0;
+  if(!count||count>=tile.count||changed)return;
+  if(prepared&&packet){
+   if(frame===currentFrame||packet.parent!==parent||packet.geometry!==geo||
+      !packet.layers.test(camera.layers)||!packet.visible||packet.frustumCulled)return;
+   packet.matrixWorld.copy(tile.matrixWorld);
+   packet.modelViewMatrix.copy(tile.modelViewMatrix);
+   packet.normalMatrix.copy(tile.normalMatrix);
+   packet.count=prepared;
+   return packet;
+  }
+  // Wait for a repeated mask before copying. Three uploads the hidden
+  // object's attributes during projection of the next frame.
+  if(!packet){
+   packet=new T.InstancedMesh(geo,hidden,matrix.count);
+   if(tint)packet.instanceColor=new T.InstancedBufferAttribute(new Float32Array(tint.count*3),3);
+   packet.count=0;packet.frustumCulled=false;packet.raycast=()=>{};
+   packet.name='Flower row upload';packet.layers.mask=tile.layers.mask;
+   packet.boundingSphere=new T.Sphere(new T.Vector3(),0);
+   parent.add(packet);
+  }
+  packet.geometry=geo;
+  let offset=0;
+  begin=0;
+  for(let i=0;i<rows.length;i++){
+   if(!mask[i]){begin=rows[i].end;continue;}
+   while(i+1<rows.length&&mask[i+1])i++;
+   const end=rows[i].end;
+   packet.instanceMatrix.array.set(matrices.subarray(begin*16,end*16),offset*16);
+   if(colors&&packet.instanceColor)packet.instanceColor.array.set(colors.subarray(begin*3,end*3),offset*3);
+   offset+=end-begin;
+   begin=end;
+  }
+  uploadPrefix(packet.instanceMatrix,offset);
+  if(packet.instanceColor)uploadPrefix(packet.instanceColor,offset);
+  frame=currentFrame;prepared=offset;
+ };
+}
+
 export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,playing:()=>boolean){
  if(T.REVISION!=='185')return;
  collectGardenTiles(scene);
  const packets=new WeakMap<T.Material,WeakMap<T.BufferGeometry,Packet>>(),direct=renderer.renderBufferDirect;
  const hidden=new T.MeshStandardMaterial();hidden.visible=false;
+ const flowers=new WeakMap<T.Object3D,NonNullable<ReturnType<typeof flowerDraw>>>();
+ for(const root of scene.children){
+  if(!(root instanceof T.Group)||!root.name.endsWith(' reference garden'))continue;
+  for(const tile of root.children){
+   if(!(tile instanceof T.InstancedMesh)||!(tile.material instanceof T.MeshStandardMaterial)||tile.castShadow||tile.receiveShadow)continue;
+   const name=tile.material.name;
+   if((name==='Reference flower stems'&&tile.geometry instanceof T.CylinderGeometry&&!tile.instanceColor)||
+      (name==='Reference late-summer flower heads'&&tile.geometry instanceof T.SphereGeometry&&tile.instanceColor)){
+    const select=flowerDraw(tile,hidden);if(select)flowers.set(tile,select);
+   }
+  }
+ }
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){
+  const select=flowers.get(object);
+  if(select&&this===renderer&&world===scene&&playing()&&!stagingViews.has(camera)&&!group&&!scene.overrideMaterial&&
+     camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&!renderer.xr.isPresenting&&
+     renderer.getRenderTarget()===null&&object instanceof T.InstancedMesh&&!object.castShadow&&!object.receiveShadow&&
+     object.geometry===geometry&&object.material===material){
+   const packet=select(camera,renderer.info.render.frame);
+   if(packet){
+    try{return direct.call(this,camera,world,geometry,material,packet,group);}
+    finally{packet.count=0;}
+   }
+  }
   const tail=mapleTails.get(object);
   if(tail&&this===renderer&&world===scene&&playing()&&!group&&!scene.overrideMaterial&&
      camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&

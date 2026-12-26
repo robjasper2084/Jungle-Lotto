@@ -220,3 +220,71 @@ test('the static atmosphere receipt never whitelists wind or unknown shader wrap
  inheritAtmosphereProgram(material,approved);
  assert.equal(isStaticAtmosphereProgram(material.onBeforeCompile),false);
 });
+
+test('whole flower rows keep ordered tints and transforms while skipping only fully clipped interior rows',()=>{
+ for(const petals of [true,false]){
+  const scene=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(60,1,.1,100);
+  root.name='Sunset Point reference garden';scene.add(root);camera.updateMatrixWorld();
+  const geometry=petals?new T.SphereGeometry(1,4,2):new T.CylinderGeometry(.009,.015,1,4);
+  const material=new T.MeshStandardMaterial({name:petals?'Reference late-summer flower heads':'Reference flower stems'});
+  const input=new T.InstancedMesh(geometry,material,512),rows=[];
+  for(const [row,x] of [0,80,1,90].entries()){
+   rows.push({box:new T.Box3(new T.Vector3(x-1,-1,-9),new T.Vector3(x+1,1,-7)),end:(row+1)*128});
+   for(let j=0;j<128;j++){
+    const i=row*128+j;
+    input.setMatrixAt(i,new T.Matrix4().makeScale(.04,.05,.06).setPosition(x,j/200,-8));
+    if(petals)input.setColorAt(i,new T.Color(i/512,.2,.7));
+   }
+  }
+  trimOffscreenInstanceRows(input,rows);root.add(input);
+  const matrices=input.instanceMatrix.array.slice(),colors=input.instanceColor?.array.slice();
+  let target=false,fail=false,enabled=true,received=input;
+  const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>target?{}:null,
+   renderBufferDirect(_c:unknown,_s:unknown,g:unknown,m:unknown,mesh:typeof input){
+    assert.equal(g,geometry);assert.equal(m,material);received=mesh;
+    if(mesh!==input){
+     assert.equal(mesh.count,256);
+     const retained=(a:typeof matrices,width:number)=>[...a.slice(0,128*width),...a.slice(256*width,384*width)];
+     assert.deepEqual(Array.from(mesh.instanceMatrix.array.slice(0,4096)),retained(matrices,16));
+     if(colors)assert.deepEqual(Array.from(mesh.instanceColor!.array.slice(0,768)),retained(colors,3));
+     else assert.equal(mesh.instanceColor,null);
+    }
+    if(fail)throw new Error('test draw failure');
+   }
+  };
+  const renderer=mock as unknown as T.WebGLRenderer;
+  installGardenPackets(renderer,scene,()=>enabled);
+  function draw(){
+   mock.info.render.frame++;
+   input.onBeforeRender(renderer,scene,camera,geometry,material,null as never);
+   try{renderer.renderBufferDirect(camera,scene,geometry,material,input,null as never);}
+   finally{input.onAfterRender(renderer,scene,camera,geometry,material,null as never);}
+   assert.equal(input.count,512);
+   return received===input;
+  }
+  assert(draw(),'first observation retains the original');
+  draw();
+  assert.equal(draw(),false,'stable clipped middle row should leave the main colour pass');
+  const compact=received;
+  fail=true;assert.throws(draw,/test draw failure/);fail=false;
+  assert.equal(compact.count,0);assert.equal(input.count,512);
+  assert.deepEqual(input.instanceMatrix.array,matrices);assert.deepEqual(input.instanceColor?.array,colors);
+  target=true;assert(draw());target=false;
+  mock.xr.isPresenting=true;assert(draw());mock.xr.isPresenting=false;
+  enabled=false;assert(draw());enabled=true;
+  scene.overrideMaterial=material;assert(draw());scene.overrideMaterial=null;
+  material.displacementMap=new T.Texture();assert(draw());material.displacementMap=null;
+  const original=material.onBeforeCompile;
+  material.onBeforeCompile=()=>{};assert(draw());material.onBeforeCompile=original;
+  const callback=input.onAfterRender;
+  input.onAfterRender=(...args)=>callback.apply(input,args);
+  assert(draw());input.onAfterRender=callback;
+  const position=geometry.getAttribute('position');
+  geometry.setAttribute('position',position.clone());assert(draw());geometry.setAttribute('position',position);
+  assert(!draw());
+  camera.fov=175;camera.updateProjectionMatrix();assert(draw(),'newly visible row must return immediately');
+  camera.fov=60;camera.updateProjectionMatrix();
+  input.instanceMatrix.needsUpdate=true;
+  for(let i=0;i<4;i++)assert(draw(),'changed source transforms must always use native geometry');
+ }
+});

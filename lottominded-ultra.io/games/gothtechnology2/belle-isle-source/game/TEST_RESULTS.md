@@ -8,6 +8,14 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## Static flower rows in the Metal colour pass · 2026-12-26
+
+GPT-6 Codex reviewed [the 90-second native High ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51981811682/job/160852799418) on d7816376, test merge 6b8fa025. The 1440 × 900 Apple Metal sample failed at 100.4 ms p95 with 105 intervals above 100 ms. One 262.8 ms gap at X318 Z575 followed a 266.6 ms CPU render submission. Submission p95 was 17.5 ms. GPS passed. Keep the isolated spike separate from sustained frame cost.
+
+The original draw stops at the last visible flower row. It still submits fully clipped rows between visible ones. The regression failed on the parent. The change packs eligible direct flower and stem rows only after their visibility stabilizes, preserving the matrix and tint bytes in order. Reflections, shadows, XR, fallback and picking use the original geometry.
+
+Strict TypeScript and 17 focused garden tests passed separately on the branch and test-merge sources with this change. A CPU sweep of 1,844 mapped first-person and chase views on High and Ultra agreed on both sources. Independent plane checks covered every omitted row and byte comparisons covered the retained transforms and colours. The direct draws omitted 31,754,240 of 111,659,584 triangles across those views. They scheduled 288 buffer updates covering 64,195,616 bytes of active data. The quarter-draw threshold experiment saved fewer triangles for little bandwidth benefit. Buffer cost and native performance remain unverified. Keep the full original ride and all visual, collision and physical-device gates.
+
 ## Sunset Point maple draws · December 26, 2026
 
 GPT-6 Codex reviewed the [native Metal ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51929025349/job/160700507358) for 60f51d55 tested as 4dac8c04. High recorded 1,301 frames at 1440 × 900, 116.6 ms p95, 233.4 ms maximum and zero intervals over 250 ms during the ride. The GPS follow prelude recorded one interval over 250 ms. The ride failed the 50 ms p95 limit. CPU render submission measured 17.6 ms p95 and peaked at 230 ms before the frame near X 311.12, Z 561.96. This does not identify the cause of the sustained delay.
