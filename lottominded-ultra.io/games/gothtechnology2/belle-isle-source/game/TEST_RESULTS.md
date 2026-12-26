@@ -1,5 +1,49 @@
 # Belle Isle test evidence
 
+## Shelter #1 and consecutive Ultra rides · 07cc23c1
+
+Safari on the M1 iPad reached gameplay in **67.07 s** and averaged **15.97 FPS** in three consecutive Ultra rides. The baseline on `ea71deff` took 67.69 s and averaged 15.01 FPS. FPS dropped 12.6% from ride 1 to ride 3, compared with 26.8% in the baseline. The targets remain under 60 s and at least 30 FPS on every ride.
+
+| Ride | Active s | Metres | FPS | p95 ms | p99 ms | Max ms | Slowest location | Over 250 ms | Full route |
+|---|---:|---:|---:|---:|---:|---:|---|---:|---|
+| 1 | 90.184 | 1243 | 17.19 | 76 | 86 | 141 | MacArthur Bridge | 0 | Yes |
+| 2 | 90.218 | 1243 | 15.70 | 86 | 92 | 122 | Partners: A Newsboy and His Dog | 0 | Yes |
+| 3 | 90.142 | 1243 | 15.02 | 89 | 93 | 115 | MacArthur Bridge | 0 | Yes |
+
+The worst frame was 141 ms on MacArthur Bridge, down from 309 ms at Shelter #1 in the baseline. All three rides reached Shelter #1. Safari reported 0 graphics losses during the rides. Safari never reloaded or invoked automatic launch recovery.
+
+The longest recorded frame at Shelter #1 was 105 ms. The profiler captured all frames over 100 ms in all three rides. Mean FPS was 6.4% higher than the baseline.
+
+A separate diagnostic ride reproduced a 211 ms render near Shelter #1 when the coast patrol first drew 122 geometries and seven textures. The existing covered berth view now submits the hidden aircraft and restores its pose before gameplay. The game requests both verified patrol models together and prepares Jefferson facades on a worker with the original generator as fallback. A spatial index limits short collision checks to nearby fixed buildings while keeping added colliders live.
+
+Ultra stayed at the Native setting with a 1791 × 1110 buffer, pixel ratio 1.5, adaptive scale 1, 4× MSAA, 16× filtering and the 60 FPS cap. All three 4K maps stayed resident. Shadow and reflection policies are unchanged.
+
+TypeScript passed. 763 tests passed and 2 optional Linux CPU checks were skipped on Windows. A desktop comparison of 5,400 probes per pass against 905 buildings produced identical results over eight alternating passes. Median time fell from 42.28 to 9.28 ms for that isolated workload.
+
+Measured source `07cc23c159b50fd2cb7dd924490ca4ee211c0be0`. Keep this pull request in draft pending the remaining performance and CI gates.
+
+### Test conditions
+
+Safari on iPadOS 27.0.1, device iPad13,4. The private production-mode build used a local HTTP integrity helper and USB control. The runner skipped the film, selected the EUC and held forward from Jefferson. It used one launch and two restarts with no added idle time. Recorded gaps were 0.189 and 0.077 seconds. Settings were restored. This series does not establish repeated cold-launch stability. The entry was `assets/main-CxQiWjz1.js` with SHA-256 `f5c18df455641c2c030280874eb13f365502d7a6c6d5ceade0b05805d8131ebb`.
+
+### Mean CPU time and draw calls
+
+Arrows compare the baseline on `ea71deff` with the final build on `07cc23c1`. CPU timings are in milliseconds per frame. The profiler did not expose GPU execution time. A dash indicates that too few slow-frame samples were retained to calculate the slowest 1% mean FPS.
+
+| Ride | Draw calls | Submit CPU | Simulation | World | Presentation | HUD | Slowest 1% FPS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 379.4 → 379.7 | 22.03 → 22.10 | 4.11 | 7.48 | 4.84 | 0.22 | — → — |
+| 2 | 382.9 → 384.6 | 27.79 → 26.36 | 4.67 | 8.42 | 3.95 | 0.34 | 8.21 → — |
+| 3 | 391.2 → 377.1 | 35.22 → 27.56 | 5.12 | 9.35 | 3.39 | 0.37 | 7.38 → — |
+
+### Earlier trial and limitations
+
+The first three-ride test on `3c1d9ecd` launched in 71.37 s and measured 17.25, 17.18, 17.36 FPS. A moss model took 11.03 s to arrive after the game requested it at 25.06 s. The final revision starts the moss and woodland requests earlier. That model was requested at 15.17 s and arrived at 16.54 s. Network timing varied between launches.
+
+From ride 1 to ride 3 on the final build, mean CPU time submitting frames went from 22.10 to 27.56 ms. Mean draw calls went from 379.7 to 377.1 per frame and triangles from 1.352 to 1.334 million. The two series show that performance can vary during repeated rides. These counters cannot establish thermal throttling or isolate GPU time.
+
+Both measured series ran on the physical device using distinct verified production-mode builds. Each series used one launch and three in-game rides. The final series is the acceptance comparison. Final Safari startup is measured from navigation to gameplay and includes skipping the opening video. Shader preparation and the original graphics checks remain in place. Safari provided resource counts. A reliable GPU memory total was unavailable. WebKit logged memory relief at session teardown in both series. The physical device results are separate from the hosted Mac Metal gate.
+
 ## M1 iPad Ultra verification · December 26, 2026
 
 **Release held.** The physical M1 iPad averaged **15.01 FPS** across three back-to-back rides. Startup to gameplay took **67.69 s**. The targets are 30 FPS and less than 60 s. 2 of 3 rides completed the route. Total graphics losses during this series were 0. Automatic startup recovery was not observed.

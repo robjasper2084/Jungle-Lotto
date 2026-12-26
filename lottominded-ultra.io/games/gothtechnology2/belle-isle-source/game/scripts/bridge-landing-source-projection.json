@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "ea71deff4569dce2bb430078ce20a2be917c66ff",
+  "integratedRevision": "07cc23c159b50fd2cb7dd924490ca4ee211c0be0",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "50273c23b1a45d10c6156c2f5bb00eef240c45e4",
@@ -40,7 +40,7 @@
       ]
     },
     "src/belle/terrain.ts": {
-      "integratedBlob": "743fbae9543bdc86a5a787bfdf8179f672956b15",
+      "integratedBlob": "cb3688ae2a853bdc6f632939a531977148d25791",
       "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
       "edits": [
         {
@@ -50,33 +50,51 @@
           "previousText": ""
         },
         {
-          "offset": 10399,
-          "length": 23,
-          "currentText": "private localCandidates",
-          "previousText": "/** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance"
-        },
-        {
-          "offset": 10704,
-          "length": 653,
-          "currentText": "  return {minX,maxX,minZ,maxZ,boxes,decks};\n }\n private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;\n /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous\n  * advance. Never persist them across frames where authored boxes can change. */\n beginRideFrame(x:number,z:number){\n  const previous=this.rideWindow;\n  this.rideWindow=this.localCandidates(x,z,24);\n  return ()=>{this.rideWindow=previous;};\n }\n /** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance(x:number,z:number,radius:number){\n  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius);\n",
+          "offset": 5984,
+          "length": 1188,
+          "currentText": "}\n// Padded cells preserve the source order for every short probe, including\n// probes centred on cell edges. Longer rays use the complete collider list.\nfunction indexFixedBuildings(source:ParkTerrain['boxes'],count:number){\n type Boxes=ParkTerrain['boxes'];\n const cells=new Map<number,Map<number,Boxes>>(),empty:Boxes=[];\n const pad=32,cell=(v:number)=>Math.floor(v/96);\n if(!count||source.length<count)return;\n for(let i=0;i<count;i++){\n  const b=source[i];\n  const x0=cell(b.minX-pad),x1=cell(b.maxX+pad),z0=cell(b.minZ-pad),z1=cell(b.maxZ+pad);\n  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>4096)return;\n  for(let x=x0;x<=x1;x++){\n   let row=cells.get(x);\n   if(!row)cells.set(x,row=new Map());\n   for(let z=z0;z<=z1;z++){\n    let list=row.get(z);\n    if(!list)row.set(z,list=[]);\n    list.push(b);\n   }\n  }\n }\n const last=source[count-1];\n return (boxes:Boxes,x:number,z:number,radius:number)=>{\n  if(boxes!==source||source[count-1]!==last||!(radius>=0&&radius<=pad)||\n     !Number.isFinite(x)||!Number.isFinite(z))return boxes;\n  const fixed=cells.get(cell(x))?.get(cell(z))??empty;\n  return boxes.length===count?fixed:fixed.concat(boxes.slice(count));\n };\n",
           "previousText": ""
         },
         {
-          "offset": 14516,
+          "offset": 11588,
+          "length": 495,
+          "currentText": "/ Only the buildings constructed from the fixed park map are stationary.\n // Fences, towers and vehicle obstacles appended later are always read live.\n private buildingIndex?:ReturnType<typeof indexFixedBuildings>;\n indexMapBuildings(){\n  this.buildingIndex??=indexFixedBuildings(this.boxes,this.mapBuildingCount);\n }\n private mapBuildingCount=0;\n private nearbyBoxes(x:number,z:number,radius:number){\n  return this.buildingIndex?.(this.boxes,x,z,radius)??this.boxes;\n }\n private localCandidates",
+          "previousText": "** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance"
+        },
+        {
+          "offset": 12287,
+          "length": 746,
+          "currentText": "nearbyBoxes(x,z,radius).filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));\n  return {minX,maxX,minZ,maxZ,boxes,decks};\n }\n private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;\n /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous\n  * advance. Never persist them across frames where authored boxes can change. */\n beginRideFrame(x:number,z:number){\n  const previous=this.rideWindow;\n  this.rideWindow=this.localCandidates(x,z,24);\n  return ()=>{this.rideWindow=previous;};\n }\n /** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance(x:number,z:number,radius:number){\n  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius",
+          "previousText": "boxes.filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds)"
+        },
+        {
+          "offset": 13970,
+          "length": 23,
+          "currentText": "nearbyBoxes(x,z,margin)",
+          "previousText": "boxes"
+        },
+        {
+          "offset": 16213,
           "length": 65,
           "currentText": "this.contains(p[0],p[1],w.points)&&!w.holes.some(h=>this.contains",
           "previousText": "inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside"
         },
         {
-          "offset": 16532,
+          "offset": 17248,
+          "length": 45,
+          "currentText": "\n  this.mapBuildingCount=this.boxes.length;\n ",
+          "previousText": ""
+        },
+        {
+          "offset": 18274,
           "length": 962,
           "currentText": "\n  // The two grassy shoulders wrap toward the river outside the piers.\n  // Inside the cheeks the existing low path stays flat. At the joint use\n  // the rider's level only for the short vertical end of the cheek.\n  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);\n  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){\n   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;\n   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  ",
           "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){"
         },
         {
-          "offset": 20871,
-          "length": 204,
-          "currentText": "  const local=this.rideWindow,pad=half+2*roundoff;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;\n",
+          "offset": 22613,
+          "length": 378,
+          "currentText": "  const local=this.rideWindow,pad=half+2*roundoff;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;\n  else if(bounded&&boxes===this.boxes&&this.buildingIndex){\n   const reach=Math.max(Math.abs(endX-o.x),Math.abs(endZ-o.z))+pad;\n   boxes=this.nearbyBoxes(o.x,o.z,reach);\n  }\n",
           "previousText": ""
         }
       ]
@@ -106,7 +124,7 @@
       ]
     },
     "src/belle/world.ts": {
-      "integratedBlob": "813303ef3b69aa532076cbb8261dfa08ddf58ecf",
+      "integratedBlob": "94ef1e7f7420e62ec99f3a0f02dae2e5ccd96d6e",
       "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
       "edits": [
         {
@@ -152,121 +170,139 @@
           "previousText": ""
         },
         {
-          "offset": 6880,
+          "offset": 6502,
+          "length": 65,
+          "currentText": "import {stageJeffersonFronts} from './jeffersonFrontPreload.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 6945,
           "length": 14,
           "currentText": ",stagePavement",
           "previousText": ""
         },
         {
-          "offset": 9146,
-          "length": 82,
-          "currentText": " if(appleTablet&&tabletUltra&&RIVER_EXPLORATION_ENABLED)primeRiverGraph(terrain);\n",
+          "offset": 9211,
+          "length": 140,
+          "currentText": " if(appleTablet&&tabletUltra)terrain.indexMapBuildings();\n if(appleTablet&&tabletUltra&&RIVER_EXPLORATION_ENABLED)primeRiverGraph(terrain);\n",
           "previousText": ""
         },
         {
-          "offset": 10775,
-          "length": 103,
-          "currentText": " const overlapScenery=appleTablet&&tabletUltra;\n const takeStreets=stageStreetDetails(overlapScenery);\n",
+          "offset": 10898,
+          "length": 197,
+          "currentText": " const overlapScenery=appleTablet&&tabletUltra;\n const takeStreets=stageStreetDetails(overlapScenery);\n const takeFronts=overlapScenery&&photoMode==='ktx2'?stageJeffersonFronts(terrain):undefined;\n",
           "previousText": ""
         },
         {
-          "offset": 11400,
+          "offset": 11617,
           "length": 51,
           "currentText": " const takePavement=stagePavement(overlapScenery);\n",
           "previousText": ""
         },
         {
-          "offset": 14213,
+          "offset": 14430,
           "length": 167,
           "currentText": "tabletLand=appleTablet&&tabletUltra&&!waterStart;\n const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation,tabletLand",
           "previousText": "updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation"
         },
         {
-          "offset": 17905,
+          "offset": 14765,
+          "length": 15,
+          "currentText": ",takeFronts?.()",
+          "previousText": ""
+        },
+        {
+          "offset": 15307,
+          "length": 312,
+          "currentText": " // Request the moss and boulder prototypes after the first tablet asset wave.\n // A slow moss transfer can now overlap shore, street and landmark setup.\n const rockPreview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1';\n const takeRockReview=stageRequiredScenery(overlapScenery&&rockPreview,loadRockReview);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 18449,
           "length": 13,
           "currentText": ",takePavement",
           "previousText": ""
         },
         {
-          "offset": 19719,
+          "offset": 20263,
           "length": 252,
           "currentText": "\n const {plan:streetPlan,geometry:streetGeometry}=await takeStreets();\n const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);\n const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined",
           "previousText": "const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0"
         },
         {
-          "offset": 20057,
-          "length": 89,
-          "currentText": " const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);\n",
+          "offset": 20601,
+          "length": 247,
+          "currentText": " // Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.\n const earlyTrees=overlapScenery?stageNatureModels(true):undefined;\n const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);\n",
           "previousText": ""
         },
         {
-          "offset": 21605,
+          "offset": 21313,
           "length": 263,
           "currentText": " // These are separate CPU-side assets. Retain scene insertion, GPU uploads\n // and the six checked landmark study replacements in their existing order.\n const takeHistoric=stageRequiredScenery(overlapScenery,()=>loader.loadAsync('./belle/historic-houses.glb'));\n",
           "previousText": ""
         },
         {
-          "offset": 24783,
+          "offset": 25485,
           "length": 48,
           "currentText": " if(overlapScenery)unicyclist.stageTransfers();\n",
           "previousText": ""
         },
         {
-          "offset": 26843,
+          "offset": 27545,
           "length": 236,
           "currentText": "// Land launches already draw the actual crossing views under cover.\n  // Linking is still mandatory. Let those draws upload the maps they use\n  // instead of also uploading the underside and cabin of both moored subs.\n  if(!tabletLand)",
           "previousText": ""
         },
         {
-          "offset": 28265,
-          "length": 251,
-          "currentText": "// Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.\n const earlyTrees=overlapScenery?stageNatureModels(true):undefined;\n status('Loading waterfront');const waterfront=await addWaterfront(scene,loader,loadWaterfront",
-          "previousText": "status('Loading waterfront');const waterfront=await addWaterfront(scene,loader"
+          "offset": 29045,
+          "length": 15,
+          "currentText": ",loadWaterfront",
+          "previousText": ""
         },
         {
-          "offset": 32503,
-          "length": 904,
-          "currentText": "takeHistoric();historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);\n const rockPreview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1';\n const takeRockReview=stageRequiredScenery(overlapScenery&&rockPreview,loadRockReview);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees",
+          "offset": 33047,
+          "length": 746,
+          "currentText": "takeHistoric();historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n const takeMeadow=stageMeadow(overlapScenery),takeGardens=stageGardens(overlapScenery);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,appleTablet,earlyTrees",
           "previousText": "loader.loadAsync('./belle/historic-houses.glb');historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);\n status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false"
         },
         {
-          "offset": 33907,
+          "offset": 34293,
           "length": 22,
           "currentText": "rockPreview?await take",
           "previousText": "import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await load"
         },
         {
-          "offset": 34078,
+          "offset": 34464,
           "length": 207,
           "currentText": "\n if(overlapScenery&&REFERENCE_STYLE)primeReferenceIsland(scene,data,terrain);\n status('Planting meadow grass');const meadow=await addMeadow(scene,takeMeadow);const gardens=await addGardens(scene,takeGardens",
           "previousText": "status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene"
         },
         {
-          "offset": 37276,
+          "offset": 37662,
           "length": 51,
           "currentText": " if(tabletLand)updateDetroitArt.stageBridgeKits();\n",
           "previousText": ""
         },
         {
-          "offset": 38076,
+          "offset": 38462,
           "length": 307,
           "currentText": " // Hold the full shoreline atlas out of peak shader preparation. Upload\n // after the covered stations finish, before the first interactive frame.\n const prepareShoreMaps=async()=>{\n  const maps=nativeFish?.shoreMaps;\n  if(tabletLand&&maps)await gpuPreparation.run(()=>warmTextureList(renderer,maps));\n };\n",
           "previousText": ""
         },
         {
-          "offset": 38594,
+          "offset": 38980,
           "length": 181,
           "currentText": " // Avoid reserving two full-size MSAA surfaces during iPad startup.\n // The first quality callback supplies the final DPR and viewport together.\n let needsInitialSize=appleTablet;\n",
           "previousText": ""
         },
         {
-          "offset": 39671,
+          "offset": 40057,
           "length": 158,
           "currentText": "{\n  if(needsInitialSize){\n   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);\n   needsInitialSize=false;\n  }else renderer.setPixelRatio(ratio);\n }",
           "previousText": "renderer.setPixelRatio(ratio)"
         },
         {
-          "offset": 41187,
+          "offset": 41573,
           "length": 17,
           "currentText": "prepareShoreMaps,",
           "previousText": ""
