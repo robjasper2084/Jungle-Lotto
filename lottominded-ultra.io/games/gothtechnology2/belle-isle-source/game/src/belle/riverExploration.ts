@@ -18,11 +18,8 @@ const field=canyonData as RiverBedField;
 const monsterUrl=new URL('./riverExploration/detroit-river-monster.glb',import.meta.url).href;
 const stoneUrl=new URL('./riverExploration/river-canyon-limestone-basecolor.jpg',import.meta.url).href;
 
-/** Uses the existing scene depth/turbidity pass. The creature has ordinary PBR
- * materials and receives precisely the same underwater treatment as the hull. */
-export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,lights:LocalLightPool,options:{random?:()=>number;landLaunch?:boolean}={}){
- validateRiverBedField(field);
- const ownedGeometries=new Set<T.BufferGeometry>(),ownedMaterials=new Set<T.Material>(),ownedTextures=new Set<T.Texture>();
+/** Resolve CPU assets without publishing or uploading the canyon. */
+export async function prepareRiverSources(){
  const releaseModel=(model:{scene:T.Group})=>model.scene.traverse(object=>{if(!(object instanceof T.Mesh))return;object.geometry.dispose();
   for(const material of Array.isArray(object.material)?object.material:[object.material]){for(const value of Object.values(material))if(value instanceof T.Texture)value.dispose();material.dispose();}});
  const results=await Promise.allSettled([
@@ -34,6 +31,15 @@ export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRende
   if(results[1].status==='fulfilled')results[1].value.dispose();
   throw (results.find(result=>result.status==='rejected') as PromiseRejectedResult).reason;
  }
+ return results;
+}
+
+/** Uses the existing scene depth/turbidity pass. The creature has ordinary PBR
+ * materials and receives precisely the same underwater treatment as the hull. */
+export async function createRiverExploration(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,lights:LocalLightPool,options:{random?:()=>number;landLaunch?:boolean;prepared?:Awaited<ReturnType<typeof prepareRiverSources>>}={}){
+ validateRiverBedField(field);
+ const ownedGeometries=new Set<T.BufferGeometry>(),ownedMaterials=new Set<T.Material>(),ownedTextures=new Set<T.Texture>();
+ const results=options.prepared??await prepareRiverSources();
  const model=(results[0] as PromiseFulfilledResult<Awaited<ReturnType<GLTFLoader['loadAsync']>>>).value;
  const stone=(results[1] as PromiseFulfilledResult<T.Texture>).value;
  const detach:(()=>void)[]=[];let disposed=false;

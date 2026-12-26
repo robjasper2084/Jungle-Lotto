@@ -151,6 +151,15 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // Begin the existing single-worker texture pipeline once surface setup
  // has finished. The selector still awaits and validates the same tier.
  if(appleTablet&&tabletUltra)void prepareUltraArchitecturalTextures(renderer,true).catch(()=>{});
+ // Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.
+ const earlyTrees=overlapScenery?stageNatureModels(true):undefined;
+ const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);
+ // Only fetch and decode here. The original river builder still owns
+ // validation, registration, lights, textures and all scene changes.
+ const takeRiver=overlapScenery&&!waterStart&&RIVER_EXPLORATION_ENABLED?stageRequiredScenery(true,async()=>{
+  const module=await import('./riverExploration.ts');
+  return {module,prepared:await module.prepareRiverSources()};
+ }):undefined;
  const takePavement=stagePavement(overlapScenery);
  const localLights=new LocalLightPool(scene);
  // Surface skins are ready before world creation. Do not fetch the discarded PNG fallback atlases.
@@ -198,7 +207,8 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
  if(appleTablet)await yieldStartupTask();
  const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data,livingIslandPreview);await yieldStartupTask();
- const riverExploration=RIVER_EXPLORATION_ENABLED?await (await import('./riverExploration.ts')).createRiverExploration(scene,renderer,terrain,localLights,{landLaunch:appleTablet&&tabletUltra&&!waterStart}):undefined;
+ const riverSource=await takeRiver?.();
+ const riverExploration=RIVER_EXPLORATION_ENABLED?await (riverSource?.module??await import('./riverExploration.ts')).createRiverExploration(scene,renderer,terrain,localLights,{landLaunch:tabletLand,prepared:riverSource?.prepared}):undefined;
  const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();
  gravel.name='Park gravel';wood.name='Timber boardwalk';pavers.name='Concrete pavers';
@@ -234,9 +244,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const streetStats=addStreetDetails(scene,streetPlan,streetGeometry);
  const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;await yieldStartupTask();
  addEntrance(scene,data,terrain);await yieldStartupTask();
- // Stagger required CPU transfers, leaving model parsing and GPU uploads in scene order.
- const earlyTrees=overlapScenery?stageNatureModels(true):undefined;
- const loadWaterfront=stageStartupModel('./belle/waterfront-detail.glb',overlapScenery);
  status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  // These are separate CPU-side assets. Retain scene insertion, GPU uploads
  // and the six checked landmark study replacements in their existing order.
@@ -439,6 +446,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const coastGuard=addCoastGuard(scene,islandSky.prepareMaterial);applyRealisticMaterials(coastGuard.root,'',islandSky.prepareMaterial);
  if(appleTablet)await yieldStartupTask();
  const streetLights=addStreetLighting(scene,data),bridgeLights=addBridgeLighting(scene,data,streetLights.lamps,localLights);for(const l of streetLights.plan)terrain.flightSolids.add({x:l.x,z:l.z,bottom:l.y,top:l.y+l.height,radius:.15,kind:'lamp'});applyRealisticMaterials(scene);applyPhotoReferenceSurfaces(scene);if(REFERENCE_STYLE)dressSunsetGround(scene);
+ // The first covered approach uses the two street packs as well as the
+ // nested facade kits. Decode while building the garden, publish in prepareAt.
+ if(tabletLand)updateDetroitArt.stageBridgeKits(true);
  // Only this audited asset/decorator path approves the four opaque bridge
  // materials. Later geometry, material or shader replacements invalidate it.
  const macArthurShadowUvReceipts=new Map<T.Mesh,MacArthurUvReceipt>();
@@ -450,9 +460,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   }
  }
  if(appleTablet)await yieldStartupTask();
- // The first covered approach uses the two street packs as well as the
- // nested facade kits. Decode while building the garden, publish in prepareAt.
- if(tabletLand)updateDetroitArt.stageBridgeKits(true);
  const referenceGarden=REFERENCE_STYLE?await addReferenceIsland(scene,data,terrain):undefined;const traffic=createRiverTraffic(scene,data),contactShadow=createVehicleContactShadow(scene,terrain);
  riverExploration?.setTrafficRay(traffic.raycast);
 
