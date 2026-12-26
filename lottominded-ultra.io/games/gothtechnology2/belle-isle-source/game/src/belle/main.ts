@@ -563,6 +563,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const stopWatchingDisplay=watchDisplayChanges(refreshDisplay);
  window.addEventListener('pagehide',event=>{if(!event.persisted)stopWatchingDisplay();});
  el('settings').addEventListener('toggle',syncResolutionStatus);
+ // Overlap both patrol transfers with rider and island preparation. A
+ // failed speculative load is evicted by asset() and retried on demand.
+ if(appleTablet&&world.quality.ultraActive&&!startup.choice.water&&!SUNSET_REFERENCE)
+  void import('./vehicles/models.ts').then(m=>m.primePatrolSources()).catch(()=>{});
  if(world.quality.ultraActive)await prepareUltraSelection();
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;

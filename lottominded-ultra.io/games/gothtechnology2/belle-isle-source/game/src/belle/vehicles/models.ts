@@ -40,6 +40,11 @@ async function asset(file:keyof typeof files){
   return new GLTFLoader().parseAsync(bytes,'');
  })();cache.set(file,task);task.catch(()=>cache.delete(file));}return task;
 }
+// Only cache the verified source models. Their scene instances, cockpit,
+// materials and GPU uploads still belong to the regular bridge warmup.
+export function primePatrolSources(){
+ return Promise.all([asset('jetson-one.glb'),asset('pilot-professional.glb')]);
+}
 export type VehicleModel={root:T.Group;rider:T.Object3D;choice:AuthoredChoice;eye:(out:T.Vector3)=>T.Vector3;firstPerson:(value:boolean)=>void;update:(pose:HoverPose,dt:number,running:boolean,power:number,energy:number,lights?:boolean,brake?:boolean,input?:JetsonInput)=>void;jetson?:ReturnType<typeof createJetsonRide>;dispose:()=>void};
 export type VehicleModelOptions={preview?:boolean;signal?:AbortSignal;compactDashboard?:boolean};
 export async function createVehicleModel(choice:AuthoredChoice,preparation?:AbortSignal|VehicleModelOptions):Promise<VehicleModel>{

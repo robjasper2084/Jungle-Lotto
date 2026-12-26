@@ -396,6 +396,18 @@ for(const [x,z,landing] of [[399,708,false],[505,912,true]])test(`actual iPad ${
  fence.resolve();await preparation;f.assertRestored();
 });
 
+test('iPad Ultra submits the hidden patrol once at the covered berth, before handing off to the rider',async()=>{
+ const f=preparationViewFixture({quality:'ultra',appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
+ for(const [x,z,full] of [[223,406,true],[399,708,true],[472,871,true],[483,879,true],[0,0,false]]){
+  const start=f.events.length;
+  await f.prepare(x,12,z,.51,true,full);
+  const steps=f.events.slice(start);
+  assert.equal(steps.filter(step=>step==='queue-patrol').length,Number(x===399));
+  if(x===399)assert(steps.indexOf('traffic-programs')<steps.indexOf('queue-patrol'));
+  f.assertRestored();
+ }
+});
+
 test('iPad High prepares patrol programs on return from berth after the model loads',async()=>{
  for(const quality of ['high','smooth']){
   const f=preparationViewFixture({quality,appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
