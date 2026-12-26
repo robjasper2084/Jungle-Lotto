@@ -22,7 +22,7 @@ function projectPath(url) {
 // exact new file, then recover the original data for the archived walk.
 const placements='public/belle/nature/placements.json';
 function originalPlants(bytes) {
-  assert.equal(collisionSourceBlob(bytes),'dce6afda78bd0289f7b521282fe97182e5e62eb4');
+  assert.equal(collisionSourceBlob(bytes),'7ab3584d98647f118d2e967ee096577a24448abf');
   const plan=JSON.parse(bytes);
   plan.trees[4076].y=5.304;
   for(const [i,y] of [4.618,5.504,5.669,5.109,5.322].entries())plan.ground[7084+i].y=y;

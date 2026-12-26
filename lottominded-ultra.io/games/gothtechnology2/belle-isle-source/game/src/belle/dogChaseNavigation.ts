@@ -3,7 +3,7 @@ import {dogWaterPathClear,type DogWaterEnvironment,type DogWaterPoint} from './d
 import type {DogChaseGrid} from './dogChasePlan.ts';
 import {getRockContactSurface} from './rockContacts.ts';
 import {bridgeSolid} from './flightCollision.ts';
-import {WING_END} from './macArthurGrade.ts';
+import {BANK_RUN,WING_END,WING_INNER} from './macArthurGrade.ts';
 
 /** Static collision samples are cached by world cell. Preparing a changed
  * window is amortized: at most 64 new cells per 15 Hz behavior tick. */
@@ -20,12 +20,19 @@ export class DogChaseNavigation {
  update(point:DogWaterPoint){
   const profile=getRockContactSurface(this.terrain)?.snapshot().profile??'',changed=this.boxCount!==this.terrain.boxes.length||profile!==this.rockProfile;this.rockProfile=profile;
   if(changed){this.boxCount=this.terrain.boxes.length;this.cache.clear();}
-  const levelChanged=this.nearBridge&&point.y!==undefined&&(point.y<4)!==(this.referenceY<4);
+  let levelChanged=this.nearBridge&&point.y!==undefined&&(point.y<4)!==(this.referenceY<4);
+  if(levelChanged){
+   // The rounded banks cross y=4 continuously. Keep the current plan on
+   // that single surface, but recheck the deck level when we leave it.
+   const {t,side}=this.terrain.bridge(point.x,point.z);
+   const run=Math.min(t,1-t)*this.terrain.map.bridge.length;
+   if(run>=0&&run<BANK_RUN&&Math.abs(side)>=WING_INNER&&Math.abs(side)<WING_END)levelChanged=false;
+  }
   if(changed||levelChanged||Math.hypot(point.x-this.center.x,point.z-this.center.z)>8){
    this.center={x:Math.round(point.x/8)*8,z:Math.round(point.z/8)*8};this.cursor=0;this.ready=null;
    this.referenceY=point.y??this.terrain.height(point.x,point.z);
    // Cull once per window. The 38 m neighbourhood includes all corner
-   // cells and their inflated footprints, including both masonry returns.
+   // cells and their inflated footprints, including both bank edges.
    const bridge=this.terrain.map?.bridge;
    if(bridge){
     const {t,side}=this.terrain.bridge(this.center.x,this.center.z);

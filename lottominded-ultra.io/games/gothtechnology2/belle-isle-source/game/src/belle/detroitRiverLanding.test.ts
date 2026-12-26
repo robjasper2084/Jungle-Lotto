@@ -164,35 +164,125 @@ import {createWater} from './water.ts';
 import {createWater as previewWater} from './waterPreview.ts';
 import {cutClockRiver} from './riverPatch.ts';
 
+// Integrate the original shoreline segments, independently of any wave
+// subdivisions. Each convex trapezoid runs from the shoreline to dry land.
+type Apron={left:number;right:number;zl:number;zr:number;back:number};
+function expectedCuts(near:T.Mesh){
+ const [cx,cz]=floralClock.center,step=size/n*near.scale.x;
+ const {x,z}=near.position;
+ const x0=x+step*Math.floor((cx-x-50.1)/step),x1=x+step*Math.ceil((cx-x+50.1)/step);
+ const z0=z+4*step*Math.floor((cz-z-50.1)/(4*step)),z1=z+4*step*Math.ceil((cz-z+50.1)/(4*step));
+ let removed=(x1-x0)*(z1-z0);
+ const aprons:Apron[]=[];
+ for(const [ring,first,last,low,high,back] of [
+  [map.island,91,96,390,482,z+step*Math.floor((815-z)/step)],
+  [map.mainland,116,126,60,147,z+step*Math.ceil((117-z)/step)]
+ ] as const){
+  const from=x+step*Math.ceil((low-x)/step),to=x+step*Math.floor((high-x)/step);
+  for(let i=first;i<last;i++){
+   const [px,pz]=ring[i],[qx,qz]=ring[i+1];
+   const left=Math.max(from,Math.min(px,qx)),right=Math.min(to,Math.max(px,qx));
+   if(left>=right)continue;
+   const shore=(u:number)=>pz+(u-px)*(qz-pz)/(qx-px);
+   const zl=shore(left),zr=shore(right);
+   aprons.push({left,right,zl,zr,back});
+   removed+=(right-left)*Math.abs(back-(zl+zr)/2);
+   // The clock overlaps only the rectangular, inland part of the island cut.
+   assert(Math.max(zl,zr)<z0);
+   removed-=Math.max(0,Math.min(right,x1)-Math.max(left,x0))*Math.max(0,Math.min(back,z1)-z0);
+  }
+ }
+ return {aprons,removed};
+}
+
+// Project onto the axes of both polygons. A triangle can cross a dry
+// trapezoid without any of its own vertices lying inside it. Allow 0.5 mm
+// for Float32 positions in the distant sheet, including the 4 km view.
+function reachesLand(p:Apron,x0:number,z0:number,x1:number,z1:number,x2:number,z2:number){
+ const {left,right,zl,zr,back}=p,eps=.0005;
+ if(Math.max(x0,x1,x2)<=left+eps||Math.min(x0,x1,x2)>=right-eps||
+  Math.max(z0,z1,z2)<=Math.min(zl,zr,back)+eps||Math.min(z0,z1,z2)>=Math.max(zl,zr,back)-eps)return false;
+ const m=(zr-zl)/(right-left),sign=Math.sign(back-zl);
+ const depth=(x:number,z:number)=>sign*(z-zl-m*(x-left));
+ if(Math.max(depth(x0,z0),depth(x1,z1),depth(x2,z2))<=eps*Math.hypot(1,m))return false;
+ const separated=(x:number,z:number,u:number,v:number)=>{
+  const nx=v-z,nz=x-u;
+  return Math.max(nx*(left-x)+nz*(zl-z),nx*(right-x)+nz*(zr-z),
+    nx*(left-x)+nz*(back-z),nx*(right-x)+nz*(back-z))<=eps*Math.hypot(nx,nz);
+ };
+ return !separated(x0,z0,x1,z1)&&!separated(x1,z1,x2,z2)&&!separated(x2,z2,x0,z0);
+}
+
+// Find the two coasts directly from the navigation polygons, without
+// assuming a fixed shoreline distance or using the water mask.
+function bridgeTransects(){
+ const dry:Point[]=[],wet:Point[]=[];
+ for(const [ring,end,sign] of [[map.mainland,a,1],[map.island,b,-1]] as const){
+  for(let w=-13;w<=13;w+=.5){
+   const point=(d:number):Point=>[end[0]+sign*ux*d+uz*w,end[1]+sign*uz*d-ux*w];
+   let lo=0,hi=100;
+   assert(inside(...point(lo),ring)&&!inside(...point(hi),ring));
+   for(let i=0;i<24;i++){
+    const mid=(lo+hi)/2;
+    if(inside(...point(mid),ring))lo=mid;else hi=mid;
+   }
+   for(let d=0;d<lo;d++)dry.push(point(d));
+   dry.push(point(lo-.02));wet.push(point(hi+.02));
+  }
+ }
+ return {dry,wet};
+}
+const transects=bridgeTransects();
+
 // Inspect the submitted vertices, including every strip, independently of
 // material visibility, depth tests and the district fragment mask.
 function verifyClock(near:T.Mesh,far:T.Mesh){
- const [cx,cz]=floralClock.center;
+ const [cx,cz]=floralClock.center,{aprons,removed}=expectedCuts(near);
+ for(const [x,z] of transects.dry)assert(aprons.some(({left,right,zl,zr,back})=>{
+  const shore=zl+(zr-zl)*(x-left)/(right-left);
+  return x>=left&&x<=right&&(z-shore)*(z-back)<=0;
+ }),'cut covers the entire bridge width from pier to coast');
+ const wet=[...transects.wet];
+ for(const {left,right,zl,zr,back} of aprons){
+  for(let x=left+.1;x<right;x+=2){
+   const z=zl+(zr-zl)*(x-left)/(right-left);
+   wet.push([x,z+Math.sign(z-back)*.02]);
+  }
+ }
  let area=0;
  for(const mesh of [near,...near.children as T.Mesh[],far]){
   if(!mesh.visible)continue;
   mesh.updateWorldMatrix(true,false);
   const g=mesh.geometry,p=g.attributes.position,idx=g.index,m=mesh.matrixWorld.elements;
   const {start,count}=g.drawRange,end=Math.min(start+count,idx?.count??p.count);
-  const x=(i:number)=>m[12]-cx+m[0]*p.getX(idx?idx.getX(i):i);
-  const z=(i:number)=>m[14]-cz+m[10]*p.getZ(idx?idx.getX(i):i);
+  const x=(i:number)=>m[12]+m[0]*p.getX(idx?idx.getX(i):i);
+  const z=(i:number)=>m[14]+m[10]*p.getZ(idx?idx.getX(i):i);
   for(let i=start;i<end;i+=3){
    const a=x(i),b=x(i+1),c=x(i+2),d=z(i),e=z(i+1),f=z(i+2);
-   assert(Math.max(a,b,c)<-50||Math.min(a,b,c)>50||Math.max(d,e,f)<-50||Math.min(d,e,f)>50,
+   const left=Math.min(a,b,c),right=Math.max(a,b,c),low=Math.min(d,e,f),high=Math.max(d,e,f);
+   assert(right<cx-50||left>cx+50||high<cz-50||low>cz+50,
     mesh.name+' triangle reaches the clock');
    const up=(e-d)*(c-a)-(b-a)*(f-d);
-   assert(up>0);area+=up/2;
+   if(!(up>0))assert.fail(mesh.name+' degenerate or inverted triangle at '+[a,d,b,e,c,f]);
+   area+=up/2;
+   // Skip only geometry entirely clear of both mapped approaches.
+   if((right<60||left>147||high<117||low>map.mainland[116][1])&&
+      (right<390||left>482||high<map.island[94][1]-.02||low>815))continue;
+   for(const apron of aprons)assert(!reachesLand(apron,a,d,b,e,c,f),mesh.name+' overlaps mapped shore');
+   for(let j=wet.length-1;j>=0;j--){
+    const [u,v]=wet[j];
+    if(u<left||u>right||v<low||v>high)continue;
+    if((e-d)*(u-a)-(b-a)*(v-d)>=-1e-8&&(f-e)*(u-b)-(c-b)*(v-e)>=-1e-8&&
+      (d-f)*(u-c)-(a-c)*(v-f)>=-1e-8)wet.splice(j,1);
+   }
   }
  }
- // No other hole: total area is the 18 km sheet less the outward-rounded
- // box. Allow float32 world-coordinate rounding on the outer triangles.
- const step=size/n*near.scale.x;
- const extent=(offset:number,pitch:number)=>(Math.ceil((offset+50.1)/pitch)-Math.floor((offset-50.1)/pitch))*pitch;
- const removed=extent(cx-near.position.x,step)*extent(cz-near.position.z,4*step);
+ assert.equal(wet.length,0,'water must reach within 2 cm of each shore, first gap '+wet[0]);
+ // Union of the three cuts. No other loss from the 18 km water sheet.
  assert(Math.abs(18000**2-area-removed)<1,'unexpected missing water '+(18000**2-area)+' vs '+removed);
 }
 
-for(const preview of [false,true])test((preview?'preview':'game')+' cuts all clock triangles, including reflected, distant and calm views',t=>{
+for(const preview of [false,true])test((preview?'preview':'game')+' cuts all clock triangles and both bridge landings in reflected, distant and calm views',t=>{
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),terrain=new ParkTerrain(map);
  const renderer={capabilities:{getMaxAnisotropy:()=>1},xr:{isPresenting:false},getRenderTarget:()=>({})} as unknown as T.WebGLRenderer;
  const polygon=()=>new T.PlaneGeometry(1,1);
@@ -203,7 +293,7 @@ for(const preview of [false,true])test((preview?'preview':'game')+' cuts all clo
  const index=near.geometry.index,strip=(near.children[0] as T.Mesh).geometry.index;
  for(const q of ['ultra','smooth','high']){
   water.setQuality(q);
-  for(const [x,z] of [[0,0],[468,844],[668,844],[268,844],[468,644],[468,1044],[668,1044],[716,598],[4000,4000]]){
+  for(const [x,z] of [a,b,[0,0],[468,844],[668,844],[268,844],[468,644],[468,1044],[668,1044],[716,598],[4000,4000]]){
    camera.position.set(x,3,z);water.update(1,camera);scene.updateMatrixWorld();
    near.onBeforeRender(renderer,scene,camera,near.geometry,near.material as T.Material,null!);
    verifyClock(near,far);
@@ -225,4 +315,18 @@ test('adaptive grid spacing keeps the clock dry without touching the live shorel
   refresh();verifyClock(near,far);
  }
  near.traverse(m=>{if(m instanceof T.Mesh)m.geometry.dispose();});far.geometry.dispose();
+});
+
+test('shoreline bends on or just beside grid vertices retain only upward water triangles',t=>{
+ const near=new T.Mesh(new T.PlaneGeometry(size,size,n,n).rotateX(-Math.PI/2)),far=new T.Mesh();
+ t.after(()=>{near.traverse(m=>{if(m instanceof T.Mesh)m.geometry.dispose();});far.geometry.dispose();});
+ const refresh=cutClockRiver(near,far,map)!;
+ for(const [x,z] of [map.mainland[123],map.island[94]])for(const s of [.64,.83571,1]){
+  const step=size/n*s;
+  for(const cells of [32,64,72])for(const delta of [0,1e-6,-1e-6]){
+   near.position.set(x-cells*step+delta,0,z-cells*step-delta);
+   near.scale.set(s,1,s);far.position.copy(near.position);
+   refresh();verifyClock(near,far);
+  }
+ }
 });
