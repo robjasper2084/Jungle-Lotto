@@ -5,6 +5,7 @@ import {NatureViewSelection} from './natureViewSelection.ts';
 import {uploadInstancePrefix} from './instanceUpload.ts';
 import {seasonLook} from './seasonModel.ts';
 import {yieldStartupTask} from './startupWork.ts';
+import {restoreJeffersonFloraModel,takeJeffersonFlora} from './jeffersonFloraPreload.ts';
 import type {EcologyPlant} from './jeffersonEcologyPlan.ts';
 
 type Kind='tree'|'shrub'|'flower';
@@ -77,11 +78,14 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
  const stats={total:plants.length,replacements:plants.filter(p=>p.replacement).length,species:Object.fromEntries(JEFFERSON_FLORA_SPECIES.map(s=>[s,plants.filter(p=>p.species===s).length])),
   selectedNear:0,selectedFar:0,visibleInstances:0,draws:0,triangles:0,maxDraws:12,selectionUpdates:0,month,
   modelTriangles:{} as Record<string,number>,evidence:'Deterministic authored species geometry. Counts describe this artistic planting plan, not surveyed plants.'};
+ const prepared=takeJeffersonFlora(scene);
  for(const species of JEFFERSON_FLORA_SPECIES)for(const detail of ['near','far','flight'] as const){
   const kind=JEFFERSON_FLORA_SPECS[species].kind,near=detail==='near',compact=detail==='flight';
   if(compact&&kind!=='tree')continue;
-  if(options.yieldStartup!==false)await yieldStartupTask();
-  const model=createJeffersonFloraModel(species,near?'near':'far',compact),count=plants.filter(p=>p.species===species).length;
+  const lod=near?'near':'far';
+  const plant=prepared?.find(p=>p.species===species&&p.detail===lod&&p.compact===compact);
+  if(!plant&&options.yieldStartup!==false)await yieldStartupTask();
+  const model=plant?restoreJeffersonFloraModel(plant):createJeffersonFloraModel(species,lod,compact),count=plants.filter(p=>p.species===species).length;
   const capacity=near?Math.min(count,JEFFERSON_FLORA_LIMITS.high[kind].near):count;
   const mesh=new T.InstancedMesh(model.geometry,model.material,Math.max(1,capacity));
   mesh.name='Jefferson '+species+' '+(near?'detail':compact?'flight canopy':'canopy');mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=true;
