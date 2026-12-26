@@ -5,7 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeHerd} from './deerHerd.mjs';
 
 import {FlightSolids} from './flightCollision.ts';
-import {perchPose} from './livingIslandPlan.ts';
+import {perchPose,livingPose} from './livingIslandPlan.ts';
 import {addLivingFauna} from './livingIsland.ts';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 
@@ -74,4 +74,25 @@ test('chase flushes a perched cardinal and publishes its moving coordinates with
  assert(flight.z>perch.z+3);
  fauna.update(2,2000,100);
  assert.equal(scene.userData.birdTargets.length,0);
+});
+
+test('independent ear pivots preserve the hoof palette and hold still when paused',()=>{
+ const scene=new T.Scene(),{group,pose}=makeHerd({T,mergeGeometries,scene,terrain:{height:()=>2}});
+ const deer=group.children.find(o=>o instanceof T.SkinnedMesh) as T.SkinnedMesh;
+ const bones=deer.skeleton.bones;
+ assert.deepEqual(bones.slice(11).map(b=>b.name),['earL','earR']);
+ const ears=()=>bones.slice(11).map(b=>b.rotation.x);
+ pose(0);const first=ears();pose(1.3);const second=ears();
+ assert.notDeepEqual(first,second);pose(1.3);assert.deepEqual(ears(),second);
+});
+
+test('cottontails and squirrels plant on the ground between bounds',()=>{
+ for(const species of ['cottontail','squirrel'] as const){
+  const site={x:0,z:0,phase:0,radius:2.4,species};
+  const hold=livingPose(site,species==='cottontail'?.55:.39);
+  const wait=livingPose(site,species==='cottontail'?.76:.51);
+  assert.equal(hold.up,0);assert.deepEqual(hold,wait);
+  assert(livingPose(site,.22).up>0);
+  assert(Math.hypot(hold.x-livingPose(site,0).x,hold.z-livingPose(site,0).z)>.2);
+ }
 });

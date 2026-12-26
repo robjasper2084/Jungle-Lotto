@@ -1,4 +1,38 @@
 {
+  "companionWildlife20261225": {
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "ae3e3a9a50b61f551478be34b05d7238ee8f93b4",
+    "targetedTests": {
+      "passed": 214,
+      "failed": 0,
+      "skipped": 0,
+      "shoreAndIntegration": 110,
+      "animals": 104
+    },
+    "typecheck": "passed",
+    "coatAtlasBytes": 369658,
+    "coatAtlasSHA256": "e399524716a41e8b10e27af4c6ede4467f5c80d5cc3c47312e722e24b21f6d5a",
+    "animatedDog": {
+      "maxToeSlideMm": 0.52,
+      "peakStanceClearanceMm": 14.77,
+      "rockRouteWorstPenetrationM": 0
+    },
+    "highLagoonPreview": {
+      "renderer": "Chromium SwiftShader",
+      "cachedScenery": true,
+      "staged": true,
+      "frames": 3,
+      "webglErrors": 0
+    },
+    "materialCheck": {
+      "nativePools": 20,
+      "webglErrors": 0
+    },
+    "nativeTiming": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
   "duckLanding20261225": {
     "model": "GPT-6 Codex",
     "issue": 469,

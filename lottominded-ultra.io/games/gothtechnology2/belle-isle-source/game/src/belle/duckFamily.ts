@@ -1,3 +1,4 @@
+import {nearbyCompanion} from './wildlifeAwareness.ts';
 import * as T from 'three';
 import type {WaterfowlContact} from './waterfowlContact.ts';
 import type {ParkTerrain} from './terrain.ts';
@@ -48,7 +49,7 @@ export function addDuckFamily(scene:T.Scene,terrain:ParkTerrain,make:(kind:Kind)
    bird.name=kind+' · '+name+' '+(i+1);group.add(bird);
    return {bird,r,lag,steps:Math.round(TAU*r/(chick?.096:.268))};
   });
-  return {group,members,x,z,phase};
+  return {group,members,x,z,phase,last:NaN,offset:0,avoid:0,halfSpan:members.at(-1)!.lag*.5};
  });
  return (time:number,x:number,z:number)=>{
   if(!Number.isFinite(time))return;
@@ -57,7 +58,30 @@ export function addDuckFamily(scene:T.Scene,terrain:ParkTerrain,make:(kind:Kind)
    b.group.visible=dx*dx+dz*dz<85*85;
    if(!b.group.visible)continue;
    // All follow the same eased clock so each chick keeps its place during pauses.
-   const t=time*.16+b.phase,pace=.5-.5*Math.cos(4*t),a=t-.25*Math.sin(4*t);
+   const t=time*.16+b.phase,base=t-.25*Math.sin(4*t),dog=nearbyCompanion(scene);
+   const dt=time-b.last;
+   if(!Number.isFinite(dt)||dt<0||dt>.5){b.offset=0;b.avoid=0;}
+   else if(dt>0){
+    // The whole line shares one offset. Hasten if approached from
+    // behind, or let the lead bird yield to a dog blocking the path.
+    // Stay on the same dry arc, with no change in sibling spacing.
+    const previous=t-dt*.16,before=previous-.25*Math.sin(4*previous);
+    const walk=base-before;
+    let change=0;
+    if(dog&&Math.abs(dog.y-b.group.position.y)<1.1){
+     const x=dog.x-b.x,z=dog.z-b.z,r=Math.hypot(x,z);
+     if(r>.15&&r<2.45){
+      const bearing=before+b.offset-b.halfSpan-Math.atan2(x,z);
+      const delta=Math.atan2(Math.sin(bearing),Math.cos(bearing));
+      const clearance=Math.abs(delta)-b.halfSpan;
+      const danger=1-T.MathUtils.smoothstep(Math.hypot(r-1.1,Math.max(0,clearance)*Math.sqrt(1.1*r)),.91,1.32);
+      change=delta>=0?dt*.66*danger:-danger*(walk+dt*.48*(1-T.MathUtils.smoothstep(clearance,.23,.79)));
+     }
+    }
+    b.offset+=change;b.avoid=change/dt;
+   }
+   b.last=time;
+   const a=base+b.offset,pace=Math.min(1,Math.abs(.5-.5*Math.cos(4*t)+b.avoid/.32));
    for(const {bird,r,lag,steps} of b.members){
     const heading=a-lag,stride=(heading*steps/TAU+.25)%1;
     const cycle=stride<0?stride+1:stride,lift=Math.sin(TAU*cycle);

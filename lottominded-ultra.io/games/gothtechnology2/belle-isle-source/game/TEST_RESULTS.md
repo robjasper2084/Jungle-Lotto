@@ -1,5 +1,16 @@
 # Belle Isle test evidence
 
+## Companion and wildlife · #469 · December 25, 2026
+
+GPT-6 Codex worked from `ae3e3a9a50b61f551478be34b05d7238ee8f93b4` on the development branch.
+
+- A shared 1024-square coat texture adds local hair contrast over the original colours. The source was a Higgsfield coat study. Its four regions cover fawn, dark muzzle, deer and small mammals. An eight-second Boerboel motion reference guided the neck response and recovery timing. The GLB and its authored locomotion clips remain in use.
+- Head tracking, sniffing, ear responses, braking and recovery run on both companion paths. Comparing the same phase of the idle clip isolates paw displacement from the clip’s own breathing. Moving the handler helper onto the dog fixed the controller fixture. New ear joints initially shifted the deer hoof indices. Appending them after the existing palette preserved hoof contact.
+- The first lagoon staging exposed ducklings crossing a stationary companion. Both bank families now yield or hurry together on their original clear route. Added checks cover pause, separation from a stopped dog, planted paws, bark priority, ear pivot order and small-mammal resting intervals.
+- Strict TypeScript on the integrated game entry passed. All 104 focused companion, wildlife and fish tests and 110 shoreline, photography, fishing and integration tests passed. The dog test measured 0.52 mm maximum accumulated toe slide. The mapped High rock route measured zero skin penetration at 20, 30, 60 and 120 Hz.
+- A WebGL check exercised 20 native fauna pools, both small mammals, perch, wing articulation and a wet chestnut dog. Three staged High views at Blue Heron Lagoon used createWorld, the actual terrain, the game’s dog and cached scenery in Chromium SwiftShader. No WebGL errors were observed. The separate eight-second gait preview used scripted speeds, the game rig and a small test clearing. The final eye placement and shared bark helper cleanup were followed by the material and automated checks.
+- No production package size, full native 90-second timing, High/Ultra equivalence, Metal or physical M1 iPad qualification. Keep the release pending.
+
 ## Reflections, foot contact and landing · #469 · December 25, 2026
 
 GPT-6 Codex worked from `f3bf8aec6600268f1e848317f546dedfd6e3b3ce` on the development branch.

@@ -342,3 +342,28 @@ test('all close slots can land at once without overflowing the shared buffer',()
  for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
  g.dispose();(mesh.material as MeshBasicMaterial).dispose();
 });
+
+import {trackCompanion} from './wildlifeAwareness.ts';
+test('a nearby companion gives the bank family a reason to move together, then leaves the path clear',()=>{
+ const scene=new Scene(),terrain=new ParkTerrain(map),material=waterfowlMaterial();
+ const update=addDuckFamily(scene,terrain,k=>duckForm(k,true),material);
+ const family=scene.children[0],at=family.position,dog=new Mesh();
+ trackCompanion(dog);scene.add(dog);
+ update(0,at.x,at.z);
+ const last=family.children.at(-1)!;
+ dog.position.copy(at).add(last.position);
+ const initial=last.position.clone();
+ for(let i=1;i<=90;i++){
+  const previous=last.position.clone();update(i/60,at.x,at.z);
+  assert(previous.distanceTo(last.position)<.021);
+  assert(Math.abs(last.position.length()-initial.length())<1e-6);
+ }
+ assert(initial.distanceTo(last.position)>.8);
+ const paused=last.position.clone();update(1.5,at.x,at.z);
+ assert(last.position.equals(paused));
+ dog.visible=false;
+ update(1.51,at.x,at.z);assert(last.position.distanceTo(paused)<.004);
+ scene.remove(dog);
+ for(const bird of family.children)(bird as Mesh).geometry.dispose();
+ dog.geometry.dispose();material.dispose();
+});
