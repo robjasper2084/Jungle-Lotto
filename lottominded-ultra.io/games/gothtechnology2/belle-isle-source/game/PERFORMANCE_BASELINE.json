@@ -3411,5 +3411,29 @@
     "nativeMetalP95Ms": null,
     "physicalM1iPadVerified": false,
     "releaseQualified": false
+  },
+  "rideClockAfterTitleFence20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "source": "6d6522327d7318714f9e8049fc85b6742f88075e",
+    "scope": "Local fixture verification, unchanged production code",
+    "rideClockTests": 24,
+    "failedBefore": 10,
+    "failedAfter": 0,
+    "additionalSuitesPassed": [
+      257,
+      76
+    ],
+    "uninterruptedStallTestMs": 300,
+    "hostedPhoneGalleryPassed": true,
+    "hostedTrialsPassed": [
+      "desktop-reduced",
+      "phone"
+    ],
+    "desktopPolishHttpStatus": 503,
+    "verifiedUltraBuildArtifact": 17907482550,
+    "runtimeChanged": false,
+    "graphicsSettingsChanged": false,
+    "releaseQualified": false
   }
 }
