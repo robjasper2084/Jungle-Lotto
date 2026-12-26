@@ -90,26 +90,49 @@ export class StaticPaletteBatch {
   this.active=true;this.root.visible=true;
   for(const group of this.groups){
    let casters=0,eligible=0;
-   group.sources.forEach((source,i)=>{
+   // Adjacent pieces often share a building. Reuse only its ancestor walk,
+   // never the piece's own flags or a result from a previous group or view.
+   let lastParent:T.Object3D|null=null,ancestorsVisible=false;
+   const {sources}=group;
+   for(let i=0;i<sources.length;i++){
+    const source=sources[i];
     group.visible[i]=source.visible;
-    let parent:T.Object3D=source;while(parent.visible&&parent.parent)parent=parent.parent;
     // Detached staged models must disappear from their sibling batch as well.
-    let shown=parent.visible&&(!attached||parent===viewRoot);
+    let shown=source.visible;
+    if(shown){
+     const parent=source.parent;
+     if(!parent)shown=!attached||source===viewRoot;
+     else{
+      if(parent!==lastParent){
+       lastParent=parent;
+       let top=parent;
+       while(top.visible&&top.parent)top=top.parent;
+       ancestorsVisible=top.visible&&(!attached||top===viewRoot);
+      }
+      shown=ancestorsVisible;
+     }
+    }
     if(worldShadows!==undefined&&(source.geometry!==group.geometries[i]||source.material!==group.materials[i]))shown=false;
     group.eligible[i]=shown;
     if(shown){eligible++;if(source.castShadow)casters++;}
-   });
+   }
    if(worldShadows!==undefined)group.mesh.castShadow=worldShadows&&casters>eligible-casters;
    const useBatch=worldShadows===undefined||(worldShadows?Math.max(casters,eligible-casters):eligible)>=2;
    group.mesh.visible=useBatch;
-   group.sources.forEach((source,i)=>{
+   for(let i=0;i<sources.length;i++){
+    const source=sources[i];
     const shown=useBatch&&group.eligible[i]&&(!worldShadows||source.castShadow===group.mesh.castShadow);
     group.mesh.setVisibleAt(group.ids[i],shown);
     if(shown)source.visible=false;
-   });
+   }
   }
  }
- endView(){if(!this.active)return;for(const group of this.groups)group.visible.forEach((visible,i)=>group.sources[i].visible=visible);this.root.visible=false;this.active=false;}
+ endView(){
+  if(!this.active)return;
+  for(const {visible,sources} of this.groups)
+   for(let i=0;i<visible.length;i++)sources[i].visible=visible[i];
+  this.root.visible=false;this.active=false;
+ }
  dispose(){this.endView();this.root.removeFromParent();for(const group of this.groups)group.mesh.dispose();for(const m of this.ownedMaterials)m.dispose();}
 }
 const identity=new T.Matrix4();
