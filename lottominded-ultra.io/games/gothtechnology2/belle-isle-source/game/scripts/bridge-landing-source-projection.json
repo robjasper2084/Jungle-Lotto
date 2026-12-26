@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+  "integratedRevision": "09b9377414ba02f5c5b4068a8f9b837797f53b06",
+  "inputs": {
+    "src/belle/flightCollision.ts": {
+      "integratedBlob": "dd706e6a1773a446b664c86f0c490856fb553c03",
+      "previousBlob": "8b73c99b0b98a0af646eabe5141ff0fcca2799b3",
+      "edits": [
+        {
+          "offset": 43,
+          "length": 82,
+          "currentText": "import {PIER_HALF_WIDTH,WING_DEPTH,WING_END,wingRise} from './macArthurGrade.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2579,
+          "length": 590,
+          "currentText": "\n const width=Math.abs(b.side),spanIn=Math.min(b.s,b.length-b.s);\n if(spanIn < -radius-1e-7||width>WING_END+radius)return false;\n // A sloping masonry wing closes the strip between the narrower end pier\n // and the upper path. Test its swept horizontal extent only at the ends.\n // The low trail on the span side and the higher bank stay traversable.\n if(spanIn<=WING_DEPTH+radius&&width>=PIER_HALF_WIDTH-radius&&p.y>=2&&p.y<=6){\n  const rise=wingRise(Math.max(PIER_HALF_WIDTH,width-radius));\n  if(rise>0&&p.y<=2+rise&&spanIn<=WING_DEPTH*Math.min(1,rise/.5)+radius)return true;\n }\n if(width",
+          "previousText": "if(b.s < -radius||b.s>b.length+radius||Math.abs(b.side)"
+        },
+        {
+          "offset": 3444,
+          "length": 15,
+          "currentText": "PIER_HALF_WIDTH",
+          "previousText": "12.2"
+        },
+        {
+          "offset": 4082,
+          "length": 221,
+          "currentText": ",reach=max*Math.sqrt(d.x*d.x+d.z*d.z);\n const spanIn=Math.min(a.s,a.length-a.s),padding=radius+reach+1e-7;\n const halfWidth=spanIn<=WING_DEPTH+padding?WING_END:13;\n if(Math.abs(a.side)>halfWidth+padding||spanIn < -padding",
+          "previousText": ";if(Math.abs(a.side)>13+radius+max||a.s < -max-radius||a.s>a.length+max+radius"
+        },
+        {
+          "offset": 4573,
+          "length": 0,
+          "currentText": "",
+          "previousText": "  const reach=max*Math.hypot(d.x,d.z);\n"
+        }
+      ]
+    },
+    "src/belle/terrain.ts": {
+      "integratedBlob": "cf165c78256b1d9003f9b747a3b4c73cc32c52cb",
+      "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
+      "edits": [
+        {
+          "offset": 133,
+          "length": 68,
+          "currentText": "import {approachRise,WING_END,wingRise} from './macArthurGrade.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 15935,
+          "length": 615,
+          "currentText": "\n  // A query on the visible retaining edge must not flicker between the\n  // upper bank and the lower path due to projection round-off. Preserve\n  // the underpass when a low reference height is supplied.\n  if(Math.abs(b.side)<WING_END&&(Math.abs(s)<1e-7||Math.abs(s-this.map.bridge.length)<1e-7)){\n   const rise=wingRise(b.side);\n   return 2+(referenceY!==undefined&&referenceY<2+rise*.5?0:rise)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  ",
+          "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}"
+        }
+      ]
+    }
+  }
+}

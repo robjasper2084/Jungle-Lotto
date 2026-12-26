@@ -1,4 +1,4 @@
-import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedLandingSource,landingProjectionInputs,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -510,6 +510,28 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('both MacArthur landing inputs recover exact parents for historical replay and reject mutations',async()=>{
+ const parents={
+  'src/belle/flightCollision.ts':'8b73c99b0b98a0af646eabe5141ff0fcca2799b3',
+  'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
+ };
+ assert.deepEqual(Object.keys(landingProjectionInputs).sort(),Object.keys(parents).sort());
+ for(const [file,parent] of Object.entries(parents)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw),pin=landingProjectionInputs[file];
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+  const prior=reviewedLandingSource(file,raw);
+  assert.equal(collisionSourceBlob(prior),parent);
+  assert.deepEqual(reviewedLandingSource(file,prior),prior);
+  assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,prior));
+  assert.deepEqual(raw,saved);
+  for(const offset of [0,...pin.edits.map(e=>e.offset),raw.length-1]){
+   const changed=Buffer.from(raw);changed[offset]^=1;
+   assert.deepEqual(reviewedLandingSource(file,changed),changed);
+   assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed wildlife source/);
+  }
+ }
+});
+
 test('the Safari release restores five exact parent files and rejects every changed edit',async()=>{
  const parents={
   'src/belle/flightCollision.ts':'6fbfbe5d86d92702f633183eb22c0dab09e63498',
@@ -520,7 +542,7 @@ test('the Safari release restores five exact parent files and rejects every chan
  };
  assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){
-  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const pin=safariProjectionInputs[file],raw=reviewedLandingSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const original=reviewedSafariSource(file,raw);
   assert.equal(collisionSourceBlob(original),parent,file);

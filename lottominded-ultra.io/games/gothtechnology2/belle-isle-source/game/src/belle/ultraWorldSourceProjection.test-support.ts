@@ -4,14 +4,20 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/ultra-world-source-projection.json' with {type:'json'};
+import landing from '../../scripts/bridge-landing-source-projection.json' with {type:'json'};
 import safari from '../../scripts/safari-source-projection-20261220.json' with {type:'json'};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 type Projection=Pick<typeof fixture,'integratedBlob'|'previousBlob'|'edits'>;
 export const safariProjectionInputs:Readonly<Partial<Record<string,Projection>>>=safari.inputs;
 export const ultraWorldProjectionInput=fixture;
 
+// Exact parent inputs for archived collision replays only. Native tests use the live grade.
+export const landingProjectionInputs:Readonly<Partial<Record<string,Projection>>>=landing.inputs;
+export function reviewedLandingSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,landingProjectionInputs[file]);
+}
 export function reviewedSafariSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,safariProjectionInputs[file]);
+ return reverseExact(file,reviewedLandingSource(file,bytes),safariProjectionInputs[file]);
 }
 export function reviewedUltraWorldSource(file:string,bytes:Buffer):Buffer{
  const previous=reviewedSafariSource(file,bytes);
