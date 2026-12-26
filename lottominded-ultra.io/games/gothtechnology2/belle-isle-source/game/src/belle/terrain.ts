@@ -132,11 +132,23 @@ export class ParkTerrain implements TerrainSampler{
  readonly decks:{points:Point[];width:number}[]=[];
  map:ParkMap;
  readonly monuments:MonumentSolid[];
- /** Narrow the original road and obstacle lists once per swept vehicle footprint. */
- footprintClearance(x:number,z:number,radius:number){
+ private localCandidates(x:number,z:number,radius:number){
   const minX=x-radius,maxX=x+radius,minZ=z-radius,maxZ=z+radius;
   const overlaps=(b:Bounds)=>b.minX<=maxX&&b.maxX>=minX&&b.minZ<=maxZ&&b.maxZ>=minZ;
   const boxes=this.boxes.filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));
+  return {minX,maxX,minZ,maxZ,boxes,decks};
+ }
+ private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;
+ /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous
+  * advance. Never persist them across frames where authored boxes can change. */
+ beginRideFrame(x:number,z:number){
+  const previous=this.rideWindow;
+  this.rideWindow=this.localCandidates(x,z,24);
+  return ()=>{this.rideWindow=previous;};
+ }
+ /** Narrow the original road and obstacle lists once per swept vehicle footprint. */
+ footprintClearance(x:number,z:number,radius:number){
+  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius);
   const clear=(px:number,pz:number,y:number,margin:number)=>this.land(px,pz,y,decks)&&!this.obstructed(px,pz,margin,boxes);
   const raycast=(origin:ObstacleVector,direction:ObstacleVector,max:number,half=.4)=>{
    const endX=origin.x+direction.x*max,endZ=origin.z+direction.z*max;
@@ -170,7 +182,10 @@ export class ParkTerrain implements TerrainSampler{
   if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;
   if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;
   return beachHeight(this.beaches,x,z)+clockRise;}
- land(x:number,z:number,referenceY?:number,decks=this.deckSegments){if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;if(clubPierDeck(x,z)||clubQuay(x,z))return true;if(pierDeck(x,z))return true;if(yachtDeck(x,z))return true;const under=this.bridge(x,z).active&&referenceY!==undefined&&referenceY<4;if((this.bridge(x,z).active&&!under)||this.contains(x,z,this.map.mainland))return true;if(this.connectedMainland&&x<0&&districts.land.some(([outer,...holes])=>this.contains(x,z,outer)&&!holes.some(h=>this.contains(x,z,h))))return true;if(!under&&decks.some(s=>inBounds(s.bounds,x,z)&&segment(x,z,s.a,s.b).d<=s.radius))return true;return (this.contains(x,z,this.map.island)||(this.map.outerIslets||[]).some(i=>this.contains(x,z,i.points)))&&!this.map.water.some(w=>this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)));}
+ land(x:number,z:number,referenceY?:number,decks=this.deckSegments){
+  const local=this.rideWindow;
+  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;
+  if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;if(clubPierDeck(x,z)||clubQuay(x,z))return true;if(pierDeck(x,z))return true;if(yachtDeck(x,z))return true;const under=this.bridge(x,z).active&&referenceY!==undefined&&referenceY<4;if((this.bridge(x,z).active&&!under)||this.contains(x,z,this.map.mainland))return true;if(this.connectedMainland&&x<0&&districts.land.some(([outer,...holes])=>this.contains(x,z,outer)&&!holes.some(h=>this.contains(x,z,h))))return true;if(!under&&decks.some(s=>inBounds(s.bounds,x,z)&&segment(x,z,s.a,s.b).d<=s.radius))return true;return (this.contains(x,z,this.map.island)||(this.map.outerIslets||[]).some(i=>this.contains(x,z,i.points)))&&!this.map.water.some(w=>this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)));}
  sampleGround(x:number,z:number,out:GroundSample,referenceY?:number){out.height=this.height(x,z,referenceY);const step=.3,dx=(this.height(x+step,z,referenceY)-this.height(x-step,z,referenceY))/(step*2),dz=(this.height(x,z+step,referenceY)-this.height(x,z-step,referenceY))/(step*2),n=Math.hypot(dx,1,dz);out.normal.x=-dx/n;out.normal.y=1/n;out.normal.z=-dz/n;out.surface='pavement';out.offCourse=!this.land(x,z,referenceY);if(this.connectedMainland&&!out.offCourse)this.pedestrianSupport?.sample(x,z,out.height,out);return out;}
  raycast(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number){if(Math.abs(d.y)<.00001)return null;let t=(this.height(o.x,o.z,o.y)-o.y)/d.y;for(let i=0;i<5;i++)t=(this.height(o.x+d.x*t,o.z+d.z*t,o.y)-o.y)/d.y;return t>=0&&t<=max?t:null;}
  raycastObstacle(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4){return this.obstacleRay(o,d,max,half,false);}
@@ -188,6 +203,9 @@ export class ParkTerrain implements TerrainSampler{
   const roundoff=8*Number.EPSILON*Math.max(1,Math.abs(o.x),Math.abs(o.z),Math.abs(endX),Math.abs(endZ),Math.abs(half));
   const bounded=max>=0&&half>=0&&Number.isFinite(max)&&Number.isFinite(roundoff);
   const minX=Math.min(o.x,endX)-roundoff,maxX=Math.max(o.x,endX)+roundoff,minZ=Math.min(o.z,endZ)-roundoff,maxZ=Math.max(o.z,endZ)+roundoff;
+  const local=this.rideWindow,pad=half+2*roundoff;
+  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&
+     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;
   let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonRails,o,d,max,half)??max+1);for(const b of boxes){if(bounded&&(maxX<b.minX-half||minX>b.maxX+half||maxZ<b.minZ-half||minZ>b.maxZ+half))continue;const base=b.base??2;if(Math.min(o.y,o.y+d.y*max)>base+b.height+.2||Math.max(o.y,o.y+d.y*max)<base)continue;let t0=0,t1=max;for(const [p,v,lo,hi]of [[o.x,d.x,b.minX-half,b.maxX+half],[o.z,d.z,b.minZ-half,b.maxZ+half],[o.y,d.y,base,base+b.height]]){if(Math.abs(v)<1e-7){if(p<lo||p>hi){t0=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));}}if(t0<=t1&&t0<hit){if(!b.points)hit=t0;else{const end=Math.min(t1,max),steps=Math.max(1,Math.ceil((end-t0)/.15));for(let i=0;i<=steps;i++){const t=t0+(end-t0)*i/steps,x=o.x+d.x*t,z=o.z+d.z*t;if(inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=half)){hit=t;break;}}}}}
 
  for(const m of this.monuments){const t=rayMonument(o,d,max,m,half);if(t!==null&&t<hit)hit=t;}
