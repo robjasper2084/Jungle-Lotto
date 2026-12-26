@@ -1,5 +1,44 @@
 # Belle Isle test evidence
 
+## Jefferson Avenue and MacArthur Bridge on M1 iPad · 072daf0e
+
+**Performance targets remain open.** Gameplay began after 61.64 s. Three back-to-back Ultra rides averaged 16.99 FPS. The targets are under 60 s and at least 30 FPS on each ride.
+
+| Ride | Active s | Distance m | FPS | p95 ms | p99 ms | Jefferson ms | Bridge ms | Route max ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 90.189 | 1243 | 17.80 | 74 | 84 | 104 | ≤100 | 110 |
+| 2 | 90.215 | 1243 | 17.00 | 81 | 89 | ≤100 | ≤100 | 110 |
+| 3 | 90.192 | 1243 | 16.18 | 84 | 90 | ≤100 | ≤100 | 109 |
+
+Each set used one launch and two in-game restarts in the same tab with no added cooldown. Every ride reached Shelter #1 in clear weather. No reloads, graphics losses, hidden samples or frames over 250 ms. The profiler identifies individual locations only for frames over 100 ms, so ≤ values show upper bounds. The span excludes both landings.
+
+| Source | Playable s | Mean FPS | Slow frames >100 ms | Route max ms | Mean draws | Mean triangles | CPU ms | Submit ms | Frame ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 26c83b75 | 64.98 | 17.73 | 11 | 137 | 379.0 | 1334487 | 37.24 | 22.42 | 56.42 |
+| c95059a8 | 64.03 | 17.87 | 3 | 115 | 378.6 | 1332597 | 36.91 | 22.65 | 55.96 |
+| 0a24f5e6 | 63.86 | 17.64 | 9 | 123 | 379.5 | 1333637 | 37.63 | 24.04 | 56.72 |
+| 072daf0e | 61.64 | 16.99 | 8 | 110 | 379.9 | 1335907 | 39.60 | 24.90 | 58.94 |
+
+The first candidate (c95059a8) had 3 frames above 100 ms. The second (0a24f5e6) saved only 0.17 s at startup and slowed by 4.9% from ride one to ride three with 9 frames above 100 ms. The extra experiment with rider fitting, resource loading and deck queries was reverted.
+
+The final confirmation (072daf0e) keeps the first candidate’s runtime code, updates its bridge test and includes both original optional Cadillac driver models in the local bundle. The first candidate was built in a sparse checkout without these local models, and the second included one. The selected package was verified by SHA-256 before timing. All three new series are recorded in PERFORMANCE_BASELINE.json. The table at the top uses the final confirmation.
+
+The approach maximum changed from 137 to 104 ms. The previous bridge maximum was 105 ms. The final span maximum was ≤100 ms. Mean FPS changed by -4.1% from the previous build. The change in FPS from the first ride to the last was -9.1%. These are individual trials and small differences can reflect run-to-run variation.
+
+An instrumented run found two expensive world updates on the approach and crossing, with 116 and 82 ms of world work. Each coincided with roughly 2,260 extra obstacle rays during a parked Cadillac lid sweep. Autonomous traffic now checks two angular samples per update and waits for clearance before moving the lid. This can add seven updates to the parked vehicle’s response. Player controls stay synchronous.
+
+During the confirmation series the CPU time spent submitting rendering averaged 22.13 / 25.68 / 26.88 ms per frame across the three rides, compared with 3.37 / 3.58 / 3.97 ms for simulation. The last two numbers in each series come from in-game restarts. The available counters do not isolate GPU execution time.
+
+The terrain probes share one local window for synchronous physics steps. Distant obstacles and out-of-range garden and canal road segments are excluded before exact checks. The loading sequence starts the Detroit approach and vehicle assets earlier. This pass leaves the existing shoreline, bridge grades, collision surfaces, assets and graphics settings in place.
+
+Physical M1 iPad (iPad13,4), Safari on iPadOS 27.0.1. Production-mode build served privately with SHA-256 verification. The timed builds use the existing 90-second profiler without the diagnostic trace. Ultra active at 1791 × 1110, 1.5 pixel ratio, adaptive scale 1, 4× MSAA, 16× filtering, shadows, reflections, 60 FPS cap and all three 4K architectural maps resident.
+
+CPU time includes render submission. Direct GPU time and exact 1% lows are unavailable. At 30 FPS each frame has 33.33 ms. The current measured CPU phases together average 39.60 ms. No new side-by-side High and Ultra capture was made for this pass.
+
+Type checks passed. The local suite passed 836 tests with two optional Linux CPU tests skipped. Comparisons against 13b9eeda matched 50,000 ground and land samples, 12,500 obstacle casts, 320 canal plants and all 421 meshes across seven reference gardens, including transforms, vertex data, instance rows and shadow flags.
+
+Tested game source `072daf0ecda7b28d1df6b97a569010310242df7c`. Draft #470 remains blocked on performance and required checks, including hosted Apple Metal. No production deployment.
+
 ## MacArthur Bridge and repeated Ultra rides · 26c83b75
 
 Physical M1 iPad Safari reached gameplay in **64.98 s** and averaged **17.73 FPS** across three consecutive 90-second rides. The previous run on `07cc23c1` took 67.07 s and averaged 15.97 FPS. Startup under 60 seconds and 30 FPS on each ride remain open.

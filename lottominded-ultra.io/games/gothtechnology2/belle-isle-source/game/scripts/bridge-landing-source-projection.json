@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previousRevision": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
-  "integratedRevision": "26c83b75bf0cb31a459ba72bb5b70d8529b49a9f",
+  "integratedRevision": "072daf0ecda7b28d1df6b97a569010310242df7c",
   "inputs": {
     "src/belle/flightCollision.ts": {
       "integratedBlob": "50273c23b1a45d10c6156c2f5bb00eef240c45e4",
@@ -40,7 +40,7 @@
       ]
     },
     "src/belle/terrain.ts": {
-      "integratedBlob": "cb3688ae2a853bdc6f632939a531977148d25791",
+      "integratedBlob": "804a9b78e2342cc9eb2ff9b8e6cfaf7737d85301",
       "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
       "edits": [
         {
@@ -63,39 +63,45 @@
         },
         {
           "offset": 12287,
-          "length": 746,
-          "currentText": "nearbyBoxes(x,z,radius).filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));\n  return {minX,maxX,minZ,maxZ,boxes,decks};\n }\n private rideWindow?:ReturnType<ParkTerrain['localCandidates']>;\n /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous\n  * advance. Never persist them across frames where authored boxes can change. */\n beginRideFrame(x:number,z:number){\n  const previous=this.rideWindow;\n  this.rideWindow=this.localCandidates(x,z,24);\n  return ()=>{this.rideWindow=previous;};\n }\n /** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance(x:number,z:number,radius:number){\n  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius",
+          "length": 1565,
+          "currentText": "nearbyBoxes(x,z,radius).filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));\n  return {minX,maxX,minZ,maxZ,boxes,decks};\n }\n private rideWindow?:(ReturnType<ParkTerrain['localCandidates']>&{\n  monuments:ParkTerrain['monuments'];rails:ParkTerrain['lagoonRails']\n });\n /** Reuse the same ordered candidates for all 120 Hz probes in one synchronous\n  * advance. Never persist them across frames where authored boxes can change. */\n beginRideFrame(x:number,z:number){\n  const previous=this.rideWindow;\n  const radius=24,window=this.localCandidates(x,z,radius);\n  // Only use these subsets for rays whose entire padded sweep fits. Allow\n  // for tangency roundoff and the extra diagonal reach of rotated rails.\n  const monuments=this.monuments.filter(m=>{\n   const slack=16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(m.x),Math.abs(m.z),m.radius,radius);\n   const reach=radius+m.radius+slack;\n   return !(m.radius>=0)||!(Math.abs(m.x-x)>reach||Math.abs(m.z-z)>reach);\n  });\n  const railReach=2*radius+1+16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),radius);\n  const rails=this.lagoonRails.filter(({bounds:b})=>!b||\n   !(b.minX>x+railReach||b.maxX<x-railReach||b.minZ>z+railReach||b.maxZ<z-railReach));\n  this.rideWindow={...window,monuments,rails};\n  return ()=>{this.rideWindow=previous;};\n }\n /** Narrow the original road and obstacle lists once per swept vehicle footprint. */\n footprintClearance(x:number,z:number,radius:number){\n  const {minX,maxX,minZ,maxZ,boxes,decks}=this.localCandidates(x,z,radius",
           "previousText": "boxes.filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds)"
         },
         {
-          "offset": 13970,
+          "offset": 14789,
           "length": 23,
           "currentText": "nearbyBoxes(x,z,margin)",
           "previousText": "boxes"
         },
         {
-          "offset": 16213,
+          "offset": 17032,
           "length": 65,
           "currentText": "this.contains(p[0],p[1],w.points)&&!w.holes.some(h=>this.contains",
           "previousText": "inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside"
         },
         {
-          "offset": 17248,
+          "offset": 18067,
           "length": 45,
           "currentText": "\n  this.mapBuildingCount=this.boxes.length;\n ",
           "previousText": ""
         },
         {
-          "offset": 18274,
-          "length": 962,
-          "currentText": "\n  // The two grassy shoulders wrap toward the river outside the piers.\n  // Inside the cheeks the existing low path stays flat. At the joint use\n  // the rider's level only for the short vertical end of the cheek.\n  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);\n  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){\n   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;\n   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  ",
-          "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){"
+          "offset": 19093,
+          "length": 1294,
+          "currentText": "\n  // The two grassy shoulders wrap toward the river outside the piers.\n  // Inside the cheeks the existing low path stays flat. At the joint use\n  // the rider's level only for the short vertical end of the cheek.\n  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);\n  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){\n   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;\n   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;\n  }\n  if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;\n  if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;\n  return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){\n  const local=this.rideWindow;\n  if(local&&decks===this.deckSegments&&inBounds(local,x,z))decks=local.decks;\n  if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;\n  const deck=this.bridge(x,z).active,under=deck&&referenceY!==undefined&&referenceY<4;\n  if(deck&&!under)return true;\n  if(clubPierDeck(x,z)||clubQuay(x,z)||pierDeck(x,z)||yachtDeck(x,z)||this.contains(x,z,this.map.mainland))return true;\n  ",
+          "previousText": "const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}\n land(x:number,z:number,referenceY?:number,decks=this.deckSegments){if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;if(clubPierDeck(x,z)||clubQuay(x,z))return true;if(pierDeck(x,z))return true;if(yachtDeck(x,z))return true;const under=this.bridge(x,z).active&&referenceY!==undefined&&referenceY<4;if((this.bridge(x,z).active&&!under)||this.contains(x,z,this.map.mainland))return true;"
         },
         {
-          "offset": 22613,
-          "length": 378,
-          "currentText": "  const local=this.rideWindow,pad=half+2*roundoff;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ)boxes=local.boxes;\n  else if(bounded&&boxes===this.boxes&&this.buildingIndex){\n   const reach=Math.max(Math.abs(endX-o.x),Math.abs(endZ-o.z))+pad;\n   boxes=this.nearbyBoxes(o.x,o.z,reach);\n  }\n",
-          "previousText": ""
+          "offset": 23407,
+          "length": 821,
+          "currentText": "const local=this.rideWindow,pad=half+2*roundoff;\n  let monuments=this.monuments,rails=this.lagoonRails;\n  if(local&&bounded&&boxes===this.boxes&&minX-pad>=local.minX&&maxX+pad<=local.maxX&&\n     minZ-pad>=local.minZ&&maxZ+pad<=local.maxZ){boxes=local.boxes;monuments=local.monuments;rails=local.rails;}\n  else if(bounded&&boxes===this.boxes&&this.buildingIndex){\n   const reach=Math.max(Math.abs(endX-o.x),Math.abs(endZ-o.z))+pad;\n   boxes=this.nearbyBoxes(o.x,o.z,reach);\n  }\n  let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(r",
+          "previousText": "let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonR"
+        },
+        {
+          "offset": 25084,
+          "length": 0,
+          "currentText": "",
+          "previousText": "this."
         }
       ]
     },
@@ -148,7 +154,7 @@
       ]
     },
     "src/belle/world.ts": {
-      "integratedBlob": "94ef1e7f7420e62ec99f3a0f02dae2e5ccd96d6e",
+      "integratedBlob": "9ba53b9dc0decdfe75232d6fa56a9833d54a9d52",
       "previousBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
       "edits": [
         {
@@ -302,31 +308,37 @@
           "previousText": "status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene"
         },
         {
-          "offset": 37662,
-          "length": 51,
-          "currentText": " if(tabletLand)updateDetroitArt.stageBridgeKits();\n",
+          "offset": 36639,
+          "length": 207,
+          "currentText": " // The first covered approach uses the two street packs as well as the\n // nested facade kits. Decode while building the garden, publish in prepareAt.\n if(tabletLand)updateDetroitArt.stageBridgeKits(true);\n",
           "previousText": ""
         },
         {
-          "offset": 38462,
+          "offset": 37869,
+          "length": 1,
+          "currentText": "\n",
+          "previousText": ""
+        },
+        {
+          "offset": 38619,
           "length": 307,
           "currentText": " // Hold the full shoreline atlas out of peak shader preparation. Upload\n // after the covered stations finish, before the first interactive frame.\n const prepareShoreMaps=async()=>{\n  const maps=nativeFish?.shoreMaps;\n  if(tabletLand&&maps)await gpuPreparation.run(()=>warmTextureList(renderer,maps));\n };\n",
           "previousText": ""
         },
         {
-          "offset": 38980,
+          "offset": 39137,
           "length": 181,
           "currentText": " // Avoid reserving two full-size MSAA surfaces during iPad startup.\n // The first quality callback supplies the final DPR and viewport together.\n let needsInitialSize=appleTablet;\n",
           "previousText": ""
         },
         {
-          "offset": 40057,
+          "offset": 40214,
           "length": 158,
           "currentText": "{\n  if(needsInitialSize){\n   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);\n   needsInitialSize=false;\n  }else renderer.setPixelRatio(ratio);\n }",
           "previousText": "renderer.setPixelRatio(ratio)"
         },
         {
-          "offset": 41573,
+          "offset": 41730,
           "length": 17,
           "currentText": "prepareShoreMaps,",
           "previousText": ""
@@ -334,7 +346,7 @@
       ]
     },
     "src/belle/sunsetGarden.ts": {
-      "integratedBlob": "8c12028bff94a072e01168de407de01348b53a1a",
+      "integratedBlob": "390d4791cc137c26d3015034e7db05fcbeb43e74",
       "previousBlob": "737dd58434e0671341aae7ccdab9d852fea011ad",
       "edits": [
         {
@@ -356,79 +368,85 @@
           "previousText": ""
         },
         {
-          "offset": 2989,
-          "length": 157,
-          "currentText": "=mapleSites(rand,inside,clear,options?.trees??95);\n const prepared=options?undefined:takeCanopies(scene,terrain,sites,seed);\n const leafGeo=mapleLeafGeometry",
-          "previousText": ":{x:number;z:number;h:number;r:number}[]=[];\n for(let i=0;i<6000&&sites.length<(options?.trees??95);i++){\n  const x=-170+rand()*490,z=1220+rand()*450;\n  if(!inside(x,z)||!clear(x,z,3.5)||sites.some(p=>Math.hypot(x-p.x,z-p.z)<11))continue;\n  if(x<-130&&Math.abs(z-1491)<65)continue;\n  sites.push({x,z,h:11+rand()*7,r:5.2+rand()*2.5});\n }\n const leafShape=new T.Shape();mapleOutline.forEach(([x,y],i)=>i?leafShape.lineTo(x,y):leafShape.moveTo(x,y));leafShape.closePath();const leafGeo=new T.ShapeGeometry(leafShape);leafGeo.rotateX(-Math.PI/2);const pos=leafGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,Math.abs(pos.getX(i))*.13);leafGeo.computeVertexNormals"
+          "offset": 2752,
+          "length": 616,
+          "currentText": "// A fitting is considered only if its centerline sample is in the garden.\n // Keep original segment order and distances for all candidate samples.\n const roads:{a:typeof map.roads[number]['points'][number];b:typeof map.roads[number]['points'][number];width:number}[]=[];\n const reach=center.radius+1e-6;\n for(const road of map.roads)for(let i=1;i<road.points.length;i++){\n  const a=road.points[i-1],b=road.points[i];\n  if(Math.max(a[0],b[0])<center.x-reach||Math.min(a[0],b[0])>center.x+reach||\n     Math.max(a[1],b[1])<center.z-reach||Math.min(a[1],b[1])>center.z+reach)continue;\n  roads.push({a,b,width:road.width",
+          "previousText": "const roads=map.roads.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,width:r.width,foot:r.foot})));\n const clear=(x:number,z:number,pad=3)=>terrain.land(x,z)&&!terrain.obstructed(x,z,1.6)&&!occupied(x,z,null,pad);\n const sites:{x:number;z:number;h:number;r:number}[]=[];\n for(let i=0;i<6000&&sites.length<(options?.trees??95);i++){\n  const x=-170+rand()*490,z=1220+rand()*450;\n  if(!inside(x,z)||!clear(x,z,3.5)||sites.some(p=>Math.hypot(x-p.x,z-p.z)<11))continue;\n  if(x<-130&&Math.abs(z-1491)<65)continue;\n  sites.push({x,z,h:11+rand()*7,r:5.2+rand()*2.5"
         },
         {
-          "offset": 3307,
+          "offset": 3382,
+          "length": 276,
+          "currentText": "clear=(x:number,z:number,pad=3)=>terrain.land(x,z)&&!terrain.obstructed(x,z,1.6)&&!occupied(x,z,null,pad);\n const sites=mapleSites(rand,inside,clear,options?.trees??95);\n const prepared=options?undefined:takeCanopies(scene,terrain,sites,seed);\n const leafGeo=mapleLeafGeometry",
+          "previousText": "leafShape=new T.Shape();mapleOutline.forEach(([x,y],i)=>i?leafShape.lineTo(x,y):leafShape.moveTo(x,y));leafShape.closePath();const leafGeo=new T.ShapeGeometry(leafShape);leafGeo.rotateX(-Math.PI/2);const pos=leafGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,Math.abs(pos.getX(i))*.13);leafGeo.computeVertexNormals"
+        },
+        {
+          "offset": 3819,
           "length": 87,
           "currentText": "leaves=new T.Group();leaves.name='Reference full autumn maple canopies';root.add(leaves",
           "previousText": "perTree=2400,leaves=new T.Group();leaves.name='Reference full autumn maple canopies';root.add(leaves);\n const leafTileKey=(p:{x:number;z:number})=>Math.floor(p.x/32)+','+Math.floor(p.z/32"
         },
         {
-          "offset": 4327,
+          "offset": 4839,
           "length": 359,
           "currentText": "tile=prepared?.tiles.get(key);\n  const batch=new T.InstancedMesh(canopyDetail!.geometry,leafMat,tile?0:size);\n  if(tile){\n   batch.instanceMatrix=new T.InstancedBufferAttribute(tile.matrix,16);\n   batch.instanceColor=new T.InstancedBufferAttribute(tile.color,3);\n   batch.boundingSphere=new T.Sphere(new T.Vector3().fromArray(tile.sphere),tile.sphere[3]);\n  }",
           "previousText": "batch=new T.InstancedMesh(canopyDetail!.geometry,leafMat,size);"
         },
         {
-          "offset": 4832,
+          "offset": 5344,
           "length": 10,
           "currentText": "tile?size:",
           "previousText": ""
         },
         {
-          "offset": 5203,
+          "offset": 5715,
           "length": 62,
           "currentText": "mapleTones();let leafCount=0;\n let leafStart=performance.now()",
           "previousText": "[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441].map(hex=>new T.Color().setHex(hex));let leafCount=0"
         },
         {
-          "offset": 5319,
+          "offset": 5831,
           "length": 92,
           "currentText": "===0||performance.now()-leafStart>16){await yieldStartupTask();leafStart=performance.now();}",
           "previousText": "%4===0)await yieldStartupTask();"
         },
         {
-          "offset": 5530,
+          "offset": 6042,
           "length": 45,
           "currentText": "{base,tip,lobes}=mapleBranches(p,y,index,rand",
           "previousText": "base=new T.Vector3(p.x,y,p.z),tip=base.clone().add(new T.Vector3((rand()-.5)*.8,p.h*.85,(rand()-.5)*.8)"
         },
         {
-          "offset": 5687,
+          "offset": 6199,
           "length": 75,
           "currentText": "for(let j=0;j<9;j++)rod(base.clone().lerp(tip,.42+j*.035),lobes[j],.12,.025",
           "previousText": "const lobes:T.Vector3[]=[];\n  for(let j=0;j<9;j++){const a=j/9*Math.PI*2+index*.8,c=base.clone().add(new T.Vector3(Math.cos(a)*p.r*.54,p.h*.67+rand()*p.h*.24,Math.sin(a)*p.r*.54));lobes.push(c);rod(base.clone().lerp(tip,.42+j*.035),c,.12,.025);}\n  lobes.push(base.clone().add(new T.Vector3(0,p.h*.94,0))"
         },
         {
-          "offset": 6055,
+          "offset": 6567,
           "length": 131,
           "currentText": "if(prepared)seed=prepared.seeds[index];\n  else fillMapleLeaves(leafBatch,perTree,lobes,p.r,tones,index,rand);\n  leafCount+=perTree;",
           "previousText": "for(let j=0;j<perTree;j++){\n   const c=lobes[j%lobes.length],a=rand()*Math.PI*2,vy=rand()*2-1,s=Math.sqrt(1-vy*vy),r=Math.pow(rand(),.48)*p.r*.65;\n   dummy.position.set(c.x+Math.cos(a)*s*r,c.y+vy*r*.76,c.z+Math.sin(a)*s*r);dummy.rotation.set((rand()-.5)*1.5,rand()*Math.PI*2,(rand()-.5)*1.3);const size=1.0+rand()*1.2;dummy.scale.set(size,size,size);dummy.updateMatrix();leafBatch.setMatrixAt(leafBatch.count,dummy.matrix);\n   color.copy(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;\n  }"
         },
         {
-          "offset": 6191,
+          "offset": 6703,
           "length": 13,
           "currentText": "if(!prepared)",
           "previousText": ""
         },
         {
-          "offset": 8139,
+          "offset": 8651,
           "length": 1288,
           "currentText": " const fittings:{matrix:T.Matrix4;bench:boolean}[]=[];\n const placement=new T.Object3D();\n // The same local models serve every placement in this garden. The two\n // templates stay detached so no shader or visibility observer sees them.\n const lampTemplate=new T.Group(),benchTemplate=new T.Group();\n rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,lampTemplate);\n mesh(lampTemplate,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));\n mesh(lampTemplate,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));\n mesh(lampTemplate,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;\n for(const dx of[-.14,.14])for(const dz of[-.14,.14])\n  rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,lampTemplate);\n for(let k=0;k<5;k++){\n  mesh(benchTemplate,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));\n  mesh(benchTemplate,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));\n }\n for(const dx of[1.28,2.72]){\n  rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,benchTemplate);\n  rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,benchTemplate);\n }\n lampTemplate.updateMatrixWorld(true);benchTemplate.updateMatrixWorld(true);\n",
           "previousText": ""
         },
         {
-          "offset": 10132,
+          "offset": 10644,
           "length": 434,
           "currentText": "\n    const angle=Math.atan2(nx*sign,nz*sign);\n    placement.position.set(x,y,z);placement.rotation.y=angle;placement.updateMatrix();\n    const fitting={matrix:placement.matrix.clone(),bench:false};fittings.push(fitting);\n    if(decor.length%2===0&&clear(x+Math.cos(angle)*2,z-Math.sin(angle)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(angle)*2,z:z-Math.sin(angle)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});fitting.bench=true;",
           "previousText": "const group=new T.Group();group.position.set(x,y,z);group.rotation.y=Math.atan2(nx*sign,nz*sign);staticParts.add(group);\n    rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,group);mesh(group,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));mesh(group,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));mesh(group,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;\n    for(const dx of[-.14,.14])for(const dz of[-.14,.14])rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,group);\n    if(decor.length%2===0&&clear(x+Math.cos(group.rotation.y)*2,z-Math.sin(group.rotation.y)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(group.rotation.y)*2,z:z-Math.sin(group.rotation.y)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});for(let k=0;k<5;k++){mesh(group,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));mesh(group,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));}for(const dx of[1.28,2.72]){rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,group);rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,group);}"
         },
         {
-          "offset": 13132,
+          "offset": 13644,
           "length": 336,
           "currentText": " for(const [material,{geometry,ranges}] of mergeGardenFittings(lampTemplate,benchTemplate,fittings)){\n  const fitting=mesh(staticParts,geometry,material,new T.Vector3());\n  limitGroundDrawRange(fitting,ranges);\n }\n for(const template of [lampTemplate,benchTemplate])template.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose();});\n",
           "previousText": ""
