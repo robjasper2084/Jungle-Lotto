@@ -7,6 +7,26 @@ import {mapleDetail,mapleOutline,useDistantMaple} from './distantMaple.ts';
 import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {inSunsetGarden,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
+
+/** Fill a contiguous tile run directly. Keep the renderer’s XYZ Euler to
+ * quaternion conversion and matrix composition, with one float32 rounding
+ * per component. No scene node changes or callbacks for individual leaves. */
+export function fillMapleLeaves(batch:T.InstancedMesh,count:number,lobes:T.Vector3[],radius:number,tones:T.Color[],index:number,rand:()=>number){
+ const matrices=batch.instanceMatrix.array;
+ if(!batch.instanceColor)batch.setColorAt(0,tones[0]);
+ const colors=batch.instanceColor!.array;
+ const rotation=new T.Euler(),q=new T.Quaternion(),pose=new T.Matrix4(),position=new T.Vector3(),scale=new T.Vector3();
+ for(let j=0;j<count;j++){
+  const c=lobes[j%lobes.length],a=rand()*Math.PI*2,vy=rand()*2-1,s=Math.sqrt(1-vy*vy),r=Math.pow(rand(),.48)*radius*.65;
+  position.set(c.x+Math.cos(a)*s*r,c.y+vy*r*.76,c.z+Math.sin(a)*s*r);
+  rotation.set((rand()-.5)*1.5,rand()*Math.PI*2,(rand()-.5)*1.3);
+  q.setFromEuler(rotation,false);
+  scale.setScalar(1+rand()*1.2);
+  pose.compose(position,q,scale).toArray(matrices,batch.count*16);
+  const tone=tones[(index+Math.floor(rand()*2.3))%tones.length],tint=.82+rand()*.33,k=batch.count++*3;
+  colors[k]=tone.r*tint;colors[k+1]=tone.g*tint;colors[k+2]=tone.b*tint;
+ }
+}
 /** Original bounded scenery, kept clear of mapped roads, paths and buildings. */
 export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,options?:{name:string;x:number;z:number;radius:number;trees:number;seed:number;shore:boolean},occupied=roadIndex(map.roads,true)){
  const center=options??SUNSET_GARDEN,inside=(x:number,z:number)=>Math.hypot(x-center.x,z-center.z)<center.radius&&(!options||!inSunsetGarden(x,z));
@@ -61,8 +81,9 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   crownTiles.set(key,crown);root.add(crown);
  }
  const tones=[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441].map(hex=>new T.Color().setHex(hex));let leafCount=0;
+ let leafStart=performance.now();
  for(const [index,p] of sites.entries()){
-  if(index%4===0)await yieldStartupTask();
+  if(index===0||performance.now()-leafStart>16){await yieldStartupTask();leafStart=performance.now();}
   const leafBatch=leafTiles.get(leafTileKey(p))!,crown=crownTiles.get(tileKey(p))!;
   const y=terrain.height(p.x,p.z),base=new T.Vector3(p.x,y,p.z),tip=base.clone().add(new T.Vector3((rand()-.5)*.8,p.h*.85,(rand()-.5)*.8));rod(base,tip,.32,.10);
   terrain.flightSolids.add({x:p.x,z:p.z,bottom:y,top:y+p.h,radius:.35,kind:'tree'});
@@ -70,11 +91,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   for(let j=0;j<9;j++){const a=j/9*Math.PI*2+index*.8,c=base.clone().add(new T.Vector3(Math.cos(a)*p.r*.54,p.h*.67+rand()*p.h*.24,Math.sin(a)*p.r*.54));lobes.push(c);rod(base.clone().lerp(tip,.42+j*.035),c,.12,.025);}
   lobes.push(base.clone().add(new T.Vector3(0,p.h*.94,0)));
   for(const c of lobes){dummy.position.copy(c);dummy.rotation.set(rand(),rand()*6,rand());dummy.scale.set(p.r*.33,p.r*.29,p.r*.33);dummy.updateMatrix();crown.setMatrixAt(crown.count,dummy.matrix);crown.setColorAt(crown.count++,color.copy(tones[index%tones.length]).multiplyScalar(.50));}
-  for(let j=0;j<perTree;j++){
-   const c=lobes[j%lobes.length],a=rand()*Math.PI*2,vy=rand()*2-1,s=Math.sqrt(1-vy*vy),r=Math.pow(rand(),.48)*p.r*.65;
-   dummy.position.set(c.x+Math.cos(a)*s*r,c.y+vy*r*.76,c.z+Math.sin(a)*s*r);dummy.rotation.set((rand()-.5)*1.5,rand()*Math.PI*2,(rand()-.5)*1.3);const size=1.0+rand()*1.2;dummy.scale.set(size,size,size);dummy.updateMatrix();leafBatch.setMatrixAt(leafBatch.count,dummy.matrix);
-   color.copy(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;
-  }
+  fillMapleLeaves(leafBatch,perTree,lobes,p.r,tones,index,rand);leafCount+=perTree;
  }
  for(const batch of leafTiles.values())batch.computeBoundingSphere();
  for(const crown of crownTiles.values()){
