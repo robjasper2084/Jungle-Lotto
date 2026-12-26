@@ -4,6 +4,24 @@ import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,Sk
 import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
+test('a hidden Fleetwood warms the fitted suspension variant in both bridge light layouts',async()=>{
+ const scene=new Scene(),car=new Group(),body=new Group(),view=new PerspectiveCamera();
+ const panel=new Mesh(undefined,new MeshStandardMaterial({vertexColors:true}));
+ panel.name='PanelReveals';car.visible=false;body.add(panel,new Mesh());car.add(body);scene.add(car);
+ const draws=bridgeTrafficDraws(undefined,car);
+ assert.deepEqual(draws,[panel]);
+ const seen=[];
+ const renderer={getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),info:{programs:[]},compile(root,camera,world){
+  assert.equal(camera,view);assert.equal(world,scene);
+  root.traverse(o=>{if(o.isMesh)seen.push([o===panel,o.material.vertexColors,world.userData.layout]);});
+ }};
+ for(const layout of ['club','approach']){
+  scene.userData.layout=layout;await warmTrafficPrograms(renderer,draws,view,scene);
+ }
+ assert.deepEqual(seen,[[true,true,'club'],[true,true,'approach']]);
+ assert.equal(panel.parent,body);assert.equal(car.visible,false);
+});
+
 test('only the measured actor drawables compile in their live lighting scene',async()=>{
  const scene=new Scene(),jetson=new Group(),cadillac=new Group(),rider=new Group(),camera=new PerspectiveCamera();
  scene.add(jetson,cadillac,rider);
