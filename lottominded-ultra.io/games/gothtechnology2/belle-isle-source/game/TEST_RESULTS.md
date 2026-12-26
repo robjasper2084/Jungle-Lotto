@@ -1,5 +1,85 @@
 # Belle Isle test evidence
 
+## MacArthur midspan and M1 iPad Ultra, 2026-12-25
+
+**Release on hold.** The original midspan shader stall was addressed. Frame stability across the full route and M1 iPad performance have not passed.
+
+### What changed
+
+The earlier 483.5 ms interval at X289.76/Z523.37 followed 481.1 ms in render submission. In a separate instrumented RTX 3080 reproduction at `1184bfc7`, the first Fleetwood PanelReveals draw near X285.4 linked the vertex-color shader, took 261 ms and coincided with a 283.4 ms frame. The original trace only measured the phase, so the shader diagnosis comes from the reproduction. The D3D11 bridge warmup now includes that painted suspension mesh. In the corresponding instrumented run at `651a9c98`, the same first visible draw required no new link. The longest frame fell to 50.0 ms. These 48-second diagnostics are separate from the full rides.
+
+The game overlaps scenery requests, builds identical street buffers in a worker with a synchronous fallback, and shares collision candidates only within the checked radius in a single synchronous frame. It reuses cloud lattice values and garden geometry, and skips off-camera rows only when their full bounds are outside the current view. Regression checks cover material order, collision behavior and exact cloud bytes.
+
+After a WebKit GPU termination during testing, tablet Ultra now releases invalidated maple shadow copies. The normal full-resolution PCF pass still renders the new view. Once the complete lighting probe is built, the daylight sampler on supported tablets retains only the rows it can reach, saving 8 MiB of texture storage. Both HDR decoders preserved the same sampled texels and linear weights across 65,537 tested directions. Actual peak GPU memory savings were not measured.
+
+### Test conditions
+
+Game revision `20f74527828f21da7ba610e494849f39b3003fc3` used `assets/main-BeKzf8d5.js`, SHA-256 `c7710628244beb50da9f0ff04bc940336e38220ccd6cb4290a69d02bfce88a39`. The local production-mode build used the nine Pages flags, no scene inspection patches and a private HTTP digest helper. Both devices matched the same binary receipt. No public release was tested.
+
+PeakUltra rows are physical M1 iPad Safari (iPad13,4, iPadOS 27.0.1) on the private LAN under USB Web Inspector control. Startup includes navigation through playable control. The test skipped the opening film, selected EUC and measured the clear-weather ride using scripted forward input. The game profile counted eligible foreground frames including stalls. Each completed iPad run kept 1791 × 1110, 4× MSAA, 16× texture filtering, the existing Native setting (1.5 pixel ratio, adaptive scale 1, 75% per display axis due to the existing tablet cap), full shadows, reflections, all three resident 4K architecture textures and a 60 FPS cap. The test restored saved local settings after each attempt.
+
+The peakDesktop rows are Chrome on a Windows RTX 3080 with ANGLE D3D11, 1440 × 900, 4× MSAA, Ultra. Their startup column uses the desktop runner’s ride-start milestone. Desktop and tablet startup values are comparable within each platform only.
+
+### Full Ultra results
+
+| Run | Start s | Active s | Moving s | Metres | FPS | p95 ms | Max ms | Over 250 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| PeakUltra1 | 78.14 | 90.230 | 83.46 | 1243.02 | 16.08 | 85 | 166 | 0 |
+| PeakUltra2 | 74.52 | 90.222 | 78.64 | 1243.02 | 16.94 | 79 | 142 | 0 |
+| PeakUltra3 | 74.25 | 90.142 | 88.38 | 1243.02 | 15.32 | 99 | 152 | 0 |
+| peakDesktop1 | 59.71 | 90.618 | 77.50 | 1243.02 | 47.46 | 33.4 | 533.4 | 11 |
+| peakDesktop2 | 56.14 | 90.734 | 79.02 | 1243.02 | 45.11 | 50 | 633.3 | 11 |
+| peakDesktop3 | 54.06 | 90.001 | 67.60 | 1243.02 | 59.88 | 16.8 | 50.1 | 0 |
+
+Median iPad startup improved from 86.18 to 74.52 seconds. Median frame rate fell from 16.94 to 16.08 FPS. Median p95 changed from 80 to 85 ms. The goals of 30 FPS, startup under 60 seconds and p95 at or below 50 ms remain unmet.
+
+The three completed rides had 0 graphics losses, 0 startup recoveries and 0 frames longer than 250 ms. Safari stayed open on the private test page between attempts, with a 55-second idle interval between these rides. The idle interval is separate from measured startup. These runs cannot certify back-to-back startup stability.
+
+During this work the first revision (e03931ed) lost Safari's GPU process at 715,412 KB after one complete ride. On the tested revision the first preflight stopped before gameplay because the runner expected the prior revision. After correcting that check, a subsequent launch lost the GPU process at 689,187 KB and reloaded after the 20.8-second checkpoint. Both high-water events are preserved. WebKit also logged memory pressure relief. Repeated messages for one process exit count as one termination.
+
+The three RTX 3080 checks recorded no frame over 100 ms within 20 m of X289.30/Z522.54. Their route maxima were 533.4, 633.3, 50.1 ms. The first two runs still exceeded 250 ms before midspan. A follow-up run recorded a 416.7 ms interval near X287/Z519. The isolated first-draw link is addressed. Bridge and route stability still fail acceptance.
+
+A timer scheduled every 25 ms in a separate process recorded 11 and 5 gaps over 100 ms (longest 236 and 247 ms). Those two additional Ultra rides averaged 53.16 and 59.32 FPS and peaked at 416.70 and 50.10 ms. The first included consecutive 299.9 and 416.7 ms frames in the bridge window. One callback spent 273.3 ms in world updates, the next 283.2 ms in render submission and 124.5 ms in the HUD. The external timer also stalled, but the clocks lack frame-level synchronization. The evidence does not isolate a single cause or clear the game.
+
+Compared with the prior three rides at 2d662e54, median p99 changed from 90 to 93 ms. That corresponds to 11.11 and 10.75 FPS at the percentile boundary. The built-in report retains only a limited list of slow frames, so the mean of the slowest 1% cannot be recovered for each ride. The worst iPad frame across three completed rides changed from 190 to 166 ms.
+
+### Shelter and startup checks
+
+| iPad ride | Shelter reached | Longest within 15 m | Longest near Shelter | 99th percentile frame |
+|---|---|---:|---:|---:|
+| PeakUltra1 | Yes | ≤ 100 ms | ≤ 100 ms | 93 ms |
+| PeakUltra2 | Yes | ≤ 100 ms | ≤ 100 ms | 93 ms |
+| PeakUltra3 | Yes | 138 ms | 142 ms | 129 ms |
+
+The 15 m window is centered on X539.15/Z973.82. When every slow frame was retained and none was in the window, 100 ms is the reporting ceiling. Each ride reached the Floral Clock and Shelter #1. The third recorded a 138 ms frame inside the 15 m window.
+
+| Startup label | Mean seconds |
+|---|---:|
+| Preparing sky reflections | 20.23 |
+| Planting meadow grass | 15.09 |
+| Preparing rider shadows | 12.76 |
+| Loading rocks, grass and flowers | 3.37 |
+| Fitting your rider | 3.23 |
+
+Startup labels group several operations. Timings include work that runs between labels and cannot be assigned to a single asset.
+
+| Mean CPU time per frame | Prior series | This series |
+|---|---:|---:|
+| Simulation | 4.15 ms | 4.77 ms |
+| Presentation | 4.43 ms | 4.25 ms |
+| World and activities | 6.95 ms | 7.38 ms |
+| Render submission | 23.45 ms | 26.44 ms |
+| HUD | 0.22 ms | 0.27 ms |
+| Total measured CPU | 39.21 ms | 43.11 ms |
+
+Measured CPU phases totaled 43.11 ms per frame on average against a 33.33 ms budget. This covers game-side work. GPU execution time and the portion of each interval outside those measurements are unmeasured.
+
+### Validation and release
+
+TypeScript passed. The targeted suite passed 543 tests with two optional Linux CPU checks skipped on Windows. All 33 warmup diagnostic tests passed locally after updating the tooling for both texture upload signatures and the unqueued launch fixture. The diagnostic scripts are separate from the running game.
+
+Keep #470 in draft. The iPad performance and repeat-launch stability requirements, desktop stall threshold, native Apple desktop Metal validation and full release checks remain open. Neither local RTX results nor hosted diagnostics replace native Metal acceptance. No merge or deployment.
+
 ## Shelter #1 and M1 iPad Ultra, 2026-12-25
 
 Tested game revision `2d662e547536599433a9badd2e5b993c073c781a` with entry `assets/main-C2Yqd80B.js`. The follow-up evidence commit has no runtime changes.
