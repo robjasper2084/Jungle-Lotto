@@ -1,4 +1,27 @@
 {
+  "duckFamily20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "181e955b4164a05d00fb465e5c1a05f74f423e28",
+    "scope": "Selected source, WebGL staging, ground and flight checks only",
+    "targetedTests": {
+      "passed": 105,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "passed",
+    "swimmingTriangles": {
+      "drake": 3912,
+      "hen": 3840
+    },
+    "sharedDucklingTriangles": 6617,
+    "terrainSamples": 14400,
+    "groundContactSamples": 2160,
+    "maximumPlantedFootGapMm": 0.83,
+    "flightPoseSamples": 480,
+    "verifiedForRelease": false
+  },
   "wildlifeTacklePreview20261225": {
     "date": "2026-12-25",
     "model": "GPT-6 Codex",

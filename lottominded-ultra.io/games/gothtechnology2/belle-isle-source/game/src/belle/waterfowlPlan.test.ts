@@ -150,3 +150,93 @@ test('photos do not re-trigger takeoff while standing still and visible birds gl
  flock.update(24,x+32,z);flock.update(25,x,z);flock.update(26,x,z);
  assert(bird.position.y>2);
 });
+
+import {duckForm} from './duckForms.ts';
+
+test('standing ducks have two grounded feet and young stay smaller than adults',()=>{
+ const heights:number[]=[],lengths:number[]=[];
+ for(const kind of ['drake','hen','pekin','duckling'] as const){
+  const g=duckForm(kind,true);
+  try{
+   const {position:p,articulation:a}=g.attributes;
+   assert(g.index&&g.index.count>0&&g.index.count%3===0);
+   assert(g.index.array.every(i=>i<p.count),kind+' has an invalid triangle index');
+   for(const name of ['position','normal','color','uv','articulation']){
+    const attr=g.attributes[name];
+    assert.equal(attr.count,p.count);
+    assert(attr.array.every(Number.isFinite));
+   }
+   g.computeBoundingBox();
+   const {min,max}=g.boundingBox!;
+   const height=max.y-min.y,length=max.z-min.z;
+   heights.push(height);lengths.push(length);
+   assert(Math.abs(min.y)<.008,kind+' misses the ground');
+   assert(height>(kind==='duckling'?.08:.32));
+   let left=false,right=false;
+   for(let i=0;i<p.count;i++){
+    if(p.getY(i)>min.y+.008)continue;
+    if(p.getX(i)<-.01)left=true;
+    if(p.getX(i)>.01)right=true;
+    assert.equal(a.getX(i),0,'foot inherits a wing stroke');
+    assert.equal(a.getY(i),0,'foot inherits a head turn');
+   }
+   assert(left&&right,kind+' needs both feet at ground level');
+  }finally{g.dispose();}
+ }
+ assert(heights[3]<.7*Math.min(...heights.slice(0,3)));
+ assert(lengths[3]<.6*Math.min(...lengths.slice(0,3)));
+});
+
+test('both mallard bills turn with the head and stay independent of the wings',()=>{
+ for(const kind of ['drake','hen'] as const){
+  const g=waterfowlGeometry(kind);
+  try{
+   const {position:p,articulation:a}=g.attributes;
+   g.computeBoundingBox();
+   const tip=g.boundingBox!.max.z;
+   let bill=0,left=0,right=0;
+   for(let i=0;i<p.count;i++){
+    const wing=a.getX(i),head=a.getY(i);
+    if(wing<0)left++;
+    if(wing>0)right++;
+    if(p.getZ(i)<tip-.015)continue;
+    bill++;
+    assert(head>.95&&wing===0,kind+' bill detached from head');
+   }
+   assert(bill&&left&&right);
+  }finally{g.dispose();}
+ }
+});
+
+import {addDuckFamily} from './duckFamily.ts';
+import {ParkTerrain} from './terrain.ts';
+
+test('ground colonies anchor to clear dry banks, reuse ducklings and unload from view',()=>{
+ const scene=new Scene(),terrain=new ParkTerrain(map),material=waterfowlMaterial();
+ const update=addDuckFamily(scene,terrain,kind=>duckForm(kind,true),material);
+ assert.equal(scene.children.length,2);
+ const family=scene.children.find(g=>g.name.includes('Blue Heron'))!;
+ assert.equal(family.children.length,4);
+ assert.equal((family.children[1] as Mesh).geometry,(family.children[3] as Mesh).geometry);
+ for(const group of scene.children){
+  const at=group.position;
+  for(let frame=0;frame<180;frame++){
+   update(frame*Math.PI*2/(.16*180),at.x,at.z);
+   assert(group.visible);
+   for(const [i,bird] of group.children.entries()){
+    const {x,z}=bird.position.clone().add(at);
+    assert(terrain.land(x,z)&&!terrain.bridge(x,z).active&&!terrain.obstructed(x,z,.36));
+    assert.equal(at.y,terrain.height(x,z));
+    const stride=(bird as Mesh).morphTargetInfluences!;
+    assert(stride.every(Number.isFinite));
+    assert.equal(stride[1]*stride[2],0);
+    const half=(o:typeof bird)=>o.name.includes('duckling')?.125:.34;
+    for(const other of group.children.slice(i+1))
+     assert(bird.position.distanceTo(other.position)>half(bird)+half(other));
+   }
+  }
+ }
+ update(0,-500,-500);assert(scene.children.every(g=>!g.visible));
+ for(const group of scene.children)for(const bird of group.children)(bird as Mesh).geometry.dispose();
+ material.dispose();
+});

@@ -1,3 +1,6 @@
+import {duckForm,plumageFinish} from './duckForms.ts';
+import {addDuckFamily} from './duckFamily.ts';
+import type {ParkTerrain} from './terrain.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {WATERFOWL,NATIVE_DIVING_DUCKS,divingDepth,waterfowlPose,type WaterfowlRoute} from './waterfowlPlan.ts';
@@ -14,14 +17,15 @@ type Mark=(x:number,y:number,z:number)=>number|undefined;
 type Plumage=WaterfowlRoute['plumage'];
 const black=0x141517,white=0xfaf9f2;
 export function waterfowlMaterial(){
- return new T.MeshStandardMaterial({name:'Waterfowl plumage',map:featherAtlas(),vertexColors:true,roughness:.74});
+ return plumageFinish(new T.MeshStandardMaterial({name:'Waterfowl plumage',map:featherAtlas(),vertexColors:true,roughness:.74}));
 }
 
 /** One indexed draw, including both eyes, the bill and the folded primaries.
  * The y origin is the point where buoyancy meets the water, +z points forward. */
 export function waterfowlGeometry(kind:Plumage){
+ if(kind==='drake'||kind==='hen')return duckForm(kind,false);
  const parts:T.BufferGeometry[]=[];
- const swan=kind==='white',hen=kind==='hen',drake=kind==='drake';
+ const swan=kind==='white';
  const add=(g:T.BufferGeometry,c:Float32Array,tract:Tract,wing=0,look=0,across=false)=>{
   g.computeVertexNormals();g.setAttribute('color',new T.BufferAttribute(c,3));
   const pos=g.attributes.position,mask=new T.BufferAttribute(new Float32Array(pos.count*2),2);
@@ -77,45 +81,39 @@ export function waterfowlGeometry(kind:Plumage){
   form('bare',black,0x242326,(x,y,z)=>[x*.054,1.071+.052*y-.026*z,.767+.049*z],undefined,0,1,12,8);
   for(const side of [-1,1])dot(side*.086,1.071,.687,.0135);
  }else{
-  const small=kind==='bufflehead',long=kind==='canvasback',mallard=drake||hen;
-  const chest=hen?0xf9e4bd:drake?0x803e29:small?0xeaeaea:0x292525;
-  const head=hen?0xcfa569:drake?0x096943:small?0x22223e:long?0x923b26:0xb95022;
-  form(hen?'mottle':drake||long?'flank':'down',hen?0xb09473:0x86827e,hen?0xffefd2:0xedeae1,
+  const small=kind==='bufflehead',long=kind==='canvasback';
+  const chest=small?0xeaeaea:0x292525;
+  const head=small?0x22223e:long?0x923b26:0xb95022;
+  form(long?'flank':'down',0x86827e,0xedeae1,
    (x,y,z)=>[x*.161*(1+.25*z),.047+y*.160+.064*z*z-.041*z,.358*z-.015]);
-  form(hen?'mottle':'down',hen?0xc6ab8d:drake?0x43211b:chest,chest,
+  form('down',chest,chest,
    (x,y,z)=>[x*.144*(1-.26*y),.083+y*.157,.183+.184*z+.032*y],undefined,0,0,18,12);
-  // Blended neck and cheek with a clean bib. The hen's stripe follows the eye.
-  form('down',drake?0x0b3929:hen?0x8e633e:head,drake?0x13543a:head,(x,y,z)=>[x*.09,.200+.085*y,.228+.093*z+.017*y],undefined,0,.35,12,8);
-  if(drake)form('down',0xd4caba,white,(x,y,z)=>[.101*x,.202+.012*y-.011*z,.221+.120*z],undefined,0,.25,16,6);
-  form('down',hen?0xa4754d:drake?0x0e4333:0x262029,head,
+  // Blend the neck into the cheek with a clean bib.
+  form('down',head,head,(x,y,z)=>[x*.09,.200+.085*y,.228+.093*z+.017*y],undefined,0,.35,12,8);
+  form('down',0x262029,head,
    (x,y,z)=>[x*.089*(1-.19*z),.289+y*(small?.114:.094)-.012*z,.26+(long?.148:.115)*z-.013*y],
    (x,y,z)=>{
-    if(drake)return y>.62?0x0c2929:z<-.57?0x0a3029:undefined;
-    if(hen){const band=y-.055*z+.092*z*z+.037*Math.sin(22*z);return band>.60?0x5b4027:band>.10&&band<.285?0x412b1c:band>.285?0xc69959:undefined;}
     return small&&z<-.20&&y>-.30?white:undefined;
    },0,1,24,17);
-  const bill=hen?0xe5883e:drake?0xf5c539:long?black:0x737e87;
-  form('bare',drake?0x93701b:hen?0x92390f:black,bill,
+  const bill=long?black:0x737e87;
+  form('bare',black,bill,
    (x,y,z)=>[x*.048*(1+.18*z),.256+y*.018*(1-.48*z)-.018*z+.006*z*z,.397+.085*z],
-   (x,y,z)=>z>.91||y<-.45||hen&&y>.61||!mallard&&z>.64?0x241f19:undefined,0,1,20,10);
+   (x,y,z)=>y<-.45||z>.64?0x241f19:undefined,0,1,20,10);
   for(const side of [-1,1]){
    dot(side*.082,.308,.296,.012,long?0xb7361c:kind==='redhead'?0xe0b74e:0x0c0905);
    dot(side*.021,.28,.366,.004,0x261e14,false);
-   form(hen?'mottle':'wing',hen?0xd3c39d:0x493e35,hen?0xfff4d6:drake?0xbcb4a7:0x656e72,
+   form('wing',0x493e35,0x656e72,
     (x,y,z)=>[side*.095+x*.072*(1+.3*z),.128+y*.079-.039*z,-.052+.251*z],undefined,side,0,18,10,true);
-   if(mallard)form('down',0x10142d,0x343677,
-    (x,y,z)=>[side*(.152+.026*z-.005*y)+x*.008,.109+y*.022-.015*z,-.105+.092*z],
-    (x,y,z)=>Math.abs(y)>.63?white:Math.abs(y)>.38?black:undefined,side,0,14,8,true);
-   for(let i=0;i<4;i++)form('wing',hen?0x432b1b:0x252932,hen?0xc69a60:0xa8a39a,(x,y,z)=>{
+   for(let i=0;i<4;i++)form('wing',0x252932,0xa8a39a,(x,y,z)=>{
     const rear=(1-z)*.5;
     return [side*(.158-.12*rear*rear-.005*i)+x*.015*(1+.39*z),
      .139+i*.018+y*.023*(1+.36*z)+.048*rear,-.11-.021*i+z*(.191+.007*i)];
-   },(x,y,z)=>y<-.70?(drake?0xe1ded1:0xcbad84):undefined,side,0,10,6,true);
+   },(x,y,z)=>y<-.70?0xcbad84:undefined,side,0,10,6,true);
   }
-  form('wing',black,hen?0x866443:0x2a2726,(x,y,z)=>[x*.083*(1+.44*z),.123+y*.041-.05*z,-.299+.137*z],undefined,0,0,12,7,true);
-  if(drake)form('down',black,0x141318,(x,y,z)=>[.021*x,.20+.015*y+.045*z*z,-.339+.052*z],undefined,0,0,8,5);
+  form('wing',black,0x2a2726,(x,y,z)=>[x*.083*(1+.44*z),.123+y*.041-.05*z,-.299+.137*z],undefined,0,0,12,7,true);
  }
  const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());
+ g.setAttribute('featherZone',new T.BufferAttribute(new Float32Array(g.attributes.position.count*4),4));
  if(kind==='bufflehead')g.scale(.80,.87,.84);
  g.computeBoundingSphere();return g;
 }
@@ -131,9 +129,10 @@ export function waterfowlWarmupBody(scene:T.Scene){
  if(!body)throw Error('The scene has no prepared waterfowl');
  return body;
 }
-export function addWaterfowl(scene:T.Scene){
+export function addWaterfowl(scene:T.Scene,terrain?:ParkTerrain){
  const group=new T.Group();group.name='Lagoon and canal swans and ducks';scene.add(group);
  const material=waterfowlMaterial();
+ const family=terrain?addDuckFamily(scene,terrain,kind=>duckForm(kind,true),material):undefined;
  const geometries=new Map<WaterfowlRoute['plumage'],T.BufferGeometry>();
  const wakeMaterial=new T.LineBasicMaterial({color:0xc1d7ce,transparent:true,opacity:.18,depthWrite:false});
  const routes:WaterfowlRoute[]=[...WATERFOWL,...canalResidents as WaterfowlRoute[],...LAKE_SWANS,...NATIVE_DIVING_DUCKS];
@@ -165,6 +164,7 @@ export function addWaterfowl(scene:T.Scene){
   setQuality(quality:string){nearLimit=quality==='smooth'?5:quality==='high'?12:9;farLimit=quality==='smooth'?6:quality==='high'?12:10;stats.maxVisible=nearLimit;lastUpdate=-Infinity;},
   update(time:number,x:number,z:number){
    if(!Number.isFinite(time))return;
+   family?.(time,x,z);
    // Evaluate only the visible birds at render cadence. Keep sorting, route
    // selection and population culling on the original 125 ms schedule.
    if(time>=lastUpdate&&time-lastUpdate<.125){

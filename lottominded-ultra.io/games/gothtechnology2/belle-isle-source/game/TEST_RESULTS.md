@@ -1,5 +1,16 @@
 # Belle Isle test evidence
 
+## Reference ducks and shoreline family · #469 · December 25, 2026
+
+GPT-6 Codex, development parent `181e955b4164a05d00fb465e5c1a05f74f423e28`. Keep all production verification requirements in place.
+
+- Built mallard swimming, flight and land poses plus a white domestic adult and three yellow ducklings. The eight supplied photographs informed the forms and markings. The geometry reuses the existing Higgsfield atlas. No additional downloaded skin or model is needed.
+- Early close-ups exposed stretched flank patterns, a hard chest seam, a displaced eye stripe on the land pose and adult proportions on the young. The revised geometry preserves plumage coordinates while the stance changes and adds fine down to the shared juvenile shape.
+- Chromium WebGL rendered the upright pair, swimmer, flight pose and adult with brood on a staged bank. The scenes use the game geometry and shaders with separate cameras and lighting. These are development views, not island gameplay captures.
+- Strict integrated TypeScript checking passed. Node 24 passed 105 focused tests with zero skips or failures, including bilateral foot placement, bill-to-head attachment, texture tiles, flight and shore routing. The single-draw swimming models use 3,912 triangles for the drake and 3,840 for the hen, below the respective limits of 5,040 and 4,788. Each of the three young birds uses the same 6,617-triangle mesh.
+- A route sweep checked the six ground actors at 2,400 instants each on the current map. Minimum water distances were 3.455 m at Blue Heron Lagoon and 3.505 m at Lake Okonoka. Closest road-edge distances were 5.025 m and 8.443 m. All tested positions were on clear, level ground. No bridge traversal. Independent vertex measurements at 360 instants per bird found an underside contact within 0.83 mm of the bank throughout the stride. The two adult flight poses remained finite and inside their bounding spheres at 240 instants each.
+- These checks use selected source and cached dependencies. Full native performance, production build and package size, sustained island traversal, physical iPad behavior and full-island visual review remain unverified.
+
 ## Feather skins and fishing response · #469 · December 25, 2026
 
 GPT-6 Codex verified the development branch against parent `a8497b35313bd0e706dabe74a9abbf7c7dc70a94`. No release or performance clearance.

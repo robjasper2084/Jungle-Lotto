@@ -16,16 +16,36 @@ export function rigWaterfowl(g:T.BufferGeometry,swan:boolean){
   const sign=k%2===0?1:-1;
   for(let i=0;i<pos.count;i++){
    const wing=mask.getX(i),look=mask.getY(i);
-   if(k<2?!wing:!look)continue;
+   const mallard=mask.itemSize===4,foot=mallard&&mask.getW(i)>0;
+   const flightPose=mallard&&(foot||look>0);
+   if(k<2?!wing&&!flightPose:!look)continue;
    p.fromBufferAttribute(pos,i);n.fromBufferAttribute(normal,i);
-   if(k<2){
+   if(k<2&&flightPose){
+    if(foot){
+     p.z-=.018+.27*Math.max(0.,-p.y-.063);
+    }else{
+     // Reach forward over the breast in flight, with the head still attached.
+     const reach=T.MathUtils.smoothstep(p.y,.08,.197);
+     p.z+=.128*reach;p.y-=.052*reach;
+    }
+   }else if(k<2&&mallard){
+    const fan=mask.getZ(i),q=Math.max(0,.106-p.z);
+    const t=Math.min(1,q/.41);
+    const angle=sign*wing*(.61+.30*t);
+    const x=p.x*wing;
+    p.set(wing*(q*1.27+.16*(x-.103)),(x-.116)*.75,
+     (p.y-.10)*1.86-.49*q*q+.109*fan*t*t);
+    pin.set(wing*.092,.089,.08);
+    p.applyAxisAngle(flap,angle).add(pin);
+    n.set(-wing*n.z,wing*n.x,n.y).normalize().applyAxisAngle(flap,angle);
+   }else if(k<2){
     pin.set(wing*pivot,shoulderY,shoulderZ);
     const opening=-wing*1.35,angle=sign*wing*(.62+Math.min(.18,Math.abs(p.z)*.24));
     p.sub(pin).applyAxisAngle(turn,opening);p.x*=1.25;
     p.applyAxisAngle(flap,angle).add(pin);
     n.applyAxisAngle(turn,opening).applyAxisAngle(flap,angle);
    }else{
-    pin.set(0,chin,neck);
+    pin.set(0,mallard?.163:chin,mallard?.191:neck);
     const angle=sign*.47*look,lower=look*(sign<0?.18:-.055);
     p.sub(pin).applyAxisAngle(turn,angle).applyAxisAngle(pitch,lower).add(pin);
     n.applyAxisAngle(turn,angle).applyAxisAngle(pitch,lower);
