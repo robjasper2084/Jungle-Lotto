@@ -1,15 +1,11 @@
-import {HalfFloatType} from 'three';
-import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
-import {boundedSkyProbe} from './skyProbe.ts';
-import type {SkyPixels} from './tabletSky.ts';
+import {tabletSkyPixels} from './tabletSkyPixels.ts';
 
 self.onmessage=async({data:url}:MessageEvent<string>)=>{
  try{
   const response=await fetch(url);
   if(!response.ok)throw Error('HDR preload failed');
-  const hdr=new HDRLoader().setDataType(HalfFloatType).createDataTexture(await response.arrayBuffer());
-  const {width,height}=hdr.image;
-  const day=hdr.image.data as Uint16Array,probe=boundedSkyProbe(hdr).image.data as Uint16Array;
-  self.postMessage({width,height,day,probe} satisfies SkyPixels,{transfer:[day.buffer,probe.buffer]});
+  const pixels=tabletSkyPixels(await response.arrayBuffer());
+  if(!pixels){self.postMessage(undefined);return;}
+  self.postMessage(pixels,{transfer:[pixels.day.buffer,pixels.probe.buffer]});
  }catch{self.postMessage(undefined);}
 };
