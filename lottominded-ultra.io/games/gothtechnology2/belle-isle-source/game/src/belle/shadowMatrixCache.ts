@@ -1,4 +1,5 @@
 import {REVISION} from 'three';
+import type {TabletViewLights} from './tabletViewLights.ts';
 
 type Call=(this:unknown,...args:unknown[])=>unknown;
 type Uniform={id:string;type:number;size:number;addr:unknown;setValue:Call};
@@ -81,7 +82,7 @@ function restore(target:object,name:string,own:PropertyDescriptor,wrapper:Call){
  * r185 setProgram has already called getUniforms before every draw/early return.
  * Tests pin that contract to the installed 0.185.1 source and browser module.
  */
-export function installShadowMatrixCache(target:object):()=>void {
+export function installShadowMatrixCache(target:object,viewLights?:TabletViewLights):()=>void {
  const existing=installed.get(target);if(existing)return existing;
  if(REVISION!=='185')return noop;
  const candidate=target as Partial<Renderer>;
@@ -106,13 +107,14 @@ export function installShadowMatrixCache(target:object):()=>void {
   }
   nodes.clear();
  }
- function reset(){epoch++;restoreNodes();programs=new WeakSet();}
+ function reset(){epoch++;restoreNodes();programs=new WeakSet();viewLights?.reset();}
  function observeMaterial(material:unknown){
   if(!isObject(material))return;
   const program=renderer.properties.get(material)?.currentProgram;
   if(!isObject(program)||typeof program.getUniforms!=='function'||programs.has(program))return;
   programs.add(program);
   const uniforms=program.getUniforms()?.map;if(!uniforms)return;
+  if(viewLights&&'isMeshStandardMaterial' in material&&material.isMeshStandardMaterial===true)viewLights.observe(uniforms);
   for(const spec of uniformSpecs)observeUniform(uniforms[spec.id],spec);
  }
  function observeUniform(value:unknown,spec:UniformSpec){

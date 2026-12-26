@@ -60,6 +60,7 @@ import {FrameBudget,rideFrameSlot,sceneFrameCap} from './frameBudget.ts';
 import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {installGpuFramePacing,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
+import {TabletViewLights} from './tabletViewLights.ts';
 import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
@@ -377,7 +378,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // Reuse identical uniform uploads on native D3D11 as well as Metal.
  // Shadow draws, the mirror pass, and the water simulation stay unchanged.
  const desktopD3D11=!aaDevice.coarsePointer&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName);
- if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu||desktopD3D11)installShadowMatrixCache(renderer);
+ const viewLights=ipad&&appleTouchGpu?new TabletViewLights(renderer,scene,camera):undefined;
+ if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu||desktopD3D11)installShadowMatrixCache(renderer,viewLights);
  startup.setSoftwarePreview(softwareStartup);
  // The native Metal desktop and iPad canvas paths use browser pacing. On iPad
  // a per-frame WebGL fence can stall submission even with an empty queue.
@@ -997,6 +999,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let companionLocationFollowing=false;
  let openSeabreacher=()=>{};
  const mirrors=new VehicleMirrors();
+ const drawIsland=()=>viewLights?viewLights.render():renderer.render(scene,camera);
  const heroOptics=WILDLIFE_PREVIEW||DETROIT_RIVER_REALISM_ENABLED?createHeroWaterOptics(scene,{inlandOptics:WILDLIFE_PREVIEW}):undefined;
  if(DETROIT_RIVER_REALISM_ENABLED)updateDetroitRiverPresentation(scene,clock,reduced,true);
  if(WILDLIFE_PREVIEW)heroWater=createHeroSwimming(scene,terrain,core,hero,{
@@ -1800,7 +1803,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   else if(boat?.riding)mirrors.bind(boat.mirrorRoot,boat.mirrorKind);
   else if(hover?.riding&&hover.vehicle!=='corleo')mirrors.bind(hover.visualModel,hover.vehicle);
   else mirrors.bind();
-  const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);
+  const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,drawIsland):undefined);else if(heroOptics)heroOptics.render(renderer,camera,drawIsland);else drawIsland();
   if(active&&!paused&&!race?.active&&!photo?.active&&!vr?.active&&!locationFollowing&&!slide?.active&&!golf?.active&&!fishing?.active&&!hasOpenDialog()&&!cadillac?.trunkView){
    if(cadillac?.riding)drawMirrors(renderer,scene,pose,cadillac.variant==='cadillac'||cadillac.variant==='hydraulic-cadillac'?'cadillac':'car',3.35,1.22);
    else if(!heroWater?.active)mirrors.draw(renderer,scene,camera,pose,false,now);
