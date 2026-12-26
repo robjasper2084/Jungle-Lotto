@@ -1,9 +1,10 @@
-import {PCFShadowMap,type Camera,type DirectionalLight,type InstancedMesh,type MeshStandardMaterial,type Scene,type WebGLRenderer,type WebGLRenderTarget} from 'three';
+import {DepthFormat,PCFShadowMap,RedFormat,RGBAFormat,UnsignedByteType,type Camera,type DirectionalLight,type InstancedMesh,type MeshStandardMaterial,type Scene,type WebGLRenderer,type WebGLRenderTarget} from 'three';
 
 /** Reuse the exact depth contribution of the static maple batches when the
  * directional light and the selected instance transforms have not changed. */
 export function installMapleShadowReuse(
  renderer:WebGLRenderer,world:Scene,maples:readonly InstancedMesh[],enabled:()=>boolean,
+ compactTabletColor?:()=>boolean,
 ){
  const shadowMap=renderer.shadowMap;
  const nativeRender=shadowMap.render;
@@ -12,6 +13,7 @@ export function installMapleShadowReuse(
  let sameViewCount=0,cacheReady=false,failed=false;
  let scratch:(number|string)[]=[],snapshots=new WeakMap<InstancedMesh,Float32Array>();
  const release=()=>{
+  source?.removeEventListener('dispose',release);
   cache?.dispose();cache=undefined;source=undefined;key=undefined;
   sameViewCount=0;cacheReady=false;
   snapshots=new WeakMap();scratch.length=0;
@@ -21,8 +23,30 @@ export function installMapleShadowReuse(
  shadowMap.render=function(lights,scene,camera){
   const native=()=>nativeRender.call(shadowMap,lights,scene,camera);
   const light=lights[0] as DirectionalLight|undefined;
-  if(scene!==world||failed||!enabled()||lights.length!==1||!light?.isDirectionalLight||
-     !shadowMap.enabled||shadowMap.type!==PCFShadowMap||renderer.xr.isPresenting||
+  if(scene!==world)return native();
+  if(!enabled()||!shadowMap.enabled||shadowMap.type!==PCFShadowMap){
+   if(source)release();
+   return native();
+  }
+  if(lights.length!==1||!light?.isDirectionalLight)return native();
+  if(source&&source!==light.shadow.map)release();
+  // r185 creates the target immediately before its first bind. Keep its
+  // exact depth texture, comparison/filter settings and PCF draw sequence.
+  // Only the unused RGBA8 attachment becomes R8, including in map.clone().
+  if(light.shadow.map===null&&compactTabletColor?.()&&!renderer.xr.isPresenting){
+   const bind=renderer.setRenderTarget;
+   renderer.setRenderTarget=function(target,face,level){
+    if(target&&target===light.shadow.map&&!target.samples&&target.textures.length===1&&
+       target.depthTexture?.format===DepthFormat&&!Array.isArray(target.texture)&&
+       target.texture.format===RGBAFormat&&target.texture.type===UnsignedByteType){
+     target.texture.format=RedFormat;
+    }
+    bind.call(this,target,face,level);
+   };
+   try{return native();}finally{renderer.setRenderTarget=bind;}
+  }
+  if(failed||
+     renderer.xr.isPresenting||
      renderer.capabilities.reversedDepthBuffer||renderer.localClippingEnabled||renderer.getRenderTarget()||
      (camera as Camera&{isArrayCamera?:boolean}).isArrayCamera) return native();
   const shadow=light.shadow,map=shadow.map as WebGLRenderTarget|null,depth=map?.depthTexture;
@@ -74,7 +98,9 @@ export function installMapleShadowReuse(
   }
   if(!unchanged){
    if(source!==map){
-    cache?.dispose();cache=undefined;source=map;snapshots=new WeakMap();
+    // RenderTarget.setSize disposes in place. Never reuse a depth copy
+    // across a resize, even when the renderer keeps the same map object.
+    source=map;source.addEventListener('dispose',release);
    }
    for(const mesh of staticMeshes){
     const length=mesh.count*16,live=mesh.instanceMatrix.array as Float32Array;

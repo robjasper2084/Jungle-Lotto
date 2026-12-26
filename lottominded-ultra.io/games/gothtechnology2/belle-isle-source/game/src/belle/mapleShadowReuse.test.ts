@@ -1,7 +1,60 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
+import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {installMapleShadowReuse} from './mapleShadowReuse.ts';
+
+test('tablet PCF keeps native depth on first bind, clone, resize and quality changes',()=>{
+ for(const tabletUltra of [false,true]){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),light=new T.DirectionalLight();
+  const tree=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshStandardMaterial(),1);
+  tree.castShadow=true;tree.frustumCulled=false;scene.add(tree,light,light.target);scene.updateMatrixWorld();
+  light.shadow.mapSize.set(2048,2048);
+  let current:T.WebGLRenderTarget|null=null,active=true,copies=0;
+  const targets=new Set<T.WebGLRenderTarget>(),disposed:T.WebGLRenderTarget[]=[];
+  const bind=(target:T.WebGLRenderTarget|null)=>{
+   current=target;
+   if(!target||targets.has(target))return;
+   assert.equal(target.texture.format,tabletUltra?T.RedFormat:T.RGBAFormat);
+   assert.equal(target.texture.type,T.UnsignedByteType);
+   assert.equal(target.width,light.shadow.mapSize.x);assert.equal(target.height,light.shadow.mapSize.y);
+   const depth=target.depthTexture!;
+   assert.equal(depth.type,T.UnsignedIntType);assert.equal(depth.format,T.DepthFormat);
+   assert.equal(depth.compareFunction,T.LessEqualCompare);
+   assert.equal(depth.magFilter,T.LinearFilter);assert.equal(depth.minFilter,T.LinearFilter);
+   targets.add(target);target.addEventListener('dispose',()=>disposed.push(target));
+  };
+  // Use the renderer's actual PCF allocation and shadow traversal, replacing
+  // only the GPU operations with observers of the first bound attachment.
+  const renderer={
+   domElement:new EventTarget(),capabilities:{reversedDepthBuffer:false},xr:{isPresenting:false},
+   state:{setBlending(){},setScissorTest(){},viewport(){},buffers:{depth:{getReversed:()=>false,setTest(){}},color:{setClear(){}}}},
+   getRenderTarget:()=>current,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+   setRenderTarget:bind,clear(){},renderBufferDirect(){},
+   copyTextureToTexture(source:T.Texture,dest:T.Texture){
+    assert.notEqual(source,dest);assert.equal(dest,light.shadow.map?.depthTexture);copies++;
+   }
+  } as unknown as T.WebGLRenderer;
+  renderer.shadowMap=new WebGLShadowMap(renderer,{update:(o:T.Mesh)=>o.geometry} as never,{maxTextureSize:4096} as never);
+  renderer.shadowMap.enabled=true;
+  installMapleShadowReuse(renderer,scene,[tree],()=>active,()=>tabletUltra);
+  function refresh(){
+   renderer.shadowMap.render([light],scene,camera);
+   assert.equal(renderer.setRenderTarget,bind);assert.equal(current,null);
+  }
+  for(let i=0;i<5;i++)refresh();
+  assert.equal(targets.size,2);assert.equal(copies,2);
+  const [primary,cache]=[...targets];
+  light.shadow.mapSize.set(768,768);primary.setSize(768,768);
+  assert(disposed.includes(cache),'sizing the same target releases its former depth cache immediately');
+  for(let i=0;i<3;i++)refresh();
+  assert.equal(targets.size,3);assert.equal(copies,3);
+  active=false;refresh();
+  assert(disposed.includes([...targets][2]),'leaving High/Ultra frees the replacement cache');
+  assert.equal(light.shadow.map,primary);
+  primary.dispose();tree.geometry.dispose();tree.material.dispose();
+ }
+});
 
 test('static depth is copied while moving casters are rendered on every refresh',()=>{
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),light=new T.DirectionalLight();

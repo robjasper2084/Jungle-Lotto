@@ -34,7 +34,7 @@ const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
 export function setNaturePreviewReplacements(scene:T.Scene,sites?:ReadonlySet<string>){
  if(sites?.size)previewReplacementsByScene.set(scene,new Set(sites));else previewReplacementsByScene.delete(scene);
 }
-export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
+export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,appleTablet=false){
  const previewReplacementSites=previewReplacementsByScene.get(scene);previewReplacementsByScene.delete(scene);
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
@@ -287,7 +287,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
   if(!mapleReuseInstalled&&mapleCasters?.length){
-   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high');
+   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high',()=>appleTablet&&ultraDetail);
    mapleReuseInstalled=true;
   }
   const useCards=!xr&&(singleSample?!target?.samples:!target);
