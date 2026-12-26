@@ -77,7 +77,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';
 import {loadStartupModel,stageStartupModel} from './startupAssets.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
-import {addReferenceIsland} from './referenceIsland.ts';
+import {addReferenceIsland,primeReferenceIsland} from './referenceIsland.ts';
 import {createIslandSky} from './islandSky.ts';
 import {loadShoreRockSkins} from './shoreStone.ts';
 import {addShoreDetails} from './shore.ts';
@@ -175,7 +175,8 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
  add(buildRiverBank(data,terrain),[riverBankMaterial(rockSkins.scree),beachStats.material]);
  if(appleTablet)await yieldStartupTask();
- const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation);
+ const tabletLand=appleTablet&&tabletUltra&&!waterStart;
+ const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation,tabletLand);
  const photoWalls=await (earlyWalls??loadWalls());
  if(appleTablet)await yieldStartupTask();
  const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls);
@@ -276,6 +277,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const roadTraffic=streets(scene,data,terrain,districts.roads,streetPlan,jeffersonSignals.plan.junctions);
  const jetsonPatrol=new AutonomousJetsonPatrol(scene,terrain,data);
  const unicyclist=new AutonomousUnicyclist(scene,terrain,data);
+ if(overlapScenery)unicyclist.stageTransfers();
  // Read-only inspection of the production patrol used by isolated native
  // desktop validation; no debug controls are installed in ordinary gameplay.
  if(new URLSearchParams(location.search).has('check'))
@@ -315,7 +317,10 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  }
  const docks=(await import('./zHost.mjs')).dockWorld(scene,data,(root,view)=>gpuPreparation.run(async()=>{
   if(!view)throw Error('Berth preparation requires the live camera');
-  await warmObjectTextures(renderer,root);
+  // Land launches already draw the actual crossing views under cover.
+  // Linking is still mandatory. Let those draws upload the maps they use
+  // instead of also uploading the underside and cabin of both moored subs.
+  if(!tabletLand)await warmObjectTextures(renderer,root);
   await warmLandmarkPrograms(renderer,root,view,scene);
  }));
  function updateYachtClub(x:number,z:number,camera:T.Camera,running:boolean,time:number){
@@ -405,7 +410,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  if(appleTablet)await yieldStartupTask();
  const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;
  if(appleTablet)await yieldStartupTask();
- const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene,takeMeadow);const gardens=await addGardens(scene,takeGardens);
+ const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);
+ if(overlapScenery&&REFERENCE_STYLE)primeReferenceIsland(scene,data,terrain);
+ status('Planting meadow grass');const meadow=await addMeadow(scene,takeMeadow);const gardens=await addGardens(scene,takeGardens);
  if(appleTablet)await yieldStartupTask();
  const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;
 

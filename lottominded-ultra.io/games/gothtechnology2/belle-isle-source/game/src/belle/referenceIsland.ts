@@ -2,6 +2,20 @@ import * as T from 'three';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {addSunsetGarden} from './sunsetGarden.ts';
 import {roadIndex} from './streetPlan.ts';
+import {mapleSites} from './referenceMaples.ts';
+import {inSunsetGarden} from './sunsetReferencePolicy.ts';
+import {startCanopies} from './referenceMaplePreload.ts';
+
+/** Prepare only the large static leaf arrays during meadow and street setup.
+ * The world constructor owns all scene attachments and collision registration. */
+export function primeReferenceIsland(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
+ if(typeof Worker==='undefined')return;
+ const occupied=roadIndex(map.roads,true);
+ let seed=209584;
+ const rand=()=>{seed=Math.imul(seed,1664525)+1013904223|0;return(seed>>>0)/4294967296;};
+ const sites=mapleSites(rand,inSunsetGarden,(x,z,pad)=>terrain.land(x,z)&&!terrain.obstructed(x,z,1.6)&&!occupied(x,z,null,pad),95);
+ if(sites.length)startCanopies(scene,{seed,sites:sites.map(p=>({...p,y:terrain.height(p.x,p.z)}))});
+}
 export const REFERENCE_PLACES=[
  {name:'Sunset Point',x:44,z:1497,radius:340},
  {name:'Fountain & Casino',x:440,z:1300,radius:250},

@@ -93,7 +93,7 @@ export function districtBatchVisible(scene:T.Scene,batch:T.InstancedMesh):boolea
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
-export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set(),readStreetProxyVisibility:(buildingId:string)=>boolean|null=()=>null,preparation=new ScenePreparationQueue()){
+export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set(),readStreetProxyVisibility:(buildingId:string)=>boolean|null=()=>null,preparation=new ScenePreparationQueue(),tabletLand=false){
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  // An explicit view now awaits these formerly background requests. Use the
  // existing optional-landmark asset budget and dispose late, unpublished data.
@@ -124,7 +124,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  const verticalPreview=typeof window!=='undefined'&&verticalFlightPreview(window.location.search);
  // Keep the map proxies visible until an entire pack is prepared against the
  // active lights. Only register its tiles after upload and program reflection.
- type PublishPack=(()=>void)&{abort?:()=>void};
+ type Cell=ReturnType<typeof instances>[number];
+ type PublishPack=(()=>void)&{abort?:()=>void;streetCells?:Cell[]};
+ // GPU prefetch only. All cells retain their original meshes, materials,
+ // shader linkage and drawing distance even on an instant teleport.
+ const coldCells=new Set<Cell>(),uploading=new Set<Promise<unknown>>();
+ const approaching=(tile:Cell,x:number,z:number)=>
+  Math.hypot(x-tile.cx,z-tile.cz)<tile.range+160;
  type PreparePack=(pack:T.Group,stage:T.Group,camera:T.Camera)=>PublishPack|Promise<PublishPack>;
  function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group){
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
@@ -144,7 +150,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
      assertPreparationEpoch(renderer,epoch);
      publish=await prepare(pack,stage,camera);
      assertPreparationEpoch(renderer,epoch);
-     await warmObjectTextures(renderer,stage,epoch);
+     if(publish.streetCells){
+      for(const tile of publish.streetCells){
+       if(approaching(tile,camera.position.x,camera.position.z)||approaching(tile,terrain.map.spawn.x,terrain.map.spawn.z))
+        await warmObjectTextures(renderer,tile.mesh,epoch);
+      }
+     }else{
+      await warmObjectTextures(renderer,stage,epoch);
+     }
      await warmLandmarkPrograms(renderer,stage,camera,scene);
      assertPreparationEpoch(renderer,epoch);
      // A context loss between readiness and the next frame must not publish
@@ -199,9 +212,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
     }
    }
    }catch(error){selection?.dispose();jeffersonBatches.length=0;throw error;}
-  // The existing load() transaction warms every source first. Original map
-  // proxies are hidden only when this combined original/new stage publishes.
-   const publish:PublishPack=()=>{packs.push({stage,tiles:batches});jeffersonBatches.push(...selectedBatches);streetsReady=true;if(selection)state.buildings='published';};
+  // Publish the complete geometry and switch proxies in one transaction.
+   const publish:PublishPack=()=>{
+    packs.push({stage,tiles:batches});jeffersonBatches.push(...selectedBatches);streetsReady=true;
+    if(selection)state.buildings='published';
+    if(publish.streetCells)for(const tile of batches)if(!approaching(tile,terrain.map.spawn.x,terrain.map.spawn.z))coldCells.add(tile);
+   };
+   if(tabletLand)publish.streetCells=batches;
    publish.abort=()=>{selection?.dispose();jeffersonBatches.length=0;if(jeffersonEnabled)state.buildings='fallback';};
   return publish;
  }
@@ -253,6 +270,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  function publishAt(x:number,z:number){
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
+  for(const cell of coldCells)if(approaching(cell,x,z)){
+   coldCells.delete(cell);
+   const epoch=preparationEpoch(renderer);
+   const task=preparation.run(()=>warmObjectTextures(renderer,cell.mesh,epoch)).catch(()=>{
+    if(!epoch.aborted)coldCells.add(cell);
+   }).finally(()=>uploading.delete(task));
+   uploading.add(task);
+  }
   if(streetsReady)updateStreetProxies(x,z);
   for(const {stage,tiles} of packs)updateDistrictPack(scene,stage,tiles,x,z);
   for(const p of propTiles)p.object.visible=Math.hypot(x-p.x,z-p.z)<140;
@@ -274,6 +299,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    // while publishing this already-requested view.
    while(pending.size)await Promise.all(pending.values());
    publishAt(x,z);
+   if(uploading.size)await Promise.all(uploading);
   }
  });
 }
