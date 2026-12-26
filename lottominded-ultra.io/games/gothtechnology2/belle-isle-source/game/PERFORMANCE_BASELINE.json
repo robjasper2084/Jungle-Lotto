@@ -3347,6 +3347,16 @@
     "nativeDesktopP95Ms": null,
     "nativeMetalP95Ms": null,
     "physicalM1iPadVerified": false,
-    "releaseQualified": false
+    "releaseQualified": false,
+    "registrationFollowUp": {
+      "revisionTestedBeforeFix": "8d08205ce8dee80d77d905b8c7919b59186c2c3b",
+      "localContactFailuresBefore": 1,
+      "restoredRunnerMatches": "10ea0691",
+      "contactAndWaterfrontPassed": 46,
+      "skips": 0,
+      "matchingIsolatedSkylineFrames": 20,
+      "isolatedSkylineFrames": 20,
+      "productionModulesChanged": false
+    }
   }
 }

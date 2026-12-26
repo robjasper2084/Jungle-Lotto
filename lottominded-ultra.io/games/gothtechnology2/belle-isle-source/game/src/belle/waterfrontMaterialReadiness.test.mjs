@@ -1,3 +1,6 @@
+// Exercise live waterfront terrain alongside the historical replay checks.
+import './hartPlazaGround.test.ts';
+import './hartPlazaSourceProjection.test.mjs';
 import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
