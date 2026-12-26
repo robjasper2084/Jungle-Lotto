@@ -467,6 +467,31 @@ for(const [scenario,title] of [
  assert.equal(polls,2);assert.equal(deletes,1);
 });
 
+test('a missed final poll records the entire gap without querying the fence after the deadline',async t=>{
+ let now=0,polls=0,deletes=0,timers=0;
+ t.mock.method(performance,'now',()=>now);
+ t.mock.method(globalThis,'setTimeout',(resume:()=>void,delay:number)=>{
+  assert.equal(delay,16);timers++;
+  queueMicrotask(()=>{now=23_762;resume();});
+ });
+ const gl={
+  isContextLost:()=>false,flush(){now=.4;},fenceSync:()=>({}),deleteSync(){deletes++;},
+  TIMEOUT_EXPIRED:1,ALREADY_SIGNALED:2,
+  clientWaitSync(){polls++;return polls===1?1:2;}
+ };
+ const renderer={
+  shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect(){},
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(target:Vector4)=>target,getScissorTest:()=>false,setScissor(){},setScissorTest(){},render(){}
+ } as unknown as WebGLRenderer;
+ await assert.rejects(warmRideShadows(renderer,new Scene(),new Group(),0,0,new PerspectiveCamera()),/Graphics warmup GPU completion timed out/);
+ const receipt=rideShadowWarmupReceipts(renderer).at(-1)!;
+ assert.equal(receipt.status,'failed');assert.equal(receipt.fenceWallMs,23_762);
+ assert.equal(receipt.fencePolls,1);assert.equal(receipt.fencePollCpuMs,0);
+ assert.equal(timers,1);assert.equal(polls,1);assert.equal(deletes,1);
+ assert.equal(receipt.maxPollGapMs,23_762-.4);
+});
+
 test('tablet bridge view flushes bounded submissions in one full render and still fences the tail',async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();scene.add(rider);
  const draws:number[]=[],flushes:number[]=[];let renders=0,fences=0;

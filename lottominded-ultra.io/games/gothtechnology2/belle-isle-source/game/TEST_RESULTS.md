@@ -705,3 +705,15 @@ The hosted activity archive ID is `16397303901`. Its SHA-256 and diagnostic read
 The native reports are from artifacts `16402732163` (desktop, SHA-256 `77f7adc5152683c8d0af173415cc1393a8af6a3f1e325e15ef7233b952ab72b3`) and `16402535086` (emulated phone, SHA-256 `eff02bb9aac59aff1b3086651e17cabee8e40b652818ad118e0b2ff103f26aa8`). In each, the link observer had two unconfirmed programs. Those counts alone do not identify the cause of the fence timeout. The same warmup source file is present in #400.
 
 The local Pages build used the six flags in `.github/workflows/pages.yml`, the PR merge SHA for release URLs, and the game lockfile SHA-256 `8c3c44d95844bb254dba2d5deb9ebac2ebb4bc57b177f47f51f53fd4edfc9345`. The historical and local environments differ. The original 90-second ride, physical M1 iPad checks and final packaged-byte measurement remain outstanding.
+
+## Skyline and startup diagnostics | 2026-12-25
+
+GPT-6 Codex used the game source at `64310cae` and Three.js 0.185.1. The published `main-jzNKtyR4.js` timed out at the initial view in the cloud browser. Its first report recorded one zero-wait poll in a 23,762.1 ms fence window and only 0.4 ms maximum gap. The retry lost the WebGL context during preparation. Neither observation measures GPU execution time or proves a cause.
+
+A delayed-timer regression now captures the missing final gap, rejects the late result and deletes the fence once. The three-second limit remains in force. Two diagnostic helper files match #466 at `4cb73c28` so the tests recognize both texture-loader signatures and the covered launch fixture. The previous diagnostic suite had 29 failures on the unchanged base.
+
+The two banks requested their shared facade atlas twice before the change and once afterward in the loader test. The distant draw matched the original transformed positions, normals, indices and material tints. The original five tower crowns and lift lighting follow the [architect's design reference](https://www.gensler.com/projects/general-motors-renaissance-center-facade-lighting). Color and display height are artistic choices. The source meshes and collision data are unchanged.
+
+- All 71 focused Node tests passed across `waterfrontSkyline.test.ts`, `rideShadowWarmup.test.ts` and `scripts/warmup-diagnostic.test.mjs`. Focused TypeScript checks passed for the runtime changes.
+- Eight paired software renders covered Sunset Point, a zoomed view, an aerial view and a bridge view at day and night. Three-generated shaders ran on Mesa llvmpipe GLES 3.2 with 4× MSAA at 1560 × 720. All nine programs linked with no GL errors. Both versions submitted 5 draws and 40,988 triangles from the island and bridge, and 8 draws and 63,419 triangles in flight. The test used a flat horizon and trilinear filtering because the software renderer speckled with anisotropy. The game retains 4× atlas anisotropy.
+- This is isolated rendering evidence. Full startup, native 90-second desktop and Metal rides, physical M1 iPad acceptance, High/Ultra visual and collision checks and Pages size remain unverified for this candidate. No release approval.

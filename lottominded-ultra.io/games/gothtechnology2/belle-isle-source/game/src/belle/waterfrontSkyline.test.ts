@@ -91,3 +91,94 @@ test('live skyline veil shares a mutable horizon uniform without material rebuil
  assert.equal(glass.version,version);
  for(const group of [root,legacyRoot])group.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();(o.material as T.Material).dispose();}});
 });
+
+test('both banks share one facade atlas per sky, including loading and disposal',async t=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElementNS(){}}});
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');});
+ const requests:{texture:T.Texture;ready:()=>void}[]=[];
+ t.mock.method(T.TextureLoader.prototype,'load',(_url:string,loaded:()=>void)=>{
+  const texture=new T.Texture();requests.push({texture,ready:loaded});return texture;
+ });
+ const dress=(night:{value:number})=>{
+  const material=new T.MeshStandardMaterial({name:'Detroit limestone'});
+  dressDetroitSkyline(new T.Mesh(new T.BoxGeometry(),material),night);
+  const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0];
+  material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  return shader.uniforms;
+ };
+ const night={value:0},detroit=dress(night),windsor=dress(night);
+ assert.equal(requests.length,1);
+ assert.equal(detroit.citySkin.value,windsor.citySkin.value);
+ assert.equal(detroit.citySkinReady.value,0);
+ assert.equal(requests[0].texture.colorSpace,T.SRGBColorSpace);
+ assert.equal(requests[0].texture.anisotropy,4);
+ requests[0].ready();
+ assert.equal(windsor.citySkinReady.value,1);
+ assert.equal(dress(night).citySkinReady.value,1);
+ const other=dress({value:0});
+ assert.notEqual(other.citySkin.value,detroit.citySkin.value);
+ requests[0].texture.dispose();
+ assert.equal(windsor.citySkinReady.value,0);
+ const replacement=dress(night).citySkin.value;
+ assert.notEqual(replacement,requests[0].texture);
+ requests[0].texture.dispose();
+ requests[0].ready();
+ assert.equal(detroit.citySkinReady.value,0);
+ assert.equal(dress(night).citySkin.value,replacement);
+ assert.equal(requests.length,3);
+});
+
+test('the shipped Detroit skyline keeps all three mapped facades in one distant draw',async()=>{
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const file=readFileSync(new URL('../../public/belle/detroit-skyline.glb',import.meta.url));
+ const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer,'');
+ scene.name='Detroit skyline · Renaissance Center';
+ const walls=scene.children.filter((o):o is T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>=>
+  o instanceof T.Mesh&&/^Detroit (reflective blue glass|limestone|brick)$/.test(o.material.name));
+ assert.equal(walls.length,3);
+ const expected=walls.map(w=>w.geometry.clone().applyMatrix4(new T.Matrix4()));
+ const original=walls.map(w=>w.geometry);
+ let disposals=0;
+ for(const g of original)g.addEventListener('dispose',()=>disposals++);
+ dressDetroitSkyline(scene,{value:1});
+ scene.updateMatrixWorld(true);
+ const lod=scene.children.find((o):o is T.LOD=>o instanceof T.LOD)!;
+ const near=lod.levels[0].object,far=lod.levels[1].object as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+ const camera=new T.PerspectiveCamera();
+ camera.position.set(-187,5,1491);camera.updateMatrixWorld();lod.update(camera);
+ assert.ok(far.visible&&!near.visible&&far.material.vertexColors);
+ assert.ok(far.matrixWorld.equals(new T.Matrix4()));
+ const {position,normal,color}=far.geometry.attributes;
+ let vertex=0,index=0;
+ for(const [i,g] of expected.entries()){
+  const count=g.attributes.position.count;
+  assert.deepEqual(position.array.slice(vertex*3,(vertex+count)*3),g.attributes.position.array);
+  assert.deepEqual(normal.array.slice(vertex*3,(vertex+count)*3),g.attributes.normal.array);
+  const tint=Float32Array.from(walls[i].material.color.toArray());
+  for(let j=vertex;j<vertex+count;j++)for(let k=0;k<3;k++)assert.equal(color.array[j*3+k],tint[k]);
+  for(let j=0;j<g.index!.count;j++)assert.equal(far.geometry.index!.getX(index++),g.index!.getX(j)+vertex);
+  vertex+=count;
+ }
+ assert.equal(vertex,position.count);assert.equal(index,far.geometry.index!.count);
+ camera.position.copy(lod.position);camera.updateMatrixWorld();lod.update(camera);
+ assert.ok(!far.visible&&near.visible&&walls.every(w=>w.parent===near));
+ assert.ok(near.children.some(c=>c instanceof T.Mesh&&/silver/i.test(c.material.name)));
+ assert.equal(disposals,0);
+ assert.ok(walls.every((w,i)=>w.geometry===original[i]&&!w.geometry.hasAttribute('color')));
+});
+
+test('a transformed facade keeps its local positions while the distant batch uses world positions',()=>{
+ const root=new T.Group();root.name='Detroit skyline';
+ for(const name of ['Detroit brick','Detroit limestone','Detroit reflective blue glass','RenCen silver floor bands']){
+  root.add(new T.Mesh(new T.BoxGeometry(2,2,2),new T.MeshStandardMaterial({name})));
+ }
+ const brick=root.children[0] as T.Mesh;
+ brick.position.set(7,13,-5);brick.updateMatrixWorld();
+ const expected=brick.geometry.clone().applyMatrix4(brick.matrixWorld).attributes.position;
+ const local=brick.geometry.attributes.position.array.slice();
+ dressDetroitSkyline(root,{value:0});
+ const far=root.getObjectByName('Detroit atmospheric skyline') as T.Mesh;
+ assert.deepEqual(far.geometry.attributes.position.array.slice(0,expected.count*3),expected.array);
+ assert.deepEqual(brick.geometry.attributes.position.array,local);
+});

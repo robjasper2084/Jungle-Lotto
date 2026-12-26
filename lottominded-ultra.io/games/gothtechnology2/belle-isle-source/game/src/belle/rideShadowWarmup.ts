@@ -299,13 +299,14 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
  const startedAt=performance.now(),deadline=startedAt+3000;
- let polls=0,lastPoll=startedAt;
+ let polls=0,lastPoll=startedAt,waiting=false;
  try{
   assertPreparationEpoch(renderer,epoch);
   const submitted=gate.submitted();
   if(receipt)receipt.fenceSubmitCpuMs=performance.now()-startedAt;
   if(!submitted)throw Error('Graphics context lost before warmup submission');
   while(performance.now()<deadline){
+   waiting=false;
    assertPreparationEpoch(renderer,epoch);
    const now=performance.now();
    const complete=gate.ready();
@@ -322,12 +323,17 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
    if(complete)return;
    // A busy compositor can withhold animation callbacks even after the GPU
    // signals. Yield between zero-timeout polls while the loading screen paints.
+   waiting=true;
    await new Promise<void>(resolve=>setTimeout(resolve,Math.min(16,remaining)));
   }
   assertPreparationEpoch(renderer,epoch);
+  // If the timer resumed past the deadline there was no final poll. Include
+  // that gap in the receipt without counting a slow clientWaitSync twice.
+  const expiredAt=performance.now();
+  if(receipt&&waiting)receipt.maxPollGapMs=Math.max(receipt.maxPollGapMs,expiredAt-lastPoll);
   const error=Error('Graphics warmup GPU completion timed out');
   // Preserve the player-facing message and expose the failed view in native CI.
-  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software});
+  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:expiredAt-startedAt,software});
   throw error;
  }finally{
   if(receipt)receipt.fenceWallMs=performance.now()-startedAt;

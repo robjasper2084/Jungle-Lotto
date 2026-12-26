@@ -2,9 +2,52 @@ import * as T from 'three';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
+// IslandSky supplies the same night uniform to both waterfronts. Scope the
+// load to that sky so a second world or a restored scene gets its own resource.
+type Night={value:number};
+const atlases=new WeakMap<Night,{skin:T.Texture;skinReady:{value:number}}>();
+function facadeAtlas(night:Night){
+ const cached=atlases.get(night);
+ if(cached)return cached;
+ const skinReady={value:0};
+ if(typeof document==='undefined'||!document.createElementNS)return {skin:null,skinReady};
+ let disposed=false;
+ const skin=new T.TextureLoader().load(new URL('./assets/detroit-facades.webp',import.meta.url).href,
+  ()=>{if(!disposed)skinReady.value=1;});
+ skin.colorSpace=T.SRGBColorSpace;skin.anisotropy=4;
+ skin.addEventListener('dispose',()=>{
+  disposed=true;skinReady.value=0;
+  if(atlases.get(night)?.skin===skin)atlases.delete(night);
+ });
+ const atlas={skin,skinReady};
+ atlases.set(night,atlas);
+ return atlas;
+}
+
+type LiveHorizon={enabled:{value:number};color:{value:T.Color}};
+// The original five towers and their outside lifts are separate solids in
+// detroit-skyline.glb. Classify once per vertex in the same space as
+// referenceRoofs.json. The normal test excludes a tower face that touches a
+// shaft, and the 100 m limit excludes the shorter pair to the east.
+const towerVertex=`
+float liftWall(vec2 center,vec2 normalXZ){
+ vec2 d=cityWorld.xz-center;
+ return (1.-step(36.,dot(d,d)))*step(3.,dot(d,normalXZ));
+}
+vec3 towerParts(vec2 normalXZ){
+ vec2 delta=cityWorld.xz-vec2(-3127.02,1983.54);
+ float radius2=dot(delta,delta);
+ if(radius2>=10000.)return vec3(0.);
+ float hotel=1.-step(900.,radius2);
+ float lift=hotel>.5?liftWall(vec2(-3116.04,2004.07),normalXZ):
+  liftWall(vec2(-3048.80,2025.20),normalXZ)+liftWall(vec2(-3124.26,1893.92),normalXZ)+
+  liftWall(vec2(-3205.30,1938.77),normalXZ)+liftWall(vec2(-3131.60,2071.30),normalXZ);
+ return vec3(1.,hotel,lift);
+}`;
+const cityVaryings='varying vec3 cityWorld;varying vec3 cityNormal;varying vec3 cityTower;\n';
+
 // Keep mapped silhouettes. Beyond legibility of the silver rings, substitute
 // filtered floor bands and batch the three opaque wall meshes by vertex tint.
-type LiveHorizon={enabled:{value:number};color:{value:T.Color}};
 function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  const walls:T.Mesh[]=[],rings:T.Mesh[]=[];
  root.traverse(o=>{
@@ -14,17 +57,26 @@ function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  });
  if(walls.length!==3||!rings.length)return;
  root.updateMatrixWorld(true);
- const parts=walls.map(o=>{
-  const g=o.geometry.clone().applyMatrix4(o.matrixWorld);
-  const c=new Float32Array(g.getAttribute('position').count*3);
-  for(let i=0;i<c.length;i+=3)(o.material as T.MeshStandardMaterial).color.toArray(c,i);
-  g.setAttribute('color',new T.BufferAttribute(c,3));return g;
- });
- const combined=mergeGeometries(parts);parts.forEach(g=>g.dispose());
+ // The shipped GLB is already in world space. Merge its buffers directly
+ // and normalize the new normals once, just as applyMatrix4(identity) did.
+ // Keep transformed imports on the general path. Never dispose a near mesh.
+ const identity=new T.Matrix4(),mapped=walls.every(o=>o.matrixWorld.equals(identity));
+ const parts=walls.map(o=>mapped?o.geometry:o.geometry.clone().applyMatrix4(o.matrixWorld));
+ const combined=mergeGeometries(parts);
+ if(!mapped)parts.forEach(g=>g.dispose());
  if(!combined)return;
+ if(mapped)combined.normalizeNormals();
+ const tint=new Float32Array(combined.getAttribute('position').count*3);
+ let offset=0;
+ for(const wall of walls){
+  const end=offset+wall.geometry.getAttribute('position').count*3;
+  const color=(wall.material as T.MeshStandardMaterial).color;
+  for(;offset<end;offset+=3)color.toArray(tint,offset);
+ }
+ combined.setAttribute('color',new T.BufferAttribute(tint,3));
  const source=walls[0].material as T.MeshStandardMaterial,mat=source.clone();
  mat.color.set(0xffffff);mat.vertexColors=true;mat.onBeforeCompile=source.onBeforeCompile;
- mat.customProgramCacheKey=()=> liveHorizon?'city-batch-v3-live-horizon':'city-batch-v2';
+ mat.customProgramCacheKey=()=> liveHorizon?'city-batch-v4-live-horizon':'city-batch-v4';
  const far=new T.Mesh(combined,mat),near=new T.Group(),lod=new T.LOD();
  far.name='Detroit atmospheric skyline';lod.position.set(-3087,90,1949);
  root.add(lod);lod.addLevel(near,0);lod.addLevel(far,1250,.09);
@@ -32,13 +84,9 @@ function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  for(const mesh of [...walls,...rings])near.attach(mesh);
 }
 /** Continuous facade LOD. Mapped silhouettes never swap or disappear. */
-export function dressDetroitSkyline(root:T.Object3D,night:{value:number},liveHorizon?:LiveHorizon){
- // Share one mipmapped atlas across the near materials and the far batch.
+export function dressDetroitSkyline(root:T.Object3D,night:Night,liveHorizon?:LiveHorizon){
  // The procedural windows stay visible during loading or if the image fails.
- const skinReady={value:0};
- const skin=typeof document==='undefined'||!document.createElementNS?null:
-  new T.TextureLoader().load(new URL('./assets/detroit-facades.webp',import.meta.url).href,()=>{skinReady.value=1;});
- if(skin){skin.colorSpace=T.SRGBColorSpace;skin.anisotropy=4;}
+ const {skin,skinReady}=facadeAtlas(night);
  const seen=new Set<T.Material>();
  root.traverse(o=>{
   if(!(o instanceof T.Mesh))return;
@@ -52,22 +100,31 @@ export function dressDetroitSkyline(root:T.Object3D,night:{value:number},liveHor
    material.onBeforeCompile=shader=>{
     shader.uniforms.citySkin={value:skin};shader.uniforms.citySkinReady=skinReady;
     shader.uniforms.cityNight=night;shader.uniforms.cityGlassKind={value:glass?1:0};
-    shader.vertexShader='varying vec3 cityWorld;varying vec3 cityNormal;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+    shader.vertexShader=cityVaryings+towerVertex+'\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
 cityWorld=(modelMatrix*vec4(transformed,1.)).xyz;
-cityNormal=normalize(mat3(modelMatrix)*objectNormal);`);
+cityNormal=normalize(mat3(modelMatrix)*objectNormal);
+cityTower=towerParts(cityNormal.xz);`);
     if(liveHorizon){shader.uniforms.cityLiveHorizon=liveHorizon.enabled;shader.uniforms.cityHorizonColor=liveHorizon.color;}
-    shader.fragmentShader='varying vec3 cityWorld;varying vec3 cityNormal;uniform float cityNight;uniform float cityGlassKind;uniform sampler2D citySkin;uniform float citySkinReady;\n'+(liveHorizon?'uniform float cityLiveHorizon;uniform vec3 cityHorizonColor;\n':'')+shader.fragmentShader;
+    shader.fragmentShader=cityVaryings+'uniform float cityNight;uniform float cityGlassKind;uniform sampler2D citySkin;uniform float citySkinReady;\n'+(liveHorizon?'uniform float cityLiveHorizon;uniform vec3 cityHorizonColor;\n':'')+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 float cityGlass=cityGlassKind;
 #ifdef USE_COLOR
 cityGlass=step(vColor.r,vColor.b);
 #endif
+// Read the original material tint before the window and masonry lighting.
+// Otherwise a close brick wall can switch to the limestone tile in shadow.
+float cityBrick=step(1.68*diffuseColor.g,diffuseColor.r);
 vec3 cn=normalize(cityNormal);float wall=1.-smoothstep(.55,.9,abs(cn.y));
 vec2 facade=abs(cn.x)>abs(cn.z)?cityWorld.zy:cityWorld.xy;
-vec2 cell=facade/vec2(mix(2.5,2.1,cityGlass),3.6),p=fract(cell);
-float footprint=max(fwidth(cell.x),fwidth(cell.y));
+float renCen=cityGlass*cityTower.x,hotel=cityGlass*cityTower.y;
+// Match the GLB's 38 cm silver bands at 26+4n and 20+4n metres.
+float storey=mix(3.6,4.,renCen);
+vec2 cell=vec2(facade.x/mix(2.5,2.1,cityGlass),(facade.y-2.*hotel)/storey),p=fract(cell);
+vec2 span=fwidth(cell);
+float footprint=max(span.x,span.y);
 float nearDetail=1.-smoothstep(.18,.62,footprint);
-float lod=1.-smoothstep(3200.,10000.,length(cameraPosition-cityWorld));
+float cityRange=length(cameraPosition-cityWorld);
+float lod=1.-smoothstep(3200.,10000.,cityRange);
 float pane=smoothstep(.12,.20,p.x)*(1.-smoothstep(.73,.81,p.x))*smoothstep(.15,.23,p.y)*(1.-smoothstep(.75,.83,p.y));
 float windowMask=mix(.35,pane,nearDetail)*wall;
 float floorBand=(1.-smoothstep(.035,.09,min(p.y,1.-p.y)))*nearDetail*wall;
@@ -77,7 +134,6 @@ float office=step(.55,floorOccupancy)*step(.56,room),variation=1.+.32*(room-.5)*
 vec3 windowColor=mix(vec3(.038,.078,.097),vec3(.28,.43,.49),cityGlass)*variation;
 diffuseColor.rgb=mix(diffuseColor.rgb,windowColor,windowMask*mix(.78,.32,cityGlass));
 diffuseColor.rgb*=1.-floorBand*mix(.18,.40,cityGlass);
-float cityRange=length(cameraPosition-cityWorld);
 float tower=wall*smoothstep(12.,25.,cityWorld.y);
 float block=.5+.5*sin(dot(cityWorld.xz,vec2(.013,.009)));
 float bay=facade.x/16.7+block;
@@ -91,12 +147,6 @@ diffuseColor.rgb*=mix(vec3(1.),mix(ashlar,vec3(.74,.94,1.09),cityGlass)
  *( .85+(.30-.17*cityGlass)*ribs+.14*belts),tower);
 // Use the real facade scale. Gradients come from the continuous coordinates,
 // so a tile boundary cannot accidentally sample a different building material.
-float cityBrick=0.;
-#ifdef USE_COLOR
- cityBrick=step(1.68*vColor.g,vColor.r);
-#else
- cityBrick=step(1.68*diffuseColor.g,diffuseColor.r);
-#endif
 // The four panes are stone, brick, curtain wall and concrete. Keep the
 // Renaissance Center's blue reflections distinct from the blocks behind it.
 float district=step(1840.,cityWorld.z)*step(cityWorld.z,2085.)*step(-3230.,cityWorld.x)*step(cityWorld.x,-2950.);
@@ -111,7 +161,7 @@ vec2 sampleAt=section*.5+clamp(fract(grid)*.5,inset,.5-inset);
 vec3 texel=textureGrad(citySkin,sampleAt,gradX,gradY).rgb;
 float columnGlow=.5+.5*cos(6.2831853*(facade.x*.016+ray.z*.17));
 float lightSide=clamp(dot(cn,normalize(vec3(.33,.12,-.78)))*.39+.83,.46,1.17);
-float floorVal=.97+.13*sin(1.72*cityWorld.y)*(1.-smoothstep(1.4,4.,fwidth(cityWorld.y)));
+float floorVal=.97+.13*sin(mix(1.72*cityWorld.y,6.2831853*cell.y,renCen))*(1.-smoothstep(1.4,4.,fwidth(cityWorld.y)));
 float shadowLine=mix(.52,1.07,smoothstep(4.,101.,cityWorld.y));
 vec3 ash=texel*vec3(.85,.8,.79)+vec3(.021,.022,.026);
 vec3 paneLight=(texel*vec3(.66,.78,.92)+vec3(.014,.023,.046))*
@@ -119,13 +169,36 @@ vec3 paneLight=(texel*vec3(.66,.78,.92)+vec3(.014,.023,.046))*
 vec3 surface=mix(ash,paneLight,cityGlass)*lightSide*floorVal*shadowLine;
 float skinMask=wall*citySkinReady*(1.-smoothstep(4700.,8200.,cityRange));
 diffuseColor.rgb=mix(diffuseColor.rgb,surface,skinMask);
+// Integrate the silver spandrels across the pixel footprint. Keep the glass
+// tinted even when individual storeys no longer resolve from the island.
+float facadeMask=renCen*tower;
+float halfPixel=max(.001,.5*span.y);
+float bandDistance=abs(fract(cell.y+.4525)-.5);
+float silver=clamp((.0475+halfPixel-bandDistance)/(2.*halfPixel),0.,min(1.,.0475/halfPixel));
+silver=mix(silver,.095,smoothstep(.20,.85,span.y));
+float edge=1.-abs(dot(cn,ray));
+vec3 glazing=diffuseColor.rgb*vec3(.27,.39,.50)+vec3(.038,.072,.10)*edge*edge;
+diffuseColor.rgb=mix(diffuseColor.rgb,glazing+vec3(.12,.14,.15)*silver,facadeMask);
 diffuseColor.rgb*=1.-cityNight*.79;
-// The mean facade tint remains at subpixel distances, avoiding sparkling windows.
-float cityLit=mix(.20,office,nearDetail)*windowMask*lod;
+// Keep occupied groups visible after individual panes fade, then approach
+// their area average. Both patterns stay anchored to the facade as we move.
+float suiteDetail=1.-smoothstep(.24,.72,max(span.x*.25,span.y/3.));
+float suiteLight=.20+.18*(floorOccupancy-.5)*suiteDetail;
+float cityLit=mix(suiteLight,office,nearDetail)*windowMask*lod;
+float rowDetail=1.-smoothstep(.20,.70,span.y);
+cityLit*=mix(1.,.24+1.12*smoothstep(.08,.32,min(p.y,1.-p.y)),rowDetail*(1.-nearDetail));
+// Static approximation of the five LED crowns, with no extra lights or pass.
+float belowCrown=mix(158.,220.,hotel)-cityWorld.y;
+float blur=max(.15,.5*fwidth(cityWorld.y));
+float crown=clamp((belowCrown+blur)/(2.*blur),0.,1.)-clamp((belowCrown-5.+blur)/(2.*blur),0.,1.);
+float shaft=cityTower.z*facadeMask;
+crown*=facadeMask*(1.-shaft)*lod;
 `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-vec3 interior=mix(vec3(1.,.68,.32),vec3(.73,.85,1.),mix(.14,step(.86,room),nearDetail));
-totalEmissiveRadiance+=interior*cityLit*cityNight*.95;
+vec3 interior=mix(vec3(1.,.62,.28),vec3(.61,.79,1.),mix(.32,step(.68,room),nearDetail));
+vec3 rooms=interior*cityLit*mix(.95,.45+.64*floorOccupancy,nearDetail);
+vec3 liftGlow=vec3(.013,.11,.34)*lod*(.18+.82*edge*edge);
+totalEmissiveRadiance+=mix(mix(rooms,liftGlow,shaft),vec3(.036,.37,1.18),crown)*cityNight;
 `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.83,.34,cityGlass);')
      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(.03,.24,cityGlass);')
@@ -138,7 +211,7 @@ outgoingLight=mix(outgoingLight,veilTint,veil);
 #include <opaque_fragment>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=1.-cityNight*.8;');
    };
-   material.customProgramCacheKey=()=>'detroit-facades-lod-v3-'+Number(glass)+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
+   material.customProgramCacheKey=()=>'detroit-facades-lod-v4-'+Number(glass)+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
   }
  });
  if(root.name.startsWith('Detroit skyline'))cityLod(root,liveHorizon);

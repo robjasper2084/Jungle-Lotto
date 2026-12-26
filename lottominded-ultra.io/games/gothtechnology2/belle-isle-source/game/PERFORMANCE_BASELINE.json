@@ -2990,5 +2990,52 @@
     },
     "releaseQualified": false,
     "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
+  },
+  "skylineAndWarmup20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Isolated Detroit and Windsor skyline. Software rendering only.",
+    "tests": {
+      "waterfront": 7,
+      "warmup": 31,
+      "diagnostics": 33,
+      "failed": 0
+    },
+    "atlasRequestsPerSky": {
+      "before": 2,
+      "after": 1
+    },
+    "scene": {
+      "renderer": "Mesa llvmpipe GLES 3.2",
+      "size": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "atlasFiltering": "trilinear in the comparison harness only",
+      "shots": 8,
+      "programs": 9,
+      "errors": 0,
+      "baselineAndCandidate": {
+        "islandZoomAndBridge": {
+          "draws": 5,
+          "triangles": 40988
+        },
+        "flight": {
+          "draws": 8,
+          "triangles": 63419
+        }
+      }
+    },
+    "liveBaseline": {
+      "entry": "main-jzNKtyR4.js",
+      "startup": "GPU completion timeout, then context loss on retry",
+      "fenceWallMs": 23762.1,
+      "polls": 1
+    },
+    "candidateNativeP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
   }
 }
