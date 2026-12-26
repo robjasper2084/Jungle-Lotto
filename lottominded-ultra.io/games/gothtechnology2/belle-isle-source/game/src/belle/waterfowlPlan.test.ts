@@ -1,7 +1,7 @@
 import {swimmingGeometry,waterfowlMaterial} from './waterfowl.ts';
 import {animateWaterfowl} from './waterfowlMotion.ts';
 import {shoreBirdGeometry} from './shoreBirds.ts';
-import {Mesh} from 'three';
+import {Mesh,type MeshBasicMaterial} from 'three';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -239,4 +239,106 @@ test('ground colonies anchor to clear dry banks, reuse ducklings and unload from
  update(0,-500,-500);assert(scene.children.every(g=>!g.visible));
  for(const group of scene.children)for(const bird of group.children)(bird as Mesh).geometry.dispose();
  material.dispose();
+});
+
+import {waterfowlContact} from './waterfowlContact.ts';
+import {AVIAN_FLIGHT_SECONDS} from './avianPopulationPlan.ts';
+
+test('a startled mallard banks around its own water route and settles back without a jump',t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const paint=new Proxy({},{get:()=>()=>{}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>paint})}});
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');});
+ const scene=new Scene(),flock=addWaterfowl(scene);
+ const group=scene.getObjectByName('Lagoon and canal swans and ducks')!;
+ const lagoon=map.waterSources!.find(w=>w.id==='32613819')!;
+ const route=WATERFOWL.find(r=>r.plumage==='drake')!;
+ const holder=group.children[WATERFOWL.indexOf(route)],body=holder.children[0] as Mesh;
+ const start=7.1;
+ let distance=0,bank=0;
+ const prev=holder.position.clone();
+ for(let i=0;i<=271;i++){
+  const time=start+i/60;
+  flock.update(time,route.x,route.z);
+  assert(holder.visible);
+  const {x,z}=holder.position;
+  assert(inside(x,z,lagoon.points));
+  assert(map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h))));
+  if(i){
+   assert(prev.distanceTo(holder.position)<.14,'teleport between 60 Hz frames');
+   distance+=Math.hypot(x-prev.x,z-prev.z);
+  }
+  bank=Math.max(bank,Math.abs(body.rotation.z));
+  prev.copy(holder.position);
+  if(i>=270){
+   const p=waterfowlPose(route,time);
+   assert(Math.hypot(x-p.x,z-p.z,p.y-holder.position.y)<.00001);
+   assert.equal(body.morphTargetInfluences![0]+body.morphTargetInfluences![1],0);
+  }
+ }
+ assert(distance>11&&distance<15);
+ assert(bank>.25&&bank<.35);
+});
+
+test('foot shadows, reflections and ripple rings share one reusable draw and clear on departure',()=>{
+ const scene=new Scene(),batch=waterfowlContact(scene),mesh=scene.children[0] as Mesh;
+ const surface=mesh.geometry,buffer=surface.getAttribute('position'),mirror=surface.getAttribute('reflection');
+ const route=WATERFOWL.find(r=>r.plumage==='drake')!;
+ const pose=waterfowlPose(route,2);
+ batch.begin();batch.water(route,pose,2,Infinity,0,1,.3);batch.finish();
+ assert.equal(scene.children.length,1);
+ assert(mesh.visible&&surface.drawRange.count>0);
+ assert(mirror.array.some(x=>x!==0));
+ assert.equal(mesh.userData.warmIslandShaders,true);
+ batch.begin();batch.bank(4,2,7,1,.404,.72,1,0);batch.finish();
+ assert(mesh.visible);
+ assert(mirror.array.every(x=>x===0));
+ assert.equal(surface.getAttribute('position'),buffer);
+ assert.equal(surface.getAttribute('reflection'),mirror);
+ assert(Math.abs(buffer.getY(0)-2.003)<.00001);
+ batch.begin();batch.finish();
+ assert(!mesh.visible&&surface.drawRange.count===0);
+ surface.dispose();(mesh.material as MeshBasicMaterial).dispose();
+});
+
+test('takeoff and touchdown rings stay on the water while the swimmer moves away',()=>{
+ const scene=new Scene(),batch=waterfowlContact(scene),mesh=scene.children[0] as Mesh;
+ const surface=mesh.geometry,positions=surface.getAttribute('position'),mirror=surface.getAttribute('reflection');
+ const route=WATERFOWL.find(r=>r.plumage==='hen')!,start=2;
+ const sample=(elapsed:number,depth=0)=>{
+  const time=start+elapsed;
+  batch.begin();batch.water(route,waterfowlPose(route,time),time,elapsed,depth,1);batch.finish();
+ };
+ for(const event of [0,AVIAN_FLIGHT_SECONDS]){
+  const p=waterfowlPose(route,start+event);
+  for(const after of [.18,.55,.85]){
+   sample(event+after);
+   assert(mesh.visible);
+   let x=0,z=0,n=0;
+   // The first contiguous fan is the outer impact pulse.
+   for(let i=0;i<96;i+=3){
+    x+=positions.getX(i);z+=positions.getZ(i);n++;
+    assert(Math.abs(positions.getY(i)-1.054)<1e-6);
+   }
+   assert(Math.hypot(x/n-p.x,z/n-p.z)<.003);
+   assert.equal(mirror.array.some(x=>x!==0),event>0);
+  }
+ }
+ sample(2);assert(!mesh.visible);
+ sample(8,.25);assert(!mesh.visible);
+ surface.dispose();(mesh.material as MeshBasicMaterial).dispose();
+});
+
+test('all close slots can land at once without overflowing the shared buffer',()=>{
+ const scene=new Scene(),batch=waterfowlContact(scene),mesh=scene.children[0] as Mesh;
+ const g=mesh.geometry,route=WATERFOWL.find(r=>r.plumage==='drake')!;
+ batch.begin();
+ // Use the same paddle phase so every trailing crest has nonzero opacity.
+ for(let i=0;i<12;i++)batch.water(route,waterfowlPose(route,i),.5,AVIAN_FLIGHT_SECONDS+.45,0,1);
+ for(let i=0;i<6;i++)batch.bank(i,2,4,0,.83,.5,0,0);
+ batch.finish();
+ assert.equal(g.drawRange.count,g.index!.count);
+ assert(Math.max(...g.index!.array)<g.attributes.position.count);
+ for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
+ g.dispose();(mesh.material as MeshBasicMaterial).dispose();
 });

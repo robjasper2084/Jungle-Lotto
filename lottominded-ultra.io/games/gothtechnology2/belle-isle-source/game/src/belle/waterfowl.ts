@@ -1,11 +1,12 @@
 import {duckForm,plumageFinish} from './duckForms.ts';
+import {waterfowlContact} from './waterfowlContact.ts';
 import {addDuckFamily} from './duckFamily.ts';
 import type {ParkTerrain} from './terrain.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {WATERFOWL,NATIVE_DIVING_DUCKS,divingDepth,waterfowlPose,type WaterfowlRoute} from './waterfowlPlan.ts';
 import canalResidents from './canalWaterfowl.json' with {type:'json'};
-import {LAKE_SWANS,avianFlightHeight} from './avianPopulationPlan.ts';
+import {LAKE_SWANS,avianFlightHeight,AVIAN_FLIGHT_SECONDS} from './avianPopulationPlan.ts';
 import {createBirdImpostor} from './birdImpostor.ts';
 
 import {featherAtlas,featherUV,type Tract} from './featherAtlas.ts';
@@ -16,8 +17,8 @@ type Shape=(x:number,y:number,z:number)=>Point;
 type Mark=(x:number,y:number,z:number)=>number|undefined;
 type Plumage=WaterfowlRoute['plumage'];
 const black=0x141517,white=0xfaf9f2;
-export function waterfowlMaterial(){
- return plumageFinish(new T.MeshStandardMaterial({name:'Waterfowl plumage',map:featherAtlas(),vertexColors:true,roughness:.74}));
+export function waterfowlMaterial(paddle?:{value:number}){
+ return plumageFinish(new T.MeshStandardMaterial({name:'Waterfowl plumage',map:featherAtlas(),vertexColors:true,roughness:.74}),paddle);
 }
 
 /** One indexed draw, including both eyes, the bill and the folded primaries.
@@ -131,8 +132,9 @@ export function waterfowlWarmupBody(scene:T.Scene){
 }
 export function addWaterfowl(scene:T.Scene,terrain?:ParkTerrain){
  const group=new T.Group();group.name='Lagoon and canal swans and ducks';scene.add(group);
- const material=waterfowlMaterial();
- const family=terrain?addDuckFamily(scene,terrain,kind=>duckForm(kind,true),material):undefined;
+ const paddle={value:0},material=waterfowlMaterial(paddle);
+ const contacts=waterfowlContact(scene);
+ const family=terrain?addDuckFamily(scene,terrain,kind=>duckForm(kind,true),material,contacts):undefined;
  const geometries=new Map<WaterfowlRoute['plumage'],T.BufferGeometry>();
  const wakeMaterial=new T.LineBasicMaterial({color:0xc1d7ce,transparent:true,opacity:.18,depthWrite:false});
  const routes:WaterfowlRoute[]=[...WATERFOWL,...canalResidents as WaterfowlRoute[],...LAKE_SWANS,...NATIVE_DIVING_DUCKS];
@@ -142,33 +144,49 @@ export function addWaterfowl(scene:T.Scene,terrain?:ParkTerrain){
   // All plumage meshes share the same program layout. Prepare one hidden bird
   // with the island so the first visible bird does not link during the ride.
   if(i===0)holder.userData.warmIslandShaders=true;
+  // The curved river patch still uses its original lightweight wake.
+  if(route.surfaceY!==.05)return {holder,body,route,lastTakeoff:-Infinity,armed:true,wake:undefined,near:false};
   const size=route.species==='swan'?1:.5,points:T.Vector3[]=[];
   for(const s of [-1,1])for(let k=0;k<8;k++){const t=k/8,t2=(k+1)/8;points.push(new T.Vector3(s*(.15+t*.6)*size,.015,-(.32+t*1.9)*size),new T.Vector3(s*(.15+t2*.6)*size,.015,-(.32+t2*1.9)*size));}
-  const wake=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),wakeMaterial);holder.add(wake);return {holder,body,wake,route,lastTakeoff:-Infinity,armed:true};
+  const wake=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),wakeMaterial);holder.add(wake);return {holder,body,wake,route,lastTakeoff:-Infinity,armed:true,near:false};
  });
  const farSwans=createBirdImpostor(scene,'swan',16),farDucks=createBirdImpostor(scene,'duck',12);
  let lastUpdate=-Infinity,nearLimit=9,farLimit=12;
  const stats={swans:routes.filter(r=>r.species==='swan').length,lakeSwans:LAKE_SWANS.length,nativeDivingDucks:NATIVE_DIVING_DUCKS.length,ducks:routes.filter(r=>r.species==='duck').length,maxVisible:nearLimit,visible:0,billboards:0,triangles:birds.reduce((n,b)=>n+b.body.geometry.index!.count/3,0),updateIntervalMs:125};
  const visible:typeof birds=[];
  function pose(b:typeof birds[number],time:number){
-  const p=waterfowlPose(b.route,time),elapsed=time-b.lastTakeoff;
+  const elapsed=time-b.lastTakeoff;
+  const flying=elapsed>0&&elapsed<AVIAN_FLIGHT_SECONDS;
+  const mallard=b.route.plumage==='drake'||b.route.plumage==='hen';
+  // Add one lap of the already surveyed route. The first and last velocities
+  // match the swimming bird, so a complete flight cannot leave a position jump.
+  const u=flying&&mallard?elapsed/AVIAN_FLIGHT_SECONDS:0;
+  const progress=u-Math.sin(2*Math.PI*u)/(2*Math.PI);
+  const p=waterfowlPose(b.route,time+progress*b.route.period);
   const diving=b.route.surfaceY!==undefined,depth=diving?divingDepth(time,b.route.phase):0;
   const swan=b.route.species==='swan';
   b.holder.position.set(p.x,p.y-depth+avianFlightHeight(elapsed,'swan')*(swan?1:.61),p.z);
-  b.holder.rotation.y=p.heading;b.body.rotation.z=p.roll;
+  b.holder.rotation.y=p.heading;b.body.rotation.z=p.roll+.31*Math.sin(Math.PI*u)**2;
   animateWaterfowl(b.body,time,b.route.phase,swan,elapsed);
-  b.wake.scale.x=1+.085*Math.sin(time*2+b.route.phase);
+  if(b.wake){
+   b.wake.scale.x=1+.085*Math.sin(time*2+b.route.phase);
+   b.wake.visible=b.near&&depth<.04;
+  }else if(b.near)contacts.water(b.route,p,time,elapsed,depth,b.body.scale.x*(swan?2:1),
+    b.body.morphTargetInfluences![2]-b.body.morphTargetInfluences![3]);
  }
  warmupBodies.set(scene,birds[0].body);
  return{stats,warmupBody:birds[0].body,
   setQuality(quality:string){nearLimit=quality==='smooth'?5:quality==='high'?12:9;farLimit=quality==='smooth'?6:quality==='high'?12:10;stats.maxVisible=nearLimit;lastUpdate=-Infinity;},
   update(time:number,x:number,z:number){
    if(!Number.isFinite(time))return;
+   paddle.value=time*5.1;
+   contacts.begin();
    family?.(time,x,z);
    // Evaluate only the visible birds at render cadence. Keep sorting, route
    // selection and population culling on the original 125 ms schedule.
    if(time>=lastUpdate&&time-lastUpdate<.125){
     for(const b of visible)pose(b,time);
+    contacts.finish();
     return;
    }
    lastUpdate=time;visible.length=0;
@@ -184,8 +202,7 @@ export function addWaterfowl(scene:T.Scene,terrain?:ParkTerrain){
      if(!diving&&distance<22&&bird.armed&&time-bird.lastTakeoff>19){
       bird.lastTakeoff=time;bird.armed=false;
      }
-     visible.push(bird);pose(bird,time);
-     bird.wake.visible=depth<.04&&distance<42&&time-bird.lastTakeoff>4.5;
+     bird.near=distance<42;visible.push(bird);pose(bird,time);
      if(!bird.holder.parent)group.add(bird.holder);
      bird.holder.visible=true;close++;
     }else if(distance>=100&&distance<250){
@@ -204,6 +221,7 @@ export function addWaterfowl(scene:T.Scene,terrain?:ParkTerrain){
     const holder=group.children[i];
     if(!holder.visible&&!holder.userData.warmIslandShaders)group.remove(holder);
    }
+   contacts.finish();
    farSwans.finish(farS);farDucks.finish(farD);
    stats.visible=close;stats.billboards=farS+farD;
   }

@@ -71,13 +71,13 @@ export function duckForm(kind:DuckKind,standing:boolean){
  ];
  rings(body.length,22,(i,a)=>{
   const [z,c,w,h]=body[i],x=w*Math.sin(a),dy=Math.cos(a),y=c+h*dy;
-  const breast=drake&&z>.160-.034*dy,tail=drake&&z<-.269+.025*dy;
+  const tail=drake&&z<-.269+.025*dy;
   const color=chick||white?down:hen?0xf4d5a4:tail?(dy<-.24?ivory:0x191c1c):
-    breast?(dy<-.68?0x4d3330:0x4a2524):0xe4dfda;
+    0xe4dfda;
   const skin:Tract='down';
   add(x,y,z,color,skin,.5+.46*Math.sin(a)*(.43+.38*Math.cos(3*z))+.15*z,
     .13+(z+.34)*1.00+dy*.16,
-   (.69+.31*smooth(y,-.04,.10))*(drake&&!breast?.93:1),0,0,drake?5:chick?3:hen?4:0);
+   (.69+.31*smooth(y,-.04,.10))*(drake?.93:1),0,0,drake?5:chick?3:hen?4:7);
  });
  // Broad at the keel, narrow at the nape. Double stations prevent the thin
  // white ring from bleeding into either the head or the chest.
@@ -93,10 +93,10 @@ export function duckForm(kind:DuckKind,standing:boolean){
  rings(neck.length,22,(i,a)=>{
   const [y,c,w,d]=neck[i],z=c+d*Math.cos(a),x=w*Math.sin(a);
   const head=smooth(y,.156,.229),stripe=y-.276-.063*(z-.22)+.004*Math.sin(81*z);
-  let col=down,skin:Tract='down',effect=chick?3:0;
+  let col=down,skin:Tract='down',effect=chick?3:white?7:0;
   if(drake){
-   if(i<5){col=0x572b25;effect=2;}
-   else if(i<=6){col=0xe6e5d7;effect=2;}
+   if(i<5){col=0x59322c;effect=2;}
+   else if(i<=6){col=0xfffdf3;effect=2;}
    else {
     col=i>=15?0x030e19:i>=13?0x04201d:i<9?0x062016:0x004b28;
     if(z>.261&&Math.abs(stripe)<.02)col=0x102020;
@@ -109,7 +109,7 @@ export function duckForm(kind:DuckKind,standing:boolean){
     effect=6;
    }
   }
-  const collarTilt=(i>2&&i<10)?.008*Math.cos(a):0;
+  const collarTilt=(i>2&&i<10)?.010*Math.cos(a):0;
   add(x,y+collarTilt,z,col,skin,.50+.48*Math.sin(a),i/(neck.length-1),
    .8+.2*smooth(y,.106,.30),0,head,effect);
  },true);
@@ -122,7 +122,7 @@ export function duckForm(kind:DuckKind,standing:boolean){
  ];
  rings(beak.length,14,(i,a)=>{
   const [z,y,w,h]=beak[i],dy=Math.cos(a),up=Math.max(0,dy);
-  const bill=drake?0xe5b512:hen?0xc76320:chick?0xfa903a:0xeb8515;
+  const bill=drake?0xf1bd13:hen?0xc76320:chick?0xfa903a:0xeb8515;
   const color=wild&&(i>=9||i===0||hen&&up>.7&&i<7)?dark:dy<-.19?(drake?0xa07815:0xa4521d):bill;
   add(w*Math.sin(a),y+h*(dy+.23*up**6),chick?.26+(z-.26)*.86:z,color,'bare',0,0,.78+.2*up,0,1,-.42);
  });
@@ -144,26 +144,27 @@ export function duckForm(kind:DuckKind,standing:boolean){
    const u=Math.sin(a),v=Math.cos(a),depth=h*(u*.76-v*.45);
    const col=white||chick?down:hen?0xae8b67:0x9d9186;
    add(side*(x+depth),c+h*(v+.18*u),z,col,hen?'mottle':!wild?'down':'wing',.5+.46*v,(z+.30)/.42,
-    .78+.22*(1+v)*.5,side,0,chick?3:0,.03);
+    .78+.22*(1+v)*.5,side,0,chick?3:white?7:0,.03);
   },side<0);
   // Long, overlapping tapered vanes, each rooted under the scapulars.
-  for(let k=0;k<8;k++){
+  for(let k=0;k<8;k++)for(let face=0;face<(standing?1:2);face++){
    const n=xyz.length/3;
    const primary=k<5,offset=k/7;
    for(let row=0;row<6;row++){
-    const t=row/5,z=.052-.013*k-t*(.317-.007*k),rear=t*t;
+    const t=row/5,z=.053-.009*k-t*(.341-.009*k),rear=t*t;
     for(let j=0;j<3;j++){
      const q=j-1,taper=(1-.96*t**6);
-     const y=.076+k*.010+.032*rear+q*.012*taper;
-     const width=.158-.12*rear-.003*k+.005*(1-q*q)*taper;
+     const y=.078+k*.0096+.033*rear+q*.011*taper;
+     const width=.145-.102*rear-.003*k+.003*(1-q*q)*taper-.034*(1-t)**3;
      const band=wild&&k<2&&t>.35&&t<.82;
      const col=!wild?down:band?(j===0&&k===0||j===2&&k===1?ivory:0x243774):
       t>.78?0x3c352e:hen?0x87694c:primary?0x756e61:0xa6998c;
      add(side*width,y,z,col,'down',(k+.47+.44*q)/8,1-t,
-      j===0?.74:1,side,0,chick?3:0,offset-.5);
+      j===0?.74:1,side,0,chick?3:0,offset-.5+.053*q);
      if(row&&j){
       const a=n+(row-1)*3+j-1;
-      if(side>0)indices.push(a,a+3,a+1,a+1,a+3,a+4);
+      // A primary is thin and visible from both sides during a wing beat.
+      if((side>0)===(face===0))indices.push(a,a+3,a+1,a+1,a+3,a+4);
       else indices.push(a,a+1,a+3,a+1,a+4,a+3);
      }
     }
@@ -186,6 +187,11 @@ export function duckForm(kind:DuckKind,standing:boolean){
    const j=add(0,0,0,col,'bare',0,0,light,0,0,-.24);
    xyz[j*3]=side*x;xyz[j*3+1]=standing?y:y*1.09-.179;xyz[j*3+2]=standing?z:z-.087;
    joints[j*4+3]=1;
+   // Feet inherit the same rest coordinates as the rest of the bird. Only
+   // the swimming geometry has negative shank heights in this channel.
+   if(!standing){
+    pattern[j*4]=side*x;pattern[j*4+1]=xyz[j*3+1]-.035;pattern[j*4+2]=xyz[j*3+2];
+   }
   };
   rings(5,8,(i,a)=>{
    const t=i/4,r=.014+.003*Math.cos(2*tau*t);
@@ -232,53 +238,89 @@ export function duckForm(kind:DuckKind,standing:boolean){
 
 /** View-dependent green structural colour, down/fine contour breakup and
  * smaller roughness on eye and bill. Reuse the existing feather sampler. */
-export function plumageFinish(m:T.MeshStandardMaterial){
+export function plumageFinish(m:T.MeshStandardMaterial,paddle={value:0}){
  m.onBeforeCompile=shader=>{
-  shader.vertexShader='attribute vec4 featherZone; varying vec4 vPlume;\n'+
+  shader.uniforms.paddlePhase=paddle;
+  shader.vertexShader='uniform float paddlePhase; attribute vec4 featherZone; varying vec4 vPlume;\n'+
    shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    vPlume=featherZone;`);
+    vPlume=featherZone;`).replace('#include <morphtarget_vertex>',`#include <morphtarget_vertex>
+    #if defined(USE_MORPHTARGETS) && MORPHTARGETS_COUNT >= 2
+     if(featherZone.w<-.2&&featherZone.w>-.3&&featherZone.y<0.){
+      // Counter-stroke at the ankle. Fold the web on recovery, and let the
+      // flight morph fully own both feet as soon as the wings are spread.
+      float afloat=1.-clamp(morphTargetInfluences[0]+morphTargetInfluences[1],0.,1.);
+      float ankle=smoothstep(.055,.194,-featherZone.y)*afloat;
+      float phase=paddlePhase+modelMatrix[3].x*.28+modelMatrix[3].z*.19;
+      float sweep=sign(featherZone.x)*sin(phase);
+      float lift=max(0.,sign(featherZone.x)*cos(phase));
+      transformed.z+=ankle*(.055*sweep-.022);
+      transformed.y+=ankle*lift*(.027+.17*(featherZone.z+.09));
+     }
+    #endif`);
   shader.fragmentShader='varying vec4 vPlume;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     float zone=vPlume.w;
+    // These derivatives must be computed before branching on the markings.
+    // Feather edges fade to their mean when the lens cannot resolve them.
+    vec3 plumeDx=dFdx(vPlume.xyz), plumeDy=dFdy(vPlume.xyz);
+    float pixelWidth=max(length(plumeDx),length(plumeDy));
+    float fine=1.-smoothstep(.00036,.0035,pixelWidth);
     if(zone<0.0)roughnessFactor=mix(.64,.18,clamp(-zone,0.,1.));
     #ifdef USE_MAP
     if(zone>.01){
      vec3 p=vPlume.xyz;
-     vec2 st=vec2(p.z+abs(p.x)*.64, p.y+.11*p.z);
+     vec2 st=vec2(p.z+abs(p.x)*.69, p.y+.16*p.z);
      vec2 micro=.02+.46*abs(fract(st*vec2(5.2,6.9)+.14)*2.-1.);
      float fibers=texture2D(map,micro+vec2(.5,0.)).r;
-     float ndv=max(0.,dot(normal,normalize(vViewPosition)));
+     float ndv=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+     float fleck=(fibers-.40)*fine;
      vec3 sight=normalize(vViewPosition);
      if(zone<1.5&&diffuseColor.g>diffuseColor.r*1.15){
       float shine=smoothstep(.32,.98,dot(normal,normalize(sight+vec3(.34,.046,0.))));
       float mask=pow(shine,1.62)*smoothstep(.14,.205,p.y)*(1.-.84*smoothstep(.27,.35,p.y));
-      vec3 glint=mix(vec3(.001,.005,.013),vec3(.001,.263,.089),mask);
-      diffuseColor.rgb=diffuseColor.rgb*(.095+mask*.24)+glint*(.042+1.53*fibers);
-      roughnessFactor=.77-.13*mask;
+      vec3 glint=mix(vec3(.001,.005,.013),vec3(.001,.301,.103),mask);
+      diffuseColor.rgb=diffuseColor.rgb*(.095+mask*.24)+glint*(.042+1.51*fibers+.38*fleck);
+      roughnessFactor=clamp(.71-.23*mask-.27*fleck,.3,.87);
+      float rim=(1.-ndv)*(1.-ndv);
+      diffuseColor.rgb+=vec3(.003,.016,.052)*rim*smoothstep(.155,.27,p.y);
       float eyeStripe=1.-smoothstep(.001,.016,abs(p.y-.276-.064*(p.z-.236)+.005*(fibers-.5)));
       diffuseColor.rgb*=1.-.81*eyeStripe*smoothstep(.15,.24,p.z);
       diffuseColor.rgb*=.72+.28*smoothstep(.02,.68,ndv);
      }else if(zone<2.5){
-      diffuseColor.rgb*=.56+.78*fibers;
+      diffuseColor.rgb*=.56+.78*fibers+.14*fleck;
      }else if(zone<3.5){
-      diffuseColor.rgb*=.74+.51*fibers;
+      diffuseColor.rgb*=.72+.56*fibers+.27*fleck;
       diffuseColor.rgb+=vec3(.43,.22,.038)*pow(1.-ndv,3.);
      }else if(zone<4.5){
       vec2 uv=vec2(.53,.53)+.44*abs(2.*fract(vec2(p.z-.34*p.y,.86*p.y+.21*p.z+abs(p.x)*.29)*1.71+.12)-1.);
       vec3 scale=texture2D(map,uv).rgb;
       diffuseColor.rgb*=mix(vec3(.58+.27*fibers),scale*2.13,.79);
      }else if(zone<5.5){
-      float flanks=smoothstep(.01,.19,diffuseColor.r-diffuseColor.g);
-      diffuseColor.rgb*=mix(.46+.955*fibers,.56+.77*fibers,flanks);
-     }else{
+      // Paint the bib in rest space, not on triangle boundaries. Follow
+      // the keel round both sides and feather out the white flank beneath.
+      float front=p.z+.25*(p.y-.027)-.162+.022*fleck;
+      float bib=smoothstep(-.006-pixelWidth,.006+pixelWidth,front);
+      float breastBand=.93+.32*fibers;
+      vec3 chest=vec3(.063,.017,.014)*breastBand;
+      // The flank panel of the atlas contains the fine wavy bars of a drake.
+      vec2 bars=vec2(.525,.025)+.45*abs(2.*fract(vec2(st.x*1.87,st.y*2.92)+.35)-1.);
+      vec3 ash=texture2D(map,bars).rgb;
+      float lightSide=smoothstep(-.26,-.20,p.z);
+      diffuseColor.rgb*=mix(vec3(.89),vec3(.55)+1.11*ash,lightSide);
+      diffuseColor.rgb=mix(diffuseColor.rgb,chest,bib);
+      roughnessFactor=clamp(.79-.21*fleck,.5,.94);
+     }else if(zone<6.5){
       float path=abs(p.y-.276-.11*(p.z-.235)+.006*(fibers-.4));
       diffuseColor.rgb*=(.33+1.09*fibers)*(.2+.8*smoothstep(.001,.01,path));
+     }else{
+      diffuseColor.rgb*=.72+.58*fibers+.14*fleck;
+      diffuseColor.rgb+=vec3(.14,.12,.073)*pow(1.-ndv,3.);
      }
     }
     #endif
    `);
  };
- m.customProgramCacheKey=()=>'island-plumage-v3';
+ m.customProgramCacheKey=()=>'island-plumage-v4';
  return m;
 }
 // Short down along the chick silhouette. Sample by triangle area, never place

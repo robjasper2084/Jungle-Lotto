@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type {WaterfowlContact} from './waterfowlContact.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 type Kind='drake'|'hen'|'pekin'|'duckling';
@@ -33,7 +34,7 @@ function gait(g:T.BufferGeometry,chick:boolean){
  return g;
 }
 
-export function addDuckFamily(scene:T.Scene,terrain:ParkTerrain,make:(kind:Kind)=>T.BufferGeometry,material:T.Material){
+export function addDuckFamily(scene:T.Scene,terrain:ParkTerrain,make:(kind:Kind)=>T.BufferGeometry,material:T.Material,contacts?:WaterfowlContact){
  const templates=new Map<Kind,T.BufferGeometry>();
  const colonies=banks.map(({name,x,z,phase,flock})=>{
   const group=new T.Group();group.name=name+' · bank ducks';
@@ -43,6 +44,7 @@ export function addDuckFamily(scene:T.Scene,terrain:ParkTerrain,make:(kind:Kind)
    const chick=kind==='duckling';
    if(!templates.has(kind))templates.set(kind,gait(make(kind),chick));
    const bird=new T.Mesh(templates.get(kind)!,material);
+   bird.receiveShadow=true;
    bird.name=kind+' · '+name+' '+(i+1);group.add(bird);
    return {bird,r,lag,steps:Math.round(TAU*r/(chick?.096:.268))};
   });
@@ -65,6 +67,8 @@ export function addDuckFamily(scene:T.Scene,terrain:ParkTerrain,make:(kind:Kind)
     m[3]=(1-pace)**4*(.54+.46*Math.sin(3*time+lag*7));
     bird.position.set(r*Math.sin(heading),0,r*Math.cos(heading));
     bird.rotation.y=heading+Math.PI/2+.045*pace*lift+.16*(1-pace)*Math.sin(time*1.67+lag*5);
+    if(contacts&&dx*dx+dz*dz<32*32)contacts.bank(b.x+bird.position.x,b.group.position.y,b.z+bird.position.z,
+     bird.rotation.y,bird.geometry.userData.duckSize,m[0],m[1],m[2]);
    }
   }
  };

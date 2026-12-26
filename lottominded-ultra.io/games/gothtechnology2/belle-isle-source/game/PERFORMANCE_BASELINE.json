@@ -1,4 +1,19 @@
 {
+  "duckLanding20261225": {
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "f3bf8aec6600268f1e848317f546dedfd6e3b3ce",
+    "targetedTests": {"passed": 109, "failed": 0, "skipped": 0},
+    "typecheck": "passed",
+    "swimmingTriangles": {"drake": 4232, "hen": 4160},
+    "maxWingspanM": 1.155,
+    "flightPoses": 480,
+    "groundContactSamples": 2160,
+    "worldRender": {"renderer": "Chromium SwiftShader", "tier": "High", "cachedScenery": true, "frames": 5, "webglErrors": 0},
+    "physicalM1iPadVerified": false,
+    "nativeTiming": null,
+    "releaseQualified": false
+  },
   "duckFamily20261225": {
     "date": "2026-12-25",
     "model": "GPT-6 Codex",

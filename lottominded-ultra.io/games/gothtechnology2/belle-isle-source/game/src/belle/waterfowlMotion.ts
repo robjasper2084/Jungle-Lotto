@@ -22,19 +22,25 @@ export function rigWaterfowl(g:T.BufferGeometry,swan:boolean){
    p.fromBufferAttribute(pos,i);n.fromBufferAttribute(normal,i);
    if(k<2&&flightPose){
     if(foot){
-     p.z-=.018+.27*Math.max(0.,-p.y-.063);
+     // Trail the shanks behind the keel, with both webs facing down.
+     const lower=T.MathUtils.smoothstep(-p.y,.046,.158);
+     p.z-=.102*lower;p.y+=lower*(.026+.21*(p.z+.18));
     }else{
      // Reach forward over the breast in flight, with the head still attached.
-     const reach=T.MathUtils.smoothstep(p.y,.08,.197);
-     p.z+=.128*reach;p.y-=.052*reach;
+     const reach=T.MathUtils.smoothstep(p.y,.12,.197);
+     p.z+=.158*reach;p.y-=.084*reach;
     }
    }else if(k<2&&mallard){
     const fan=mask.getZ(i),q=Math.max(0,.106-p.z);
     const t=Math.min(1,q/.41);
-    const angle=sign*wing*(.61+.30*t);
+    // Bend at the wrist. The vane index separates the eight distal tips
+    // and shortens the innermost primaries without opening the coverts.
+    const angle=sign*wing*(.57+.23*t);
     const x=p.x*wing;
-    p.set(wing*(q*1.27+.16*(x-.103)),(x-.116)*.75,
-     (p.y-.10)*1.86-.49*q*q+.109*fan*t*t);
+    const vane=Math.abs(fan-.03)<.0001?0:1;
+    const span=q*(1.11+vane*(.335+.19*fan)*t)+.14*(x-.103);
+    p.set(wing*span,(x-.116)*.65-.038*t*t,
+     (p.y-.10)*1.70-.56*q*q+vane*(.093*fan-.044)*t*t);
     pin.set(wing*.092,.089,.08);
     p.applyAxisAngle(flap,angle).add(pin);
     n.set(-wing*n.z,wing*n.x,n.y).normalize().applyAxisAngle(flap,angle);
@@ -65,10 +71,14 @@ export function animateWaterfowl(body:T.Mesh,time:number,phase:number,swan:boole
  if(!weights)return;
  const air=Number.isFinite(elapsed)&&elapsed>0&&elapsed<AVIAN_FLIGHT_SECONDS;
  const spread=air?T.MathUtils.smoothstep(Math.min(elapsed,AVIAN_FLIGHT_SECONDS-elapsed),0,.30):0;
- const stroke=spread*(.5+.5*Math.sin(time*(swan?17:29)+phase));
+ // Ease out of the powered beat, glide, then lift the wrists to brake.
+ const left=AVIAN_FLIGHT_SECONDS-elapsed;
+ const brake=air&&!swan?1-T.MathUtils.smoothstep(left,.14,.93):0;
+ const cycle=.5+.5*Math.sin(time*(swan?17:29)+phase);
+ const stroke=spread*(cycle*(1-brake)+.78*brake);
  const look=(1-spread)*Math.sin(.94*time+phase*2+.47*Math.sin(2.52*time+phase))*
   (.55+.42*Math.sin(.64*time+phase));
  weights[0]=stroke;weights[1]=spread-stroke;
  weights[2]=Math.max(0,look);weights[3]=Math.max(0,-look);
- body.rotation.x=-.015*Math.sin(2.44*time+phase)-.13*spread;
+ body.rotation.x=-.015*Math.sin(2.44*time+phase)-spread*(swan?.13:.056+.24*brake);
 }

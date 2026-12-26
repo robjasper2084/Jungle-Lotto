@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## Reflections, foot contact and landing · #469 · December 25, 2026
+
+GPT-6 Codex worked from `f3bf8aec6600268f1e848317f546dedfd6e3b3ce` on the development branch.
+
+- Replaced the stepped drake bib with a continuous boundary and resolved folded feather overlap. Separate primary undersides support close flight shots. Mallards take a full lap of their existing clear route with a banked turn and landing flare, then rejoin the swimming clock. The drake has 4,232 triangles and the hen 4,160, each in one indexed draw.
+- One reusable transparent batch now covers ground contacts, inland wakes, water entry and exit rings, and approximate view-dependent mallard reflections. The first reflection used flat projected ovals which folded at low view angles. The revised material evaluates a local soft shape along the reflected ray. River flocks keep their existing moving-water wake.
+- Chromium WebGL via SwiftShader rendered five High views through createWorld on the actual map at Blue Heron Lagoon and Lake Okonoka. The development harness used the current entry dependencies, local cached scenery and fetched missing assets. Original ground and swimming poses were checked in the same renderer. The final pass logged no resource or WebGL errors. Separate tracking footage uses the flock controller in a staged environment.
+- Two new tests initially used a nonexistent map label and a clock phase with one faded crest. The corrected tests use the source polygon ID plus the water holes and exercise all slots with simultaneous live crests. Strict integrated TypeScript and all 109 focused tests passed, with zero failures or skips. The 480 animated flight poses stayed inside the culling spheres and 2,160 shore poses retained ground contact within 0.83 mm.
+- No production package, native frame qualification, complete island drive, hardware Ultra comparison, Apple Metal or physical iPad clearance. Keep release pending.
+
 ## Reference ducks and shoreline family · #469 · December 25, 2026
 
 GPT-6 Codex, development parent `181e955b4164a05d00fb465e5c1a05f74f423e28`. Keep all production verification requirements in place.
