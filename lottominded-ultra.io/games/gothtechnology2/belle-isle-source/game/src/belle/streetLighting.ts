@@ -1,12 +1,42 @@
 import {freezeStaticWorldTransforms} from './worldPerformancePolicy.ts';
 import * as T from 'three';
 import type {ArtStyleId} from './artDirection.ts';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {planStreetLights,type StreetLamp} from './streetLightPlan.ts';
 
+/** Build the four rigid fixture parts in their original part/instance order,
+ * using the same float32 instance transforms as BufferGeometry.applyMatrix4.
+ * Write the final buffers once instead of cloning 4,000 temporary meshes. */
+export function streetFixtureGeometry(parts:T.InstancedMesh[]){
+ const vertices=parts.reduce((n,p)=>n+p.geometry.attributes.position.count*p.count,0);
+ const elements=parts.reduce((n,p)=>n+p.geometry.index!.count*p.count,0);
+ const positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3),uv=new Float32Array(vertices*2);
+ const indices=vertices>65535?new Uint32Array(elements):new Uint16Array(elements);
+ const transform=new T.Matrix4(),normalMatrix=new T.Matrix3(),v=new T.Vector3();
+ let vertex=0,element=0;
+ for(const part of parts){
+  const {position,normal,uv:coords}=part.geometry.attributes,index=part.geometry.index!;
+  for(let i=0;i<part.count;i++){
+   part.getMatrixAt(i,transform);normalMatrix.getNormalMatrix(transform);
+   for(let j=0;j<position.count;j++){
+    v.fromBufferAttribute(position,j).applyMatrix4(transform).toArray(positions,(vertex+j)*3);
+    v.fromBufferAttribute(normal,j).applyNormalMatrix(normalMatrix).toArray(normals,(vertex+j)*3);
+   }
+   uv.set(coords.array,vertex*2);
+   for(let j=0;j<index.count;j++)indices[element++]=vertex+index.getX(j);
+   vertex+=position.count;
+  }
+ }
+ const result=new T.BufferGeometry();
+ result.setIndex(new T.BufferAttribute(indices,1));
+ result.setAttribute('position',new T.BufferAttribute(positions,3));
+ result.setAttribute('normal',new T.BufferAttribute(normals,3));
+ result.setAttribute('uv',new T.BufferAttribute(uv,2));
+ return result;
+}
+
 export function addStreetLighting(scene:T.Scene,map:ParkMap){
- const plan=planStreetLights(map),terrain=new ParkTerrain(map),night={value:0};
+ const terrain=new ParkTerrain(map),plan=planStreetLights(map,terrain),night={value:0};
  let mood:ArtStyleId='authentic';
  const metal=new T.MeshStandardMaterial({color:0x303d3e,roughness:.42,metalness:.65});
  const globeMaterial=new T.MeshBasicMaterial({color:0xffddb0,toneMapped:false});
@@ -48,9 +78,7 @@ export function addStreetLighting(scene:T.Scene,map:ParkMap){
   }
  });
  // One rigid metal mesh per cell avoids five submissions per visible lamp cell.
- const pieces:T.BufferGeometry[]=[];const instance=new T.Matrix4();
- for(const mesh of[posts,feet,arms,shades])for(let i=0;i<lamps.length;i++){mesh.getMatrixAt(i,instance);pieces.push(new T.BufferGeometry().copy(mesh.geometry).applyMatrix4(instance));}
- const metalGeometry=mergeGeometries(pieces,false)!;for(const piece of pieces)piece.dispose();
+ const metalGeometry=streetFixtureGeometry([posts,feet,arms,shades]);
  metalGeometry.computeBoundingSphere();const fixtures=new T.Mesh(metalGeometry,metal);fixtures.name='Streetlight fixtures '+key;cell.add(fixtures);
  bulbs.computeBoundingSphere();cell.add(bulbs);
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
