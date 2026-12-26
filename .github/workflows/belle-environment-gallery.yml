@@ -1,10 +1,12 @@
 name: Belle Isle matched environment gallery
 
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**'
-      - '.github/workflows/belle-environment-gallery.yml'
+  workflow_call:
+    inputs:
+      source_proof:
+        type: string
+        default: ''
+
   workflow_dispatch:
 
 permissions:
@@ -25,10 +27,14 @@ jobs:
           node-version: 24
       - name: Check all project types and deterministic behavior
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          SOURCE_PROOF: ${{ inputs.source_proof }}
         run: |
           npm ci
-          npm run check
-          npm test
+          if ! node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" match "$SOURCE_PROOF"; then
+            npm run check
+            npm test
+          fi
   gallery:
     needs: typecheck-tests
     runs-on: ${{ matrix.device == 'desktop' && 'macos-15' || 'ubuntu-latest' }}

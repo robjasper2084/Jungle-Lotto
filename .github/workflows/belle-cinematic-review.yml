@@ -1,18 +1,53 @@
 name: Belle Isle cinematic review
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
-      - 'scripts/belle-cinematic-browser-smoke.mjs'
-      - 'scripts/belle-production-jobs*'
-      - '.github/workflows/belle-cinematic-review.yml'
+  workflow_call:
+
 permissions:
   contents: read
 concurrency:
   group: belle-cinematic-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      proof: ${{ steps.proof.outputs.proof }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test exact deploy proof and public-byte verifier
+        run: node --test scripts/belle-production-jobs.test.mjs scripts/belle-release-pages.test.mjs
+      - name: Validate the common source before expanding the matrix
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          # The production offshore boat and its chooser card require the river build.
+          VITE_BELLE_RIVER_REALISM: '1'
+        run: |
+          npm ci
+          npm run check
+          npm test
+      - name: Identify this exact test context
+        id: proof
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          # The production offshore boat and its chooser card require the river build.
+          VITE_BELLE_RIVER_REALISM: '1'
+        run: node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" publish
+
   cinematic:
+    needs: source-checks
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -27,11 +62,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Test exact deploy proof and public-byte verifier
-        run: node --test scripts/belle-production-jobs.test.mjs scripts/belle-release-pages.test.mjs
       - name: Check, test and build candidate
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
+          SOURCE_PROOF: ${{ needs.source-checks.outputs.proof }}
           BELLE_PAGES_DISTRICT_ASSETS: '1'
           VITE_POLYHAVEN_ROCK_PREVIEW: '1'
           VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
@@ -39,8 +73,10 @@ jobs:
           VITE_BELLE_RIVER_REALISM: '1'
         run: |
           npm ci
-          npm run check
-          npm test
+          if ! node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" match "$SOURCE_PROOF"; then
+            npm run check
+            npm test
+          fi
           npm run build
       - name: Install browser test runtime
         working-directory: lottominded-ultra.io/games/gothtechnology2
