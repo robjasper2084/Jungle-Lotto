@@ -54,8 +54,10 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
   const tx=(b[0]-a[0])/length,tz=(b[1]-a[1])/length,nx=tz,nz=-tx,n=Math.ceil(length/7);
   for(let j=0;j<n;j++){
    const t=(j+.5)/n,x=T.MathUtils.lerp(a[0],b[0],t),z=T.MathUtils.lerp(a[1],b[1],t),bp=terrain.bridge(x,z);
-   if(Math.abs(bp.side)<15&&bp.t>-.03&&bp.t<1.03)continue;
+   // The Detroit land polygon has no thickness. Its seawall must meet
+   // the river even under the bridge. Only skip loose scenery here.
    if(!closed)walls.push({x,z,length:length/n+.06,heading:Math.atan2(tx,tz)});
+   if(Math.abs(bp.side)<15&&bp.t>-.03&&bp.t<1.03)continue;
    const outward=terrain.contains(x+nx,z+nz,land)?-1:1;
    const nearBridge=bp.t>-.08&&bp.t<1.08&&Math.abs(bp.side)<40;
    const wooded=woods.some(a=>terrain.contains(x-nx*7*outward,z-nz*7*outward,a.points));
