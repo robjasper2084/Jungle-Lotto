@@ -1,6 +1,6 @@
 import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {makeSmallBridgePlan,SmallBridgeCollision} from './smallBridges.ts';
-import {approachRise,WING_END,wingRise} from './macArthurGrade.ts';
+import {approachRise,BANK_RUN,WING_INNER,WING_END} from './macArthurGrade.ts';
 import {FlightSolids,bridgeRay,type RockSupportCenter} from './flightCollision.ts';
 import {livingstone,livingstoneWidthAt} from './livingstoneDimensions.ts';
 import {waterfrontRails,pierDeck} from './waterfrontPlan.ts';
@@ -172,12 +172,13 @@ export class ParkTerrain implements TerrainSampler{
  boxes:{minX:number;maxX:number;minZ:number;maxZ:number;height:number;base?:number;points?:Point[]}[]=[];
  bridge(x:number,z:number){const b=this.map.bridge,dx=b.b[0]-b.a[0],dz=b.b[1]-b.a[1],t=((x-b.a[0])*dx+(z-b.a[1])*dz)/(b.length*b.length),side=((x-b.a[0])*dz-(z-b.a[1])*dx)/b.length;return{t,side,active:t>=-1e-7&&t<=1+1e-7&&Math.abs(side)<=13.05};}
  height(x:number,z:number,referenceY?:number){const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;if(mainlandY!==undefined)return mainlandY;if(clubPierDeck(x,z))return .87;if(clubQuay(x,z))return 2;if(pierDeck(x,z))return 2.04;const clockRise=clockHillHeight(x,z)-2;const yacht=yachtFloor(x,z);if(yacht!==null)return yacht;if(this.map.aquarium){const floor=aquariumFloor(this.map.aquarium,x,z);if(floor!==null)return floor;}const b=this.bridge(x,z),s=b.t*this.map.bridge.length;if(b.active){if(referenceY!==undefined&&referenceY<4)return 2;return 6+4*Math.sin(Math.PI*b.t);}
-  // A query on the visible retaining edge must not flicker between the
-  // upper bank and the lower path due to projection round-off. Preserve
-  // the underpass when a low reference height is supplied.
-  if(Math.abs(b.side)<WING_END&&(Math.abs(s)<1e-7||Math.abs(s-this.map.bridge.length)<1e-7)){
-   const rise=wingRise(b.side);
-   return 2+(referenceY!==undefined&&referenceY<2+rise*.5?0:rise)+clockRise;
+  // The two grassy shoulders wrap toward the river outside the piers.
+  // Inside the cheeks the existing low path stays flat. At the joint use
+  // the rider's level only for the short vertical end of the cheek.
+  const spanIn=Math.min(s,this.map.bridge.length-s),w=Math.abs(b.side);
+  if(spanIn>=-1e-7&&spanIn<BANK_RUN&&w<=WING_END){
+   if(w>=WING_INNER-1e-7)return 2+approachRise(-Math.max(0,spanIn),Math.max(w,WING_INNER),b.t>.5)+clockRise;
+   if(spanIn<=1e-7)return (referenceY!==undefined&&referenceY<4?2:6)+clockRise;
   }
   if(s>=-180&&s<0)return 2+approachRise(-s,b.side,false)+clockRise;
   if(s>this.map.bridge.length&&s<=this.map.bridge.length+110)return 2+approachRise(s-this.map.bridge.length,b.side,true)+clockRise;

@@ -1,5 +1,5 @@
 import type {ParkMap} from './terrain.ts';
-import {PIER_HALF_WIDTH,WING_DEPTH,WING_END,wingRise} from './macArthurGrade.ts';
+import {BANK_RUN,PIER_HALF_WIDTH,WING_DEPTH,WING_INNER,approachRise} from './macArthurGrade.ts';
 export type Vec={x:number;y:number;z:number};
 export type Solid={x:number;z:number;bottom:number;top:number;radius:number;kind:'tree'|'lamp'|'sign'|'rock'};
 export type RockSupportCenter=Readonly<{x:number;z:number}>;
@@ -29,13 +29,15 @@ export function bridgeDeck(map:ParkMap,x:number,z:number){const b=map.bridge,dx=
 /** Separate deck, piers, arch ribs and railings; water below the arch is not a collider. Matches bridge_geometry.py. */
 export function bridgeSolid(map:ParkMap,p:Vec,radius=0){const b=bridgeDeck(map,p.x,p.z);
  const width=Math.abs(b.side),spanIn=Math.min(b.s,b.length-b.s);
- if(spanIn < -radius-1e-7||width>WING_END+radius)return false;
- // A sloping masonry wing closes the strip between the narrower end pier
- // and the upper path. Test its swept horizontal extent only at the ends.
- // The low trail on the span side and the higher bank stay traversable.
- if(spanIn<=WING_DEPTH+radius&&width>=PIER_HALF_WIDTH-radius&&p.y>=2&&p.y<=6){
-  const rise=wingRise(Math.max(PIER_HALF_WIDTH,width-radius));
-  if(rise>0&&p.y<=2+rise&&spanIn<=WING_DEPTH*Math.min(1,rise/.5)+radius)return true;
+ if(spanIn < -radius-1e-7||width>WING_INNER+radius)return false;
+ // Only the short front closure and the inside of the rounded shoulders
+ // are masonry. Ground height carries the rider over the grass outside.
+ if(spanIn<=BANK_RUN+radius&&width>=PIER_HALF_WIDTH-radius&&p.y>=2&&p.y<=6){
+  if(spanIn<=WING_DEPTH+radius)return true;
+  if(width>=WING_INNER-WING_DEPTH-radius){
+   const run=Math.max(0,spanIn-radius);
+   if(run<BANK_RUN&&p.y<=2+approachRise(-run,WING_INNER,b.s>b.length/2))return true;
+  }
  }
  if(width>13+radius)return false;
  const deck=b.height;if(p.y>=deck-.35&&p.y<=deck+.08)return true;
@@ -53,7 +55,7 @@ export function bridgeRay(map:ParkMap,o:Vec,d:Vec,max:number,radius:number){
  // Tight broad phase keeps distant bridge checks out of tree/urban flight.
  const a=bridgeDeck(map,o.x,o.z),reach=max*Math.sqrt(d.x*d.x+d.z*d.z);
  const spanIn=Math.min(a.s,a.length-a.s),padding=radius+reach+1e-7;
- const halfWidth=spanIn<=WING_DEPTH+padding?WING_END:13;
+ const halfWidth=spanIn<=BANK_RUN+padding?WING_INNER:13;
  if(Math.abs(a.side)>halfWidth+padding||spanIn < -padding)return null;
  // The crowned deck rises by at most 4*pi/length per horizontal metre.
  // For a ray wholly inside both railings, even its lowest point may be

@@ -60,15 +60,31 @@ test('MacArthur island caps are clipped to the upper apron, not lifted over the 
  assert.equal(repairIslandLandingPavement(map,fixed.meta,fixed.bytes).repairs.length,0);
 });
 
+const banksArea=2*10*(26-13.75);
+function checkBanks(flat,world){
+ const rectangle=(left,right)=>[[0,left],[-10,left],[-10,right],[0,right],[0,left]].map(p=>world(...p));
+ for(const sign of [-1,1]){
+  const tab=rectangle(sign*13.75,sign*26);
+  assert.ok(area(pc.intersection(flat,[tab]))<1e-6,'no second layer beneath a rounded shoulder');
+ }
+ const trail=rectangle(-13.75,13.75);
+ assert.ok(Math.abs(area(pc.intersection(flat,[trail]))-275)<1e-6,'the flat underpass is continuous');
+}
+
 test('MacArthur landing replaces one flat footprint without removing unrelated land or opening a water hole',()=>{
  const map={bridge:{a:[0,0],b:[0,100],length:100,width:26}},outer=[[-100,50],[100,50],[100,250],[-100,250],[-100,50]];
  const original=[[outer]],result=cutIslandLandingFlatLand(map,original);
  assert.equal(result[0].length,2);assert.equal(original[0].length,1);
- assert.equal(result[0][0],outer);assert.ok(Math.abs(area(original)-area(result)-110*76)<1e-6);
+ assert.equal(result[0][0],outer);assert.ok(Math.abs(area(original)-area(result)-110*76-banksArea)<1e-6);
+ for(const sign of [-1,1]){
+  const pond=[[17,93],[17,95],[18,95],[18,93],[17,93]].map(([x,z])=>[sign*x,z]);
+  assert.throws(()=>cutIslandLandingFlatLand(map,[[outer,pond]]),/uninterrupted dry-land/);
+ }
  const island=JSON.parse(fs.readFileSync(new URL('../game/public/belle/map.json',import.meta.url)));
  const dry=JSON.parse(fs.readFileSync(new URL('../game/public/belle/beach-land.json',import.meta.url)));
  const frame=islandLandingFrame(island.bridge),footprint=[[0,-38],[110,-38],[110,38],[0,38],[0,-38]].map(p=>frame.world(...p));
  assert.ok(area(pc.intersection(dry,[footprint]))<1e-6,'no redundant flat ground beneath the actual island ramp');
+ checkBanks(dry,frame.world);
 });
 
 test('the committed real pavement has no lower cap references or metre-high short triangles at the abutment',()=>{
@@ -101,8 +117,10 @@ test('Jefferson graded approach replaces only its one flat owner; collision sour
  assert.equal(JSON.stringify(flat),before);assert.equal(fixed[0][0],flat[0][0]);
  assert.equal(fixed[0].length,flat[0].length+1);
  for(let i=1;i<flat.length;i++)assert.equal(fixed[i],flat[i]);
- assert.ok(Math.abs(area(flat)-area(fixed)-180*76)<1e-6);
+ assert.ok(Math.abs(area(flat)-area(fixed)-180*76-banksArea)<1e-6);
  assert.ok(area(pc.intersection(fixed,[fixed[0].at(-1)]))<1e-6);
+ const b=map.bridge,ux=(b.b[0]-b.a[0])/b.length,uz=(b.b[1]-b.a[1])/b.length;
+ checkBanks(fixed,(d,w)=>[b.a[0]-ux*d+uz*w,b.a[1]-uz*d-ux*w]);
 });
 
 test('Jefferson pavement split retains both upper and lower projected coverage plus unrelated indices',()=>{
