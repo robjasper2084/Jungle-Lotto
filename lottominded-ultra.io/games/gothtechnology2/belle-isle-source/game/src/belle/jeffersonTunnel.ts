@@ -21,3 +21,12 @@ export function tunnelSurfaceY(s:number,x=0){return 2+4*smooth(-180,0,(s-220)*c-
 export function tunnelGroundY(s:number,x=0){return tunnelSurfaceY(s,x)-5.65*(1-smooth(TUNNEL_PORTAL,TUNNEL_END,Math.abs(s)));}
 export function tunnelRoadY(s:number,x=0){return tunnelGroundY(s,x)+.075;}
 
+/** Identify the driven roadway on both approaches. Jefferson traffic passes
+ * directly over the same coordinates, so horizontal distance is insufficient. */
+export function tunnelPlace(x:number,y:number,z:number){
+ const p=tunnelLocal(x,z);
+ if(!p||p.s< -166||p.s>221||Math.abs(p.x)>5.52||Math.abs(y-tunnelGroundY(p.s,p.x))>.65)return;
+ if(Math.abs(p.s)<=TUNNEL_PORTAL)return 'Belle Isle Tunnel';
+ return p.s<0?'East Grand Boulevard':'MacArthur Bridge approach';
+}
+

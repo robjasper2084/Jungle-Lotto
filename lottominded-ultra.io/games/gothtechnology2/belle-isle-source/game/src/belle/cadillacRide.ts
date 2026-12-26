@@ -361,7 +361,10 @@ export class CadillacRide {
     this.access?.update(dt,reduced);this.trunk?.setOpen(this.access!.trunkProgress);this.followPlate();
     const p=this.sim.pose;
     const atTunnel=this.riding&&this.tunnelLight.update(this.terrain,this.model,p);
-    const roadY=this.road||atTunnel?(this.terrain.roadContact?.height(p.x,p.z,p.y)??p.y):p.y;
+    const surfaceY=this.road||atTunnel?(this.terrain.roadContact?.height(p.x,p.z,p.y)??p.y):p.y;
+    // Cadillac hubs already carry the asphalt offset. Keep their root on
+    // terrain and limit suspension travel relative to the road's centre.
+    const roadY=this.road?surfaceY:p.y;
     this.model.position.set(p.x,roadY,p.z);this.model.rotation.y=p.heading;
     if(Math.abs(p.speed)>=.25)this.inspectTrunk=false;
     if(this.springView&&(Math.abs(p.speed)>=.25||this.exiting))this.setSpringCamera();
@@ -388,7 +391,7 @@ export class CadillacRide {
       const wheelX=p.x+x*cosine+z*sine,wheelZ=p.z-x*sine+z*cosine;
       const ground=this.terrain.height(wheelX,wheelZ,p.y);
       const surface=this.terrain.roadContact?.height(wheelX,wheelZ,ground)??ground;
-      const dy=clamp(surface-p.y,-.22,.22);
+      const dy=(surfaceY-roadY)+clamp(surface-surfaceY,-.22,.22);
       minDy=Math.min(minDy,dy);maxDy=Math.max(maxDy,dy);
       foreAft+=(front?-.5:.5)*dy;
       sideToSide+=Math.sign(x)*.5*dy;

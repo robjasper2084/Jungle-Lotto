@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {build} from 'esbuild';
 const directory=fileURLToPath(new URL('.',import.meta.url));
 test('the authored hydraulic Cadillac matches its Pages delivery pin',async()=>{
@@ -32,7 +32,7 @@ test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
   assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
  }
 });
-const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
+const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json','jeffersonTunnelPins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 async function compileClient(production){
  const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl,stageStartupModel} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
  return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
@@ -62,6 +62,31 @@ test('authoring and local acceptance retain self-contained model URLs',()=>{
  const previous={document:globalThis.document,location:globalThis.location};
  try{for(const hostname of ['localhost','127.0.0.1']){globalThis.document={baseURI:'http://'+hostname+':8315/'};globalThis.location={hostname};for(const pins of pinSets)for(const entry of pins.files){const url=new URL('./'+entry.path,document.baseURI).href;assert.equal(client.resolve(url),url);}}}
  finally{Object.assign(globalThis,previous);}
+});
+
+test('the compressed Jefferson underpass uses the pinned Pages URL and preserves the original GLB',async t=>{
+ deliveryDocument(t);
+ document.baseURI='https://robjasper2084.github.io/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/arcade/belle-isle-explorer/';
+ const {loadUnderpass}=await import('./tunnelScene.ts');
+ const pins=pinSets.find(group=>group.files.some(file=>file.source==='assets/jefferson-underpass.glb.gz'));
+ const [entry]=pins.files,source=new URL(entry.source,import.meta.url),bytes=await readFile(source);
+ assert.equal(bytes.length,entry.bytes);
+ assert.equal(createHash('sha256').update(bytes).digest('hex'),entry.sha256);
+ const published=new URL(entry.path,document.baseURI).href,requests=[],scene={};
+ t.mock.method(globalThis,'fetch',async url=>{requests.push(url);return new Response(bytes);});
+ // Node imports the source directly. Supply its Vite-emitted URL to the
+ // actual production resolver at the loading manager boundary.
+ const loader={manager:{resolveURL(url){assert.equal(url,source.href);return client.resolve(published);}},
+  async parseAsync(buffer,base){
+   assert.equal(base,'');
+   const model=Buffer.from(buffer);
+   assert.equal(model.toString('ascii',0,4),'glTF');
+   assert.equal(model.readUInt32LE(8),model.length);
+   assert.deepEqual(model,gunzipSync(bytes));
+   return {scene};
+  }};
+ assert.equal(await loadUnderpass(loader),scene);
+ assert.deepEqual(requests,[pins.base+entry.source]);
 });
 
 test('production skyline preload matches the real packed fetch and parses the original GLB bytes',async t=>{

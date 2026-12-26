@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import test from 'node:test';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -7,6 +8,7 @@ import {CadillacRide} from './cadillacRide.ts';
 import {fitSilverCadillacWheels} from './cadillacWireWheels.ts';
 import {CarController} from './carController.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
+import {installUnderpass} from './tunnelScene.ts';
 import {TUNNEL_HEADING,tunnelGroundY,tunnelLocal,tunnelRoadY,tunnelWorld} from './jeffersonTunnel.ts';
 
 const map:ParkMap=JSON.parse(readFileSync('public/belle/map.json','utf8'));
@@ -87,10 +89,9 @@ test('curbs, upper edge, ceiling and long rays use the correct physical layer',(
  assert.notEqual(ground.raycastCamera({...approach,y:1.35},{x:Math.sin(TUNNEL_HEADING),y:0,z:Math.cos(TUNNEL_HEADING)},270,.16),null);
 });
 
-// Preserve the production vehicle geometry and hinges, omitting texture lookups
+// Preserve the production geometry and hinges, omitting texture lookups
 // because Node has no DOM image decoder.
-async function vehicle(){
- const file=readFileSync('public/belle/vehicles/silver-cadillac.glb');
+async function geometry(file:Buffer){
  const end=20+file.readUInt32LE(12),asset=JSON.parse(file.toString('utf8',20,end));
  asset.materials=asset.materials.map(({name}:{name:string})=>({name}));
  const payload=Buffer.from(JSON.stringify(asset)),size=Math.ceil(payload.length/4)*4;
@@ -98,9 +99,43 @@ async function vehicle(){
  file.copy(glb,0,0,20);glb.writeUInt32LE(glb.length,8);glb.writeUInt32LE(size,12);
  payload.copy(glb,20);file.copy(glb,20+size,end);
  const {scene}=await new GLTFLoader().parseAsync(glb.buffer as ArrayBuffer,'');
- fitSilverCadillacWheels(scene);
- return new CadillacRide(scene,ground);
+ return scene;
 }
+async function vehicle(terrain=ground){
+ const scene=await geometry(readFileSync('public/belle/vehicles/silver-cadillac.glb'));
+ fitSilverCadillacWheels(scene);
+ return new CadillacRide(scene,terrain);
+}
+test('Silver Cadillac tires touch the rendered asphalt through both grades and the bridge handoff',async()=>{
+ const terrain=new ParkTerrain(map,true);
+ const root=await geometry(gunzipSync(readFileSync('src/belle/assets/jefferson-underpass.glb.gz')));
+ installUnderpass(root,new T.Scene(),{capabilities:{getMaxAnisotropy:()=>1}} as T.WebGLRenderer,terrain);
+ // Reproduce the first twelve metres of the bridge's 60 mm asphalt skin.
+ const {a,b}=map.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+ const deck=new T.PlaneGeometry(20,12,1,3).rotateX(-Math.PI/2).translate(0,0,6).rotateY(heading).translate(a[0],0,a[1]);
+ const pos=deck.getAttribute('position');
+ for(let i=0;i<pos.count;i++)pos.setY(i,terrain.height(pos.getX(i),pos.getZ(i),6)+.06);
+ terrain.roadContact.add(deck);
+ const ride=await vehicle(terrain);
+ try{
+  ride.start();
+  for(const dir of [1,-1])for(const s of [-134,-72,0,78.5,90,159,218,221,222.99,223.01,229]){
+   const side=dir*2.55,[x,z]=tunnelWorld(s,side);
+   const y=terrain.height(x,z,tunnelGroundY(s,side));
+   Object.assign(ride.sim.pose,{x,y,z,heading:TUNNEL_HEADING+(dir===1?0:Math.PI)});
+   ride.present(1/30,0,true);
+   ride.model.updateMatrixWorld(true);
+   assert(terrain.roadContact.height(x,z,y)>y+.05,'wearing surface missing at '+s);
+   for(const corner of ['FL','FR','RL','RR']){
+    const hub=ride.model.getObjectByName('Hub'+corner)!.getWorldPosition(new T.Vector3());
+    const tire=ride.model.getObjectByName('Tire'+corner)!;
+    const support=terrain.roadContact.height(hub.x,hub.z,terrain.height(hub.x,hub.z,y));
+    const gap=new T.Box3().setFromObject(tire,true).min.y-support;
+    assert(Math.abs(gap)<.001,corner+' tire clearance '+gap+' m at station '+s+' direction '+dir);
+   }
+  }
+ }finally{ride.dispose();deck.dispose();}
+});
 test('Guide keeps the active Cadillac, closes its panels and clears the high chase camera at both portals',async()=>{
  const ride=await vehicle(),camera=new T.PerspectiveCamera(60,1.6,.04,2000);
  const args=[...tunnelWorld(-134,2.55),TUNNEL_HEADING] as [number,number,number];

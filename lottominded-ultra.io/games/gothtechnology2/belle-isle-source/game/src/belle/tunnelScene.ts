@@ -6,7 +6,9 @@ import {TUNNEL_HEADING,tunnelWorld} from './jeffersonTunnel.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 export async function loadUnderpass(loader:GLTFLoader){
- const response=await fetch(new URL('./assets/jefferson-underpass.glb.gz',import.meta.url));
+ // Fetch compressed bytes through the same immutable Pages resolver as GLTFLoader.
+ const local=new URL('./assets/jefferson-underpass.glb.gz',import.meta.url);
+ const response=await fetch(loader.manager.resolveURL(local.href));
  if(!response.ok)throw Error('Grand Boulevard underpass '+response.status);
  let bytes=await response.arrayBuffer();
  // Some static hosts already expand .gz files in transit.

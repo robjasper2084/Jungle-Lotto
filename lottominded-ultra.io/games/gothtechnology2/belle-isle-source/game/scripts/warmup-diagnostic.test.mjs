@@ -22,6 +22,20 @@ const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,cal
  .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
  .replace(/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/,call.replace('launchView','view'))]));
 
+test('the warmup probe accepts the two known texture signatures only once and preserves filter arguments',()=>{
+ const filters=',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>';
+ assert.ok(startupWork.includes(filters));
+ const legacy=startupWork.replace(filters,'');
+ for(const source of [legacy,startupWork]){
+  const observed=instrumentStartupWork(source);
+  assert.equal(observed.split('warmupDiagnostic.registerTextureOwners(renderer,root);').length,2);
+  assert.ok(observed.replace('\n warmupDiagnostic.registerTextureOwners(renderer,root);','').endsWith(source));
+ }
+ assert.throws(()=>instrumentStartupWork(legacy+startupWork),/anchor/);
+ assert.throws(()=>instrumentStartupWork(startupWork+startupWork),/anchor/);
+ assert.throws(()=>instrumentStartupWork(startupWork.replace(filters,',unexpected?:boolean')),/anchor/);
+});
+
 test('guarded transforms parse and preserve the completion window and native bridge policy',()=>{
  const candidates=[[warmup,instrumentWarmup],[main,instrumentMain],[programs,instrumentPrograms],
   [startupWork,instrumentStartupWork],[detroitAssets,instrumentDetroitAssets]];
@@ -128,6 +142,8 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // The fixture starts with a fresh view and no earlier covered launch.
+  takeCoveredLaunch:(camera,signal)=>{assert.equal(camera,view);assert.equal(signal,epoch);return false;},
   // No berth policy is installed in this dependency-free fixture. Its real
   // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
   renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},

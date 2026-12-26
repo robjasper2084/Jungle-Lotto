@@ -9,10 +9,28 @@ import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {districts} from './detroitGround.ts';
 import {CarController} from './carController.ts';
 import {clearTunnelStreetDetails} from './tunnelCut.ts';
-import {TUNNEL_HEADING,tunnelLocal,tunnelWorld} from './jeffersonTunnel.ts';
+import {TUNNEL_HEADING,tunnelGroundY,tunnelLocal,tunnelPlace,tunnelSurfaceY,tunnelWorld} from './jeffersonTunnel.ts';
 
 const read=(name:string)=>readFileSync(new URL('../../public/belle/'+name,import.meta.url));
 const map=JSON.parse(read('map.json').toString()) as ParkMap;
+
+test('the route label distinguishes the tunnel, both ramps and cross traffic on Jefferson',()=>{
+ for(const side of [-2.55,2.55]){
+  const label=(s:number,y=tunnelGroundY(s,side))=>{
+   const [x,z]=tunnelWorld(s,side);
+   return tunnelPlace(x,y,z);
+  };
+  assert.equal(label(-134),'East Grand Boulevard');
+  assert.equal(label(-30),'East Grand Boulevard');
+  assert.equal(label(0),'Belle Isle Tunnel');
+  assert.equal(label(0,tunnelSurfaceY(0,side)),undefined);
+  assert.equal(label(87),'MacArthur Bridge approach');
+  assert.equal(label(200),'MacArthur Bridge approach');
+  assert.equal(label(228),undefined);
+ }
+ const [x,z]=tunnelWorld(-35,10);
+ assert.equal(tunnelPlace(x,tunnelGroundY(-35,10),z),undefined);
+});
 
 test('all streetlights survive, with clear verge positions and the Cadillac passing the old median pole',()=>{
  const terrain=new ParkTerrain(map,true);

@@ -1,5 +1,40 @@
 # Belle Isle test evidence
 
+## Tunnel release follow-up | 2026-12-25
+
+GPT-6 Codex found three issues on 787f78a3. The first desktop Chrome launch timed out at the three-second GPU gate. The covered preview at (0,0) submitted 941 screen draws and 6,890,741 triangles with a one-pixel scissor. Shader checks took 1.2 ms. The GPU had not signaled completion after 182 polls and 3,002.4 ms. Retrying without settings changes reached the game. Hypothesis for the next build: the scissor leaves the full vertex workload in the cold preview. Use the existing per-binding sample only for the first covered desktop D3D11 crossing, with full submissions in other views, the same program checks and the same fence and deadline.
+
+At station 159 the Cadillac tires hovered 111 mm over the asphalt because the chassis and hubs both received the pavement offset. Apply it once and measure suspension travel relative to the road center. The full Pages deployment of the parent release used 1,068,152,764 bytes. The compressed model adds 9,149,945 bytes with just 5,589,060 available. Deliver the original model from a content-verified immutable commit through the existing asset manager and keep the local build self-contained.
+
+### Revised build
+
+The first revised drive in Chrome reached the bridge at 35 mph but still displayed Jefferson Avenue. Give the actual road priority in the car HUD, distinguishing the upper and lower levels by height. The subsequent production build used the nine Pages settings with the parent commit for release media URLs. It emitted `assets/main-BWiGaMs5.js` (320,880,459 bytes across the full local game). Both revised builds reached the start screen on their first attempt in the same Chrome session. A cold GPU cache was not established.
+
+The final local build passed 295 combined tests, 26 repository asset packaging tests and TypeScript checking. An earlier diagnostic run encountered 29 failures because the graphics probe expected a superseded texture loader signature. The probe now recognizes both known signatures and rejects duplicates. Its dependency-free test fixture also supplies the missing covered-launch hint for a fresh camera. The original assertions and three-second deadline remain in force.
+
+- The Silver Cadillac passed through the entrance in driver view at 33 mph. The HUD changed from East Grand Boulevard to Belle Isle Tunnel, MacArthur Bridge approach and MacArthur Bridge. No console errors were observed. Chrome reported shader warnings for f_sampleSkin and one browser inspection timed out near the bridge. The game subsequently showed the Cadillac driving on the span. This is a functional result only.
+- The suspension check sampled 5,816 wheel positions over both grades. Peak rolling tire separation measured 0.652 mm across 3,056 samples in a 363.44 m drive.
+- The packager validated 42 pinned models and textures in isolation against the final runtime, sharing 164,085,611 bytes including the unmodified underpass. This excludes the separate soundtrack stage. Public transfer, full Pages size and deployment are pending.
+- Repeat the original sustained ride and visual, collision, Metal and applicable physical tablet checks on the revised candidate. The timing table below describes its parent only.
+
+## Grand Boulevard underpass | 2026-12-25
+
+GPT-6 Codex tested `787f78a3799c54013c79aefe7ab851dee824a2f0` in Windows Chrome on an RTX 3080 with D3D11, 1440 × 900, High, 60 FPS cap and all nine Pages flags. The local build emitted `assets/main-BQuERZ78.js`. The compressed crossing adds 9,149,945 bytes. Local game distribution size was 320,879,475 bytes. The full Pages package still needs verification.
+
+The initial drive stopped at a median lamp near station 155. Three lamps moved to the verges with their colliders. The next drive exposed a centreline mismatch at the bridge and 52 long frames while other workloads were active. Rotating the approach to face the actual bridge nose put through traffic on the correct side of the centreline. Fourteen tunnel tests passed, including the reverse route and cross traffic above. All 1,000 lamp positions remain in the plan.
+
+To reproduce, start in the Silver Cadillac. Open the Guide and choose Belle Isle Tunnel, then Drive to tunnel. Hold W without steering until the car is on MacArthur Bridge. The road reaches game Y −3.65 underneath Jefferson. Both runs reached the island-bound lanes with zero failed requests or console errors.
+
+| Run | Distance | Duration | Frames | p95 | Maximum | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Silver Cadillac with captures | 370.68 m | 26.33 s | 1,487 | 16.8 ms | 216.7 ms | 0 |
+| Silver Cadillac timing only | 360.99 m | 25.72 s | 1,516 | 16.8 ms | 166.7 ms | 0 |
+| Standard sustained OneWheel ride | 1,243.02 m | 90.17 s | 4,984 | 16.8 ms | 250 ms | 0 |
+
+The local test environment blocked outbound and loopback connections. Browser request handling served the built distribution and matching source assets. The first sustained run used stale loading-shot URLs and failed. Matching the current URL revision restored delivery with the original timing requirements. Synthetic GPS checks passed functionally. Follow recorded a 69.6 ms p95 and two frames over 250 ms, while off and marker recorded 21.1 and 20.9 ms respectively with zero such stalls.
+
+Release remains pending. Windows blocked some server and symlink tests and a wildlife test assumed Unix paths. The hosted suites, Apple Metal, physical iPad performance and total Pages size remain unverified. No quality or test threshold was changed.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.
