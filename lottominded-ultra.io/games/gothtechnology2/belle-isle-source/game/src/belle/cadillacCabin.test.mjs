@@ -109,6 +109,54 @@ test('pinstripe mascot clears the roof and keeps both palms on the shared wheel'
  }finally{cabin.dispose();}
 });
 
+test('Pinstripe glove heels stay inside both fitted cuffs as the wrists roll',async()=>{
+ const mascot=await asset('exports/rigged-heroes/DS_Mascot_Suit_01.glb',path.resolve(game,'../../swoop-source/public'));
+ const {cabin,model}=fixture(mascot.scene,true,mascot.animations,true);
+ const body='DS_Mascot_Suit_01_Surface_0';
+ const fresh=fixture(mascot.scene,false,mascot.animations,true);
+ try{
+  const wheel=model.getObjectByName('SteeringWheel'),axis=new T.Vector3(0,.42,-.91).normalize();
+  for(const name of [body,'LeftArticulatedGlove','RightArticulatedGlove']){
+   const before=mascot.scene.getObjectByName(name),after=cabin.driver.getObjectByName(name);
+   assert.notEqual(after.geometry,before.geometry,'leave source skin intact');
+   assert.equal(after.geometry,fresh.cabin.driver.getObjectByName(name).geometry,'reuse the cold fit');
+   assert.equal(before.material,after.material);
+   assert.equal(before.geometry.index.count,after.geometry.index.count);
+  }
+  const cloth=cabin.driver.getObjectByName(body);
+  assert.deepEqual(cloth.geometry.attributes.uv.array,mascot.scene.getObjectByName(body).geometry.attributes.uv.array);
+  for(const side of ['Left','Right']){
+   const bone=name=>cabin.driver.getObjectByName(side+name);
+   const glove=bone('ArticulatedGlove'),hand=bone('Hand'),arm=bone('ForeArm');
+   const point=new T.Vector3(),wrist=new T.Vector3(),along=new T.Vector3();
+   for(const steer of [0,.08,-.08,.24,-.24,.43,-.43,1,-1]){
+    wheel.quaternion.setFromAxisAngle(axis,steer*5.5);cabin.update(.016,steer);model.updateMatrixWorld(true);
+    hand.getWorldPosition(wrist);along.subVectors(wrist,arm.getWorldPosition(point)).normalize();
+    let opening=0,front=-Infinity,heel=Infinity,ring=0;
+    for(const mesh of [cloth,glove]){
+     const ids=mesh.geometry.attributes.skinIndex;
+     for(let i=0;i<ids.count;i++){
+      const joint=mesh.skeleton.bones[ids.getX(i)];
+      if(joint!==arm&&joint!==hand)continue;
+      mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld).sub(wrist);
+      const y=point.dot(along),radius=point.addScaledVector(along,-y).length();
+      if(mesh===cloth){
+       front=Math.max(front,y);
+       if(y>-.03)opening=Math.max(opening,radius);
+      }else if(y<-.02){
+       assert(radius>.024&&radius<.038,'glove base matches cuff width');
+       ring++;heel=Math.min(heel,y);
+      }
+     }
+    }
+    assert(front>-.015&&front<.003&&opening>.025&&opening<.048,'cuff follows forearm without flaring');
+    assert(ring>=10&&heel<front-.018,'glove extends under jacket');
+    assertContacts(cabin);
+   }
+  }
+ }finally{cabin.dispose();fresh.cabin.dispose();}
+});
+
 test('cabin uses the actual long-haired suited hero and dog, with independent mutable skeletons',()=>{
  const source=clone(hero.scene);source.position.set(3,.2,-4);source.rotation.set(.2,.8,-.4);source.scale.setScalar(1.2);
  source.getObjectByName('Hips').position.y+=.3;source.getObjectByName('LeftArm').rotation.z+=1.1;

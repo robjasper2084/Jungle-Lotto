@@ -95,7 +95,7 @@ function placeElbow(joint,shoulder,wrist,s,steer,along,pole){
  // Bias the forearm down beside the ribs at rest. Ease it out only as
  // the hand travels past the chest, keeping the low elbow off the jacket.
  const turn=s*steer;
- pole.set(s*(.17+.09*turn+turn*turn),-1-1.1*turn,.6-turn);
+ pole.set(s*(.17+.075*turn+.91*turn*turn),-1-1.1*turn,.6-turn);
  pole.addScaledVector(along,-pole.dot(along)).normalize();
  return joint.copy(shoulder).addScaledVector(along,reach).addScaledVector(pole,Math.sqrt(Math.max(0,upperLength**2-reach**2)));
 }
@@ -272,7 +272,6 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
   const shoulder=[.43+s*.200,head-.214,.016],hand=handPoint(s,hubY,.032,-.036,-.072);
   const elbow=placeElbow(new T.Vector3(),new T.Vector3(...shoulder),new T.Vector3(...hand),s,0,new T.Vector3(),new T.Vector3()).toArray();
   const upper=batch?.(),lower=batch?.();
-  if(batch)limbs.push({s,upper,lower,shoulder,elbow,hand});
   b.route(upper);
   armProfile(grid,shoulder,elbow,[[0,.061],[.17,.075],[.37,.073],[.54,.069],[.75,.062],[.85,.065],[.9,.065],[.92,.06]],uniform);
   armProfile(grid,shoulder,elbow,[[.84,.065],[.85,.067],[.91,.067],[.925,.062],[.925,.045]],0x20324a);
@@ -283,7 +282,9 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
   pad(...elbow,.052,.052,.052,skin,.95);
   armProfile(grid,elbow,hand,[[-.02,.050],[.13,.053],[.25,.050],[.45,.043],[.66,.036],[.79,.032],[.90,.029],[.96,.028],[1,.027],[1.04,.023],[1.07,.014],[1.08,0]],skin);
   b.route(wheel);
+  const start=wheel?.count;
   steeringHand(grid,s,hubY,!!batch);
+  if(batch)limbs.push({s,upper,lower,shoulder,elbow,hand,start,end:wheel.count});
  }
  b.route(driver);
  // Route the flat seat belt over the new shoulder and chest contours.
@@ -303,27 +304,45 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
  const rim=part(wheel,'Patrol steering wheel and hands',hub);
  const officer=part(driver,'Patrol driver');
  const headMesh=part(face,'Patrol head',new T.Vector3(.43,head-.137,.044));
- const arms=limbs.map(({s,upper,lower,shoulder,elbow,hand})=>{
+ // Roll each palm around its grip. The rising and falling wrists travel
+ // in opposite directions, while both sets of fingers stay on the rim.
+ const {index,attributes:{position}}=rim.geometry;
+ const roll=new T.BufferAttribute(new Float32Array(position.count*3),3);
+ const arms=limbs.map(({s,upper,lower,shoulder,elbow,hand,start,end})=>{
   const a=new T.Vector3(...shoulder),b=new T.Vector3(...elbow),c=new T.Vector3(...hand);
   const top=part(upper,'Sleeve '+s,a),bottom=part(lower,'Forearm '+s,b);
   const u=b.clone().sub(a).normalize(),v=c.clone().sub(b).normalize();
+  const delta=new T.Vector3(...handPoint(s,hubY,.032+.012,-.036+.013,-.072-.008)).sub(c).multiplyScalar(s);
+  // Work in the tilted wheel frame. Only the heel of the hand behind
+  // the 18 mm tube moves, reaching full weight at the wrist joint.
+  for(let i=start;i<end;i++){
+   const k=index.getX(i);
+   const depth=sin*position.getY(k)-cos*position.getZ(k);
+   const weight=T.MathUtils.smoothstep(depth,.022,.061);
+   roll.setXYZ(k,delta.x*weight,delta.y*weight,delta.z*weight);
+  }
   const grip=c.sub(hub);
   const wrist=new T.Vector3(),along=new T.Vector3(),pole=new T.Vector3(),dir=new T.Vector3();
-  return steer=>{
+  return (steer,flex)=>{
    // Solve the elbow against the rotating wrist joint, behind the grip.
-   wrist.copy(grip).applyQuaternion(rim.quaternion).add(hub);
+   wrist.copy(grip).addScaledVector(delta,flex).applyQuaternion(rim.quaternion).add(hub);
    placeElbow(bottom.position,a,wrist,s,steer,along,pole);
    top.quaternion.setFromUnitVectors(u,dir.subVectors(bottom.position,a).normalize());
    bottom.quaternion.setFromUnitVectors(v,dir.subVectors(wrist,bottom.position).normalize());
   };
  });
+ rim.geometry.morphTargetsRelative=true;
+ roll.name='Wrist roll';rim.geometry.morphAttributes.position=[roll];
+ rim.updateMorphTargets();
  return {shell,trim:part(trim,'Driver door lining'),mesh:screens.mesh,
   interior(driverView){headMesh.visible=officer.visible=!driverView;},
   update(v){
    screens.update(v);
    rim.quaternion.setFromAxisAngle(axis,-v.steering*2.1);
    headMesh.rotation.y=v.steering*.65;
-   for(const pose of arms)pose(v.steering);
+   const flex=T.MathUtils.clamp(v.steering/.43,-1,1);
+   rim.morphTargetInfluences[0]=flex;
+   for(const pose of arms)pose(v.steering,flex);
   }
  };
 }

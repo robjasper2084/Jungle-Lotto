@@ -117,19 +117,20 @@ test('Mach-E turns the three rear signal blades on in sequence and keeps a stead
 test('Mach-E driver hands and elbows keep constant link lengths and meet behind the rim through both locks',async()=>{
  const {electric:ride,peer}=await fixture(),unit=ride.road!,camera=new T.PerspectiveCamera(54,16/9,.02,500);
  const get=(name:string)=>unit.root.getObjectByName(name)!;
- const rim=get('Patrol steering wheel and hands'),grip=new T.Vector3();
+ const rim=get('Patrol steering wheel and hands') as T.Mesh,grip=new T.Vector3();
  try{
   const X=new T.Vector3(1,0,0),Z=new T.Vector3(0,0,1),tilt=Math.atan2(.055,.18);
   const links=[-1,1].map(s=>{
    const arm=get('Forearm '+s);
    const wrist=new T.Vector3(s*.212,-.036,-.072).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
+   const roll=new T.Vector3(s*.012,.013,-.008).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
    const knuckle=new T.Vector3(s*.213,.01,.004).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
    const rest=wrist.clone().add(rim.position).sub(arm.position);
-   return {s,arm,wrist,rest,knuckle,previous:arm.quaternion.clone()};
+   return {s,arm,wrist,rest,roll,knuckle,previous:arm.quaternion.clone()};
   });
   // Inspect the actual skin in wheel-local coordinates. The hand needs
   // material on both sides of the rim even if the IK anchors are correct.
-  const geometry=(rim as T.Mesh).geometry,positions=geometry.getAttribute('position'),colors=geometry.getAttribute('color');
+  const geometry=rim.geometry,positions=geometry.getAttribute('position'),colors=geometry.getAttribute('color');
   const points:T.Vector3[]=[];
   for(let i=0;i<positions.count;i++){
    if(colors.getX(i)>colors.getZ(i))points.push(new T.Vector3().fromBufferAttribute(positions,i).applyAxisAngle(new T.Vector3(1,0,0),-Math.atan2(.055,.18)));
@@ -152,20 +153,40 @@ test('Mach-E driver hands and elbows keep constant link lengths and meet behind 
   for(let i=0;i<=120;i++){
    ride.sim.pose.steering=-.43+.86*i/120;
    ride.present(1/60,.1,false);
-   for(const {s,arm,wrist,rest,knuckle,previous} of links){
+   for(const {s,arm,wrist,rest,roll,knuckle,previous} of links){
     const upper=get('Sleeve '+s);
+    const flex=s*ride.sim.pose.steering/.43;
+    if(i===0||i===120){
+     // Inspect both extreme skin poses, not just the analytic targets.
+     const source=new T.Vector3(),actual=new T.Vector3(),local=new T.Vector3();
+     let heel=0;
+     for(let j=0;j<positions.count;j++){
+      if(positions.getX(j)*s<=0)continue;
+      source.fromBufferAttribute(positions,j);
+      rim.getVertexPosition(j,actual);
+      local.copy(source).applyAxisAngle(X,-tilt);
+      if(colors.getX(j)<=colors.getZ(j)||local.z>=-.020){
+       assert(actual.distanceTo(source)<1e-7,'wheel or fingers moved away from the grip');
+      }else if(local.z<-.067){
+       assert(actual.distanceTo(source.addScaledVector(roll,flex))<1e-7,'palm missed the wrist joint');
+       heel++;
+      }
+     }
+     assert(heel>0,'missing wrist surface');
+    }
     // In the cabin frame the elbow stays beside the ribs, below the
     // shoulder, even while the leading hand climbs the wheel.
     const flare=s*(arm.position.x-upper.position.x);
     assert(flare>.02&&flare<(i===60?.04:.046),'elbow crossed the jacket or flared out');
     assert(upper.position.y-arm.position.y>.08,'elbow lifted to shoulder height');
-    grip.copy(wrist).applyQuaternion(rim.quaternion).add(rim.position);
+    grip.copy(wrist).addScaledVector(roll,flex);
+    const hand=knuckle.clone().sub(grip).applyQuaternion(rim.quaternion);
+    grip.applyQuaternion(rim.quaternion).add(rim.position);
     assert(Math.abs(arm.position.distanceTo(grip)-.240)<1e-6);
     assert(Math.abs(arm.position.distanceTo(upper.position)-.300)<1e-6);
     const forearm=rest.clone().applyQuaternion(arm.quaternion);
     assert(forearm.clone().add(arm.position).distanceTo(grip)<1e-6,'forearm missed the moving wrist');
-    const hand=knuckle.clone().sub(wrist).applyQuaternion(rim.quaternion);
-    assert(forearm.angleTo(hand)<(i===60?.26:.68),'excessive wrist bend');
+    assert(forearm.angleTo(hand)<(i===60?.26:.40),'excessive wrist bend');
     if(i)assert(previous.angleTo(arm.quaternion)<.021,'elbow changed direction abruptly');
     previous.copy(arm.quaternion);
    }

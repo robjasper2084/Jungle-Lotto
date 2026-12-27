@@ -226,6 +226,70 @@ function fitFingers(driver:T.Object3D,side:string,curls:number[][]){
  };
 }
 
+// The mascot's open sleeves inherit the enlarged hand scale. Fit the cloth
+// to the forearm instead, and tuck the glove heel underneath the lining.
+// Work once in bind space. Other uses of the shared GLB keep their own fit.
+const pinstripeFits=new WeakMap<T.BufferGeometry,T.BufferGeometry>();
+function fitPinstripeSleeves(driver:T.Object3D){
+ const body=driver.getObjectByName('DS_Mascot_Suit_01_Surface_0');
+ if(!(body instanceof T.SkinnedMesh))return;
+ const fit=(mesh:T.SkinnedMesh,sides:string[])=>{
+  const cached=pinstripeFits.get(mesh.geometry);
+  if(cached){mesh.geometry=cached;return;}
+  const geometry=mesh.geometry.clone();
+  const {position,skinIndex,skinWeight}=geometry.attributes;
+  const {bones,boneInverses}=mesh.skeleton;
+  const frame=(i:number)=>mesh.bindMatrix.clone().invert().multiply(boneInverses[i].clone().invert());
+  const point=vector();
+  for(const side of sides){
+   const arm=bones.findIndex(b=>b.name===side+'ForeArm'),hand=bones.findIndex(b=>b.name===side+'Hand');
+   if(arm<0||hand<0)continue;
+   const palm=frame(hand),wrist=vector().setFromMatrixPosition(palm);
+   const axis=wrist.clone().sub(vector().setFromMatrixPosition(frame(arm))).normalize();
+   const along=vector().set(0,1,0).transformDirection(palm);
+   const adjust=quaternion().setFromUnitVectors(along,axis);
+   for(let i=0;i<position.count;i++){
+    const main=skinIndex.getX(i);
+    if(main!==arm&&main!==hand)continue;
+    point.fromBufferAttribute(position,i).sub(wrist);
+    if(mesh===body){
+     const y=point.dot(axis);
+     const taper=T.MathUtils.smoothstep(y,-.155,-.026);
+     if(!taper)continue;
+     point.addScaledVector(axis,-y);
+     const radius=.032+.42*(point.length()-.060);
+     point.setLength(T.MathUtils.lerp(point.length(),radius,taper));
+     point.addScaledVector(axis,y-taper*(.014+.53*Math.max(-.020,y)));
+     if(y>-.075){
+      skinIndex.setXYZW(i,arm,0,0,0);
+      skinWeight.setXYZW(i,1,0,0,0);
+     }
+    }else{
+     // Only the two rigid palm rings behind the base of the thumb.
+     const y=point.dot(along);
+     if(y>.010||skinWeight.getX(i)<.999)continue;
+     point.addScaledVector(along,-y);
+     if(y<0){
+      point.applyQuaternion(adjust).setLength(.030).addScaledVector(axis,-.032);
+      skinIndex.setXYZW(i,arm,0,0,0);
+     }else point.setLength(.019).addScaledVector(along,.005);
+    }
+    point.add(wrist);
+    position.setXYZ(i,point.x,point.y,point.z);
+   }
+  }
+  if(mesh!==body)geometry.computeVertexNormals();
+  geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  pinstripeFits.set(mesh.geometry,geometry);pinstripeFits.set(geometry,geometry);
+  mesh.geometry=geometry;
+ };
+ fit(body,['Left','Right']);
+ for(const side of ['Left','Right']){
+  const glove=driver.getObjectByName(side+'ArticulatedGlove');
+  if(glove instanceof T.SkinnedMesh)fit(glove,[side]);
+ }
+}
+
 /** Bind once to an independent actor. Solve in the wheel's moving frame so
  * body roll, the steering animation and the camera share one contact pose. */
 function seatDriver(root:T.Object3D,driver:T.Object3D,wheel:T.Object3D,gripFrame:T.Object3D,
@@ -248,7 +312,10 @@ function seatDriver(root:T.Object3D,driver:T.Object3D,wheel:T.Object3D,gripFrame
   driver.scale.setScalar(mascot?1.10:fit.driverScale);
   // Fit the mascot's oversized cap inside the original metal roof while
   // retaining the torso and arm lengths needed to reach the wheel.
-  if(mascot)required(driver,'Head').scale.multiplyScalar(.48);
+  if(mascot){
+   required(driver,'Head').scale.multiplyScalar(.48);
+   fitPinstripeSleeves(driver);
+  }
   driver.rotation.x=fit.driverRecline;
   root.updateWorldMatrix(true,true);
   anchors.driverSeat.getWorldPosition(point);hips.parent!.worldToLocal(point);hips.position.copy(point);

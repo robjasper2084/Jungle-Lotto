@@ -68,8 +68,9 @@ test('patrol steering, independent tire contact, steering arms and seated viewpo
    ride.sim.pose.steering=steer;ride.present(1/60,.1,false);
    for(const s of [-1,1]){
     const arm=get('Forearm '+s),upper=get('Sleeve '+s);
-    // The joint is behind the rim, at the base of the hand.
-    const wrist=shift.set(s*.212,-.036,-.072).applyAxisAngle(axis,s*.37)
+    // The heel of the palm rolls behind a fixed finger grip.
+    const roll=s*steer/.43;
+    const wrist=shift.set(s*(.212+.012*roll),-.036+.013*roll,-.072-.008*roll).applyAxisAngle(axis,s*.37)
      .applyAxisAngle(tilt,Math.atan2(.055,.18)).applyQuaternion(wheel.quaternion).add(wheel.position);
     assert(Math.abs(arm.position.distanceTo(wrist)-.240)<1e-6);
     assert(Math.abs(arm.position.distanceTo(upper.position)-.300)<1e-6);
