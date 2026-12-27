@@ -5,7 +5,7 @@ import * as T from 'three';
 // piece in millimetres about the physical grip, then map it to bind space.
 const cuts=new WeakMap<T.BufferGeometry,T.BufferGeometry>();
 type Ring=[number,number,number,number,number?];
-function shape(part:string,jet:boolean,matrix:T.Matrix4,bone:number){
+function shape(part:string,jet:boolean,matrix:T.Matrix4,bone:number,byteJoints:boolean){
  const positions:number[]=[],indices:number[]=[],joints:number[]=[],weights:number[]=[];
  const p=new T.Vector3(),n=12;
  // Local X points along the grip toward the thumb, Y toward the knuckles,
@@ -67,7 +67,10 @@ function shape(part:string,jet:boolean,matrix:T.Matrix4,bone:number){
  g.setIndex(indices);
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
- g.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
+ // The patrol batches gloves with the original panels by material. Keep
+ // the source joint width unless the new hand index needs more bits.
+ const JointAttribute=byteJoints&&bone<=255?T.Uint8BufferAttribute:T.Uint16BufferAttribute;
+ g.setAttribute('skinIndex',new JointAttribute(joints,4));
  g.computeVertexNormals();
  return g;
 }
@@ -92,7 +95,7 @@ export function pilotGrip(rider:T.Object3D,hand:T.Object3D,control:T.Object3D,si
   let g=cuts.get(o.geometry);
   if(!g){
    const bind=o.bindMatrix.clone().invert().multiply(o.skeleton.boneInverses[index].clone().invert()).multiply(relative);
-   g=shape(match[3]??match[1],jet,bind,index);
+   g=shape(match[3]??match[1],jet,bind,index,o.geometry.attributes.skinIndex.array instanceof Uint8Array);
    cuts.set(o.geometry,g);
   }
   o.geometry=g;

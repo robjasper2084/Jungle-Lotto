@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {patrolPilotBatches} from '../patrolPilotBatches.ts';
 import {trackJetsonHands} from './jetsonPilot.ts';
 import {JETSON_SCALE} from './jetsonFootprint.ts';
 import {fitCorleoRider} from './corleoFit.ts';
@@ -69,3 +70,33 @@ for(const pilot of ['professional','maverick'])for(const jet of [true,false]){
   }
  });
 }
+
+test('Jetson patrol batches both gloves with the original pilot panels and skinning',async()=>{
+ const {scene:model}=await load('jetson-one'),{scene:rider}=await load('pilot-professional');
+ model.getObjectByName('Seat_Socket')!.add(rider);
+ trackJetsonHands(model,rider);
+ model.updateMatrixWorld(true);
+ const patrol=patrolPilotBatches(rider,model);
+ let gloves=0;
+ for(const [material,count] of [['Pilot_Armor',22],['Pilot_FlexPanels',35]] as const){
+  const group=patrol.groups.find(g=>g.batch.material.name===material);
+  assert(group,material+' did not batch');
+  assert.equal(group.parts.length,count);
+  const merged=group.batch.geometry;
+  let vertices=0,indices=0;
+  for(const part of group.parts){
+   const source=part.geometry;
+   if(part.name.startsWith('Glove_'))gloves++;
+   for(const key of ['position','normal','skinIndex','skinWeight']){
+    const {array,itemSize}=source.getAttribute(key),offset=vertices*itemSize;
+    assert.deepEqual(merged.getAttribute(key).array.subarray(offset,offset+array.length),array);
+   }
+   for(const index of source.index!.array)assert.equal(merged.index!.array[indices++],vertices+index);
+   vertices+=source.attributes.position.count;
+  }
+  assert.equal(vertices,merged.attributes.position.count);
+  assert.equal(indices,merged.index!.count);
+ }
+ assert.equal(gloves,16);
+ patrol.dispose();
+});

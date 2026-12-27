@@ -67,6 +67,19 @@ export function projectFewTurnTest(source){
 
 export function projectRecoveryRunner(source){
  return project(source,[
+  // Reconstruct the three original adjacencies from 37f4cc645633. Require
+  // both neighbors, the exact registrations and the original line breaks.
+  ["'src/belle/cadillacCabin.test.mjs',\n "+
+   "'src/belle/armoredGloves.test.ts','src/belle/boatPilot.test.ts','src/belle/boatPassenger.test.ts',"+
+   "'src/belle/vehicles/pilotGloves.test.ts','src/belle/riverFleetPilot.test.mjs','src/belle/paddleCanoe.test.ts',"+
+   "'src/belle/paddleDog.test.ts','src/belle/dogMotion.test.ts','src/belle/chryslerCabin.test.mjs',\n 'src/belle/cadillacHero.test.mjs'",
+   "'src/belle/cadillacCabin.test.mjs','src/belle/cadillacHero.test.mjs'"],
+  ["'src/belle/photography.test.ts','src/belle/wildlifeLenses.test.ts','src/belle/paddleModels.test.ts',"+
+   "'src/belle/paddlePhysics.test.ts','src/belle/paddleFishing.test.ts','src/belle/bankFishing.test.ts',"+
+   "'src/belle/parkedCar.test.ts','../tools/water-topology.test.mjs'",
+   "'src/belle/photography.test.ts','../tools/water-topology.test.mjs'"],
+  ["'src/belle/pathWeather.test.ts','src/belle/shoreWaterline.test.ts','src/belle/shoreStrata.test.ts'",
+   "'src/belle/pathWeather.test.ts','src/belle/shoreStrata.test.ts'"],
   // The LAN-preview UUID regression adds one build entry and its compiled
   // test. Remove only these exact registrations for the historical hash;
   // every original test, deadline and collision assertion stays protected.

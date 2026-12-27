@@ -16,6 +16,20 @@ const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
  readFile(resolve(game,'src/belle/startupWork.ts'),'utf8'),
  readFile(resolve(game,'src/belle/detroitAssets.ts'),'utf8'),
 ]);
+test('texture probes preserve the filtered and baseline upload paths and reject ambiguous definitions',()=>{
+ const filters=',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>';
+ const baseline=startupWork.replace(filters,'');
+ assert.notEqual(baseline,startupWork);
+ for(const input of [baseline,startupWork]){
+  const output=instrumentStartupWork(input);
+  assert.equal(output.split('warmupDiagnostic.registerTextureOwners(renderer,root);').length,2);
+  assert.equal(output.slice(output.indexOf('\n')+1).replace('\n warmupDiagnostic.registerTextureOwners(renderer,root);',''),input);
+  assert.throws(()=>instrumentStartupWork(input+input),/anchor/);
+ }
+ assert.throws(()=>instrumentStartupWork(startupWork+baseline),/anchor/);
+ assert.throws(()=>instrumentStartupWork(startupWork.replace(filters,',unknown?:boolean')),/anchor/);
+});
+
 const executable=source=>stripTypeScriptTypes(source,{mode:'transform'}).replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,'');
 const colorCalls={legacy:'renderer.render(scene,launchView)',scoped:'renderCoveredScreenWarmup(renderer,scene,launchView)'};
 const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,warmup
@@ -128,6 +142,9 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // No launch programs were queued for this synthetic view. Verify ownership
+  // at lookup and exercise the full unprimed software path in both copies.
+  takeCoveredLaunch:(camera,owner)=>{assert.equal(camera,view);assert.equal(owner,epoch);return false;},
   // No berth policy is installed in this dependency-free fixture. Its real
   // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
   renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},

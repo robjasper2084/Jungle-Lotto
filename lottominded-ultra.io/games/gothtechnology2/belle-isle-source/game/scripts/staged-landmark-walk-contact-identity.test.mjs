@@ -230,6 +230,27 @@ test('only the declared evidence reader and verifier selection change in the act
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });
 
+test('rider, photography, paddle and shoreline registrations preserve their original neighbors',async()=>{
+ const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
+ const entries=[
+  'armoredGloves.test.ts','boatPilot.test.ts','boatPassenger.test.ts','vehicles/pilotGloves.test.ts',
+  'riverFleetPilot.test.mjs','paddleCanoe.test.ts','paddleDog.test.ts','dogMotion.test.ts','chryslerCabin.test.mjs',
+  'wildlifeLenses.test.ts','paddleModels.test.ts','paddlePhysics.test.ts','paddleFishing.test.ts','bankFishing.test.ts',
+  'parkedCar.test.ts','shoreWaterline.test.ts',
+ ];
+ for(const entry of entries){
+  const registration="'src/belle/"+entry+"',";
+  assert.equal(runner.split(registration).length,2,entry);
+  for(const replacement of ['',"'different.test.ts',",registration+registration]){
+   assert.throws(()=>projectRecoveryRunner(runner.replace(registration,replacement)),entry);
+  }
+ }
+ for(const neighbor of ['src/belle/cadillacCabin.test.mjs','src/belle/cadillacHero.test.mjs',
+  'src/belle/photography.test.ts','../tools/water-topology.test.mjs','src/belle/pathWeather.test.ts','src/belle/shoreStrata.test.ts']){
+  assert.throws(()=>projectRecoveryRunner(runner.replace(neighbor,'different.test.ts')),neighbor);
+ }
+});
+
 test('Cadillac build and test registrations must each appear once in the historical runner comparison',async()=>{
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
  for(const entry of ['src/belle/hydraulicAudio.test.ts','src/belle/fleetFinish.test.ts',

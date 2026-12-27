@@ -10,8 +10,18 @@ type Projection=Pick<typeof fixture,'integratedBlob'|'previousBlob'|'edits'>;
 export const safariProjectionInputs:Readonly<Partial<Record<string,Projection>>>=safari.inputs;
 export const ultraWorldProjectionInput=fixture;
 
+// #469 supplied terrain to the waterfowl placement code. Only this exact
+// world may step back to the Safari input for historical replay.
+const waterfowlWorld:Projection={
+ integratedBlob:'309bb1c0e4c5caf86a34e49bbef799f81799a470',
+ previousBlob:'cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',
+ edits:[{offset:15590,length:27,currentText:'addWaterfowl(scene,terrain)',previousText:'addWaterfowl(scene)'}],
+};
+export function reviewedWaterfowlWorldSource(file:string,bytes:Buffer):Buffer{
+ return file==='src/belle/world.ts'?reverseExact(file,bytes,waterfowlWorld):bytes;
+}
 export function reviewedSafariSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,safariProjectionInputs[file]);
+ return reverseExact(file,reviewedWaterfowlWorldSource(file,bytes),safariProjectionInputs[file]);
 }
 export function reviewedUltraWorldSource(file:string,bytes:Buffer):Buffer{
  const previous=reviewedSafariSource(file,bytes);
