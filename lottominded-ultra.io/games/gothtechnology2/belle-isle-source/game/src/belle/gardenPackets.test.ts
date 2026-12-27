@@ -288,3 +288,59 @@ test('whole flower rows keep ordered tints and transforms while skipping only fu
   for(let i=0;i<4;i++)assert(draw(),'changed source transforms must always use native geometry');
  }
 });
+
+test('static flower uploads retain a shared prefix and reuse a returning selection',()=>{
+ for(const petals of [true,false]){
+  const scene=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(60,1,.1,100);
+  root.name='Sunset Point reference garden';scene.add(root);camera.updateMatrixWorld();
+  const geo=petals?new T.SphereGeometry(1,4,2):new T.CylinderGeometry(.009,.015,1,4);
+  const mat=new T.MeshStandardMaterial({name:petals?'Reference late-summer flower heads':'Reference flower stems'});
+  const input=new T.InstancedMesh(geo,mat,9),rows=[];
+  for(const [i,x] of [0,40,1,8,2].entries()){
+   const end=Math.min(2*i+2,9);
+   rows.push({box:new T.Box3(new T.Vector3(x-.2,-.2,-8.2),new T.Vector3(x+.2,.2,-7.8)),end});
+   for(let j=i*2;j<end;j++){
+    input.setMatrixAt(j,new T.Matrix4().makeScale(.04,.05,.06).setPosition(x,j/100,-8));
+    if(petals)input.setColorAt(j,new T.Color(j/9,.2,.7));
+   }
+  }
+  trimOffscreenInstanceRows(input,rows);root.add(input);
+  let received=input;
+  const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>null,
+   renderBufferDirect(_c:unknown,_s:unknown,_g:unknown,_m:unknown,mesh:typeof input){received=mesh;}};
+  const renderer=mock as unknown as T.WebGLRenderer;
+  installGardenPackets(renderer,scene,()=>true);
+  function view(fov:number){
+   camera.fov=fov;camera.updateProjectionMatrix();
+   for(let i=0;i<3;i++){
+    mock.info.render.frame++;
+    input.onBeforeRender(renderer,scene,camera,geo,mat,null!);
+    renderer.renderBufferDirect(camera,scene,geo,mat,input,null!);
+    input.onAfterRender(renderer,scene,camera,geo,mat,null!);
+   }
+   return received;
+  }
+  const packet=view(60);
+  assert.notEqual(packet,input);
+  const attrs=[packet.instanceMatrix,...(packet.instanceColor?[packet.instanceColor]:[])];
+  for(const a of attrs)assert.deepEqual(a.updateRanges,[],'no stale ranges after initial allocation');
+  const versions=attrs.map(a=>a.version);
+  assert.equal(view(175),input);
+  assert.equal(view(60),packet);
+  assert.deepEqual(attrs.map(a=>a.version),versions,'returning mask must not re-upload identical data');
+  assert.equal(view(110),packet);
+  for(const a of attrs){
+   assert.deepEqual(a.updateRanges,[{start:4*a.itemSize,count:3*a.itemSize}]);
+   const src=a===packet.instanceMatrix?input.instanceMatrix:input.instanceColor!;
+   const expected=[0,1,4,5,6,7,8].flatMap(i=>Array.from(src.array.slice(i*a.itemSize,(i+1)*a.itemSize)));
+   assert.deepEqual(Array.from(a.array.slice(0,expected.length)),expected);
+  }
+  // Contract before the previous upload drains. The pending tail must survive.
+  assert.equal(view(60),packet);
+  for(const a of attrs){
+   const src=a===packet.instanceMatrix?input.instanceMatrix:input.instanceColor!;
+   assert.ok(a.updateRanges.some(r=>r.start<=4*a.itemSize&&r.start+r.count>=7*a.itemSize));
+   assert.deepEqual(a.array.slice(4*a.itemSize,5*a.itemSize),src.array.slice(8*a.itemSize));
+  }
+ }
+});

@@ -8,6 +8,14 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## Reuse unchanged flower rows · December 26, 2026
+
+GPT-6 Codex checked [the native desktop river ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52034359382/job/160891526246) on 0b1e359f, merge e5a4a222 against 64310cae. The unchanged 90-second High driver at 1440 × 900 recorded 1,140 frames, 999.33 m, 132.5 ms p95 and four intervals over 250 ms. The worst gap was 399.8 ms near X313/Z565 after a 393.7 ms render submission. Submission p95 was 22.9 ms. GPS passed. The shorter route and changed runner timing prevent an isolated attribution to flower packing.
+
+Hypothesis recorded before editing: the packet rewrites and schedules the entire active prefix even when a visibility change leaves some or all of those rows unchanged. The new regression failed on the parent when returning to a previous selection. Keep the last packed mask separate from camera state, preserve ordered leading rows, and update only the remaining suffix. Keep pending writes intact until Three consumes them. Initial buffer allocation already copies the whole array.
+
+Strict focused TypeScript and 18 tests passed in isolation against both branch and test-merge inputs using Node 24.24.0 and Three 0.185.1. In each comparison the CPU harness sampled 921 stations (0–1,150 m every 1.25 m along the bridge heading), two camera offsets and High and Ultra. It used the mapped garden and Three WebGLAttributes with a memory-backed buffer recorder. Across 3,684 views, 2,960 direct flower and stem draws matched in order, geometry index count, instance count, matrix and tint bytes. Subsequent update requests fell from 300 to 276 and from 30,740,224 to 16,451,328 bytes. The initial allocation total remained 3,203,904 bytes. These are simulated buffer transfers. A new native ride, visual and collision comparisons and applicable device checks are still required.
+
 ## Static flower rows in the Metal colour pass · 2026-12-26
 
 GPT-6 Codex reviewed [the 90-second native High ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51981811682/job/160852799418) on d7816376, test merge 6b8fa025. The 1440 × 900 Apple Metal sample failed at 100.4 ms p95 with 105 intervals above 100 ms. One 262.8 ms gap at X318 Z575 followed a 266.6 ms CPU render submission. Submission p95 was 17.5 ms. GPS passed. Keep the isolated spike separate from sustained frame cost.

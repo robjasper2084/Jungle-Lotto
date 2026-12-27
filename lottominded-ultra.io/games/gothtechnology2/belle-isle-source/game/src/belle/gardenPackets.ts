@@ -157,7 +157,9 @@ function flowerDraw(tile:Tile,hidden:T.Material){
   }
   validated.set(geo,{position:pos,version:pos.version});return true;
  }
- const mask=new Uint8Array(rows.length);
+ // A transient camera change invalidates selection, not the stored bytes.
+ // Only immutable source rows qualify, so their shared prefix remains valid.
+ const mask=new Uint8Array(rows.length),packed=new Uint8Array(rows.length);
  let packet:T.InstancedMesh|undefined,prepared=0,frame=-1,previous:T.BufferGeometry|undefined;
  return (camera:T.Camera,currentFrame:number)=>{
   const geo=tile.geometry,compile=material.onBeforeCompile;
@@ -191,6 +193,7 @@ function flowerDraw(tile:Tile,hidden:T.Material){
   }
   // Wait for a repeated mask before copying. Three uploads the hidden
   // object's attributes during projection of the next frame.
+  const fresh=!packet;
   if(!packet){
    packet=new T.InstancedMesh(geo,hidden,matrix.count);
    if(tint)packet.instanceColor=new T.InstancedBufferAttribute(new Float32Array(tint.count*3),3);
@@ -200,9 +203,14 @@ function flowerDraw(tile:Tile,hidden:T.Material){
    parent.add(packet);
   }
   packet.geometry=geo;
-  let offset=0;
-  begin=0;
-  for(let i=0;i<rows.length;i++){
+  let prefix=0,i=0;
+  for(;i<rows.length&&mask[i]===packed[i];i++){
+   if(mask[i])prefix+=rows[i].end-(i?rows[i-1].end:0);
+  }
+  packed.set(mask);
+  let offset=prefix;
+  begin=i?rows[i-1].end:0;
+  for(;i<rows.length;i++){
    if(!mask[i]){begin=rows[i].end;continue;}
    while(i+1<rows.length&&mask[i+1])i++;
    const end=rows[i].end;
@@ -211,8 +219,18 @@ function flowerDraw(tile:Tile,hidden:T.Material){
    offset+=end-begin;
    begin=end;
   }
-  uploadPrefix(packet.instanceMatrix,offset);
-  if(packet.instanceColor)uploadPrefix(packet.instanceColor,offset);
+  // Initial bufferData always uploads the entire attribute and does not
+  // consume update ranges. Only queue a range for later bufferSubData.
+  if(!fresh&&offset>prefix){
+   // Three merges overlapping ranges. Never discard a pending write from
+   // another view before projection has uploaded it.
+   const dirty=(a:T.InstancedBufferAttribute)=>{
+    a.addUpdateRange(prefix*a.itemSize,(offset-prefix)*a.itemSize);
+    a.needsUpdate=true;
+   };
+   dirty(packet.instanceMatrix);
+   if(packet.instanceColor)dirty(packet.instanceColor);
+  }
   frame=currentFrame;prepared=offset;
  };
 }
