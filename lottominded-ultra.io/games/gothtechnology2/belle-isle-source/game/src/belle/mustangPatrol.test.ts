@@ -114,12 +114,19 @@ test('Mach-E turns the three rear signal blades on in sequence and keeps a stead
  }finally{ride.dispose();peer.dispose();}
 });
 
-test('Mach-E driver hands and elbows stay on their original links through both locks',async()=>{
+test('Mach-E driver hands and elbows keep constant link lengths and meet behind the rim through both locks',async()=>{
  const {electric:ride,peer}=await fixture(),unit=ride.road!,camera=new T.PerspectiveCamera(54,16/9,.02,500);
  const get=(name:string)=>unit.root.getObjectByName(name)!;
  const rim=get('Patrol steering wheel and hands'),grip=new T.Vector3();
  try{
-  const lengths=[-1,1].map(s=>get('Forearm '+s).position.distanceTo(get('Sleeve '+s).position));
+  const X=new T.Vector3(1,0,0),Z=new T.Vector3(0,0,1),tilt=Math.atan2(.055,.18);
+  const links=[-1,1].map(s=>{
+   const arm=get('Forearm '+s);
+   const wrist=new T.Vector3(s*.212,-.036,-.072).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
+   const knuckle=new T.Vector3(s*.213,.01,.004).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
+   const rest=wrist.clone().add(rim.position).sub(arm.position);
+   return {s,arm,wrist,rest,knuckle,previous:arm.quaternion.clone()};
+  });
   // Inspect the actual skin in wheel-local coordinates. The hand needs
   // material on both sides of the rim even if the IK anchors are correct.
   const geometry=(rim as T.Mesh).geometry,positions=geometry.getAttribute('position'),colors=geometry.getAttribute('color');
@@ -132,22 +139,30 @@ test('Mach-E driver hands and elbows stay on their original links through both l
    sleeve.computeBoundingBox();
    const size=sleeve.boundingBox!.getSize(new T.Vector3());
    assert(size.x<.25&&size.y<.45&&size.z<.4,'sleeve extends beyond the arm');
-   const hand=points.filter(p=>p.x*s>.12);
+   const hand=points.filter(p=>p.x*s>.10).map(p=>p.clone().applyAxisAngle(Z,-s*.37));
+   const distance=(p:T.Vector3)=>Math.hypot(Math.hypot(p.x,p.y)-.18,p.z);
+   assert(hand.every(p=>distance(p)>.0165),'rim emerges through the hand');
+   assert(hand.some(p=>p.z<-.075),'missing wrist behind the palm');
    assert(hand.some(p=>p.x*s<.16&&p.y>.052&&p.z<-.008),'opposing thumb missing');
    for(const height of [.04,.02,0,-.02]){
     assert(hand.some(p=>p.x*s<.17&&Math.abs(p.y-height)<.009&&p.z>.021),'finger does not curl around rim');
+    assert(hand.some(p=>Math.abs(p.y-height)<.009&&p.z>.004&&distance(p)<.020),'finger floats off the rim');
    }
   }
   for(let i=0;i<=120;i++){
    ride.sim.pose.steering=-.43+.86*i/120;
    ride.present(1/60,.1,false);
-   for(const [index,s] of [-1,1].entries()){
-    const arm=get('Forearm '+s),upper=get('Sleeve '+s);
-    grip.set(s*.175,.02,-.006).applyQuaternion(rim.quaternion).add(rim.position);
-    assert(Math.abs(arm.position.distanceTo(grip)-Math.hypot(.082,.152,.270))<1e-6);
-    assert(Math.abs(arm.position.distanceTo(upper.position)-lengths[index])<1e-6);
-    const wrist=new T.Vector3(-s*.082,.152,.270).applyQuaternion(arm.quaternion).add(arm.position);
-    assert(wrist.distanceTo(grip)<1e-6,'forearm orientation missed the moving grip');
+   for(const {s,arm,wrist,rest,knuckle,previous} of links){
+    const upper=get('Sleeve '+s);
+    grip.copy(wrist).applyQuaternion(rim.quaternion).add(rim.position);
+    assert(Math.abs(arm.position.distanceTo(grip)-.240)<1e-6);
+    assert(Math.abs(arm.position.distanceTo(upper.position)-.300)<1e-6);
+    const forearm=rest.clone().applyQuaternion(arm.quaternion);
+    assert(forearm.clone().add(arm.position).distanceTo(grip)<1e-6,'forearm missed the moving wrist');
+    const hand=knuckle.clone().sub(wrist).applyQuaternion(rim.quaternion);
+    assert(forearm.angleTo(hand)<(i===60?.26:.68),'excessive wrist bend');
+    if(i)assert(previous.angleTo(arm.quaternion)<.021,'elbow changed direction abruptly');
+    previous.copy(arm.quaternion);
    }
   }
   ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');

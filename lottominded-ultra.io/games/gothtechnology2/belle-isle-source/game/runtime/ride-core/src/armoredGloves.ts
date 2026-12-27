@@ -39,6 +39,24 @@ function tailor(mesh:T.SkinnedMesh,side:string,suit=false){
    for(let k=0;k<slices;k++){
     const a=k*Math.PI*2/slices,ca=Math.cos(a),sa=Math.sin(a);
     pt.set(x+w*Math.sign(ca)*Math.abs(ca)**power,y,z+d*Math.sign(sa)*Math.abs(sa)**power);
+    if(suit&&bone===wrist){
+     // Shape the palm continuously. Raise the thenar pad into the
+     // thumb, taper toward the little finger and round each knuckle.
+     const across=(side==='Left'?1:-1)*pt.x;
+     const thumbPad=Math.exp(-(((across+32)/15)**2+((y-38)/20)**2));
+     const heel=Math.exp(-(((across-24)/12)**2+((y-37)/19)**2));
+     pt.z+=4*thumbPad*sa+2*heel*Math.max(sa,0);
+     pt.x+=(side==='Left'?-1:1)*7*thumbPad;
+     const outer=Math.max(0,across/41);
+     pt.y-=outer*outer*Math.max(0,y-55)*.33;
+     if(sa<0){
+      const crest=Math.sin(Math.PI*across/20)**2;
+      const knuckle=Math.exp(-(((y-80)/9)**2));
+      const tendon=Math.exp(-(((y-60)/19)**2));
+      pt.y-=3*(1-crest)*Math.sqrt(-sa)*Math.max(0,(y-78)/13);
+      pt.z-=Math.sqrt(-sa)*crest*(4.3*knuckle+1.65*tendon);
+     }
+    }
     pt.multiplyScalar(.001).applyMatrix4(frame);
     pos.push(pt.x,pt.y,pt.z);
     if(!suit)colors.push(tint.r,tint.g,tint.b);
@@ -47,8 +65,8 @@ function tailor(mesh:T.SkinnedMesh,side:string,suit=false){
     else if(c===nail)uv.push(.6352+.0006*ca,.1841+.0006*sa);
     else {
      const palm=Math.max(0,sa);
-     const crease=c===rubber?.003:0;
-     uv.push(.653+crease-.012*palm+.0018*ca,.178+.003*palm+.001*Math.sin(y*.3));
+     const crease=c===rubber?.005:0;
+     uv.push(.657+crease-.014*palm+.0016*ca,.175+.003*palm+.0015*Math.sin(y*.067));
     }
     indices.push(primary,other,0,0);weights.push(1-mix,mix,0,0);
     if(!row)continue;
@@ -65,14 +83,21 @@ function tailor(mesh:T.SkinnedMesh,side:string,suit=false){
  const cuff=hand.clone().multiply(new T.Matrix4().makeRotationFromQuaternion(
   new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),forearm)));
  if(suit){
-  // Sleeve, shirt edge and bare wrist overlap as the forearm rolls.
-  loft(cuff,sleeve,[[-26,44,47,strap],[-14,49,51,strap],[4,48,47,strap],[8,46,45,strap],[9,37,35,strap]],16);
-  loft(cuff,sleeve,[[0,41,39,shirt],[10,42,39,shirt],[15,40,38,shirt],[17,37,35,shirt]],16);
+  // Overlap the rounded sleeve with a smaller shirt cuff. Carry only
+  // the base of the wrist with the sleeve so a turn cannot open a gap.
+  loft(cuff,sleeve,[[-33,47,47,strap],[-20,49,49,strap],[-9,48,47,strap],
+    [3,46,45,strap],[6,45,44,strap],[8,42,40,strap],[8,39,37,strap]],24);
+  loft(cuff,sleeve,[[0,41,38,shirt],[8,41,38,shirt],[12,40,37,shirt],
+    [14,38,35,shirt],[14,35,32,shirt]],24);
   loft(hand,wrist,[
-   [-12,24,20,graphite],[2,32,25,graphite],[17,31,23,graphite],[26,32,22,graphite],
-   [42,38,21,nylon],[58,41,18,graphite,0,-2],[71,42,15,graphite,0,-3],
-   [80,40,14,nylon,0,-3],[85,36,11,graphite,0,-2],[89,27,7,graphite,side==='Left'?-5:5]
-  ],16,.85);
+   [-19,26,21,graphite,0,0,sleeve,.92],[-8,31,24,graphite,0,0,sleeve,.72],
+   [3,32,25,graphite,0,0,sleeve,.39],[12,31,24,graphite,0,0,sleeve,.12],
+   [18,30,23,graphite],[24,31,22,graphite],[31,34,22,nylon],
+   [39,37,21,nylon],[47,39,20,graphite],[55,40,19,graphite,0,-1],
+   [62,41,17,graphite,0,-2],[69,41,15,graphite,0,-2],
+   [74,41,14,graphite,0,-2],[78,40,13,nylon,0,-2],[82,39,11,graphite,0,-2],
+   [85,37,9,graphite,0,-1],[87,34,6,graphite],[88,30,4,graphite]
+  ],36,.8);
  }else{
   loft(cuff,sleeve,[
    [-31,41,39,rubber],[-26,49,47,graphite],[-23,50,48,strap],[-10,49,47,strap],
@@ -112,6 +137,17 @@ function tailor(mesh:T.SkinnedMesh,side:string,suit=false){
    [u+v+tip-7,r*.84,r*.86,graphite,0,0,c,1],[u+v+tip-3,r*.69,r*.71,rubber,0,0,c,1],
    [u+v+tip,r*.32,r*.34,strap,0,0,c,1]
   ];
+  if(suit){
+   // Blend each finger base into the palm without moving any joint.
+   if(thumb){
+    rows[0]=[-20,14,14,nylon,0,0,wrist,.95];
+    rows[1]=[0,13,13,graphite,0,0,wrist,.54];
+    rows[2]=[7,12,12,graphite];
+   }else{
+    rows[0]=[-12,r*1.12,r*1.12,nylon,0,0,wrist,.9];
+    rows[1]=[0,r*1.03,r*1.13,nylon,0,0,wrist,.55];
+   }
+  }
   const start=pos.length/3;
   loft(frame,a,rows,10);
   // Align the thumb's angled segments
@@ -197,7 +233,7 @@ export function fitSuitedHands(root:T.Object3D){
   // The face has baked lighting. Reduce the emissive component so the
   // wheel can shade the new fingers while retaining the original pigment.
   skin=body.material.clone();
-  skin.metalness=.08;skin.roughness=.76;skin.emissiveIntensity=.36;
+  skin.metalness=0;skin.roughness=.65;skin.emissiveIntensity=.24;
   if(skin instanceof T.MeshPhysicalMaterial)skin.specularIntensity=.18;
   skinMaterials.set(body.material,skin);
  }

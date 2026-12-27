@@ -58,7 +58,7 @@ test('patrol steering, independent tire contact, steering arms and seated viewpo
   assert(get('Front left patrol wheel').rotation.y>.31);
   assert(Math.abs(get('Rear left patrol wheel').rotation.y)<1e-6);
   assert(get('Front left patrol wheel').position.y<get('Front right patrol wheel').position.y);
-  const shift=new T.Vector3();
+  const shift=new T.Vector3(),axis=new T.Vector3(0,0,1),tilt=new T.Vector3(1,0,0);
   for(const [corner,name] of [[fl,'Front left'],[fr,'Front right'],[rl,'Rear left'],[rr,'Rear right']] as const){
    const position=get(name+' patrol wheel').getWorldPosition(shift);
    assert(Math.abs(position.y-.365-corner.dy)<.0001,'wheel detached from level road during body roll');
@@ -68,9 +68,11 @@ test('patrol steering, independent tire contact, steering arms and seated viewpo
    ride.sim.pose.steering=steer;ride.present(1/60,.1,false);
    for(const s of [-1,1]){
     const arm=get('Forearm '+s),upper=get('Sleeve '+s);
-    const wrist=shift.set(s*.175,.02,-.006).applyQuaternion(wheel.quaternion).add(wheel.position);
-    assert(Math.abs(arm.position.distanceTo(wrist)-Math.hypot(.082,.152,.270))<1e-6);
-    assert(Math.abs(arm.position.distanceTo(upper.position)-Math.hypot(.065,.313,.174))<1e-6);
+    // The joint is behind the rim, at the base of the hand.
+    const wrist=shift.set(s*.212,-.036,-.072).applyAxisAngle(axis,s*.37)
+     .applyAxisAngle(tilt,Math.atan2(.055,.18)).applyQuaternion(wheel.quaternion).add(wheel.position);
+    assert(Math.abs(arm.position.distanceTo(wrist)-.240)<1e-6);
+    assert(Math.abs(arm.position.distanceTo(upper.position)-.300)<1e-6);
    }
   }
   ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');

@@ -318,7 +318,7 @@ test('suited hands wrap the Cadillac rim with the thumb up and the wrist clear o
     const bone=n=>cabin.driver.getObjectByName(side+n);
     const wrist=bone('Hand').getWorldPosition(new T.Vector3());
     const forearm=wrist.clone().sub(bone('ForeArm').getWorldPosition(new T.Vector3()));
-    assert(forearm.angleTo(new T.Vector3(0,1,0).transformDirection(bone('Hand').matrixWorld))<.9);
+    assert(forearm.angleTo(new T.Vector3(0,1,0).transformDirection(bone('Hand').matrixWorld))<.39);
     assert(bone('HandIndex1').getWorldPosition(new T.Vector3()).y>bone('HandPinky1').getWorldPosition(new T.Vector3()).y);
     if(i%10)continue;
     const skin=bone('ArticulatedGlove'),p=new T.Vector3(),distance=new Map();
@@ -358,11 +358,51 @@ test('the 300 driver reaches both sides of the actual rim on banked turns withou
     const center=wheel.worldToLocal(wrist.localToWorld(v.set(0,.076,.024)));
     assert(Math.abs(Math.hypot(center.x,center.y)-.179)<.002&&Math.abs(center.z-.006)<.002,'palm on rim');
     const reach=wrist.getWorldPosition(v).sub(forearm.getWorldPosition(new T.Vector3()));
-    assert(reach.angleTo(new T.Vector3(0,1,0).transformDirection(wrist.matrixWorld))<.7,'wrist follows the sleeve');
+    assert(reach.angleTo(new T.Vector3(0,1,0).transformDirection(wrist.matrixWorld))<.31,'wrist follows the sleeve');
    }
   }
   comparePose(pose(hero.scene),source);
  }finally{actor.dispose();}
  assert.equal(car.scene.getObjectByName('Chrysler_Wheel_Grip_Frame'),undefined);
  assert.equal(car.scene.getObjectByName('Chrysler_Main_Hero'),undefined);
+});
+
+
+test('steering keeps one hand loaded, feeds the other and retraces turns without wrist snaps',async()=>{
+ const mascot=await asset('exports/rigged-heroes/DS_Mascot_Suit_01.glb',path.resolve(game,'../../swoop-source/public'));
+ for(const isMascot of [false,true]){
+  const {cabin,model}=isMascot?fixture(mascot.scene,false,mascot.animations,true):fixture();
+  const wheel=model.getObjectByName('SteeringWheel'),axis=new T.Vector3(0,.42,-.91).normalize();
+  const hands=['Left','Right'].map((side,i)=>({
+   hand:cabin.driver.getObjectByName(side+'Hand'),elbow:cabin.driver.getObjectByName(side+'ForeArm'),
+   tip:cabin.driver.getObjectByName(side+'HandIndex3'),anchor:i?cabin.anchors.rightGrip:cabin.anchors.leftGrip,
+   previous:null,orientation:null,relaxed:false,
+  }));
+  try{
+   const closed=hands.map(h=>h.tip.quaternion.clone());
+   for(let i=-300;i<=300;i++){
+    const steer=i/600;
+    wheel.quaternion.setFromAxisAngle(axis,steer*5.5);
+    cabin.update(1/60,steer,true);model.updateMatrixWorld(true);
+    let loaded=0;
+    for(const [index,h]of hands.entries()){
+     const v=()=>new T.Vector3();
+     const p=wheel.worldToLocal(h.anchor.getWorldPosition(v()));
+     const q=h.hand.getWorldQuaternion(new T.Quaternion());
+     const flex=h.hand.getWorldPosition(v()).sub(h.elbow.getWorldPosition(v()));
+     assert(flex.angleTo(v().set(0,1,0).applyQuaternion(q))<(isMascot?.49:.39),'wrist follows forearm');
+     if(h.previous){
+      if(p.distanceTo(h.previous)<.00001)loaded++;
+      assert(h.orientation.angleTo(q)<.055,'continuous wrist orientation');
+     }
+     if(h.tip.quaternion.angleTo(closed[index])>.10)h.relaxed=true;
+     h.previous=p;h.orientation=q;
+    }
+    if(i>-300)assert(loaded>=(Math.abs(steer)<.025?2:1),'grip follows wheel at '+steer);
+   }
+   assert(hands.every(h=>h.relaxed),'both hands release in turn');
+   cabin.reset();assertContacts(cabin);
+   for(const [i,h]of hands.entries())assert(h.tip.quaternion.angleTo(closed[i])<.001);
+  }finally{cabin.dispose();}
+ }
 });
