@@ -1,4 +1,33 @@
 {
+  "serengetiJeffersonDraft20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Serengeti arts block, local source and geometry checks only",
+    "districtBuildingReplacements": 6,
+    "staticMeshes": 10,
+    "triangles": 52461,
+    "furnitureColliders": 34,
+    "tests": {
+      "passed": 39,
+      "failed": 0,
+      "types": "pass"
+    },
+    "onDemand": {
+      "revision": "a4715b476425e203cabbcf57de4d50927dc8a07e",
+      "compressedWalkBytes": 12923663,
+      "videoBytes": 4866013
+    },
+    "estimatedBundleDeltaBytes": 38053,
+    "estimatedBundleDeltaMethod": "Local matched esbuild comparison with unchanged CSS, WebP and Supabase dependencies external and new venue stylesheet included. Not a Pages artifact measurement.",
+    "releaseVerified": false,
+    "pending": [
+      "Pages size",
+      "Full browser play and media delivery",
+      "90 second desktop High and Ultra comparison",
+      "Physical M1 iPad"
+    ]
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

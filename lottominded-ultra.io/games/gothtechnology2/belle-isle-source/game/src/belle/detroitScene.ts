@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {districtTileDraw} from './districtTileDraw.ts';
 import {JEFFERSON_BUILDING_IDS} from './jeffersonBuildings.ts';
+import {SERENGETI_BLOCK_IDS} from './serengetiBlock.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS} from './jeffersonPlacements.ts';
 import {createDistrictProxyObserver,type ObserveDistrictProxyTile} from './districtProxyVisibility.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -123,8 +124,9 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
   const blocks=batches(scene,facade,'Detroit mapped buildings');
   const simple=batches(fallback,facade,'Detroit street model proxies',240);
   const proxyObserver=createDistrictProxyObserver(scene,new Set(JEFFERSON_BUILDING_PLACEMENTS.map(p=>p.buildingId)));
+  const customBuildings=new Set([...JEFFERSON_BUILDING_IDS,...SERENGETI_BLOCK_IDS]);
   for(const b of districts.buildings){
-    if(JEFFERSON_BUILDING_IDS.has(b.id)){
+    if(customBuildings.has(b.id)){
       // Keep the original fit slot so all unrelated Sunset variants retain
       // their established index. Exclusion happens after variant selection.
       const fit=b.holes?.length?undefined:fitStreetBuilding(b);if(fit)fits.push(fit);
@@ -154,5 +156,5 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
     const pond=new T.Mesh(poly(ring,y+.06),new T.MeshStandardMaterial({color:0x416c6c,roughness:.36}));
     pond.name='Elmwood Pond';scene.add(pond);
   }
-  return streamDetroitArt(scene,renderer,terrain,fits,updateStreetProxies,proxies,JEFFERSON_BUILDING_IDS,proxyObserver.read,preparation);
+  return streamDetroitArt(scene,renderer,terrain,fits,updateStreetProxies,proxies,customBuildings,proxyObserver.read,preparation);
 }

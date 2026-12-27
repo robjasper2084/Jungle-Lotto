@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## Serengeti Galleries and East Jefferson block | 2026-12-26
+
+Draft work by GPT-6 Codex on a local game source snapshot with touched files refreshed from 64310cae5f55dfb55eab83e05fdd6347b6e062c3. The six district footprints keep their city collision records. The new scene uses 10 opaque meshes, 52,461 triangles, 34 street furniture collision shapes and no new light objects. The Guide arrival and RideCore walking simulation reached the on-foot prompt at the arched entrance. The five neighbors are exterior reconstructions. Interior layouts and prices are proposed.
+
+* Strict TypeScript passed. Node 24 passed 39 tests across serengetiBlock, serengetiExterior, jeffersonBuildings and jeffersonTravel. The last pavement change needed an arrow function to retain the canvas context null check in TypeScript. The corrected build passed.
+* Local DOM simulation checked opening on demand, canceled requests, wrong-frame messages, playback controls, object URL disposal, error retry and return to the street. The gallery simulation exercised 37 menu items, quantity and subtotal updates, receipt, all 15 views, stairs and the tour. No payment or order leaves the scene.
+* The separately pinned walk weighs 12,923,663 bytes compressed. The H.264 film weighs 4,866,013 bytes. Both local payloads matched the uploaded git blob identifiers and the runtime integrity checks. Run `node media/Serengeti/catalog.mjs` from the repository root to validate the menu and print hashes.
+* The local esbuild comparison grew from 8,385,186 to 8,423,239 bytes including the new CSS. The same existing CSS, WebP and Supabase runtime were external in both comparisons because this snapshot lacks their full build inputs. This is an estimate.
+* Pending before release are production Pages size, real browser delivery, a full 90-second desktop ride, High and Ultra verification and a physical M1 iPad check. No changes to release limits or graphics settings.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.

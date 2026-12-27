@@ -320,6 +320,10 @@ import {nearWintergardenDoor,WINTERGARDEN_DOOR,WINTERGARDEN_NAME,wintergardenArr
 import {createWintergardenExterior} from './wintergardenExterior.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
+import {SERENGETI_ARRIVAL,nearSerengeti} from './serengetiExterior.ts';
+import {installSerengetiBlock} from './serengetiBlock.ts';
+import {installGalleryDoor} from './serengetiVenue.ts';
+import './serengeti.css';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
  // The island scene stays at the world origin. Leave children on Three's normal
  // update path so animated riders and moving scenery keep their own transforms.
@@ -416,6 +420,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
  }
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
+ const galleryBlock=installSerengetiBlock(scene,terrain);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  if(overlapOpening)startup.islandAssembled();
@@ -866,6 +871,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const crossings=portalStates({routes:districts.routes,terrain,pavementReady:!!scene.getObjectByName('Greater Detroit pavement')});
  const openPlaces=districtDestinations.filter(l=>crossings[l.id==='greater-detroit-elmwood'?1:0].connected);
  const destinations=[...jeffersonEcologyViews,...openPlaces,...jeffersonDestinations(data),...jeffersonStreetDestinations,...data.landmarks,...data.pois.filter(p=>!data.landmarks.some(l=>l.id===p.id))];
+  const gallery=installGalleryDoor(()=>{
+   const p=core.current;
+   return nearSerengeti(p.x,p.z)&&!blocked()&&expandedViews()&&!activities?.active&&!cadillac?.riding&&!cadillac?.exiting&&
+    !hover?.riding&&!boat?.riding&&!photo?.active&&!online?.online&&!heroWater?.active&&!wintergarden?.active;
+  },()=>core.current,()=>{
+   clear();release();gyroGameplay=false;updateSpatialListener(false);
+   const {x,z}=core.current;
+   natureAudio.update(x,z,true,false,world.sky.hour);
+   radio.update(false,true,false,false,false);
+  },()=>{
+   clear();release();snap=true;resetFrameClock=true;canvas.focus({preventScroll:true});
+  });
   const wintergardenBase=terrain.height(WINTERGARDEN_DOOR.x,WINTERGARDEN_DOOR.z);
   terrain.boxes.push(...wintergardenExteriorCollision(wintergardenBase));
   const wintergardenExterior=createWintergardenExterior(wintergardenBase);
@@ -1269,6 +1286,22 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   const visit=scenicCard(site.name+' · Woodland deer',site.description,site.x,site.z,'Visit '+site.name,{x:site.x,z:site.z-7,pitch:.115});
   if(visit)forestVisits.set(site.id,()=>visit.click());
  }
+ {
+  const {x,z,yaw}=SERENGETI_ARRIVAL;
+  if(terrain.land(x,z)&&!terrain.obstructed(x,z,1.2)){
+   const card=document.createElement('article');card.className='landmark';card.dataset.kind='attraction';
+   card.dataset.search='serengeti galleries gallery 6470 east jefferson 6470 e jefferson meldrum beaufait station c studios food drinks bar menu film';
+   const heading=document.createElement('h3');heading.textContent='Serengeti Galleries · 6470 E Jefferson';
+   const description=document.createElement('p');
+   description.textContent='Walk up to the arched doors and stop. Tap Enter or press E to visit the gallery, menu, studios and cellar. The film is available at the door.';
+   const visit=document.createElement('button');visit.type='button';visit.textContent='Visit Jefferson storefront';
+   visit.onclick=()=>{
+    destination=undefined;jump(x,z,yaw);core.advance(1/60,{dismount:true,instantDismount:true});
+    chooseView(true);cameraPitch=.03;el<HTMLDialogElement>('guide').close();if(!active)start.click();
+   };
+   card.append(heading,description,visit);el('landmarks').append(card);
+  }
+ }
  const casinoViews=planCasinoWayViews(data,terrain);
   if(terrain.land(wintergardenArrival.x,wintergardenArrival.z)&&!terrain.obstructed(wintergardenArrival.x,wintergardenArrival.z,1.2)){
    const card=document.createElement('article');card.className='landmark';card.dataset.kind='attraction';
@@ -1646,6 +1679,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
+  if(gallery.active){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();gyroGameplay=false;return;}
   gyroGameplay=active&&!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
@@ -1750,6 +1784,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   wintergardenExterior.visible=active&&Math.hypot(pose.x-WINTERGARDEN_DOOR.x,pose.z-WINTERGARDEN_DOOR.z)<840;
   updateWintergardenEntry();
+  gallery.update();galleryBlock.updateLighting(world.sky.nightAmount.value);
   swimmer?.update(pose,blocked()?0:dt,canSwim(),!blocked()&&!photo?.active);
   // The companion may follow the local GPS presentation. Online messages,
   // saved progress and the authoritative ride simulation still use manualPose.

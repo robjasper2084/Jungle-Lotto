@@ -1,0 +1,63 @@
+[
+  [
+    ["To share",[
+      ["Jefferson wings",15,"Six double-fried chicken wings, Detroit-style zip sauce, charred scallions and pickled celery."],
+      ["Eastern Market hummus",11,"Roasted beet and chickpea hummus, sumac, cucumber, olive oil and warm pita.",true],
+      ["Great Lakes whitefish dip",14,"Smoked whitefish, lemon, dill, horseradish and toasted rye."],
+      ["Crispy okra",10,"Cornmeal-crusted okra, smoked paprika, pickled peppers and lemon tahini.",true]
+    ]],
+    ["From the kitchen",[
+      ["Bridge lamb chops",34,"Three grilled lamb chops, rosemary potatoes, blistered green beans and mint chimichurri."],
+      ["Riverfront walleye",27,"Pan-seared walleye, wild rice, sweet corn and lemon-caper brown butter."],
+      ["Woodward short rib",29,"Cider-braised beef, roasted garlic mash, collard greens and shallot jus."],
+      ["Motor City hot chicken",19,"Buttermilk chicken, hot honey, bread-and-butter pickles and slaw on brioche with fries."],
+      ["Artichoke & mushroom pie",18,"Detroit-style square pizza, crisp brick cheese edges, tomato sauce, roasted mushrooms and marinated artichokes."],
+      ["Black-eyed pea bowl",17,"Black-eyed peas, brown rice, roasted squash, greens, pumpkin seeds and ginger dressing.",true],
+      ["Corktown mushroom burger",18,"Seared oyster mushrooms, caramelized onions, pepper relish and garlic aioli on a vegan bun with seasoned fries.",true]
+    ]],
+    ["Sides",[
+      ["Baked mac & cheese",8,"Sharp cheddar, smoked Gouda and a toasted herb crumb."],
+      ["Harissa sweet potatoes",7,"Roasted sweet potato wedges, harissa, lime and cilantro.",true],
+      ["Michigan orchard salad",9,"Mixed greens, sliced apples, tart cherries, toasted walnuts and cider vinaigrette.",true]
+    ]],
+    ["Dessert",[
+      ["Tart cherry cobbler",10,"Warm Michigan cherries, cinnamon biscuit crust and vanilla ice cream."],
+      ["Dark chocolate pot",9,"Bittersweet chocolate, coconut cream, orange zest and flaky salt.",true]
+    ]]
+  ],
+  [
+    ["House cocktails · 21+",[
+      ["East Jefferson Old Fashioned",15,"Bourbon, Michigan maple syrup, aromatic bitters and an orange twist."],
+      ["Belle Isle Collins",14,"Dry gin, cucumber, elderflower liqueur, lemon and soda."],
+      ["The 6470",15,"Rye whiskey, black cherry, sweet vermouth and orange bitters."],
+      ["Riverwalk Paloma",14,"Blanco tequila, grapefruit, lime, sparkling water and smoked salt."],
+      ["Midnight Session",16,"Dark rum, espresso, coffee liqueur and vanilla syrup."]
+    ]],
+    ["Wine by the glass · 21+",[
+      ["Michigan Riesling",11,"Off-dry white with peach and lime. A 5 oz pour with the walleye."],
+      ["Rosé of Pinot Noir",12,"Dry rosé with wild strawberry and a citrus finish. 5 oz."],
+      ["Cabernet Franc",13,"Medium-bodied red with dark cherry and black pepper. 5 oz."],
+      ["Sparkling brut",12,"Dry sparkling white with green apple and a fine bead. 5 oz."]
+    ]],
+    ["Beer & cider · 21+",[
+      ["Detroit-style lager",7,"Crisp golden lager with toasted malt and a clean finish. 16 oz."],
+      ["Michigan pale ale",8,"Hop-forward ale with grapefruit and pine notes. 16 oz."],
+      ["Orchard hard cider",8,"Dry cider made with Michigan apples. 12 oz."]
+    ]]
+  ],
+  [
+    ["Zero-proof house drinks",[
+      ["The Conservatory",9,"Cucumber, basil, lime, mint and sparkling water.",true],
+      ["Island sunset",9,"Michigan tart cherry juice, hibiscus tea, orange and ginger.",true],
+      ["Brush Park cooler",8,"Pineapple, lime, ginger soda and a pinch of cayenne.",true],
+      ["Mint lemonade",6,"Fresh lemon, cane sugar, torn mint and soda water.",true]
+    ]],
+    ["Coffee, tea & more",[
+      ["Cold-brew coffee",6,"Slow-steeped coffee, oat milk and vanilla over ice.",true],
+      ["Honey chai latte",6,"Black tea, steamed milk, ginger, cardamom and honey."],
+      ["Hibiscus iced tea",5,"Unsweetened hibiscus, orange peel and mint.",true],
+      ["Detroit ginger ale",4,"Ginger soda served over ice with a wedge of lime.",true],
+      ["Sparkling water",4,"Chilled mineral water with fresh lemon.",true]
+    ]]
+  ]
+]
