@@ -94,6 +94,30 @@ test('near/far share one composed program and uniforms with original vertices, m
  }
 });
 
+test('river optics share bank and range inputs and keep both bridge rays',()=>{
+ for(const preview of [false,true])for(const weather of [false,true]){
+  const water=fixture(true,true,weather,preview);
+  for(const mesh of [water.near,water.far]){
+   const f=water.compile(mesh.material).fragmentShader;
+   const once=(part:string)=>{
+    assert.equal(f.split(part).length,2,part);
+    return f.indexOf(part);
+   };
+   once('bankBI(biP.xz)');
+   const bank=once('float bankMixBI=bankBI(biP.xz);');
+   assert(bank<once('vec3(.035,.111,.072),bankMixBI)'));
+   const range=once('float rangeBI=distance(cameraPosition,biP);');
+   assert(range<once('smoothstep(1200.,5200.,rangeBI)'));
+   assert(range<once('smoothstep(380.,970.,rangeBI)'));
+   const outward=once('if(p.y<=1.&&((y>13.&&dy>=0.)||(y< -13.&&dy<=0.)))return 0.;');
+   assert(outward<once('if(abs(dy)>.0001)'));
+   once('float reflection=covered(biP,reflect(toPixel,nBridge));');
+   once('float shadow=covered(biP,biSun);');
+   once('texture2D(biMirror,clamp(st,.001,.999))');
+  }
+ }
+});
+
 test('preview river combines rolling sky and bridge reflections with current and pier ripples',()=>{
  const f=fixture(true,false,false,true),base=fixture(false,false,false,true);
  const near=f.compile(f.near.material),far=f.compile(f.far.material);

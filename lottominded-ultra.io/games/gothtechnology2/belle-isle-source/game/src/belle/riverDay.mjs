@@ -31,12 +31,12 @@ export const dayRiver=`
   vec3 N=normalize(vec3(wave.x,1.,wave.y));
   vec3 ray=reflect(incident,N);
   vec3 env=mix(lakeRadiance(lakeSkyUV(ray)),lakeRadiance(lakeSkyUV(normalize(ray+vec3(.015,.24,0.)))),.28);
-  vec3 body=mix(vec3(.010,.079,.083),vec3(.035,.111,.072),bankBI(biP.xz));
+  vec3 body=mix(vec3(.010,.079,.083),vec3(.035,.111,.072),bankMixBI);
   float f=pow(1.-clamp(dot(-incident,N),0.,1.),4.);
   vec3 c=mix(body*(.94+.4*N.x),env*.56,.045+.76*f);
   float glint=pow(max(0.,dot(N,normalize(biSun-incident))),460.);
   c+=vec3(3.8,3.1,2.2)*glint;
-  c=mix(c,vec3(.15,.23,.30),smoothstep(1200.,5200.,distance(biP,cameraPosition))*.66);
+  c=mix(c,vec3(.15,.23,.30),smoothstep(1200.,5200.,rangeBI)*.66);
   outgoingLight=mix(outgoingLight,c,islandPhoto*.91);
  }
 `;

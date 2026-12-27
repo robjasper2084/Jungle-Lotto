@@ -8,6 +8,18 @@ Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three sha
 
 Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
 
+## MacArthur asphalt depth and river shading · December 27, 2026
+
+GPT-6 Codex tested a local change to #466 at 663061b5 on test merge a5c7711c with main 64310cae. The last native Metal ride (52122121038, job 161214176161) failed at 134.6 ms p95, 428.7 ms maximum and three intervals over 250 ms. The recurring X229/Z413 delay still needs a native measurement.
+
+The asphalt covers most of the concrete deck. Write its depth before drawing the concrete, preserving both original color draws. Only use the matching opaque pair in the primary desktop view. An earlier local version touched world.ts and failed historical collision source checks. This version binds after world creation and leaves world.ts unchanged. The water shader reuses range and bank calculations and skips reflection work for rays that miss.
+
+Windows Node 24.16.0 passed strict TypeScript and 119 focused checks, including waterfront and collision checks. An isolated replay on #470 at 552f5920 passed 18 checks and retained its sky sampling. The eight-flag build contained 331 files, including 191 unchanged media files supplied from a hash-verified local cache.
+
+On an RTX 3080 with Direct3D 11, the original desktop High ride at 1440 × 900 and scale 1 covered 1,243.02 m in 90.05 seconds. It recorded 5,396 frames at 59.92 FPS, 16.8 ms p95, 50 ms maximum, zero intervals over 250 ms and no errors or failed requests. All three synthetic GPS modes passed. A separate diagnostic observed depth replay on 2,198 frames, zero pixel differences in 49,248,000 pixels across 38 deck views and the original path on 14 outside views.
+
+The full local suite remains incomplete. After restoring checkout inputs, 35 local-server checks, four symbolic-link checks and one POSIX path assertion still failed on this restricted Windows host. Keep their original assertions. Native Metal, High and Ultra equivalence, physical M1 and release checks remain open. No change to the locked driver, quality settings, thresholds or deadlines.
+
 ## Covered flower uploads and Cadillac panel preparation · December 27, 2026
 
 GPT-6 Codex reviewed [the native river test](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52086123755/job/161056687204) on 7f186da3, test merge b73bcf57 with 64310cae. The 90-second High run at 1440 × 900 recorded 1,082 frames and 938.99 m. Metal failed at 134.9 ms p95 with three intervals over 250 ms. The 318.1 ms gap near X314/Z568 followed a 306.9 ms render submission. The 404.8 ms gap near X229/Z414 followed only 40.6 ms of submission. Even excluding all three spikes, the mean interval was 82.4 ms. The cause of the sustained delay remains open.

@@ -56,6 +56,8 @@ export const spanGL=`
   vec2 rel=p.xz-vec2(94.62,161.41),axis=vec2(.48436,.87486),side=axis.yx*vec2(1.,-1.);
   float y=dot(rel,side),x=dot(rel,axis),dx=dot(v.xz,axis),dy=dot(v.xz,side);
   if(abs(y)>650.||x< -650.||x>1350.||v.y<=.0001)return 0.;
+  // Below the underside, an outward ray beyond both rails cannot hit either face.
+  if(p.y<=1.&&((y>13.&&dy>=0.)||(y< -13.&&dy<=0.)))return 0.;
   float best=0.;
   if(abs(dy)>.0001)for(int i=0;i<2;i++){
    float d=((float(i)*2.-1.)*12.2-y)/dy;
@@ -93,7 +95,7 @@ export const spanLight=`
   // Dissolve the analytic arch reflection before the edge of its local
   // influence, especially at grazing angles from the far shore.
   float spanFade=1.-smoothstep(440.,750.,distance(biP.xz,vec2(264.1,467.54)));
-  spanFade*=1.-.81*smoothstep(380.,970.,distance(cameraPosition,biP));
+  spanFade*=1.-.81*smoothstep(380.,970.,rangeBI);
   outgoingLight=mix(outgoingLight,spanColor*(1.-.59*shadow),spanFade);
  }
 `;

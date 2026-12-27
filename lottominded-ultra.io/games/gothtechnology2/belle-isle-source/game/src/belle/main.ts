@@ -61,6 +61,7 @@ import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {installGpuFramePacing,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
 import {installShadowMatrixCache} from './shadowMatrixCache.ts';
+import {bindMacArthurDeckDepth} from './macArthurDeckDepth.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {guidePoints} from './placementQuery.ts';
@@ -381,6 +382,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  }
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
  natureAudio.setRiverExploration(world.riverExploration);
+ if(desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  if(overlapOpening)startup.islandAssembled();
  await filmReady;

@@ -39,6 +39,91 @@
     },
     "releaseQualified": false
   },
+  "macArthurDeckAndRiver20261227": {
+    "model": "GPT-6 Codex",
+    "sourceParent": "663061b58d256400aa9f5743610221630f8b8f28",
+    "baseMain": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "priorTestMerge": "a5c7711c44c142649cfee37dc9cc68bf56e0e1a6",
+    "localWorktreeChanges": {
+      "main.ts": "4bc12388119d8c23ac539fd0766fe722483e0385",
+      "macArthurDeckDepth.ts": "ed8c1c3c17c737cbebd9f784f6ea2f676a6309af",
+      "detroitRiverDeckDepth.test.ts": "bc9d0f3799a19dee3ca7fe70140aceb65e34956d",
+      "circuit/span.mjs": "7ca545c498d73b05882a8ae0176e19c756ac7045",
+      "riverDay.mjs": "4ce804ce7f5d944bf62f11ac2fb628bb1f5e4142",
+      "detroitRiverSurface.test.ts": "8a3ea81ab40cd86f03855f4161063143071659db"
+    },
+    "hypothesis": "Reject hidden concrete fragments under the opaque asphalt using its own depth. Reuse the water range and skip bent reflection work for outward rays that cannot reach the structure.",
+    "previousMetal": {
+      "run": 52122121038,
+      "job": 161214176161,
+      "p95Ms": 134.6,
+      "maxMs": 428.7,
+      "over250ms": 3,
+      "passed": false
+    },
+    "sourceChecks": {
+      "unchangedInputsAndCandidateHashes": 2003,
+      "worldUnchanged": true,
+      "strictTypes": true,
+      "focusedPassed": 119,
+      "isolated470ReplayPassed": 18,
+      "fullSuitePassed": false,
+      "windowsOutstanding": {
+        "localServer": 35,
+        "symlinks": 4,
+        "posixFixturePath": 1
+      }
+    },
+    "build": {
+      "flags": {
+        "BELLE_PAGES_DISTRICT_ASSETS": "1",
+        "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+        "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+        "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+        "VITE_BELLE_RIVER_REALISM": "1"
+      },
+      "fileCount": 331,
+      "immutableFilesReadFromVerifiedCache": 191,
+      "entry": "assets/main-CIdCs2s0.js",
+      "entrySha256": "fee0b913f3d2cdb803543f4461b0006ae6d6d579b92990a2c39838e3085c5192"
+    },
+    "localDesktopHigh": {
+      "device": "Windows RTX 3080, Chrome 159.0.8154.113, ANGLE Direct3D11",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scale": 1,
+      "activeSeconds": 90.0509,
+      "movingSeconds": 67.6007,
+      "distanceMetres": 1243.0215,
+      "frames": 5396,
+      "observedFPS": 59.9217,
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "p99Ms": 16.9,
+      "maxMs": 50,
+      "over250ms": 0,
+      "syntheticGpsPassed": true,
+      "errors": 0,
+      "failedRequests": 0,
+      "passed": true
+    },
+    "separateDeckDiagnostic": {
+      "depthFrames": 2198,
+      "matchedViews": 38,
+      "comparedPixels": 49248000,
+      "changedPixels": 0,
+      "outsideViews": 14,
+      "releaseAcceptance": false
+    },
+    "nativeMetalRetest": null,
+    "physicalM1Retest": null,
+    "releaseAccepted": false
+  },
   "coveredBridgePrograms20261227": {
     "model": "GPT-6 Codex",
     "parent": "7f186da34eda7dcf908c20c22ab168d69299a1cc",
