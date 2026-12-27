@@ -120,6 +120,24 @@ test('Mach-E driver hands and elbows stay on their original links through both l
  const rim=get('Patrol steering wheel and hands'),grip=new T.Vector3();
  try{
   const lengths=[-1,1].map(s=>get('Forearm '+s).position.distanceTo(get('Sleeve '+s).position));
+  // Inspect the actual skin in wheel-local coordinates. The hand needs
+  // material on both sides of the rim even if the IK anchors are correct.
+  const geometry=(rim as T.Mesh).geometry,positions=geometry.getAttribute('position'),colors=geometry.getAttribute('color');
+  const points:T.Vector3[]=[];
+  for(let i=0;i<positions.count;i++){
+   if(colors.getX(i)>colors.getZ(i))points.push(new T.Vector3().fromBufferAttribute(positions,i).applyAxisAngle(new T.Vector3(1,0,0),-Math.atan2(.055,.18)));
+  }
+  for(const s of [-1,1]){
+   const sleeve=(get('Sleeve '+s) as T.Mesh).geometry;
+   sleeve.computeBoundingBox();
+   const size=sleeve.boundingBox!.getSize(new T.Vector3());
+   assert(size.x<.25&&size.y<.45&&size.z<.4,'sleeve extends beyond the arm');
+   const hand=points.filter(p=>p.x*s>.12);
+   assert(hand.some(p=>p.x*s<.16&&p.y>.052&&p.z<-.008),'opposing thumb missing');
+   for(const height of [.04,.02,0,-.02]){
+    assert(hand.some(p=>p.x*s<.17&&Math.abs(p.y-height)<.009&&p.z>.021),'finger does not curl around rim');
+   }
+  }
   for(let i=0;i<=120;i++){
    ride.sim.pose.steering=-.43+.86*i/120;
    ride.present(1/60,.1,false);
@@ -128,6 +146,8 @@ test('Mach-E driver hands and elbows stay on their original links through both l
     grip.set(s*.175,.02,-.006).applyQuaternion(rim.quaternion).add(rim.position);
     assert(Math.abs(arm.position.distanceTo(grip)-Math.hypot(.082,.152,.270))<1e-6);
     assert(Math.abs(arm.position.distanceTo(upper.position)-lengths[index])<1e-6);
+    const wrist=new T.Vector3(-s*.082,.152,.270).applyQuaternion(arm.quaternion).add(arm.position);
+    assert(wrist.distanceTo(grip)<1e-6,'forearm orientation missed the moving grip');
    }
   }
   ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');

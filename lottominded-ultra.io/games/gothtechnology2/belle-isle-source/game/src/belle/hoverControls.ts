@@ -16,7 +16,7 @@ export class HoverControls{
   const rubber=new T.MeshStandardMaterial({color:0x1c2328,roughness:.85}),red=new T.MeshStandardMaterial({color:0x9e1425,metalness:.65,roughness:.3}),metal=new T.MeshStandardMaterial({color:0xa4afb4,metalness:.8,roughness:.32});this.materials.push(rubber,red,metal);
   const tube=(points:number[][],radius:number)=>new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),12,radius,6,false);
   const add=(g:T.BufferGeometry,m:T.Material,parent:T.Object3D)=>{this.owned.push(g);const mesh=new T.Mesh(g,m);mesh.castShadow=true;parent.add(mesh);return mesh;};
-  add(tube(fitted?[[-.6,.18,-.26],[-.34,.16,-.18],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.18],[.6,.18,-.26]]:[[-.59,.16,-.02],[-.34,.16,-.02],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.02],[.59,.16,-.02]],.027),red,bars).name='Flight handlebar';
+  add(tube(fitted?[[-.407,.18,-.233],[-.34,.17,-.203],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.17,-.203],[.407,.18,-.233]]:[[-.59,.16,-.02],[-.34,.16,-.02],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.02],[.59,.16,-.02]],fitted?.019:.027),red,bars).name='Flight handlebar';
   this.throttle.name='Working throttle grip';
   if(fitted&&!cockpit){
    const left=model.getObjectByName('Grip_L')!,right=model.getObjectByName('Grip_R')!;
@@ -35,8 +35,10 @@ export class HoverControls{
   for(const [side,lever] of [[-1,this.clutch],[1,this.brake]] as const){
    // Allow the 19 mm end cap to clear the angled 22 mm grip at full squeeze.
    lever.name=side<0?'Working clutch lever':'Working brake lever';lever.position.set(side*.34,fitted?.188:.16,fitted?-.196:.055);bars.add(lever);
-   add(tube([[0,0,0],[side*.09,-.008,.065],[side*.22,-.014,.055]],.012),metal,lever);
-   const cap=add(new T.SphereGeometry(.019,6,4),metal,lever);cap.position.set(side*.22,-.014,.055);
+   // Carry the ball outside the pinky, including when fully squeezed.
+   const tip=[side*(fitted?.257:.22),-.014,fitted?.074:.055];
+   add(tube([[0,0,0],[side*.09,-.008,.065],tip],.012),metal,lever);
+   const cap=add(new T.SphereGeometry(.019,6,4),metal,lever);cap.position.fromArray(tip);
    const anchor=model.getObjectByName(side<0?'Grip_L':'Grip_R');if(anchor)this.grips.push({anchor,rest:anchor.quaternion.clone()});
   }
  }

@@ -153,12 +153,10 @@ export class PaddlePhysics {
    }else this.power=this.rudder=0;
    if(this.effort<.001)this.effort=0;
    if(drive)this.strokeDirection=Math.sign(drive);
-   if(this.kind==='canoe'){
-    this.rideTime+=h;
-    this.strokeTurn+=(turn-this.strokeTurn)*(1-Math.exp(-h*7));
-    const reach=drive?this.strokeDirection:turn?Math.sign(turn):this.strokeDirection;
-    this.strokeReach+=Math.max(-h*5.4,Math.min(h*5.4,reach-this.strokeReach));
-   }
+   this.rideTime+=h;
+   if(this.kind==='canoe')this.strokeTurn+=(turn-this.strokeTurn)*(1-Math.exp(-h*7));
+   const reach=drive?this.strokeDirection:turn?Math.sign(turn):this.strokeDirection;
+   this.strokeReach+=Math.max(-h*5.4,Math.min(h*5.4,reach-this.strokeReach));
    if(this.effort)this.strokePhase=(this.strokePhase+tau*a.hz*(.57+.43*this.effort)*h)%tau;
    const stroke=Math.sin(this.strokePhase);
    const blade=this.kind==='kayak'?Math.abs(stroke):Math.max(0,stroke);

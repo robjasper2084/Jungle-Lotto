@@ -9,7 +9,6 @@ import {RIDE_BERTHS} from './rideBerths.ts';
 import {clubWorld,clubLocal} from './boatClubPlan.ts';
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {solveLimb} from '../../runtime/ride-core/src/limbIK.ts';
 import {createSkiAnimation} from './jetSkiMotion.ts';
 import {BoatController} from './boatController.ts';
 import {fitBoatPilot} from './boatPilot.ts';
@@ -39,25 +38,9 @@ function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<ty
  const eye=required('Driver_Eye'),hip=required('Driver_Hip'),wheel=required('Helm_Wheel'),panel=required('Cockpit_Display');if(!(panel instanceof T.Mesh))throw Error('Boat instrument panel must be a mesh');
  group.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial&&m.transparent){m.depthWrite=false;m.side=T.DoubleSide;}}});
  const rider=clone(hero);rider.position.set(0,0,0);rider.rotation.set(0,0,0);rider.scale.setScalar(ski?.94:.82);group.add(rider);group.updateMatrixWorld(true);
- const hips=rider.getObjectByName('Hips');
- const pilot=ski?undefined:fitBoatPilot(rider,hip,wheel,clips);
- if(ski&&hips){
-  const target=hip.getWorldPosition(new T.Vector3());hips.position.copy(hips.parent!.worldToLocal(target.clone()));group.updateMatrixWorld(true);
-  for(const [side,sign]of [['Left',1],['Right',-1]] as const){
-   for(const arm of [false,true]){
-    const upper=rider.getObjectByName(side+(arm?'Arm':'UpLeg')),knee=rider.getObjectByName(side+(arm?'ForeArm':'Leg')),foot=rider.getObjectByName(side+(arm?'Hand':'Foot'));
-    if(!upper||!knee||!foot)continue;
-    const end=arm?wheel.getWorldPosition(new T.Vector3()).add(new T.Vector3(sign*.292,.032,-.04)):target.clone().add(new T.Vector3(sign*.355,-.319,.055));
-    solveLimb({upper,knee,foot},end,new T.Vector3(arm?sign:sign*.28,arm?-.4:.25,arm?-.2:1),undefined,.98);
-   }
-  }
- }
+ const pilot=fitBoatPilot(rider,hip,wheel,clips,ski);
  group.updateMatrixWorld(true);group.visible=false;
- const arms=!ski?[]: (['Left','Right'] as const).flatMap((side,index)=>{
-  const upper=rider.getObjectByName(side+'Arm'),knee=rider.getObjectByName(side+'ForeArm'),foot=rider.getObjectByName(side+'Hand');
-  return upper&&knee&&foot?[{upper,knee,foot,sign:index===0?1:-1,upperRest:upper.quaternion.clone(),kneeRest:knee.quaternion.clone()}]:[];
- });
- const lamps=['Nav_Port','Nav_Starboard'].map(required),cockpit=new BoatCockpit(panel);applyRealisticMaterials(group,'boat',prepareBase);const jets=ski?null:new BoatJets(group),appearance=new MaritimeHullAppearance(group);const motion=ski?createSkiAnimation(group,rider,wheel):undefined;return{group,rider,wheel,eye,lamps,cockpit,pilot,arms,jets,appearance,motion};
+ const lamps=['Nav_Port','Nav_Starboard'].map(required),cockpit=new BoatCockpit(panel);applyRealisticMaterials(group,'boat',prepareBase);const jets=ski?null:new BoatJets(group),appearance=new MaritimeHullAppearance(group);const motion=ski?createSkiAnimation(group,rider,wheel):undefined;return{group,rider,wheel,eye,lamps,cockpit,pilot,jets,appearance,motion};
 }
 type ClubBoat=ReturnType<typeof prepareBoat>&{sim:BoatController;sampleBerth:ReturnType<typeof fixedWaterPose>};
 type ClubBoatAssets={offshore:T.Object3D;jetski?:T.Object3D};
@@ -207,7 +190,7 @@ export class BoatRide{
  keyUp(code:string){this.keys.delete(code);}
  clear(){this.pad.reset();this.keys.clear();this.sim.stop();}
  leave(){this.hatch.hidden=true;this.offshore?.reset();this.passenger.dismount();if(this.racer)this.racer.root.visible=false;this.clear();if(this.kind==='race')this.kind='offshore';this.trail.break();this.riding=false;this.pad.d.hidden=true;this.hud.hidden=true;this.dockBoats();document.body.classList.remove('on-boat');delete document.body.dataset.boatKind;}
- private dockBoats(){for(const [kind,b] of this.boats){const p=RIDE_BERTHS[kind],sim=b.sim;sim.reset(p.x,p.z,p.heading);b.group.position.set(p.x,sim.pose.y+hullWaterline[kind],p.z);b.group.rotation.set(sim.pose.pitch,p.heading,sim.pose.roll,'YXZ');b.group.visible=true;b.rider.visible=false;b.wheel.rotation.z=0;b.pilot?.grip();b.motion?.reset();b.jets?.update(0,sim,false,true);this.mooringLines.get(kind)!.visible=true;this.updateMooring(kind);}}
+ private dockBoats(){for(const [kind,b] of this.boats){const p=RIDE_BERTHS[kind],sim=b.sim;sim.reset(p.x,p.z,p.heading);b.group.position.set(p.x,sim.pose.y+hullWaterline[kind],p.z);b.group.rotation.set(sim.pose.pitch,p.heading,sim.pose.roll,'YXZ');b.group.visible=true;b.rider.visible=false;b.wheel.rotation.z=0;b.motion?.reset();b.pilot?.grip();b.jets?.update(0,sim,false,true);this.mooringLines.get(kind)!.visible=true;this.updateMooring(kind);}}
  private updateMooring(kind:ClubKind){
   const b=this.boats.get(kind)!,line=this.mooringLines.get(kind)!,points=line.userData.attachments as T.Vector3[]|undefined;if(!points)return;
   b.group.updateWorldMatrix(true,false);const position=line.geometry.getAttribute('position');for(let i=0;i<points.length;i++){this.ropePoint.copy(points[i]).applyMatrix4(b.group.matrixWorld);position.setXYZ(i*2,this.ropePoint.x,this.ropePoint.y,this.ropePoint.z);}position.needsUpdate=true;
@@ -255,7 +238,6 @@ export class BoatRide{
    if(running)v.motion?.update(this.sim,dt,angle,reduced,cmd.brake);
    if((ski&&running)||Math.abs(angle-v.wheel.rotation[axis])>.00001){
     v.wheel.rotation[axis]=angle;v.group.updateMatrixWorld(true);v.pilot?.grip();
-    for(const arm of v.arms){arm.upper.quaternion.copy(arm.upperRest);arm.knee.quaternion.copy(arm.kneeRest);const target=v.wheel.localToWorld(new T.Vector3(arm.sign*.292,.032,-.04)),hint=new T.Vector3(arm.sign,-.4,-.2).transformDirection(v.group.matrixWorld);solveLimb(arm,target,hint,undefined,.98);}
    }
    if(!frame)for(const lamp of v.lamps)lamp.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){o.material.emissive.copy(o.material.color);o.material.emissiveIntensity=this.hooks.night()>.2?1.8:.15;}});
   }

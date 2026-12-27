@@ -1,7 +1,8 @@
 import * as T from 'three';
 import type {RidePose} from '../../runtime/ride-core/src/controller.ts';
-import type {ThreeRiderView} from '../../runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';
-import {solveLimb} from '../../runtime/ride-core/src/limbIK.ts';
+import type {FingerPose} from '../../runtime/ride-core/src/fingerPose.ts';
+import {fishingGrip,shareWristRoll} from './handGrip.ts';
+import {solveLimb,type LimbChain} from '../../runtime/ride-core/src/limbIK.ts';
 import {CAST_SECONDS,type FishingSpot,type FishingSession} from './fishingPlan.ts';
 
 const ramp=T.MathUtils.smoothstep;
@@ -30,10 +31,11 @@ export function castMotion(s:Pick<FishingSession,'phase'|'age'|'elapsed'|'tensio
 }
 
 const vec=()=>new T.Vector3();
+type AnglerRig={root:T.Object3D;arms:LimbChain[];fingers:FingerPose};
 /** Only the presentation pose changes. Simulation contacts, the parked wheel
  * and the original camera heading must survive the return to walking. */
 export class BankAngler {
- private hero:ThreeRiderView;
+ private hero:AnglerRig;
  private motion=castMotion({phase:'ready',age:0,elapsed:0,tension:0,progress:0});
  private enabled=false;
  private frame=new T.Quaternion();
@@ -42,7 +44,7 @@ export class BankAngler {
  private origin=vec();private target=vec();private hint=vec();
  private along=vec();private down=vec();private across=vec();private palm=vec();
  get flight(){return this.motion.flight;}
- constructor(hero:ThreeRiderView){this.hero=hero;}
+ constructor(hero:AnglerRig){this.hero=hero;}
 
  pose(p:RidePose,spot:FishingSpot,s:FishingSession,reduced:boolean):RidePose{
   this.enabled=spot.id==='fish-here'&&p.footMode===2&&!p.footJump&&this.hero.arms.length===2;
@@ -61,27 +63,27 @@ export class BankAngler {
   h.root.getWorldQuaternion(this.frame);
   left.upper.getWorldPosition(this.origin);
   this.origin.lerp(right.upper.getWorldPosition(this.target),.5);
-  rod.position.set(.02+m.sweep,-.21+m.lift,m.reach).applyQuaternion(this.frame).add(this.origin);
+  // Keep the reel and wrist outside the visor on the overhead backswing.
+  const backswing=ramp(m.pitch,1.05,1.79);
+  const low=1-ramp(m.pitch,.45,1.05);
+  rod.position.set(.02+m.sweep,-.21+m.lift+.045*low,m.reach+.105*backswing-.04*low).applyQuaternion(this.frame).add(this.origin);
   rod.rotation.set(m.pitch,Math.PI,0,'YXZ');
   rod.quaternion.premultiply(this.frame);
   rod.updateMatrixWorld(true);
-  for(const side of [0,1]){
-   if(side===0){
-    this.target.set(0,0,-.10).applyMatrix4(rod.matrixWorld);
-    this.along.set(0,0,1).applyQuaternion(rod.quaternion);
-    this.down.set(0,-1,0).applyQuaternion(rod.quaternion);
-   }else{
-    knob.getWorldPosition(this.target);
-    this.along.set(0,1,0).applyQuaternion(this.frame);
-    this.down.set(0,0,1).applyQuaternion(this.frame);
-   }
+  for(let side=0;side<2;side++){
+   const arm=side?right:left;
+   fishingGrip(side,rod,knob,this.frame,this.target,this.along,this.down);
+   // Standing with the rod lower than the seat calls for more forearm
+   // rotation around the cork, especially as the tip comes overhead.
+   if(!side)this.down.applyAxisAngle(this.along,.55);
    this.across.crossVectors(this.along,this.down);
    this.rotation.setFromRotationMatrix(this.basis.makeBasis(this.along,this.down,this.across));
-   this.target.sub(this.palm.set(0,.074,.023).applyQuaternion(this.rotation));
-   this.hint.set(side?-.70:.64,-1,-.23).applyQuaternion(this.frame);
-   solveLimb(side?right:left,this.target,this.hint,this.rotation,.995);
+   this.target.sub(this.palm.set(0,.074,.023).multiply(arm.foot.scale).applyQuaternion(this.rotation));
+   this.hint.set(side?-.94:.94,side?-.62:-.10,side?.2:.1).applyQuaternion(this.frame);
+   solveLimb(arm,this.target,this.hint,this.rotation,.995);
+   shareWristRoll(arm,this.rotation,this.across);
   }
-  h.fingers.apply('MeleeFist','MeleeFist',.08);
+  h.fingers.holdShaft(true);h.fingers.holdShaft(false);
   return true;
  }
 }

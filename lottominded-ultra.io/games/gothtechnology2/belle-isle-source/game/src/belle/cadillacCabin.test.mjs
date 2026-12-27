@@ -11,7 +11,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 const game=fileURLToPath(new URL('../../',import.meta.url));
 const outfile=path.join(game,'.test/cadillac-cabin-runtime.mjs');
 await build({absWorkingDir:game,entryPoints:['src/belle/cadillacCabin.ts'],outfile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
-const {CadillacCabin,CADILLAC_CABIN_FIT,chryslerPassenger}=await import(pathToFileURL(outfile).href);
+const {CadillacCabin,CADILLAC_CABIN_FIT,chryslerPassenger,chryslerDriver}=await import(pathToFileURL(outfile).href);
 const decoratedFile=path.join(game,'.test/cadillac-cabin-decorated.mjs');
 await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';`,resolveDir:game,loader:'ts'},outfile:decoratedFile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'fixture-images',setup(builder){builder.onResolve({filter:/\.webp(?:\?.*)?$/},args=>({path:args.path,namespace:'fixture-images'}));builder.onLoad({filter:/.*/,namespace:'fixture-images'},()=>({contents:'export default "";',loader:'js'}));}}]});
 const {ThreeRiderView,createPose,HUMAN_PROFILE}=await import(pathToFileURL(decoratedFile).href);
@@ -76,7 +76,8 @@ function skinBounds(root,space){
 function assertContacts(cabin){
  for(const [side,grip]of [['Left',cabin.anchors.leftGrip],['Right',cabin.anchors.rightGrip]]){
   const hand=cabin.driver.getObjectByName(side+'Hand'),finger=cabin.driver.getObjectByName(side+'HandMiddle1');
-  const palm=hand.localToWorld(finger.position.clone().multiplyScalar(.72));
+  const {driverAsset}=cabin.diagnostics();
+  const palm=hand.localToWorld(driverAsset==='DS_Mascot_Suit_01'?new T.Vector3(0,.046,.016):driverAsset==='DS_Man_01'?new T.Vector3(0,.076,.024):finger.position.clone().multiplyScalar(.72));
   assert(palm.distanceTo(grip.getWorldPosition(new T.Vector3()))<.003,side+' palm stays on steering rim');
  }
 }
@@ -87,7 +88,7 @@ test('pinstripe mascot clears the roof and keeps both palms on the shared wheel'
  const wheel=model.getObjectByName('SteeringWheel'),axis=new T.Vector3(0,.42,-.91).normalize();
  try{
   assert.equal(cabin.diagnostics().driverAsset,'DS_Mascot_Suit_01');
-  for(const steering of [0,-.43,.43]){
+  for(const steering of [0,-.43,.43,-1,1]){
    wheel.quaternion.setFromAxisAngle(axis,steering*5.5);cabin.update(.016,steering);
    assertContacts(cabin);
    assert(skinBounds(cabin.driver,cabin.root).max.y<1.395,'cap stays below the headliner including steering motion');
@@ -110,7 +111,20 @@ test('cabin uses the actual long-haired suited hero and dog, with independent mu
    if(!object.isSkinnedMesh)return;
    const copied=copy.getObjectByName(object.name);assert(copied?.isSkinnedMesh,object.name);
    assert.equal(copied.castShadow,true);assert.equal(copied.receiveShadow,true);
-   assert.equal(copied.geometry,object.geometry);assert.equal(copied.material,object.material);
+   if(object.name.endsWith('ArticulatedGlove')){
+    assert.equal(copied.userData.suitedHand,true);
+    assert.notEqual(copied.geometry,object.geometry);
+    assert.equal(copied.geometry,canonical.driver.getObjectByName(object.name).geometry);
+    assert.equal(copied.material.map,cabin.driver.getObjectByName('DS_Man_01_Dressed_Surface').material.map);
+    assert(copied.geometry.attributes.uv&&!object.geometry.attributes.uv);
+   }else if(object.name==='Boerboel_Body'){
+    assert.equal(copied.geometry,canonical.dog.getObjectByName(object.name).geometry);
+    assert.equal(copied.geometry.attributes.position,object.geometry.attributes.position);
+    assert.notEqual(copied.geometry.attributes.skinWeight,object.geometry.attributes.skinWeight);
+    assert.equal(copied.material,object.material);
+   }else{
+    assert.equal(copied.geometry,object.geometry);assert.equal(copied.material,object.material);
+   }
    assert.notEqual(copied.skeleton,object.skeleton);
    copied.skeleton.bones.forEach((bone,i)=>assert.notEqual(bone,object.skeleton.bones[i]));
   });
@@ -290,4 +304,65 @@ test('300S passenger responds to the side of the rear door and moves its tail',(
  for(let i=0;i<12;i++){a.update(.1,0,false,1,0);b.update(.1,0,false,0,1)}
  assert(a.dog.getObjectByName('head').quaternion.angleTo(b.dog.getObjectByName('head').quaternion)>.45);
  assert(tail.quaternion.angleTo(start)>.01);a.dispose();b.dispose();
+});
+
+
+test('suited hands wrap the Cadillac rim with the thumb up and the wrist clear of the spokes',()=>{
+ const {cabin,model}=fixture();
+ const wheel=model.getObjectByName('SteeringWheel'),axis=new T.Vector3(0,.42,-.91).normalize();
+ try{
+  for(let i=-20;i<=20;i++){
+   wheel.quaternion.setFromAxisAngle(axis,i/20*5.5);
+   cabin.update(.016,i/20);model.updateMatrixWorld(true);assertContacts(cabin);
+   for(const side of ['Left','Right']){
+    const bone=n=>cabin.driver.getObjectByName(side+n);
+    const wrist=bone('Hand').getWorldPosition(new T.Vector3());
+    const forearm=wrist.clone().sub(bone('ForeArm').getWorldPosition(new T.Vector3()));
+    assert(forearm.angleTo(new T.Vector3(0,1,0).transformDirection(bone('Hand').matrixWorld))<.9);
+    assert(bone('HandIndex1').getWorldPosition(new T.Vector3()).y>bone('HandPinky1').getWorldPosition(new T.Vector3()).y);
+    if(i%10)continue;
+    const skin=bone('ArticulatedGlove'),p=new T.Vector3(),distance=new Map();
+    const {position,skinIndex}=skin.geometry.attributes;
+    for(let n=0;n<position.count;n++){
+     const finger=/Hand(Thumb|Index|Middle|Ring|Pinky)/.exec(skin.skeleton.bones[skinIndex.getX(n)].name)?.[1];
+     if(!finger)continue;
+     wheel.worldToLocal(skin.getVertexPosition(n,p).applyMatrix4(skin.matrixWorld));
+     const projection=p.dot(axis);
+     const d=Math.hypot(p.addScaledVector(axis,-projection).length()-.212,projection+.011);
+     distance.set(finger,Math.min(distance.get(finger)??Infinity,d));
+    }
+    assert.equal(distance.size,5);
+    for(const [finger,d] of distance)assert(Math.abs(d-.012)<.004,side+' '+finger+' distance '+d);
+   }
+  }
+ }finally{cabin.dispose();}
+});
+
+test('the 300 driver reaches both sides of the actual rim on banked turns without altering the shared hero',async()=>{
+ const car=await asset('src/belle/vehicles/chrysler-cabin.glb',game);
+ const wheel=car.scene.getObjectByName('WheelRim'),source=pose(hero.scene);
+ wheel.position.set(.39,.924,.344);wheel.rotation.x=.23;
+ const actor=chryslerDriver(car.scene,hero.scene,hero.animations);
+ try{
+  const box=skinBounds(actor.driver,car.scene);
+  assert(box.max.y<1.41&&box.min.y>.402,'roof and floor clearance');
+  const v=new T.Vector3();
+  for(let i=-40;i<=40;i++){
+   const steer=i/40;
+   car.scene.position.set(15,2,-310);
+   car.scene.rotation.set(.07,steer*2.3,.05);
+   wheel.rotation.z=-7*steer;
+   actor.update(1/60,steer,i<0);car.scene.updateMatrixWorld(true);
+   for(const side of ['Left','Right']){
+    const wrist=actor.driver.getObjectByName(side+'Hand'),forearm=actor.driver.getObjectByName(side+'ForeArm');
+    const center=wheel.worldToLocal(wrist.localToWorld(v.set(0,.076,.024)));
+    assert(Math.abs(Math.hypot(center.x,center.y)-.179)<.002&&Math.abs(center.z-.006)<.002,'palm on rim');
+    const reach=wrist.getWorldPosition(v).sub(forearm.getWorldPosition(new T.Vector3()));
+    assert(reach.angleTo(new T.Vector3(0,1,0).transformDirection(wrist.matrixWorld))<.7,'wrist follows the sleeve');
+   }
+  }
+  comparePose(pose(hero.scene),source);
+ }finally{actor.dispose();}
+ assert.equal(car.scene.getObjectByName('Chrysler_Wheel_Grip_Frame'),undefined);
+ assert.equal(car.scene.getObjectByName('Chrysler_Main_Hero'),undefined);
 });

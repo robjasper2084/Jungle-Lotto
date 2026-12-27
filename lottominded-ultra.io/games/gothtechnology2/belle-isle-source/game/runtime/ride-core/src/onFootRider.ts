@@ -26,7 +26,7 @@ type Rig={sampleFootGround?:(x:number,z:number,referenceY:number)=>GroundSample|
 type Binding={bone:T.Object3D;offset:T.Quaternion;channel:number};
 type Leg={upper:T.Object3D;knee:T.Object3D;foot:T.Object3D;rest:T.Vector3;strideCenter:number;strideX:number;rotation:T.Quaternion;ankleRest:T.Quaternion;sole:T.Vector3[];length:number;upperLength:number;lowerLength:number};
 type Arm={upper:T.Object3D;knee:T.Object3D;foot:T.Object3D;palm?:T.Object3D;upperLength:number;lowerLength:number};
-type Fit={templateRow?:number[];templateFrom?:number[];templateJump?:number;templateAt?:number;templateTime?:number;wheelHandle?:T.Vector3;animation:FootAnimation;body:Binding[];neck?:Binding;legs:Leg[];arms:Arm[];bottom:number;legLength:number;jumpAt:number;jump:number;row?:number[];jumpFrom?:number[];lastTime?:number};
+type Fit={armored:boolean;templateRow?:number[];templateFrom?:number[];templateJump?:number;templateAt?:number;templateTime?:number;wheelHandle?:T.Vector3;animation:FootAnimation;body:Binding[];neck?:Binding;legs:Leg[];arms:Arm[];bottom:number;legLength:number;jumpAt:number;jump:number;row?:number[];jumpFrom?:number[];lastTime?:number};
 const rigs=new WeakMap<Rig,Fit>(),channels=[30,34,44,48,52,56,60,64],tau=Math.PI*2;
 const v=()=>new T.Vector3(),q=()=>new T.Quaternion();
 const quat=(row:number[],offset:number)=>q().fromArray(row,offset).normalize();
@@ -111,7 +111,7 @@ function fit(h:Rig,measured?:{vertices:Float64Array;minimum:number}):Fit{
   l.strideX=center+side*halfWidth;
  }
  const neckName=bone('neck')?'neck':bone('Neck')?'Neck':undefined;
- return{animation:new FootAnimation(),body,legs,arms,bottom,legLength:(legs[0].length+legs[1].length)/2,neck:neckName?bind(neckName,chestFrame,0):undefined,jumpAt:0,jump:0};
+ return{armored:!!bone('Armored_Rider_Surface'),animation:new FootAnimation(),body,legs,arms,bottom,legLength:(legs[0].length+legs[1].length)/2,neck:neckName?bind(neckName,chestFrame,0):undefined,jumpAt:0,jump:0};
 }
 function standingBindPose(h:Rig){
  h.ground.position.y=0;h.ground.rotation.set(0,0,0);h.lean.rotation.set(0,0,0);h.rider.rotation.set(0,0,0);h.rider.position.set(0,0,0);
@@ -358,6 +358,7 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
  }
  // Anatomical elbow paths share the armored hero's mechanics while respecting
  // each model's real upper-arm/forearm lengths and authored relaxed wrist.
+ const wristFlex=(i:number)=>.035*effort*Math.sin((tacticalWeight>0?walkPhase:phase)*tau+i*Math.PI-.45)*(1-prone);
  data.arms.forEach((l,i)=>{
   const source=12+i*6,upperAngle=Math.atan2(row[source+2],-row[source+1]),lowerAngle=Math.atan2(row[source+5],-row[source+4]);
 
@@ -388,7 +389,9 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
   bend.sub(a).setLength(l.upperLength).add(a);
   const hand=bend.clone().addScaledVector(up,-l.lowerLength*Math.cos(shoulder+relaxedElbow)*Math.cos(lowerSpread)).addScaledVector(forward,l.lowerLength*Math.sin(shoulder+relaxedElbow)*Math.cos(lowerSpread)).addScaledVector(right,side*l.lowerLength*Math.sin(lowerSpread));
   point(l.upper,l.knee,bend);point(l.knee,l.foot,hand);
-  const wrist=.035*effort*Math.sin((tacticalWeight>0?walkPhase:phase)*tau+i*Math.PI-.45)*(1-prone);
+  // Armored wrists are fitted once, after the captured elbow swing below.
+  if(data.armored&&!prone)return;
+  const wrist=wristFlex(i);
   let handFrame=l.foot.getWorldQuaternion(q());
   if(l.palm&&!p.footJump&&effort>0&&prone<1){
    const wristPosition=l.foot.getWorldPosition(v()),palmAxis=l.palm.getWorldPosition(v()).sub(wristPosition);
@@ -435,7 +438,7 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
    point(l.upper,l.knee,b);
    const elbow=l.knee.getWorldPosition(v()),hand=l.foot.getWorldPosition(v()).lerp(elbow.clone().addScaledVector(lower,l.lowerLength),armCaptureWeight);
    point(l.knee,l.foot,hand);
-   if((useKimodo||athleticWeight>0)&&l.palm){
+   if(!data.armored&&(useKimodo||athleticWeight>0)&&l.palm){
     // Refit the relaxed wrist after the captured elbow plane is applied.
     const wrist=l.foot.getWorldPosition(v()),palm=l.palm.getWorldPosition(v()).sub(wrist),forearm=wrist.clone().sub(l.knee.getWorldPosition(v()));
     if(palm.lengthSq()>1e-8&&forearm.lengthSq()>1e-8){
@@ -449,6 +452,27 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
      }
     }
    }
+  });
+ }
+ if(data.armored&&prone<1){
+  // Open the entire arm about the shoulder to clear the armored hip without
+  // changing elbow flexion, bone lengths, or the forward swing of the take.
+  const weight=1-prone;
+  const spread=.10+.02*idleWeight+.06*sprintWeight+.27*crouch;
+  data.arms.forEach((l,i)=>{
+   const side=i===0?1:-1;
+   worldRotation(l.upper,l.upper.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(forward,side*spread*weight)));
+   // The glove runs along +Y. Turn its +Z palm in toward the thigh while
+   // keeping the thumb slightly inboard. Share the roll across the cuff.
+   const along=l.foot.getWorldPosition(v()).sub(l.knee.getWorldPosition(v())).normalize();
+   const rest=l.foot.getWorldQuaternion(q());
+   const palm=l.palm?l.palm.position.clone().normalize():v().set(0,1,0);
+   const neutral=rest.clone().premultiply(q().setFromUnitVectors(palm.applyQuaternion(rest),along));
+   const normal=v().set(0,0,1).applyQuaternion(neutral),inward=right.clone().multiplyScalar(-side);
+   const roll=Math.atan2(along.dot(v().crossVectors(normal,inward)),normal.dot(inward))+side*.16;
+   worldRotation(l.knee,l.knee.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(along,roll*.62*weight)));
+   neutral.premultiply(q().setFromAxisAngle(along,roll)).premultiply(q().setFromAxisAngle(right,wristFlex(i)));
+   worldRotation(l.foot,rest.slerp(neutral,weight));
   });
  }
  if((h.combatLocomotion??0)>0)applyTemplateCombat(h,data,p,phase,speed,direction);

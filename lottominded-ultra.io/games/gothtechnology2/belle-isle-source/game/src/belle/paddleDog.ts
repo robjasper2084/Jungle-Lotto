@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {BoerboelExpression} from '../detroit/boerboelExpression.ts';
-import {fitBoerboelClip} from '../detroit/dog-motion.ts';
+import {fitBoerboelBelly,fitBoerboelClip} from '../detroit/dog-motion.ts';
 import type {PaddleFishingSession} from './paddleFishing.ts';
 import {Finish} from './paddleModels.ts';
 import type {PaddleKind,PaddlePhysics} from './paddlePhysics.ts';
@@ -60,6 +60,7 @@ export class PaddleDog{
   if(!sit)throw new Error('Missing seated Boerboel animation');
   this.root.name='Boerboel passenger';
   this.model=clone(asset.scene);
+  fitBoerboelBelly(this.model);
   this.model.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false;}});
   this.root.add(this.model);
   this.mixer=new T.AnimationMixer(this.model);

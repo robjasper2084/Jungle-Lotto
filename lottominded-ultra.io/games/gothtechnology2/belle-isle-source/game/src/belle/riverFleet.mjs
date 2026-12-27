@@ -24,20 +24,79 @@ export function dispose(root){
  });
  for(const r of resources)r.dispose();
 }
-function driverPose(get){
+// Local metres in the wheel frame. Its rim is a 23 mm tube around an
+// ellipse. Each glove is one indexed mesh, using the suit's vertex colors.
+function raceGlove(side){
+ const cloth=0x212836,shell=0x2e3a49,flex=0x151c26,trim=0xff7121;
+ const pieces=[];
+ function add(g,color){
+  const c=new T.Color(color),n=g.getAttribute('position').count;
+  const colors=new T.BufferAttribute(new Float32Array(n*3),3);
+  for(let i=0;i<n;i++)colors.setXYZ(i,c.r,c.g,c.b);
+  g.setAttribute('color',colors);pieces.push(g);
+ }
+ function pad(x,y,z,w,h,d,color,angle=0){
+  add(new T.SphereGeometry(1,12,8).scale(w,h,d).rotateY(angle).translate(x,y,z),color);
+ }
+ function finger(points,r,color){
+  const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+  add(new T.TubeGeometry(path,16,r,9),color);
+  pad(...points.at(-1),r,r,r,color);
+ }
+ // The cuff covers the sleeve through the full wheel travel.
+ pad(.221,-.006,-.071,.045,.050,.034,flex);
+ pad(.221,-.006,-.063,.046,.051,.017,trim);
+ pad(.221,-.006,-.054,.045,.050,.024,cloth);
+ pad(.233,0,-.034,.026,.051,.044,cloth,.49);
+ pad(.252,.002,-.030,.011,.041,.032,shell,.32);
+ for(let i=0;i<4;i++){
+  const y=(i-1.5)*.022,center=.208*Math.sqrt(1-(y/.17)**2);
+  const r=i===0?.0098:.0108;
+  const points=[];
+  for(let j=0;j<=10;j++){
+   const a=-.47+j*(i===0?.29:.32);
+   points.push([center+(.023+r)*Math.cos(a),y,(.023+r)*Math.sin(a)]);
+  }
+  finger(points,r,cloth);
+  pad(center+.041,y,-.004,.009,r,.013,shell);
+  pad(center+.030,y,.025,.008,r*.87,.011,flex,-.73);
+ }
+ finger([[.224,.024,-.050],[.206,.039,-.041],[.184,.043,-.031],[.172,.032,-.018],[.171,.019,-.006]],.013,shell);
+ const glove=mergeGeometries(pieces);
+ for(const g of pieces)g.dispose();
+ if(side<0){
+  glove.scale(-1,1,1);
+  const index=glove.index.array;
+  for(let i=0;i<index.length;i+=3){const a=index[i];index[i]=index[i+1];index[i+1]=a;}
+ }
+ return glove;
+}
+
+// Prepare geometry once on the templates. Team clones retain the same
+// geometry and each has an independent elbow and wrist solve.
+export function driverPose(get){
  const head=get('PilotHelmet'),wheel=get('Helm_Wheel');
- if(!head)return;
- const limbs=['L','R'].map((key,i)=>[i?-1:1,...['Leg','Boot','Upper','Fore'].map(n=>get('Pilot'+n+key))]);
+ if(!head||!wheel)return;
+ const limbs=['L','R'].map((key,i)=>{
+  const side=i?-1:1,glove=get('Glove'+key);
+  if(glove?.isMesh&&!glove.userData.raceFit){
+   const original=glove.geometry;
+   glove.geometry=raceGlove(side);
+   glove.userData.raceFit=true;
+   original.dispose();
+  }
+  return [side,...['Leg','Boot','Upper','Fore'].map(n=>get('Pilot'+n+key))];
+ });
  const V=()=>new T.Vector3(),axis=V(),wrist=V(),pole=V(),dir=V(),Y=V().set(0,1,0);
  return (turn,trim,power,inside,inspect)=>{
   head.visible=!inside;head.rotation.set(.035*power,.36*turn,0,'YXZ');
   for(const [s,leg,boot,upper,fore] of limbs){
    leg.visible=boot.visible=!inspect;
    boot.rotation.set(.16*(s>0?Math.abs(trim):power),s>0?-.32*trim:0,0,'YXZ');
-   wrist.set(s*.222,-.008,-.058).applyQuaternion(wheel.quaternion).add(wheel.position);
+   wrist.set(s*.221,-.006,-.071).applyQuaternion(wheel.quaternion).add(wheel.position);
    axis.subVectors(wrist,upper.position);
    const d=axis.length(),h=(d*d+.39**2-.36**2)/(2*d);
-   axis.normalize();pole.set(s*.65,-1,0);pole.addScaledVector(axis,-axis.dot(pole)).normalize();
+   axis.normalize();pole.set(s*.43,-1,-.14);pole.addScaledVector(axis,-axis.dot(pole)).normalize();
    fore.position.copy(upper.position).addScaledVector(axis,h).addScaledVector(pole,Math.sqrt(Math.max(0,.39**2-h*h)));
    upper.quaternion.setFromUnitVectors(Y,dir.subVectors(fore.position,upper.position).normalize());
    fore.quaternion.setFromUnitVectors(Y,dir.subVectors(wrist,fore.position).normalize());
@@ -64,7 +123,9 @@ function batch(root){
 export async function fleetAssets(){
  const loader=new GLTFLoader(),url=import.meta.env.VITE_REEL_BASE;
  const tiers=await Promise.all([0,1,2,3].map(async i=>{
-  const {scene}=await loader.loadAsync(url+'hydroplane-lod'+i+'.glb');batch(scene);return scene;
+  const {scene}=await loader.loadAsync(url+'hydroplane-lod'+i+'.glb');batch(scene);
+  driverPose(n=>scene.getObjectByName(n))?.(0,0,0,false,false);
+  return scene;
  }));
  const skins=new Map();
  await Promise.all(roster.map(async t=>{

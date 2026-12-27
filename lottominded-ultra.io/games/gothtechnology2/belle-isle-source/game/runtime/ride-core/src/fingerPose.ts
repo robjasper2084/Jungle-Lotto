@@ -4,12 +4,17 @@ export type HandPose='Relaxed'|'WeaponGrip'|'SupportGrip'|'MeleeFist'|'ReloadRel
 /** Play only finger rotations from the Blender-authored additive hand clips.
  * Body/arm IK owns every other joint, so holding a gun never freezes footwork. */
 export class FingerPose {
- private joints:{bone:Object3D;side:string;rest:Quaternion;poses:Partial<Record<HandPose,Quaternion>>}[]=[];
+ private joints:{bone:Object3D;side:string;shaft:number;handle:number;rest:Quaternion;poses:Partial<Record<HandPose,Quaternion>>}[]=[];
  constructor(root:Object3D,clips:AnimationClip[]){
   root.traverse(bone=>{const match=/^(Left|Right)Hand(?:Index|Middle|Ring|Pinky|Thumb)[123]$/.exec(bone.name);if(!match)return;
    const poses:Partial<Record<HandPose,Quaternion>>={};
    for(const clip of clips){if(!clip.name.startsWith('Hand_'))continue;const track=clip.tracks.find(t=>t.name===bone.name+'.quaternion');if(track)poses[clip.name.slice(5) as HandPose]=new Quaternion().fromArray(track.values,track.values.length-4).normalize();}
-   this.joints.push({bone,side:match[1],rest:bone.quaternion.clone(),poses});
+   // The pinky has a shorter reach and the opposed thumb curls on a
+   // different axis. Match both authored hands to 30 and 48 mm grips.
+   const pinky=bone.name.includes('Pinky'),thumb=bone.name.includes('Thumb');
+   const shaft=thumb?.26:pinky?(match[1]==='Left'?.57:.64):.13;
+   const handle=thumb?0:pinky?.96:bone.name.includes('Middle')?.46:.60;
+   this.joints.push({bone,side:match[1],shaft,handle,rest:bone.quaternion.clone(),poses});
   });
  }
  get jointCount(){return this.joints.length;}
@@ -28,6 +33,17 @@ export class FingerPose {
   if(weight<=0)return;
   for(const j of this.joints)if((j.side==='Left')===left&&j.poses.SupportGrip)
    j.bone.quaternion.slerp(j.poses.SupportGrip,Math.min(1,weight));
+ }
+ /** Curl around a round tool, from a slim shaft to a wide T-handle.
+  * Blend to a relaxed pose while changing tools or resting. */
+ holdShaft(left:boolean,wide=0,release=0){
+  for(const j of this.joints){
+   if((j.side==='Left')!==left)continue;
+   const {MeleeFist,SupportGrip,Relaxed}=j.poses;
+   const q=j.bone.quaternion.copy(MeleeFist??j.rest);
+   if(SupportGrip)q.slerp(SupportGrip,j.shaft+(j.handle-j.shaft)*wide);
+   if(release>0)q.slerp(Relaxed??j.rest,release);
+  }
  }
  /** Retarget the template's grip muscles to each glove's authored curl axis. */
  applyTemplateGrip(){

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {fitArmoredGloves} from './armoredGloves.ts';
 import {surfaceFinish} from './surfaceFinish.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -9,6 +10,7 @@ export class HeroDetail {
  private mesh?:T.SkinnedMesh;
  private materials:T.MeshStandardMaterial[]=[];
  constructor(root:T.Object3D){
+  const fitted=fitArmoredGloves(root);
   const surfaceCopies=new Map<T.Material,T.Material>();
   root.traverse(o=>{const mesh=o as T.Mesh;if(!mesh.isMesh)return;
    const detail=(source:T.Material)=>{
@@ -41,7 +43,7 @@ export class HeroDetail {
   const size=(x:number,y:number,z:number)=>new T.Vector3(x,y,z).multiplyScalar(scale);
   for(const side of ['Left','Right']){
    const hand=position(side+'Hand'),forearm=position(side+'ForeArm'),middle=position(side+'HandMiddle1');
-   if(hand&&forearm){
+   if(!fitted&&hand&&forearm){
     const axis=hand.clone().sub(forearm).normalize(),rot=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis);
     // Cuff seam, clasp, and individually articulated knuckle caps.
     add(side+'ForeArm',hand.clone().addScaledVector(axis,-.025*scale),size(.071,.012,.055),rot);

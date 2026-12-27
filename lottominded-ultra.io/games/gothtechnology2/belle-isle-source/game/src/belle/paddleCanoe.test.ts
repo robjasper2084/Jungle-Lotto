@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Group,Quaternion,Vector3} from 'three';
+import {Group,Quaternion,SkinnedMesh,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {ParkTerrain} from './terrain.ts';
 import {DisplayedWaterSurface} from './displayedWater.ts';
@@ -9,9 +9,9 @@ import {PaddlePhysics} from './paddlePhysics.ts';
 import {PaddleFishingSession} from './paddleFishing.ts';
 import {fitPaddler} from './paddleRig.ts';
 
-async function setup(){
+async function setup(kind:'canoe'|'kayak'='canoe'){
  const data=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
- const sim=new PaddlePhysics('canoe',new ParkTerrain(data),new DisplayedWaterSurface(data,new ParkTerrain(data)));
+ const sim=new PaddlePhysics(kind,new ParkTerrain(data),new DisplayedWaterSurface(data,new ParkTerrain(data)));
  assert(sim.reset(3931,-193,-1.72));
  const file=readFileSync(new URL('../../public/exports/rigged-heroes/DS_Armored_Rider_01.glb',import.meta.url));
  const loader=new GLTFLoader();
@@ -21,17 +21,20 @@ async function setup(){
   return {name:'RigOnly'};
  });
  const actor=await loader.parseAsync(new Uint8Array(file).buffer,'');
- const rig=fitPaddler(sim,actor),paddle=rig.hull.getObjectByName('Ash beavertail paddle')!;
- const rod=new Group(),knob=new Group();knob.position.set(.08,-.08,0);rod.add(knob);
+ const rig=fitPaddler(sim,actor),paddle=rig.hull.getObjectByName(kind==='canoe'?'Ash beavertail paddle':'Carbon double paddle')!;
+ // Actual reel seat and crank dimensions, without the browser textures.
+ const rod=new Group(),crank=new Group(),knob=new Group();
+ crank.position.set(.046,-.157,-.184);knob.position.set(.043,.057,0);
+ crank.add(knob);rod.add(crank);
  const local=(v:Vector3)=>rig.hull.worldToLocal(v);
  const joint=(name:string)=>rig.rider.getObjectByName(name)!;
- const palm=(name:string)=>paddle.worldToLocal(joint(name+'Hand').localToWorld(new Vector3(0,.074,.023)));
+ const palm=(name:string)=>paddle.worldToLocal(joint(name+'Hand').localToWorld(new Vector3(0,.074,kind==='canoe'&&name==='Right'?.0305:.023)));
  const tick=(throttle:number,steer:number,session?:PaddleFishingSession,reduced=false)=>{
   sim.advance(1/60,throttle,steer,!!session);
   rig.update(rod,knob,session,reduced);
   rig.hull.updateMatrixWorld(true);
  };
- return {sim,rig,paddle,local,joint,palm,tick};
+ return {sim,rig,paddle,local,joint,palm,tick,rod,knob,crank};
 }
 
 test('solo paddler holds the T grip and shaft, braces both feet and lifts the blade on recovery',async()=>{
@@ -82,3 +85,71 @@ test('rod handoff is reversible, the shaft parks on the rail and idle motion res
  assert(q.angleTo(joint('neck').quaternion)<.0001);
  assert(Number.isFinite(rig.rider.getWorldQuaternion(new Quaternion()).w));
 });
+
+for(const kind of ['canoe','kayak'] as const){
+ test(kind+' gloves wrap the actual handles and follow the crank without wrist flips',async()=>{
+  const {tick,sim,rig,paddle,joint,palm,rod,knob,crank}=await setup(kind);
+  const session=new PaddleFishingSession();
+  const hands=['Left','Right'].map(side=>{
+   const hand=joint(side+'Hand'),elbow=joint(side+'ForeArm');
+   const glove=joint(side+'ArticulatedGlove');
+   assert(glove instanceof SkinnedMesh&&!glove.frustumCulled);
+   return {side,hand,elbow,glove,last:new Quaternion(),prior:new Vector3()};
+  });
+  const q=new Quaternion(),w=new Vector3(),axis=new Vector3(),v=new Vector3();
+  for(let i=0;i<550;i++){
+   const motor=kind==='kayak'&&i>=190&&i<245;
+   sim.motor=motor;
+   const fishing=i>=295&&i<500;
+   if(i===350)session.cast(.5,.5);
+   if(i>=350&&i<410)session.tick(1/60,false);
+   if(i>=410&&fishing){
+    session.phase='reeling';session.age=(i-410)/60;session.tension=.9;
+    crank.rotation.x+=7/60;
+   }
+   tick(i<120?1:i<190?-1:0,0,fishing?session:undefined);
+   for(const {side,hand,elbow,glove,last,prior} of hands){
+    const right=side==='Right';
+    const wrist=hand.getWorldPosition(w);
+    const forearm=axis.subVectors(wrist,elbow.getWorldPosition(v)).normalize();
+    hand.getWorldQuaternion(q);
+    assert(forearm.angleTo(v.set(0,1,0).applyQuaternion(q))<1.06,'wrist bends too far');
+    assert(wrist.distanceTo(joint('Head').getWorldPosition(v))>.195,'wrist touches helmet');
+    rig.hull.worldToLocal(wrist);
+    q.premultiply(rig.hull.quaternion.clone().invert());
+    if(i){
+     assert(last.angleTo(q)<.3,'wrist rotates abruptly');
+     assert(prior.distanceTo(wrist)<.08,'wrist jumps');
+    }
+    last.copy(q);prior.copy(wrist);
+    if(i<190&&kind==='kayak'){
+     assert(palm(side).distanceTo(v.set(right?-.32:.32,0,0))<.001);
+     assert(axis.set(1,0,0).applyQuaternion(q).dot(v.set(1,0,0).applyQuaternion(paddle.quaternion))>.999);
+    }
+    if(i>=340&&fishing){
+     const grip=hand.localToWorld(v.set(0,.074,.023));
+     const target=right?knob.getWorldPosition(axis):rod.localToWorld(axis.set(0,0,-.1));
+     assert(grip.distanceTo(target)<.001,'rod or crank slip');
+    }
+    if(i!==90)continue;
+    // An exact bone target alone can hide fingers buried in the handle.
+    // Measure skinned digit surfaces in the paddle's frame instead.
+    const tBar=kind==='canoe'&&right;
+    const radius=tBar?.024:kind==='kayak'?.016:.015;
+    const points=glove.geometry.getAttribute('position'),skin=glove.geometry.getAttribute('skinIndex');
+    const distances=new Map<string,number>();
+    for(let j=0;j<points.count;j++){
+     const bone=glove.skeleton.bones[skin.getX(j)].name;
+     const digit=/Hand(Index|Middle|Ring|Pinky|Thumb)/.exec(bone)?.[1];
+     if(!digit)continue;
+     glove.applyBoneTransform(j,v.fromBufferAttribute(points,j));
+     paddle.worldToLocal(glove.localToWorld(v));
+     const d=Math.hypot(tBar?v.x+.736:v.y,v.z);
+     distances.set(digit,Math.min(d,distances.get(digit)??Infinity));
+    }
+    assert.equal(distances.size,5);
+    for(const [digit,d] of distances)assert(d>radius-.003&&d<radius+.005,side+digit+' misses handle at '+d);
+   }
+  }
+ });
+}

@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {RiderPresence,articulationStrength} from './riderPresence.ts';
 import type {HoverPose} from './hoverController.ts';
-import {fitHoverGrips,addFingerCurl,fitGloveVolume,FITTED_WRIST,type GripPressure} from './hoverGrip.ts';
+import {fitHoverHands} from './hoverHands.ts';
+import {fitHoverGrips,FITTED_WRIST,type GripPressure} from './hoverGrip.ts';
 
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const damp=(value:number,target:number,rate:number,dt:number)=>target+(value-target)*Math.exp(-rate*dt);
@@ -75,7 +76,7 @@ function matchAnchors(a:T.Bone,b:T.Bone,first:T.Object3D,second:T.Object3D):[T.O
  return pa.distanceToSquared(p1)+pb.distanceToSquared(p2)<pa.distanceToSquared(p2)+pb.distanceToSquared(p1)?[first,second]:[second,first];
 }
 
-/** Uses the shipped skin, gloves, boots and sockets; creates no replacement meshes or materials. */
+/** Refits the existing rider skin and sockets without adding model nodes or materials. */
 export class HoverRiderRig {
  readonly motion=new HoverRiderMotion();
  private presence=new RiderPresence();
@@ -110,13 +111,14 @@ export class HoverRiderRig {
    chain.orientation.copy(chain.anchor.getWorldQuaternion(this.q0)).invert().multiply(chain.end.getWorldQuaternion(this.q1));
    if(this.calibrateContact(chain,parts.legs.includes(chain)))this.diagnostics.contacts++;
   }
-  this.fitGloves();
-  if(this.gloves){
+  const grips=this.fitGloves();
+  if(this.gloves&&grips){
    // Pitch each boot around the calibrated contact, so the toe follows
    // the slight slope of the board while retaining the heel pivot.
    const slope=this.q0.setFromAxisAngle(this.v0.set(1,0,0),.060);
    for(const leg of parts.legs)leg.orientation.premultiply(slope);
    this.apply(this.motion.pose);
+   fitHoverHands(this.gloves,grips);
    this.fitSeatedClothing();
   }
  }
@@ -268,7 +270,7 @@ export class HoverRiderRig {
  private fitGloves(){
   const mesh=this.model.getObjectByName('Hero_Arms') as T.SkinnedMesh|undefined;
   if(!mesh?.isSkinnedMesh||mesh.geometry.morphAttributes.position)return;
-  if(!mesh.geometry.attributes.skinIndex||!mesh.geometry.attributes.skinWeight||!mesh.geometry.attributes.normal)return;
+  if(!mesh.geometry.attributes.skinIndex||!mesh.geometry.attributes.skinWeight||!mesh.geometry.attributes.normal||!mesh.geometry.attributes.uv)return;
   if(!this.parts.arms.every(arm=>mesh.skeleton.bones.includes(arm.end)))return;
   if(!this.fitJacket(mesh))return;
   const {skinIndex,skinWeight}=mesh.geometry.attributes;
@@ -282,7 +284,6 @@ export class HoverRiderRig {
    arm.orientation.premultiply(new T.Quaternion().setFromUnitVectors(row,new T.Vector3(-side,0,0)));
    arm.orientation.premultiply(new T.Quaternion().setFromAxisAngle(axle,-.234));
    const scale=arm.end.getWorldScale(new T.Vector3()).divide(arm.anchor.getWorldScale(new T.Vector3()));
-   const offset=arm.contact.clone().multiply(scale).applyQuaternion(arm.orientation).negate();
    // Use the same cuff centre in both views. In this export the hand's
    // weighted bounds include the jacket and pull the wrist below the grip.
    const wrist=new T.Vector3(...FITTED_WRIST);
@@ -292,12 +293,8 @@ export class HoverRiderRig {
     for(let j=0;j<4;j++)if(skinIndex.getComponent(i,j)===index)return skinWeight.getComponent(i,j);
     return 0;
    };
-   fitGloveVolume(mesh,toGrip,weight,offset.sub(wrist));
-   return {side,toGrip,weight};
+   return {side,index,toGrip,weight,elbow:arm.lower,wrist:arm.end};
   });
-  // Absolute morphs must share the fitted rest pose on both sides.
-  for(const {side,toGrip,weight} of gloves)addFingerCurl(mesh,side>0?'right':'left',toGrip,weight);
-  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
   // Fit the sleeve once in the rest pose. Cancel the scale at the wrist
   // so the hand keeps its fitted volume and both contacts remain invariant.
   const sleeveFit=0.94;
@@ -306,6 +303,7 @@ export class HoverRiderRig {
    this.rests.find(r=>r.bone===arm.end)!.scale.multiplyScalar(1/sleeveFit);
   }
   this.gloves=mesh;
+  return gloves;
  }
  static create(model:T.Object3D){
   const bones:T.Bone[]=[],objects:T.Object3D[]=[];model.updateMatrixWorld(true);
@@ -387,11 +385,13 @@ export class HoverRiderRig {
   this.rotate(head,headPitch-.055*brace-a.breath*fitted,look-.075*turn,headRoll-.043*shift);
   this.model.updateMatrixWorld(true);
   let handError=0,footError=0;
+  this.elbowStrength=fitted;
   for(let i=0;i<2;i++)handError=Math.max(handError,this.solve(arms[i]));
   for(let i=0;i<2;i++)footError=Math.max(footError,this.solve(legs[i]));
   const d=this.diagnostics;d.lean=hipLean*.08+chestLean*.92;d.pitch=pitch+a.breath*strength;d.compression=compression;d.headPitch=headPitch;d.headRoll=headRoll;d.look=look;d.handError=handError;d.footError=footError;
  }
  private setWorldQuaternion(bone:T.Bone,world:T.Quaternion){bone.parent!.getWorldQuaternion(this.q2).invert();bone.quaternion.copy(this.q2.multiply(world));bone.updateMatrixWorld(true);}
+ private elbowStrength=0;
  private solve(chain:Limb){
   const {upper,lower,end,anchor}=chain;
   anchor.getWorldPosition(this.anchorPosition);anchor.getWorldQuaternion(this.desiredOrientation).multiply(chain.orientation);
@@ -408,7 +408,10 @@ export class HoverRiderRig {
   // ribs even while the handlebar and the shoulder line turn independently.
   if(chain.clavicle&&this.gloves){
    const side=Math.sign(anchor.position.x);
-   this.v4.set(side*.22,-.65,-1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
+   // Let the inside elbow tuck while the opposite arm supports
+   // the turn. Under braking both elbows open against the bar.
+   const load=this.elbowStrength*this.brace,turn=this.elbowStrength*this.turn*side;
+   this.v4.set(side*(.22+.10*load+.045*turn),-.65-.05*load,-1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
   }else if(this.gloves){
    // Guide the knees around the cowling. The inside knee opens into
    // the turn and the outside leg loads the board without foot slip.

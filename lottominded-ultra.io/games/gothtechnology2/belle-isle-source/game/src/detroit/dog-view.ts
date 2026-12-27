@@ -7,7 +7,7 @@ import type {DogCompanion} from './companion.ts';
 import {DogPawIK} from '../belle/dogPawIK.ts';
 import type {DogPawSurface} from '../belle/dogGroundContacts.ts';
 
-import {fitBoerboelClip,pawSupportIndices,seatedHindPose,strideTravel} from './dog-motion.ts';
+import {fitBoerboelBelly,fitBoerboelClip,pawSupportIndices,seatedHindPose,strideTravel} from './dog-motion.ts';
 import {BoerboelGallop} from './boerboelGallop.ts';
 import {DogFooting} from './dog-footing.ts';
 
@@ -53,6 +53,7 @@ export class DogView {
   }
   constructor(asset:GLTF,coat:'fawn'|'chestnut'='fawn'){
     this.model=clone(asset.scene);this.root.name='Digital Static Boerboel companion';
+    fitBoerboelBelly(this.model);
     trackCompanion(this.root);
     this.root.add(this.ground);this.ground.add(this.model);
     this.model.traverse(o=>{

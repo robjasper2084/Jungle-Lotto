@@ -5,7 +5,11 @@ import type {CarController} from './carController.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 export async function cadillacOccupants(variant:CadillacVariant){
- if(variant.startsWith('chrysler'))return {dog:await boerboelModel()};
+ if(variant.startsWith('chrysler')){
+  // Keep the rear passenger available even if the optional hero fails to load.
+  const [hero,dog]=await Promise.all([cadillacHeroModel().catch(()=>undefined),boerboelModel()]);
+  return {hero:hero?.scene,dog,heroClips:hero?.animations};
+ }
  if(variant!=='cadillac'&&variant!=='hydraulic-cadillac')return;
  const [hero,dog]=await Promise.all([variant==='cadillac'?cadillacHeroModel():cadillacMascotDriverModel(),boerboelModel()]);
  return {hero:hero.scene,dog,heroClips:hero.animations};

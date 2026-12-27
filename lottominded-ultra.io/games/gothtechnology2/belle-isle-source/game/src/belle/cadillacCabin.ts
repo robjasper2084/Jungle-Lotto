@@ -1,4 +1,6 @@
-import {fitBoerboelClip} from '../detroit/dog-motion.ts';
+import {fitSuitedHands} from '../../runtime/ride-core/src/armoredGloves.ts';
+import {shareWristRoll} from './handGrip.ts';
+import {fitBoerboelBelly,fitBoerboelClip} from '../detroit/dog-motion.ts';
 import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -80,6 +82,7 @@ export function chryslerPassenger(parent:T.Object3D,asset:GLTF){
  const sit=asset.animations.find(clip=>clip.name==='Dog_Sit');
  if(!sit)throw Error('Missing Boerboel Dog_Sit animation');
  const dog=independentRig(asset.scene),head=required(dog,'head');
+ fitBoerboelBelly(dog);
  dog.name='Chrysler_Boerboel';dog.userData.animationSource=sit.name;
  dog.scale.setScalar(.69);dog.rotation.set(0,1.37,-.04,'ZYX');
  dog.position.set(-.31,.62,-.834);parent.add(dog);
@@ -156,6 +159,134 @@ function fitSteeringColumn(model:T.Object3D,wheel:T.Object3D){
  return()=>{wheel.position.copy(wheelPosition);mesh.geometry=source;fitted.dispose();};
 }
 
+// Fittings are in each vehicle's local frame. The 300C's WheelRim is
+// already tilted at the hub. The Cadillac's tilt is baked into its mesh.
+const silverFit={...CADILLAC_CABIN_FIT,radius:.212,offset:.011,normal:steeringAxis,turn:.65,open:0};
+const chryslerFit={
+ driverScale:.81,driverRecline:-.105,driverHip:[.39,.688,-.067] as const,
+ leftFoot:[.52,.51,.37] as const,rightFoot:[.26,.51,.37] as const,
+ radius:.179,offset:.006,normal:new T.Vector3(0,0,-1),turn:1.15,open:.35,
+};
+type DriverAnchors={driverSeat:T.Object3D;leftFoot:T.Object3D;rightFoot:T.Object3D;leftGrip:T.Object3D;rightGrip:T.Object3D};
+
+/** Bind once to an independent actor. Solve in the wheel's moving frame so
+ * body roll, the steering animation and the camera share one contact pose. */
+function seatDriver(root:T.Object3D,driver:T.Object3D,wheel:T.Object3D,gripFrame:T.Object3D,
+                    anchors:DriverAnchors,fit:typeof silverFit|typeof chryslerFit,heroClips:T.AnimationClip[],mascot=false){
+  const normal=fit.normal,wheelRest=wheel.quaternion.clone(),hips=required(driver,'Hips'),arms:Arm[]=[];
+  const axis=vector(),point=vector(),pole=vector(),frameScale=vector();
+  const rotation=quaternion(),frameQuaternion=quaternion(),deltaRotation=quaternion();
+  // Preserve the imported sole orientation while fitting the knees. Reclining
+  // the whole rig must not recline the shoes through the footwell floor.
+  root.getWorldQuaternion(frameQuaternion).invert();
+  const feet=(['Left','Right'] as const).map(side=>({
+   upper:required(driver,side+'UpLeg'),knee:required(driver,side+'Leg'),foot:required(driver,side+'Foot'),
+   rotation:required(driver,side+'Foot').getWorldQuaternion(quaternion()).premultiply(frameQuaternion),
+   target:side==='Left'?anchors.leftFoot:anchors.rightFoot,
+  }));
+  driver.scale.setScalar(mascot?1.10:fit.driverScale);
+  // Fit the mascot's oversized cap inside the original metal roof while
+  // retaining the torso and arm lengths needed to reach the wheel.
+  if(mascot)required(driver,'Head').scale.multiplyScalar(.48);
+  driver.rotation.x=fit.driverRecline;
+  root.updateWorldMatrix(true,true);
+  anchors.driverSeat.getWorldPosition(point);hips.parent!.worldToLocal(point);hips.position.copy(point);
+  root.updateWorldMatrix(true,true);
+  root.getWorldQuaternion(frameQuaternion);
+  for(const leg of feet){
+   leg.target.getWorldPosition(point);pole.set(0,1,.2).transformDirection(root.matrixWorld);
+   solveLimb(leg,point,pole,rotation.copy(frameQuaternion).multiply(leg.rotation),.98);
+  }
+  // Reuse the suited hero's authored hand curls. Its EUC_Ride_Idle clip is for
+  // a different vehicle, so Driving_Idle is the fitted procedural cabin state.
+  const fitted=mascot||fitSuitedHands(driver),fingers=new FingerPose(driver,heroClips);
+  if(fitted){fingers.holdShaft(true,fit.open);fingers.holdShaft(false,fit.open);}
+  else fingers.apply('WeaponGrip');
+  for(const [side,sign]of [['Left',1],['Right',-1]] as const){
+   const hand=required(driver,side+'Hand');
+   const target=sign===1?anchors.leftGrip:anchors.rightGrip;
+   const palm=required(driver,side+'HandMiddle1').position.clone().multiplyScalar(.72);
+   const y=new T.Vector3(0,.91,.42).normalize(),z=new T.Vector3(-sign,0,0),x=y.clone().cross(z).normalize();
+   if(fitted){
+    // Set hands above the spokes, both thumbs up. Measure from the
+    // rim centreline, including the offset from the rotating hub.
+    const angle=-sign*.19;
+    target.position.set(sign*fit.radius,0,0).applyAxisAngle(normal,angle).addScaledVector(normal,-fit.offset);
+    if(mascot){
+     // The pinstripe rig has shorter phalanges and a smaller palm.
+     hand.scale.setScalar(1.33);
+     palm.set(0,.046,.016);
+    }else palm.set(0,.076,.024);
+    palm.multiply(hand.scale);
+    x.set(0,sign*normal.z,-sign*normal.y).applyAxisAngle(normal,angle);
+    y.copy(normal).negate().applyAxisAngle(x,.26);
+    z.crossVectors(x,y);
+   }
+   const orientation=quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+   arms.push({upper:required(driver,side+'Arm'),knee:required(driver,side+'ForeArm'),foot:hand,sign,target,palm,rotation:orientation});
+  }
+  function poseHands(steering:number){
+   // The wheel can rotate more than a half-turn. Repositioning the grip around
+   // its round rim keeps each arm on its own side, instead of crossing through
+   // the driver's torso when the wheel makes a full steering revolution.
+   const handTurn=T.MathUtils.clamp(steering*fit.turn,-.35,.35);
+   root.updateWorldMatrix(true,false);
+   gripFrame.quaternion.copy(wheel.quaternion).invert().multiply(wheelRest).multiply(deltaRotation.setFromAxisAngle(normal,handTurn));
+   wheel.updateWorldMatrix(true,false);
+   gripFrame.updateWorldMatrix(false,true);
+   gripFrame.matrixWorld.decompose(point,frameQuaternion,frameScale);
+   for(const arm of arms){
+    rotation.copy(frameQuaternion).multiply(arm.rotation);
+    point.setFromMatrixPosition(arm.target.matrixWorld);
+    axis.copy(arm.palm).multiplyScalar(driver.scale.x).applyQuaternion(rotation);
+    point.sub(axis);
+    pole.set(arm.sign,fitted?-.32:-.45,fitted?-.55:-.25).transformDirection(root.matrixWorld);
+    solveLimb(arm,point,pole,rotation,.98);
+    if(fitted)shareWristRoll(arm,deltaRotation,axis);
+   }
+  }
+  poseHands(0);
+  return {poseHands,arms};
+}
+
+/** Player cars only. The five 300 trims share the same seat and wheel. */
+export function chryslerDriver(parent:T.Object3D,hero:T.Object3D,clips:T.AnimationClip[]=[]){
+ const wheel=required(parent,'WheelRim'),root=anchor('Chrysler_Driver_Rig',parent);
+ const driver=independentRig(hero);
+ driver.name='Chrysler_Main_Hero';root.add(driver);
+ const frame=anchor('Chrysler_Wheel_Grip_Frame',wheel);
+ const anchors={
+  driverSeat:anchor('Chrysler_Driver_Seat',root,chryslerFit.driverHip),
+  leftFoot:anchor('Chrysler_Left_Foot',root,chryslerFit.leftFoot),
+  rightFoot:anchor('Chrysler_Right_Foot',root,chryslerFit.rightFoot),
+  leftGrip:anchor('Chrysler_Left_Grip',frame),rightGrip:anchor('Chrysler_Right_Grip',frame),
+ };
+ const {poseHands,arms}=seatDriver(root,driver,wheel,frame,anchors,chryslerFit,clips);
+ const head=required(driver,'Head'),spine=required(driver,'Spine');
+ const animated=new Set([head,spine,...arms.flatMap(arm=>[arm.upper,arm.knee,arm.foot])]);
+ const pose=snapshots(driver).filter(p=>animated.has(p.bone));
+ let time=0;
+ return {
+  driver,anchors,
+  update(dt:number,steer:number,reduced:boolean){
+   const turn=Number.isFinite(steer)?T.MathUtils.clamp(steer,-1,1):0;
+   restore(pose);
+   if(!reduced){
+    time=(time+(Number.isFinite(dt)?T.MathUtils.clamp(dt,0,.1):0))%3600;
+    head.rotateY(turn*.08+Math.sin(time*.42)*.018);
+    spine.rotateX(.003*Math.sin(time*1.35));
+   }
+   poseHands(turn);invalidateAnimatedShadow(root);
+  },
+  dispose(){
+   frame.removeFromParent();root.removeFromParent();
+   const skeletons=new Set<T.Skeleton>();
+   driver.traverse(o=>{if(o instanceof T.SkinnedMesh)skeletons.add(o.skeleton);});
+   for(const skin of skeletons)skin.dispose();
+  }
+ };
+}
+
 /** The long-haired suited hero and Boerboel, seated as one cabin-local assembly.
  * There are no independent occupant rigid bodies to drift during a turn.
  * Geometry/materials stay shared; bones, skeletons and animation state do not. */
@@ -167,15 +298,13 @@ export class CadillacCabin{
  readonly anchors:{driverSeat:T.Object3D;rearSeat:T.Object3D;driverHead:T.Object3D;dogHead:T.Object3D;leftGrip:T.Object3D;rightGrip:T.Object3D;leftFoot:T.Object3D;rightFoot:T.Object3D};
  private readonly wheel:T.Object3D;
  private readonly gripFrame:T.Object3D;
- private readonly wheelRest:T.Quaternion;
  private readonly restoreSteeringFit:()=>void;
- private readonly hips:T.Object3D;
  private readonly driverHead:T.Object3D;
  private readonly driverSpine:T.Object3D;
  private readonly dogHead:T.Object3D;
  private readonly mixer:T.AnimationMixer;
  private readonly sit:T.AnimationAction;
- private readonly arms:Arm[]=[];
+ private readonly poseHands:(steering:number)=>void;
  private driverPose:BonePose[]=[];
  private motionPose:BonePose[]=[];
  private readonly dogHeadBase=new T.Quaternion();
@@ -187,12 +316,8 @@ export class CadillacCabin{
  private disposed=false;
  private dogState:'Sit_Idle'|'Look_Out_Window'='Sit_Idle';
  private readonly point=vector();
- private readonly pole=vector();
  private readonly axis=vector();
  private readonly cabinInverse=new T.Matrix4();
- private readonly frameScale=vector();
- private readonly frameQuaternion=quaternion();
- private readonly rotation=quaternion();
  private readonly parentRotation=quaternion();
  private readonly deltaRotation=quaternion();
 
@@ -207,12 +332,12 @@ export class CadillacCabin{
   this.driver.userData.sourceAsset=this.driverAsset;
   if(this.driverAsset==='DS_Man_01')this.driver.userData.characterLabel='Main Hero · long hair, black suit';
   this.dog=independentRig(dogAsset.scene);this.dog.name='Cadillac_Boerboel';
+  fitBoerboelBelly(this.dog);
   this.root.add(this.driver,this.dog);
-  this.hips=required(this.driver,'Hips');this.driverHead=required(this.driver,'Head');
+  this.driverHead=required(this.driver,'Head');
   this.driverSpine=this.driver.getObjectByName('Spine')??required(this.driver,'Chest');
   this.dogHead=required(this.dog,'head');
   this.gripFrame=anchor('Cadillac_Wheel_Grip_Frame',this.wheel);
-  this.wheelRest=this.wheel.quaternion.clone();
   this.anchors={
    driverSeat:anchor('Cadillac_Driver_Seat',this.root,CADILLAC_CABIN_FIT.driverHip),
    rearSeat:anchor('Cadillac_Rear_Passenger_Seat',this.root,[CADILLAC_CABIN_FIT.dogPosition[0],CADILLAC_CABIN_FIT.rearCushionY,-.60]),
@@ -226,43 +351,10 @@ export class CadillacCabin{
   this.driver.userData.animationState='Driving_Idle';
   this.driver.userData.animationSource='Procedural seated pose and contact IK';
   this.dog.userData.animationSource='Dog_Sit';
-  // Preserve the imported sole orientation while fitting the knees. Reclining
-  // the whole rig must not recline the shoes through the footwell floor.
-  this.root.getWorldQuaternion(this.frameQuaternion).invert();
-  const feet=(['Left','Right'] as const).map(side=>({
-   upper:required(this.driver,side+'UpLeg'),knee:required(this.driver,side+'Leg'),foot:required(this.driver,side+'Foot'),
-   rotation:required(this.driver,side+'Foot').getWorldQuaternion(quaternion()).premultiply(this.frameQuaternion),
-   target:side==='Left'?this.anchors.leftFoot:this.anchors.rightFoot,
-  }));
-  this.driver.scale.setScalar(mascot?1.10:CADILLAC_CABIN_FIT.driverScale);
-  // Fit the mascot's oversized cap inside the original metal roof while
-  // retaining the torso and arm lengths needed to reach the wheel.
-  if(mascot)this.driverHead.scale.multiplyScalar(.48);
-  this.driver.rotation.x=CADILLAC_CABIN_FIT.driverRecline;
-  this.root.updateWorldMatrix(true,true);
-  this.anchors.driverSeat.getWorldPosition(this.point);this.hips.parent!.worldToLocal(this.point);this.hips.position.copy(this.point);
-  this.root.updateWorldMatrix(true,true);
-  this.root.getWorldQuaternion(this.frameQuaternion);
-  for(const leg of feet){
-   leg.target.getWorldPosition(this.point);this.pole.set(0,1,.2).transformDirection(this.root.matrixWorld);
-   solveLimb(leg,this.point,this.pole,this.rotation.copy(this.frameQuaternion).multiply(leg.rotation),.98);
-  }
-  // Reuse the suited hero's authored hand curls. Its EUC_Ride_Idle clip is for
-  // a different vehicle, so Driving_Idle is the fitted procedural cabin state.
-  new FingerPose(this.driver,heroClips).apply('WeaponGrip');
-  for(const [side,sign]of [['Left',1],['Right',-1]] as const){
-   const hand=required(this.driver,side+'Hand');
-   // Palm centre in the imported hand frame; contact is the palm, not the
-   // wrist origin. The long hand axis follows the wheel's inclined vertical.
-   const finger=required(this.driver,side+'HandMiddle1');
-   const palm=finger.position.clone().multiplyScalar(.72);
-   const y=new T.Vector3(0,.91,.42).normalize(),z=new T.Vector3(-sign,0,0),x=y.clone().cross(z).normalize();
-   const orientation=quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
-   this.arms.push({upper:required(this.driver,side+'Arm'),knee:required(this.driver,side+'ForeArm'),foot:hand,sign,target:sign===1?this.anchors.leftGrip:this.anchors.rightGrip,palm,rotation:orientation});
-  }
-  this.poseHands();
+  const seat=seatDriver(this.root,this.driver,this.wheel,this.gripFrame,this.anchors,silverFit,heroClips,mascot);
+  this.poseHands=seat.poseHands;
   this.driverPose=snapshots(this.driver);
-  const animated=new Set<T.Object3D>([this.driverSpine,this.driverHead,...this.arms.flatMap(arm=>[arm.upper,arm.knee,arm.foot])]);
+  const animated=new Set<T.Object3D>([this.driverSpine,this.driverHead,...seat.arms.flatMap(arm=>[arm.upper,arm.knee,arm.foot])]);
   this.motionPose=this.driverPose.filter(pose=>animated.has(pose.bone));
   this.dog.scale.setScalar(CADILLAC_CABIN_FIT.dogScale);
   // A four-degree cabin-space tilt fits the haunch and front paws to the
@@ -291,25 +383,6 @@ export class CadillacCabin{
   this.deltaRotation.setFromAxisAngle(this.axis,angle);
   bone.quaternion.premultiply(this.deltaRotation);
  }
- private poseHands(){
-  // The wheel can rotate more than a half-turn. Repositioning the grip around
-  // its round rim keeps each arm on its own side, instead of crossing through
-  // the driver's torso when the wheel makes a full steering revolution.
-  const handTurn=T.MathUtils.clamp(this.steering*.65,-.35,.35);
-  this.root.updateWorldMatrix(true,false);
-  this.gripFrame.quaternion.copy(this.wheel.quaternion).invert().multiply(this.wheelRest).multiply(this.deltaRotation.setFromAxisAngle(steeringAxis,handTurn));
-  this.wheel.updateWorldMatrix(true,false);
-  this.gripFrame.updateWorldMatrix(false,true);
-  this.gripFrame.matrixWorld.decompose(this.point,this.frameQuaternion,this.frameScale);
-  for(const arm of this.arms){
-   this.rotation.copy(this.frameQuaternion).multiply(arm.rotation);
-   this.point.setFromMatrixPosition(arm.target.matrixWorld);
-   this.axis.copy(arm.palm).multiplyScalar(this.driver.scale.x).applyQuaternion(this.rotation);
-   this.point.sub(this.axis);
-   this.pole.set(arm.sign,-.45,-.25).transformDirection(this.root.matrixWorld);
-   solveLimb(arm,this.point,this.pole,this.rotation,.98);
-  }
- }
  private updateTargets(){
   this.root.updateWorldMatrix(true,false);
   this.cabinInverse.copy(this.root.matrixWorld).invert();
@@ -328,7 +401,7 @@ export class CadillacCabin{
    this.turnInCabin(this.driverSpine,1,0,0,Math.sin(this.time*1.35)*.003);
    this.turnInCabin(this.driverHead,0,1,0,Math.sin(this.time*.42)*.018+this.steering*.055);
   }
-  this.poseHands();
+  this.poseHands(this.steering);
   this.dogHead.quaternion.copy(this.dogHeadBase);
   if(reduced)this.mixer.setTime(0);else this.mixer.update(step);
   this.dogHeadBase.copy(this.dogHead.quaternion);

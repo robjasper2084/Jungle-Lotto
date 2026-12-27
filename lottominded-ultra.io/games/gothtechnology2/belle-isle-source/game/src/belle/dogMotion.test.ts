@@ -70,6 +70,36 @@ test('Boerboel settles on both haunches with his knees outside the belly and all
  assert.deepEqual(asset.animations.map(clip=>clip.tracks.map(t=>t.values)),original);
 });
 
+test('seated Boerboel keeps a continuous underside from the pelvis to the ribs',()=>{
+ const {view,dog}=fixture(),mesh=view.model.getObjectByName('Boerboel_Body') as T.SkinnedMesh;
+ const original=(asset.scene.getObjectByName('Boerboel_Body') as T.SkinnedMesh).geometry;
+ const {position,skinWeight}=mesh.geometry.attributes;
+ assert.equal(position,original.attributes.position);
+ assert.notEqual(skinWeight,original.attributes.skinWeight);
+ dog.sit=1;view.update(dog,1/60,flat);view.root.updateMatrixWorld(true);
+ const underside=Array<number>(9).fill(Infinity),point=new T.Vector3();
+ for(let i=0;i<position.count;i++){
+  const sum=skinWeight.getX(i)+skinWeight.getY(i)+skinWeight.getZ(i)+skinWeight.getW(i);
+  assert(Math.abs(sum-1)<.00001);
+  for(let k=0;k<4;k++)assert(skinWeight.getComponent(i,k)>=0);
+  mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+  const slice=Math.floor((point.z+.25)/.02);
+  if(Math.abs(point.x)<.068&&slice>=0&&slice<underside.length)
+   underside[slice]=Math.min(underside[slice],point.y);
+ }
+ assert(underside[0]>.07&&underside[0]<.14);
+ for(let i=1;i<underside.length;i++){
+  const rise=underside[i]-underside[i-1];
+  assert(rise>-.015&&rise<.035,'abdomen folds back or breaks at slice '+i+' '+underside);
+ }
+ // Check the texture split on each folded thigh from outside the coat.
+ for(const side of [-1,1]){
+  const ray=new T.Raycaster(new T.Vector3(side,.0824,-.3307),new T.Vector3(-side,0,0));
+  const hit=ray.intersectObject(mesh,false)[0];
+  assert(hit&&hit.point.x*side>.09,'open seam in seated haunch');
+ }
+});
+
 test('one running cycle gives each paw a planted contact and a clear recovery without crossing the body',()=>{
  const {view,dog,paws}=fixture();
  dog.speed=5.3;
