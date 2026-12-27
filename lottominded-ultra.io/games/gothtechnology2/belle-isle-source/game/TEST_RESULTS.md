@@ -1,5 +1,19 @@
 # Belle Isle test evidence
 
+## Kayak, canoe and fishing · #469 · December 27, 2026
+
+GPT-6 Codex worked from `04a3bdce504f49a932f74fef9cb640f747c30e47` on a separate development branch.
+
+Open **Fishing & paddling** in the solo menu. Blue Heron Lagoon is the default. Lake Muskoday, Lake Okonoka and Sunset Point offer additional launches. Use W/S or the arrow keys for power, A/D to turn, X to anchor and V for first-person or chase view. M toggles the optional electric drive on the kayak. Motor steering requires thrust. The canoe uses a single paddle.
+
+Press Space to fish. Select bait with B and adjust drag with the bracket keys or the on-screen buttons. Tap for full distance or hold to place the cast and release. Strike on a bite, then reel in intervals. Escape stows the rod before returning to shore. The game stores recent catches and length records locally. Sizes, weights, species odds and handling are authored gameplay parameters.
+
+- All 58 targeted tests passed with Node 24. Run `node --test src/belle/{paddle*,fishingPlan,bankFishing,parkedCar,freshwaterFish,nativeFish,shoreWaterline,shorePhotoIntegration}.test.ts` in Bash. The normal test runner includes the new tests. Strict TypeScript passed for the entry graph and targeted tests. The local Vite validation bundle compiled 914 modules. Existing mixed JSON import attributes and large chunks generated warnings.
+- Both craft launched and cast on four mapped waters. A 5,400-step river simulation compared every High and Ultra pose and contact flag for each craft. Separate powered checks compared four routes. These CPU checks do not measure frame time or prove visual equivalence.
+- Chromium input tests completed boat and bank catches, journal, release, pause, stow and return at seven sizes from 320 to 1,280 pixels wide. Touch emulation and keyboard coverage included cast cancellation, changing bait, drag, view and the optional drive.
+- The full opening on cached scenery initially exposed a default hoverbike handoff problem. One software-rendered startup timed out preparing covered draws. After the mount fix, two runs launched and returned both boats on High without changing the timeout. This preceded the final kayak refit. The local test blocked remote film requests. An isolated render initially lacked three fish resources. With the original swim cache and both texture maps served, the island scene rendered a fight and animated catch without browser errors. A separate final scene check verified the olive hull, motor, stowed paddle and first-person cast marker.
+- Production remains unchanged. No High or Ultra settings or release checks changed. Native 90-second desktop and Apple Metal timing, zero stalls over 250 ms, physical M1 iPad, matched imagery, and the complete Pages package size remain release checks. No performance pass is claimed from software rendering.
+
 ## Companion and wildlife · #469 · December 25, 2026
 
 GPT-6 Codex worked from `ae3e3a9a50b61f551478be34b05d7238ee8f93b4` on the development branch.

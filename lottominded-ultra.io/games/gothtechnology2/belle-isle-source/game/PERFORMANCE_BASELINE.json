@@ -1,4 +1,62 @@
 {
+  "paddleFishing20261227": {
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "04a3bdce504f49a932f74fef9cb640f747c30e47",
+    "scope": "Solo fishing kayak, touring canoe, shore tackle and catch journal",
+    "targetedTests": {
+      "passed": 58,
+      "failed": 0,
+      "skipped": 0
+    },
+    "strictEntryAndFeatureTypecheck": "passed",
+    "localViteBundle": {
+      "modules": 914,
+      "cachedAssets": true,
+      "pagesPackageMeasured": false
+    },
+    "waterSimulation": {
+      "secondsPerRoute": 90,
+      "stepsPerRoute": 5400,
+      "highUltraPoseAndContactMatch": true,
+      "boats": [
+        "kayak",
+        "canoe"
+      ],
+      "launchLocations": 4,
+      "electricDrive": "kayak only"
+    },
+    "inputIntegration": {
+      "browser": "Chromium",
+      "viewports": [
+        "1280x768",
+        "1194x740",
+        "844x390",
+        "740x360",
+        "390x844",
+        "360x640",
+        "320x568"
+      ],
+      "passed": 7,
+      "reducedMotionIncluded": true
+    },
+    "webglReview": {
+      "renderer": "Chromium SwiftShader",
+      "initialStartupTimeout": "Covered pipeline batch timed out at draw 0 of 347",
+      "laterOpeningToBothLaunchAndReturn": "passed on High before the final kayak refit",
+      "driveAndCastReview": "passed in the island scene",
+      "nativePerformanceMeasured": false
+    },
+    "release": {
+      "status": "development only",
+      "desktopP95Ms": null,
+      "metalP95Ms": null,
+      "framesOver250Ms": null,
+      "physicalM1iPad": false,
+      "pixelParityVerified": false,
+      "deployed": false
+    }
+  },
   "companionWildlife20261225": {
     "model": "GPT-6 Codex",
     "issue": 469,
