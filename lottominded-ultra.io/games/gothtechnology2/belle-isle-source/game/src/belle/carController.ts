@@ -186,9 +186,12 @@ export class CarController {
   exitPoint(){
     if(Math.abs(this.pose.speed)>.5)return null;
     const p=this.pose,c=Math.cos(p.heading),s=Math.sin(p.heading);
+    // Check the curb on the parked road, including beneath Jefferson.
+    const margin=.5,clear=this.terrain.footprintClearance?.(p.x,p.z,3.8+margin+.01);
     for(const [lx,lz]of [[1.8,-.35],[-1.8,-.35],[0,-3.8],[0,3.8]]){
       const x=p.x+c*lx+s*lz,z=p.z-s*lx+c*lz;
-      if(this.terrain.land(x,z,p.y)&&!this.terrain.obstructed(x,z,.5)&&Math.abs(this.terrain.height(x,z,p.y)-p.y)<.6){
+      const safe=clear?clear(x,z,p.y,margin):this.terrain.land(x,z,p.y)&&!this.terrain.obstructed(x,z,margin);
+      if(safe&&Math.abs(this.terrain.height(x,z,p.y)-p.y)<.6){
         const b=this.terrain.bridge(x,z);if(b.active&&p.y>=4&&Math.abs(b.side)>11.2)continue;
         return{x,y:this.terrain.height(x,z,p.y),z,heading:p.heading};
       }

@@ -1,4 +1,57 @@
 {
+  "jeffersonCadillacCurbClearance20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "parent": "c5cf48852aba8b2178e1aeda1e8d84fc706fa0ca",
+    "priorExitCandidate": "0790496cd6916cbf4da11347ebef8d3c6e26ffd2",
+    "scope": "Local CPU physics only. Rendered Guide drive, native and physical acceptance remain open.",
+    "silverCadillacBlob": "aaff3aa968959af0bc38a93ebf95fea8ceabba52",
+    "silverCadillacSha256": "a43f27c55c91c0960dc9281ea25f1c52012c73176a89903358c9367f02b796f1",
+    "underpassModelRevision": "787f78a3799c54013c79aefe7ab851dee824a2f0",
+    "reproduction": {
+      "parkedLateralMetres": -3.8,
+      "blockedExitMetres": -5.6,
+      "footBlendBefore": 0,
+      "safeExitMetres": -2,
+      "footBlendAfter": 1
+    },
+    "verified": {
+      "strictFocusedTypes": true,
+      "focusedTests": 52,
+      "lowerRoadDismounts": 120,
+      "lowerRoadFailures": 0,
+      "lampColliders": 1000,
+      "guideDriveMetresEach": 390.1,
+      "normalAndReducedMotion": true,
+      "driveCollisions": 0,
+      "minimumRoadHeightMetres": -3.65,
+      "maximumStepMetres": 0.0311,
+      "labels": [
+        "East Grand Boulevard",
+        "Belle Isle Tunnel",
+        "MacArthur Bridge approach",
+        "MacArthur Bridge"
+      ]
+    }
+  },
+  "jeffersonCadillacExit20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "parent": "c5cf48852aba8b2178e1aeda1e8d84fc706fa0ca",
+    "underpassModelRevision": "787f78a3799c54013c79aefe7ab851dee824a2f0",
+    "scope": "Local CPU regression. Native and release checks remain outstanding.",
+    "parentExitHeightMetres": 2,
+    "approvedTunnelHeightMetres": -3.65,
+    "verified": {
+      "tunnelExitHeightMetres": -3.65,
+      "upperExitHeightMetres": 2,
+      "normalAndReducedMotion": true,
+      "strictTypeScript": true,
+      "tunnelPhysicsChecks": 7,
+      "pavementPlantingAndStreetChecks": 10,
+      "cadillacChecks": 30
+    }
+  },
   "jeffersonTunnelRevision20261225": {
     "date": "2026-12-25",
     "model": "GPT-6 Codex",

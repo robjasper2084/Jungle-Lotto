@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import test from 'node:test';
+import {stripTypeScriptTypes} from 'node:module';
+import {runInNewContext} from 'node:vm';
+import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {CadillacRide} from './cadillacRide.ts';
@@ -170,3 +173,58 @@ test('Guide keeps the active Cadillac, closes its panels and clears the high cha
  }finally{ride.dispose();}
 });
 
+
+test('exiting the Silver Cadillac stays on the parked road beneath or above Jefferson',async()=>{
+ // Run the actual travel and door handoff without starting the WebGL scene.
+ const main=readFileSync('src/belle/main.ts','utf8');
+ const jump=main.match(/function jump\([\s\S]*?vr\?\.relocated\(\);\s*}/)?.[0];
+ const exit=main.match(/if\(cadillac\.exitReady\)\s*{[\s\S]*?pose=core\.current;\s*}\s*}/)?.[0];
+ assert(jump&&exit,'missing Cadillac exit handoff');
+ const handoff=stripTypeScriptTypes(jump+'\n'+exit);
+ const stop={...gas,gas:0,brake:1,handbrake:true};
+ // At −3.8 m the car fits, but the first door location is in the lower curb.
+ for(const reduced of [false,true])for(const [below,side] of [[true,2.55],[true,-3.8],[false,2.55]] as const){
+  const ride=await vehicle(),core=new RideCore(ground);
+  try{
+   ride.start();
+   if(below){
+    const [x,z]=tunnelWorld(-134,side);
+    assert(ride.travelToJeffersonTunnel(x,z,TUNNEL_HEADING));
+    const p=ride.sim.pose;
+    for(let i=0;i<1800&&tunnelLocal(p.x,p.z)!.s< -4;i++)ride.update(1/60,{...gas,gas:.5},0,reduced);
+    assert(Math.abs(p.speed)>.5);
+    assert.equal(ride.sim.exitPoint(),null,'cannot exit a moving car');
+    for(let i=0;i<360&&Math.abs(p.speed)>.01;i++)ride.update(1/60,stop,0,reduced);
+    assert(Math.abs(tunnelLocal(p.x,p.z)!.s)<23.5);
+   }else{
+    Object.assign(ride.sim.pose,location(0,side,TUNNEL_HEADING+Math.PI/2),{y:2,speed:0});
+   }
+   ride.requestExit();
+   for(let i=0;i<90&&!ride.exitReady;i++)ride.update(1/60,stop,0,reduced);
+   assert(ride.exitReady);
+   const point=ride.sim.exitPoint();
+   assert(point);
+   assert(Math.abs(point.y-(below?-3.65:2))<1e-6,JSON.stringify({below,point,station:tunnelLocal(point.x,point.z)}));
+   assert.equal(ground.height(point.x,point.z),2);
+   const parked=ride.sim.pose;
+   assert(ground.footprintClearance(parked.x,parked.z,5)(point.x,point.z,parked.y,.5),
+    'the exit must clear the curb on the parked road');
+   const context={terrain:ground,core,cadillac:ride,point,clear:()=>core.clearPendingActions(),
+    realLocation:null,heroWater:null,golf:null,trials:null,activities:null,fishing:null,
+    slide:null,photo:null,hover:null,boat:null,vr:null,WILDLIFE_PREVIEW:false};
+   runInNewContext(handoff,context);
+   assert(!ride.riding);
+   assert.equal(core.current.footBlend,1);
+   assert.equal(core.current.parkX,point.x);
+   assert.equal(core.current.parkZ,point.z);
+   assert(Math.abs(Math.hypot(core.current.x-point.x,core.current.z-point.z)-.68)<1e-6);
+   assert.equal(core.current.y,point.y,'avatar must stay on the approved exit level');
+   const {x,z}=core.current;
+   for(let i=0;i<60;i++)core.advance(1/60,{throttle:.5});
+   assert(Math.hypot(core.current.x-x,core.current.z-z)>.1,'rider should be able to walk');
+   assert.equal(core.current.y,point.y,'subsequent ground sampling must retain the floor');
+   runInNewContext('jump(point.x,point.z,0)',context);
+   assert.equal(core.current.y,2,'ordinary travel still selects the street');
+  }finally{ride.dispose();}
+ }
+});

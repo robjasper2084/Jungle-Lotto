@@ -1,5 +1,19 @@
 # Belle Isle test evidence
 
+## Jefferson tunnel curb clearance | 2026-12-26
+
+GPT-6 Codex tested the staged road-height fix 0790496c on c5cf4885. At a valid stop 3.80 m left of the centreline, the first exit fell 5.60 m left of centre, inside the lower curb. The rider stayed at −3.65 m but failed to stand. The obstruction query lacked the car's elevation and checked the upper deck. The extended Silver Cadillac test failed at the 0.50 m clearance assertion before the fix. The controller now uses the vehicle footprint query at the parked height, with the original fallback for terrain without that query. The existing door order, speed guard, height limits and bridge restrictions remain in effect.
+
+Strict focused TypeScript and 52 tests passed with Node 24.24.0, Three 0.185.1, TypeScript 5.9.3 and esbuild 0.28.2. The door and RideCore test covers the lower lane, the lower curb and the upper deck with both motion settings. In a separate CPU replay, all 120 legal lower-road stops passed clearance, 0.68 m dismount and floor checks. The replay sampled both headings at five stations and twelve lateral positions with the pinned Silver Cadillac geometry, the installed underpass and 1,000 lamp colliders. The actual Guide travel callback and road label logic completed 390.10 m in each motion mode without a collision. The sequence was East Grand Boulevard, Belle Isle Tunnel, MacArthur Bridge approach and MacArthur Bridge. The minimum road height was −3.65 m.
+
+The local harness used the production model geometry and hinges with texture decoding omitted. No native frame timing or rendered Guide drive was measured. Original browser, graphics, collision, device and release checks remain required.
+
+## Jefferson tunnel Cadillac exit | 2026-12-26
+
+GPT-6 Codex tested c5cf4885 against the Silver Cadillac. The door check chose the tunnel floor at −3.65 m. Travel sampled the same horizontal point without a height reference and put the rider on Jefferson at +2 m. Passing the approved exit height back to the terrain sampler keeps the rider on the parked road. Ordinary travel still uses the surface.
+
+The new regression failed on the parent by 5.65 m. With the fix, the actual door, travel and RideCore handoff kept the rider on the correct level while walking in both motion settings. The moving-car guard, 0.68 m dismount step and upper road also passed. Local checks used Node 24.16, Three 0.185.1 and TypeScript 5.9.3. Strict typing and 47 focused checks passed across tunnel physics (7), pavement, planting and streets (10) and Cadillac handling and suspension (30). The physics suite used the pinned model geometry and bundled test code. These CPU checks provide no native frame timing, rendered Guide drive, visual equivalence or device acceptance. All release gates remain open.
+
 ## Tunnel release follow-up | 2026-12-25
 
 GPT-6 Codex found three issues on 787f78a3. The first desktop Chrome launch timed out at the three-second GPU gate. The covered preview at (0,0) submitted 941 screen draws and 6,890,741 triangles with a one-pixel scissor. Shader checks took 1.2 ms. The GPU had not signaled completion after 182 polls and 3,002.4 ms. Retrying without settings changes reached the game. Hypothesis for the next build: the scissor leaves the full vertex workload in the cold preview. Use the existing per-binding sample only for the first covered desktop D3D11 crossing, with full submissions in other views, the same program checks and the same fence and deadline.
