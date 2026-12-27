@@ -92,9 +92,10 @@ function handPoint(s,y,x,h,z){
 function placeElbow(joint,shoulder,wrist,s,steer,along,pole){
  const span=along.subVectors(wrist,shoulder).length();along.normalize();
  const reach=(upperLength**2+span**2-foreLength**2)/(2*span);
- // Lift the leading elbow and keep the trailing elbow clear of the torso.
+ // Bias the forearm down beside the ribs at rest. Ease it out only as
+ // the hand travels past the chest, keeping the low elbow off the jacket.
  const turn=s*steer;
- pole.set(s*(.38-.10*turn),-1-1.55*turn,.36+.55*turn);
+ pole.set(s*(.17+.09*turn+turn*turn),-1-1.1*turn,.6-turn);
  pole.addScaledVector(along,-pole.dot(along)).normalize();
  return joint.copy(shoulder).addScaledVector(along,reach).addScaledVector(pole,Math.sqrt(Math.max(0,upperLength**2-reach**2)));
 }
@@ -268,7 +269,7 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
   b.route(face);
   pad(.43+.101*s,head-.014,.05,.016,.033,.021,skin,1);
   pad(.43+.049*s,head+.012,.171,.045,.022,.01,0x10151b,.61);
-  const shoulder=[.43+s*.192,head-.214,.033],hand=handPoint(s,hubY,.032,-.036,-.072);
+  const shoulder=[.43+s*.200,head-.214,.016],hand=handPoint(s,hubY,.032,-.036,-.072);
   const elbow=placeElbow(new T.Vector3(),new T.Vector3(...shoulder),new T.Vector3(...hand),s,0,new T.Vector3(),new T.Vector3()).toArray();
   const upper=batch?.(),lower=batch?.();
   if(batch)limbs.push({s,upper,lower,shoulder,elbow,hand});
@@ -279,7 +280,7 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
   pad(shoulder[0]+s*.072,shoulder[1],shoulder[2],.007,.049,.039,0xc1a04e,.74);
   pad(shoulder[0]+s*.077,shoulder[1],shoulder[2],.006,.04,.031,0x203962,.79);
   b.route(lower);
-  pad(...elbow,.055,.054,.054,skin,.95);
+  pad(...elbow,.052,.052,.052,skin,.95);
   armProfile(grid,elbow,hand,[[-.02,.050],[.13,.053],[.25,.050],[.45,.043],[.66,.036],[.79,.032],[.90,.029],[.96,.028],[1,.027],[1.04,.023],[1.07,.014],[1.08,0]],skin);
   b.route(wheel);
   steeringHand(grid,s,hubY,!!batch);

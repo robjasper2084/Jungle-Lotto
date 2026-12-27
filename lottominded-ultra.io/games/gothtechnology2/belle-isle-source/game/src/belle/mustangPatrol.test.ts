@@ -154,6 +154,11 @@ test('Mach-E driver hands and elbows keep constant link lengths and meet behind 
    ride.present(1/60,.1,false);
    for(const {s,arm,wrist,rest,knuckle,previous} of links){
     const upper=get('Sleeve '+s);
+    // In the cabin frame the elbow stays beside the ribs, below the
+    // shoulder, even while the leading hand climbs the wheel.
+    const flare=s*(arm.position.x-upper.position.x);
+    assert(flare>.02&&flare<(i===60?.04:.046),'elbow crossed the jacket or flared out');
+    assert(upper.position.y-arm.position.y>.08,'elbow lifted to shoulder height');
     grip.copy(wrist).applyQuaternion(rim.quaternion).add(rim.position);
     assert(Math.abs(arm.position.distanceTo(grip)-.240)<1e-6);
     assert(Math.abs(arm.position.distanceTo(upper.position)-.300)<1e-6);

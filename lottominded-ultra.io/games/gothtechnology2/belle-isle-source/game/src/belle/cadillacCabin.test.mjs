@@ -82,6 +82,19 @@ function assertContacts(cabin){
  }
 }
 
+// Measure in the seat frame so yaw, suspension movement and body roll
+// cannot hide a sideways elbow or change the meaning of "down".
+function assertElbows(driver,seat,maxOut,minDrop){
+ const joint=name=>seat.worldToLocal(driver.getObjectByName(name).getWorldPosition(new T.Vector3()));
+ for(const [side,sign] of [['Left',1],['Right',-1]]){
+  const shoulder=joint(side+'Arm'),elbow=joint(side+'ForeArm'),wrist=joint(side+'Hand');
+  const out=sign*(elbow.x-shoulder.x),drop=shoulder.y-elbow.y;
+  assert(out>.02&&out<maxOut,side+' elbow against torso or flared outward '+out);
+  assert(drop>minDrop&&elbow.z>shoulder.z,side+' elbow rose or folded behind shoulder');
+  assert(wrist.z>elbow.z+.10,side+' forearm folded away from wheel');
+ }
+}
+
 test('pinstripe mascot clears the roof and keeps both palms on the shared wheel',async()=>{
  const mascot=await asset('exports/rigged-heroes/DS_Mascot_Suit_01.glb',path.resolve(game,'../../swoop-source/public'));
  const {cabin,model}=fixture(mascot.scene,false,mascot.animations,true);
@@ -353,6 +366,7 @@ test('the 300 driver reaches both sides of the actual rim on banked turns withou
    car.scene.rotation.set(.07,steer*2.3,.05);
    wheel.rotation.z=-7*steer;
    actor.update(1/60,steer,i<0);car.scene.updateMatrixWorld(true);
+   assertElbows(actor.driver,car.scene,.065,.13);
    for(const side of ['Left','Right']){
     const wrist=actor.driver.getObjectByName(side+'Hand'),forearm=actor.driver.getObjectByName(side+'ForeArm');
     const center=wheel.worldToLocal(wrist.localToWorld(v.set(0,.076,.024)));
@@ -384,6 +398,7 @@ test('steering keeps one hand loaded, feeds the other and retraces turns without
     const steer=i/600;
     wheel.quaternion.setFromAxisAngle(axis,steer*5.5);
     cabin.update(1/60,steer,true);model.updateMatrixWorld(true);
+    assertElbows(cabin.driver,cabin.root,isMascot?.065:.08,isMascot?.085:.15);
     let loaded=0;
     for(const [index,h]of hands.entries()){
      const v=()=>new T.Vector3();
@@ -402,7 +417,31 @@ test('steering keeps one hand loaded, feeds the other and retraces turns without
    }
    assert(hands.every(h=>h.relaxed),'both hands release in turn');
    cabin.reset();assertContacts(cabin);
+   assertElbows(cabin.driver,cabin.root,isMascot?.065:.08,isMascot?.14:.18);
    for(const [i,h]of hands.entries())assert(h.tip.quaternion.angleTo(closed[i])<.001);
+  }finally{cabin.dispose();}
+ }
+});
+
+test('seated arms stay low while breathing, banking, and steering to either lock',async()=>{
+ const mascot=await asset('exports/rigged-heroes/DS_Mascot_Suit_01.glb',path.resolve(game,'../../swoop-source/public'));
+ const axis=new T.Vector3(0,.42,-.91).normalize();
+ for(const actor of [hero,mascot,armored]){
+  const {cabin,model}=fixture(actor.scene,true,actor.animations,actor===mascot);
+  const body=model.getObjectByName('SprungBody'),wheel=model.getObjectByName('SteeringWheel');
+  try{
+   for(let i=0;i<=240;i++){
+    const steer=i<40?0:Math.sin((i-40)*Math.PI/100);
+    body.rotation.set(.06*Math.sin(i*.08),0,.08*Math.cos(i*.07));
+    wheel.quaternion.setFromAxisAngle(axis,steer*5.5);
+    cabin.update(1/30,steer);assertContacts(cabin);
+    assertElbows(cabin.driver,cabin.root,.08,i<40?.14:.085);
+    for(const side of ['Left','Right']){
+     const hand=cabin.driver.getObjectByName(side+'Hand'),elbow=cabin.driver.getObjectByName(side+'ForeArm');
+     const forearm=hand.getWorldPosition(new T.Vector3()).sub(elbow.getWorldPosition(new T.Vector3()));
+     assert(forearm.angleTo(new T.Vector3(0,1,0).transformDirection(hand.matrixWorld))<.38,'wrist must follow the tucked elbow');
+    }
+   }
   }finally{cabin.dispose();}
  }
 });

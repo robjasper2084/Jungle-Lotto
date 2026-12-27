@@ -26,7 +26,7 @@ export const CADILLAC_CABIN_FIT={
 } as const;
 
 type BonePose={bone:T.Object3D;position:T.Vector3;quaternion:T.Quaternion;scale:T.Vector3};
-type Arm=LimbChain&{release?:(weight:number)=>void;sign:number;target:T.Object3D;palm:T.Vector3;rotation:T.Quaternion};
+type Arm=LimbChain&{release?:(weight:number)=>void;sign:number;target:T.Object3D;palm:T.Vector3;tangent:T.Vector3;rotation:T.Quaternion};
 type Bounds={min:number[];max:number[]};
 const vector=()=>new T.Vector3(),quaternion=()=>new T.Quaternion();
 const steeringAxis=new T.Vector3(0,.42,-.91).normalize();
@@ -161,11 +161,11 @@ function fitSteeringColumn(model:T.Object3D,wheel:T.Object3D){
 
 // Fittings are in each vehicle's local frame. The 300C's WheelRim is
 // already tilted at the hub. The Cadillac's tilt is baked into its mesh.
-const silverFit={...CADILLAC_CABIN_FIT,radius:.212,offset:.011,normal:steeringAxis,turn:5.5,open:0,roll:.33,cant:.24,drop:.49,lift:1.06};
+const silverFit={...CADILLAC_CABIN_FIT,radius:.212,offset:.011,normal:steeringAxis,turn:5.5,open:0,grip:{roll:-.17,cant:.67,feed:.88,out:.26,swing:-.04,forward:.04}};
 const chryslerFit={
  driverScale:.81,driverRecline:-.105,driverHip:[.39,.688,-.067] as const,
  leftFoot:[.52,.51,.37] as const,rightFoot:[.26,.51,.37] as const,
- radius:.179,offset:.006,normal:new T.Vector3(0,0,-1),turn:7,open:.35,roll:.21,cant:.08,drop:.67,lift:1.35,
+ radius:.179,offset:.006,normal:new T.Vector3(0,0,-1),turn:7,open:.35,grip:{roll:-.06,cant:.25,feed:.17,out:.28,swing:.07,forward:-.065},
 };
 type DriverAnchors={driverSeat:T.Object3D;leftFoot:T.Object3D;rightFoot:T.Object3D;leftGrip:T.Object3D;rightGrip:T.Object3D};
 
@@ -192,23 +192,31 @@ function steeringStroke(arm:Arm,turn:number){
  return Math.sign(turn)*(travel-previous-slide);
 }
 
-// Flexion corrections in radians from each model's own grip clips.
-// The oblique rim lies deeper under the index than the shorter pinky.
-// The pinstripe gloves have different left and right rest poses.
-const silverCurl=[[-.19,-.03,.13],[.06,.19,.05],[.105,.02,-.10],[.09,.10,-.03],[-.24,-.15,-.48]];
-const chryslerCurl=[[-.06,.08,-.06],[.10,.24,.02],[.07,.16,-.14],[.06,.10,-.02],[-.23,.12,-.47]];
+// Measured against each wheel's rim. The first three angles curl the
+// phalanges. The final two splay and turn the knuckle around the tilted rim.
+const silverCurl=[
+ [-.635,-.16,.14,-.245,.09],[-.02,.24,-.06,-.06,.14],[.035,.08,-.32,.11,-.02],
+ [.38,.06,-.09,.06,-.04],[-.33,-.35,-.66,-.13,.07]
+];
+const chryslerCurl=[
+ [-.17,.075,.02,.11,.15],[.11,.24,.02,.04,.09],[.12,.16,-.26,-.04,.08],
+ [.12,.23,-.15,-.02,.05],[-.46,.37,-.22,-.03,-.05]
+];
+// Pinstripe has asymmetric glove bind poses.
 const pinstripeCurl=[
- [[-.30,-.12,-.02],[-.10,.12,-.02],[-.02,-.02,-.06],[0,.02,.08],[-.36,-.2,-.02]],
- [[-.46,-.28,-.02],[-.32,.04,0],[-.18,-.14,.08],[-.08,-.04,.08],[-.36,-.30,-.28]]
+ [[-.70,-.39,.01,-.17,.13],[-.42,.16,-.06,-.10,.08],[-.11,.11,-.31,0,0],[.08,.16,.24,0,-.02],[-.36,-.49,-.26,-.22,.16]],
+ [[-.89,-.5,-.14,-.11,.06],[-.56,-.01,0,-.1,.09],[-.21,-.16,.04,0,-.03],[-.01,.11,.30,.01,-.03],[-.54,-.37,-.35,-.18,.01]]
 ];
 function fitFingers(driver:T.Object3D,side:string,curls:number[][]){
- const x=new T.Vector3(1,0,0),delta=quaternion();
+ const x=new T.Vector3(1,0,0),sign=side==='Left'?1:-1,delta=quaternion(),joint=new T.Euler();
  const tips:{bone:T.Object3D;closed:T.Quaternion}[]=[];
  for(const [i,name] of ['Index','Middle','Ring','Pinky','Thumb'].entries()){
   for(let j=0;j<3;j++){
    const bone=driver.getObjectByName(side+'Hand'+name+(j+1));
    if(!bone)continue;
-   bone.quaternion.premultiply(delta.setFromAxisAngle(x,curls[i][j]));
+   const curl=curls[i];
+   joint.set(curl[j],j===0?sign*curl[4]:0,j===0?sign*curl[3]:0,'YZX');
+   bone.quaternion.premultiply(delta.setFromEuler(joint));
    if(j===2&&i<4)tips.push({bone,closed:bone.quaternion.clone()});
   }
  }
@@ -222,6 +230,10 @@ function fitFingers(driver:T.Object3D,side:string,curls:number[][]){
  * body roll, the steering animation and the camera share one contact pose. */
 function seatDriver(root:T.Object3D,driver:T.Object3D,wheel:T.Object3D,gripFrame:T.Object3D,
                     anchors:DriverAnchors,fit:typeof silverFit|typeof chryslerFit,heroClips:T.AnimationClip[],mascot=false){
+  // A seated upper arm hangs beside the rib cage. Bend the elbow down
+  // in cabin space, allowing the forearm to swing forward on the upstroke.
+  // The shorter pinstripe rig sits nearer the rim.
+  const grip=mascot?{roll:-.08,cant:.74,feed:.90,out:.25,swing:.07,forward:.28}:fit.grip;
   const normal=fit.normal,wheelRest=wheel.quaternion.clone(),hips=required(driver,'Hips'),arms:Arm[]=[];
   const axis=vector(),point=vector(),pole=vector(),frameScale=vector();
   const rotation=quaternion(),frameQuaternion=quaternion(),deltaRotation=quaternion();
@@ -255,29 +267,22 @@ function seatDriver(root:T.Object3D,driver:T.Object3D,wheel:T.Object3D,gripFrame
    const hand=required(driver,side+'Hand');
    const target=sign===1?anchors.leftGrip:anchors.rightGrip;
    const palm=required(driver,side+'HandMiddle1').position.clone().multiplyScalar(.72);
-   const y=new T.Vector3(0,.91,.42).normalize(),z=new T.Vector3(-sign,0,0),x=y.clone().cross(z).normalize();
-   if(fitted){
-    // Set hands above the spokes, both thumbs up. Measure from the
-    // rim centreline, including the offset from the rotating hub.
-    const angle=-sign*restHeight;
-    if(mascot){
-     // The pinstripe rig has shorter phalanges and a smaller palm.
-     hand.scale.setScalar(1.33);
-     palm.set(0,.046,.016);
-    }else palm.set(0,.076,.024);
-    palm.multiply(hand.scale);
-    x.set(0,sign*normal.z,-sign*normal.y).applyAxisAngle(normal,angle);
-    y.copy(normal).negate().applyAxisAngle(x,fit.roll);
-    z.crossVectors(x,y);
-    // Wrap the wheel on a diagonal through the palm, so the wrist can
-    // stay on the forearm's centreline as the hand moves up or down.
-    x.applyAxisAngle(z,sign*fit.cant);
-    y.applyAxisAngle(z,sign*fit.cant);
-   }
+   if(mascot){
+    // The pinstripe rig has shorter phalanges and a smaller palm.
+    hand.scale.setScalar(1.33);
+    palm.set(0,.046,.016);
+   }else if(fitted)palm.set(0,.076,.024);
+   palm.multiply(hand.scale);
+   // Keep a copy of the rim tangent before rotating the knuckles across it.
+   const tangent=new T.Vector3(0,sign*normal.z,-sign*normal.y).applyAxisAngle(normal,-sign*restHeight);
+   const y=normal.clone().negate().applyAxisAngle(tangent,grip.roll);
+   const z=vector().crossVectors(tangent,y);
+   const x=tangent.clone().applyAxisAngle(z,sign*grip.cant);
+   y.applyAxisAngle(z,sign*grip.cant);
    const orientation=quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
    const curl=mascot?pinstripeCurl[sign===1?0:1]:fit===chryslerFit?chryslerCurl:silverCurl;
    const release=fitted?fitFingers(driver,side,curl):undefined;
-   arms.push({release,upper:required(driver,side+'Arm'),knee:required(driver,side+'ForeArm'),foot:hand,sign,target,palm,rotation:orientation});
+   arms.push({release,upper:required(driver,side+'Arm'),knee:required(driver,side+'ForeArm'),foot:hand,sign,target,palm,tangent,rotation:orientation});
   }
   function poseHands(steering:number){
    const turn=steering*fit.turn;
@@ -287,19 +292,21 @@ function seatDriver(root:T.Object3D,driver:T.Object3D,wheel:T.Object3D,gripFrame
    gripFrame.updateWorldMatrix(false,false);
    gripFrame.matrixWorld.decompose(point,frameQuaternion,frameScale);
    for(const arm of arms){
-    const handTurn=fitted?steeringStroke(arm,turn):T.MathUtils.clamp(steering*.65,-.35,.35);
+    const handTurn=steeringStroke(arm,turn);
     const lift=restHeight-arm.sign*handTurn;
-    if(fitted){
-     arm.target.position.set(arm.sign*fit.radius,0,0).applyAxisAngle(normal,-arm.sign*lift).addScaledVector(normal,-fit.offset);
-    }else arm.target.position.set(arm.sign*.205,0,0).applyAxisAngle(normal,handTurn);
+    arm.target.position.set(arm.sign*fit.radius,0,0).applyAxisAngle(normal,-arm.sign*lift).addScaledVector(normal,-fit.offset);
     arm.target.updateWorldMatrix(false,false);
-    rotation.copy(frameQuaternion).multiply(deltaRotation.setFromAxisAngle(normal,handTurn)).multiply(arm.rotation);
+    rotation.copy(frameQuaternion).multiply(deltaRotation.setFromAxisAngle(normal,handTurn));
+    // Roll around the local rim tangent as the hand changes height.
+    // This keeps the palm seated while the wrist follows the tucked elbow.
+    rotation.multiply(deltaRotation.setFromAxisAngle(arm.tangent,-grip.feed*lift));
+    rotation.multiply(arm.rotation);
     point.setFromMatrixPosition(arm.target.matrixWorld);
     axis.copy(arm.palm).multiplyScalar(driver.scale.x).applyQuaternion(rotation);
     point.sub(axis);
-    pole.set(arm.sign,fitted?fit.lift*lift-fit.drop:-.45,fitted?-.55:-.25).transformDirection(root.matrixWorld);
+    pole.set(arm.sign*(grip.out+grip.swing*lift),-1,grip.forward).transformDirection(root.matrixWorld);
     solveLimb(arm,point,pole,rotation,.98);
-    if(fitted)shareWristRoll(arm,deltaRotation,axis);
+    shareWristRoll(arm,deltaRotation,axis);
    }
   }
   poseHands(0);
