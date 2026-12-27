@@ -70,11 +70,12 @@ function patrolDisplays(b,suv,base,ev){
 
 // Build the contours once in each rigid part's rest frame. The wheel, upper
 // arms and forearms retain their existing pivots and share the cabin batch.
-function armProfile(grid,from,to,profile,color){
+function armProfile(grid,from,to,profile,color,side=0,n=12){
  const a=new T.Vector3(...from),b=new T.Vector3(...to);
- const axis=b.clone().sub(a).normalize(),u=new T.Vector3(1,0,0).cross(axis).normalize();
- const v=axis.clone().cross(u);
- grid(steps(12),profile,(t,[f,r])=>{
+ const axis=b.clone().sub(a).normalize();
+ const u=side?new T.Vector3(side*radial,up*cos,up*sin).projectOnPlane(axis).normalize():new T.Vector3(1,0,0).cross(axis).normalize();
+ const v=axis.clone().cross(u).multiplyScalar(side||1);
+ grid(steps(n),profile,(t,[f,r])=>{
   const angle=t*2*Math.PI;
   return a.clone().lerp(b,f).addScaledVector(u,r*Math.cos(angle)).addScaledVector(v,r*Math.sin(angle)).toArray();
  },color);
@@ -85,6 +86,63 @@ function armProfile(grid,from,to,profile,color){
 const slope=.055/.18,cos=1/Math.hypot(1,slope),sin=slope*cos;
 const gripAngle=.37,radial=Math.cos(gripAngle),up=Math.sin(gripAngle);
 const upperLength=.300,foreLength=.240;
+const wristSides=detailed=>detailed?24:18;
+const forearmShape=[[-.217,0],[-.20,.020],[-.155,.036],[-.09,.047],[-.02,.052],
+ [.06,.053],[.14,.053],[.25,.050],[.45,.043],[.63,.0365],[.77,.032],[.88,.029],[.95,.0275],[1,.027]];
+const palmShape=[
+ [-.072,.032,-.036,.026,.029],[-.063,.031,-.030,.025,.033],[-.056,.030,-.025,.024,.037],
+ [-.043,.027,-.020,.024,.042],[-.026,.027,-.009,.022,.047],[-.012,.031,.000,.020,.048],
+ [.004,.033,.010,.018,.045],[.013,.032,.016,.016,.041],[.021,.029,.019,.011,.033],[.025,.029,.020,0,0]
+];
+
+// A single open contour at the wrist replaces the two intersecting end
+// caps. Carry the rotating palm's contour and shading back along the arm.
+function joinWrist(bottom,rim,first,grip,axis,palm,delta,offset=0,origin=new T.Vector3()){
+ const {position,normal}=bottom.geometry.attributes,hand=rim.geometry.attributes;
+ const moving=bottom!==rim,n=wristSides(moving);
+ const stride=n+1,base=forearmShape.findIndex(([f])=>f>=.45),start=offset+base*stride;
+ const bands=forearmShape.slice(base).map(([f,r],i)=>{
+  const weight=T.MathUtils.smoothstep(f,.45,1);
+  return {offset:start+i*stride,center:axis.clone().multiplyScalar(f*foreLength).add(origin),
+   weight,radius:r,bend:weight**4*(1-f)*foreLength*.65};
+ });
+ const from=new T.Vector3(),to=new T.Vector3();
+ const seam=(attr,i)=>{
+  from.fromBufferAttribute(attr,i);to.fromBufferAttribute(attr,i+n);
+  from.add(to).normalize();
+  for(const j of [i,i+n])attr.setXYZ(j,from.x,from.y,from.z);
+ };
+ for(let i=0;i<forearmShape.length;i++)seam(normal,offset+i*stride);
+ for(let i=0;i<palmShape.length;i++)seam(hand.normal,first+i*stride);
+ const ring=Array.from({length:stride},(_,i)=>{
+  const edge=new T.Vector3().fromBufferAttribute(hand.position,first+i).sub(grip);
+  const radial=new T.Vector3().fromBufferAttribute(position,start+i).sub(bands[0].center).normalize();
+  return {length:edge.length(),edge:edge.normalize(),radial,
+   normal:new T.Vector3().fromBufferAttribute(normal,start+i),
+   edgeNormal:new T.Vector3().fromBufferAttribute(hand.normal,first+i)};
+ });
+ if(moving){position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage);}
+ const turn=new T.Quaternion(),point=new T.Vector3(),bend=new T.Vector3();
+ const update=flex=>{
+  turn.copy(bottom.quaternion).invert().multiply(rim.quaternion);
+  bend.copy(palm).addScaledVector(delta,-flex).normalize().applyQuaternion(turn).negate().add(axis);
+  for(let i=0;i<stride;i++){
+   const side=ring[i];
+   from.copy(side.edge).applyQuaternion(turn);
+   to.copy(side.edgeNormal).applyQuaternion(turn);
+   for(const band of bands){
+    const {offset,center,weight,radius}=band;
+    point.lerpVectors(side.radial,from,weight).setLength(T.MathUtils.lerp(radius,side.length,weight)).add(center).addScaledVector(bend,band.bend);
+    position.setXYZ(offset+i,point.x,point.y,point.z);
+    point.lerpVectors(side.normal,to,weight).normalize();
+    normal.setXYZ(offset+i,point.x,point.y,point.z);
+   }
+  }
+  if(moving)position.needsUpdate=normal.needsUpdate=true;
+ };
+ update(0);
+ return update;
+}
 function handPoint(s,y,x,h,z){
  const r=(.18+x)*radial-h*up,t=(.18+x)*up+h*radial;
  return [.43+s*r,y+t*cos-z*sin,.483+t*sin+z*cos];
@@ -103,12 +161,7 @@ function steeringHand(grid,s,y,detailed){
  const position=(x,h,z)=>handPoint(s,y,x,h,z);
  // Separate the wrist from the grip. The metacarpals run forward and up
  // from the wrist joint, with a flatter palm on the rubber contact side.
- grid(steps(detailed?20:12),[
-  [-.087,.031,-.049,0,0],[-.081,.032,-.042,.019,.021],[-.072,.032,-.036,.026,.029],
-  [-.063,.031,-.030,.025,.033],[-.056,.030,-.025,.024,.037],[-.043,.027,-.020,.024,.042],
-  [-.026,.027,-.009,.022,.047],[-.012,.031,.000,.020,.048],[.004,.033,.010,.018,.045],
-  [.013,.032,.016,.016,.041],[.021,.029,.019,.011,.033],[.025,.029,.020,0,0]
- ],(t,[z,x,h,w,d])=>{
+ grid(steps(wristSides(detailed)),palmShape,(t,[z,x,h,w,d])=>{
    const a=t*2*Math.PI,k=d*Math.sin(a),depth=z-.38*k;
    const radius=Math.sqrt(Math.max(0,.018**2-depth**2));
    return position(Math.max(radius,x+w*Math.cos(a)),h+.925*k,depth);
@@ -279,12 +332,13 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
   pad(shoulder[0]+s*.072,shoulder[1],shoulder[2],.007,.049,.039,0xc1a04e,.74);
   pad(shoulder[0]+s*.077,shoulder[1],shoulder[2],.006,.04,.031,0x203962,.79);
   b.route(lower);
-  pad(...elbow,.052,.052,.052,skin,.95);
-  armProfile(grid,elbow,hand,[[-.02,.050],[.13,.053],[.25,.050],[.45,.043],[.66,.036],[.79,.032],[.90,.029],[.96,.028],[1,.027],[1.04,.023],[1.07,.014],[1.08,0]],skin);
+  const foreStart=(lower??b).count;
+  armProfile(grid,elbow,hand,forearmShape,skin,s,wristSides(!!batch));
   b.route(wheel);
-  const start=wheel?.count;
+  const start=(wheel??b).count;
   steeringHand(grid,s,hubY,!!batch);
-  if(batch)limbs.push({s,upper,lower,shoulder,elbow,hand,start,end:wheel.count});
+  const palm=new T.Vector3(...handPoint(s,hubY,.033,.010,.004)).sub(new T.Vector3(...hand));
+  limbs.push({s,upper,lower,shoulder,elbow,hand,palm,foreStart,start,end:(wheel??b).count});
  }
  b.route(driver);
  // Route the flat seat belt over the new shoulder and chest contours.
@@ -294,7 +348,17 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
  const shell=new T.Mesh(b.finish(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.65}));
  shell.name='Patrol cabin • driver, seating, dashboard and console';
  const screens=patrolDisplays(screenBatch,suv,base,ev);
- if(!batch)return {shell,...screens};
+ if(!batch){
+  // Traffic uses one static cabin mesh. Bake the same continuous wrist
+  // into its local coordinates once, with no extra draws or frame work.
+  const ix=shell.geometry.index;
+  for(const {foreStart,start,elbow,hand,palm} of limbs){
+   const origin=new T.Vector3(...elbow),grip=new T.Vector3(...hand);
+   const axis=grip.clone().sub(origin).normalize();
+   joinWrist(shell,shell,ix.getX(start),grip,axis,palm,new T.Vector3(),ix.getX(foreStart),origin);
+  }
+  return {shell,...screens};
+ }
  const part=(source,name,origin=new T.Vector3())=>{
   const g=source.finish().translate(-origin.x,-origin.y,-origin.z);
   const piece=new T.Mesh(g,shell.material);piece.position.copy(origin);piece.name=name;
@@ -308,7 +372,7 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
  // in opposite directions, while both sets of fingers stay on the rim.
  const {index,attributes:{position}}=rim.geometry;
  const roll=new T.BufferAttribute(new Float32Array(position.count*3),3);
- const arms=limbs.map(({s,upper,lower,shoulder,elbow,hand,start,end})=>{
+ const arms=limbs.map(({s,upper,lower,shoulder,elbow,hand,palm,start,end})=>{
   const a=new T.Vector3(...shoulder),b=new T.Vector3(...elbow),c=new T.Vector3(...hand);
   const top=part(upper,'Sleeve '+s,a),bottom=part(lower,'Forearm '+s,b);
   const u=b.clone().sub(a).normalize(),v=c.clone().sub(b).normalize();
@@ -318,17 +382,22 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
   for(let i=start;i<end;i++){
    const k=index.getX(i);
    const depth=sin*position.getY(k)-cos*position.getZ(k);
-   const weight=T.MathUtils.smoothstep(depth,.022,.061);
+   const weight=T.MathUtils.clamp((depth-.020)/.040,0,1);
    roll.setXYZ(k,delta.x*weight,delta.y*weight,delta.z*weight);
   }
   const grip=c.sub(hub);
+  const updateSkin=joinWrist(bottom,rim,index.getX(start),grip,v,palm,delta);
   const wrist=new T.Vector3(),along=new T.Vector3(),pole=new T.Vector3(),dir=new T.Vector3();
+  let previous=0;
   return (steer,flex)=>{
+   if(steer===previous)return;
+   previous=steer;
    // Solve the elbow against the rotating wrist joint, behind the grip.
    wrist.copy(grip).addScaledVector(delta,flex).applyQuaternion(rim.quaternion).add(hub);
    placeElbow(bottom.position,a,wrist,s,steer,along,pole);
    top.quaternion.setFromUnitVectors(u,dir.subVectors(bottom.position,a).normalize());
    bottom.quaternion.setFromUnitVectors(v,dir.subVectors(wrist,bottom.position).normalize());
+   updateSkin(flex);
   };
  });
  rim.geometry.morphTargetsRelative=true;

@@ -1,3 +1,4 @@
+import {prepareActorBounds} from './actorBounds.ts';
 import {prepareCoveredLaunchPrograms,takeCoveredLaunch} from './softwareLaunchPrograms.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
@@ -82,6 +83,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  if(!light&&!launchView)return;
  const receipt:WarmupReceipt={x,z,view:launchView?.position.toArray()??null,fullLaunchDraw,forceAuthoredRoot,depthWallMs:0,screenWallMs:0,programWallMs:0,programs:newWarmProgramDiagnostics(),programsBefore:renderer.info?.programs?.length??0,programsAfter:0,fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0,passCount:0,passes:[],status:'preparing'};
  try{
+ // Slice the posed actor before changing visibility, lights or render hooks.
+ // The full depth and screen passes still run with their original budgets.
+ if(launchView&&rider.isObject3D){
+  await prepareActorBounds(rider,yieldStartupTask,epoch);
+  assertPreparationEpoch(renderer,epoch);
+ }
  const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const queued=launchView&&prelinkViews.get(launchView);
  const prelink=queued&&new Set(queued.extra);

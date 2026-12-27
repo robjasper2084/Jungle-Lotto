@@ -157,6 +157,57 @@ test('Pinstripe glove heels stay inside both fitted cuffs as the wrists roll',as
  }finally{cabin.dispose();fresh.cabin.dispose();}
 });
 
+test('Pinstripe jacket bends with the elbow without pulling cloth into an angular flap',async()=>{
+ const mascot=await asset('exports/rigged-heroes/DS_Mascot_Suit_01.glb',path.resolve(game,'../../swoop-source/public'));
+ const {model,cabin}=fixture(mascot.scene,true,mascot.animations,true);
+ const name='DS_Mascot_Suit_01_Surface_0',source=mascot.scene.getObjectByName(name),cloth=cabin.driver.getObjectByName(name);
+ const {position}=source.geometry.attributes,{skinIndex,skinWeight,normal}=cloth.geometry.attributes;
+ const wheel=model.getObjectByName('SteeringWheel'),axis=new T.Vector3(0,.42,-.91).normalize();
+ try{
+  mascot.scene.updateMatrixWorld(true);
+  for(const side of ['Left','Right']){
+   // Identify the jacket patch from the unmodified GLB, independent of
+   // the fitted positions and weights. Exclude the armpit and chest.
+   const rest=part=>mascot.scene.getObjectByName(side+part).getWorldPosition(new T.Vector3());
+   const hinge=rest('ForeArm'),along=rest('Hand').sub(rest('Arm')).normalize();
+   const patch=new Map(),p=new T.Vector3();
+   for(let i=0;i<position.count;i++){
+    p.fromBufferAttribute(position,i).applyMatrix4(source.matrixWorld);
+    if(Math.abs(p.x)<.235)continue;
+    p.sub(hinge);
+    const d=p.dot(along);
+    if(Math.abs(d)>.05||p.addScaledVector(along,-d).length()>.085)continue;
+    patch.set(i,new T.Vector3());
+    let sum=0;
+    for(let k=0;k<4;k++){
+     const joint=cloth.skeleton.bones[skinIndex.getComponent(i,k)],w=skinWeight.getComponent(i,k);
+     if(joint.name===side+'Arm'||joint.name===side+'ForeArm')sum+=w;
+    }
+    assert(Math.abs(1-sum)<1e-5,'hips or leg pulling on jacket elbow');
+    assert(Math.abs(p.fromBufferAttribute(normal,i).length()-1)<.001,'invalid sleeve normal');
+   }
+   assert(patch.size>70,'both sides of the elbow captured');
+   const edges=[],indices=source.geometry.index;
+   for(let i=0;i<indices.count;i+=3)for(let j=0;j<3;j++){
+    const a=indices.getX(i+j),b=indices.getX(i+(j+1)%3);
+    if(a>=b||!patch.has(a)||!patch.has(b))continue;
+    const length=p.fromBufferAttribute(position,a).distanceTo(new T.Vector3().fromBufferAttribute(position,b));
+    if(length>.015)edges.push([patch.get(a),patch.get(b),length]);
+   }
+   assert(edges.length>50,'full-length sleeve edges sampled');
+   for(let step=-40;step<=40;step++){
+    const steer=step/40;
+    wheel.quaternion.setFromAxisAngle(axis,steer*5.5);cabin.update(1/60,steer);model.updateMatrixWorld(true);
+    for(const [i,point] of patch)cloth.getVertexPosition(i,point).applyMatrix4(cloth.matrixWorld);
+    for(const [a,b,length] of edges){
+     const ratio=a.distanceTo(b)/length;
+     assert(ratio>.28&&ratio<1.4,side+' pinstripe folding or stretching at '+steer);
+    }
+   }
+  }
+ }finally{cabin.dispose();}
+});
+
 test('cabin uses the actual long-haired suited hero and dog, with independent mutable skeletons',()=>{
  const source=clone(hero.scene);source.position.set(3,.2,-4);source.rotation.set(.2,.8,-.4);source.scale.setScalar(1.2);
  source.getObjectByName('Hips').position.y+=.3;source.getObjectByName('LeftArm').rotation.z+=1.1;
@@ -492,4 +543,45 @@ test('seated arms stay low while breathing, banking, and steering to either lock
    }
   }finally{cabin.dispose();}
  }
+});
+
+const actorFile=path.join(game,'.test/cadillac-actor-bounds.mjs');
+await build({absWorkingDir:game,entryPoints:['src/belle/actorBounds.ts'],outfile:actorFile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
+const {prepareActorBounds}=await import(pathToFileURL(actorFile).href);
+
+test('sliced first draw preserves exact Three bounds on all three cold poses',async()=>{
+ const {model,cabin}=fixture(hero.scene,true);
+ const sedan=new T.Group(),wheelRim=new T.Group();
+ wheelRim.name='WheelRim';wheelRim.position.set(.39,.924,.344);wheelRim.rotation.x=.23;sedan.add(wheelRim);
+ const driver=chryslerDriver(sedan,hero.scene,hero.animations);
+ cabin.update(.016,.38,false);driver.update(.016,-.32,false);
+ model.updateMatrixWorld(true);sedan.updateMatrixWorld(true);
+ for(const root of [cabin.driver,driver.driver,clone(armored.scene)]){
+  const records=[];
+  root.traverseVisible(mesh=>{if(mesh.isSkinnedMesh){mesh.boundingSphere=null;records.push([mesh,mesh.frustumCulled]);}});
+  root.visible=false;
+  let yields=0;
+  const measured=await prepareActorBounds(root,async()=>{yields++;assert.equal(root.visible,false);});
+  assert.ok(measured>30000&&yields>=Math.floor(measured/4096));
+  for(const [mesh,culling] of records){
+   const result=mesh.boundingSphere;
+   assert.ok(result);mesh.boundingSphere=null;mesh.computeBoundingSphere();
+   assert.ok(result.equals(mesh.boundingSphere),mesh.name);
+   assert.equal(mesh.frustumCulled,culling);
+  }
+  assert.equal(await prepareActorBounds(root,async()=>assert.fail('duplicate cold work')),0);
+ }
+});
+
+test('interrupted or changed first poses never publish partial bounds',async()=>{
+ const {cabin}=fixture(),root=cabin.driver,mesh=root.getObjectByName('DS_Man_01_Dressed_Surface');
+ const controller=new AbortController();
+ mesh.boundingSphere=null;
+ await assert.rejects(prepareActorBounds(root,async()=>{controller.abort(Error('lost context'));},controller.signal),/lost context/);
+ assert.equal(mesh.boundingSphere,null);
+ await prepareActorBounds(root,async()=>{mesh.skeleton.bones[0].matrixWorld.elements[12]+=.01;});
+ assert.equal(mesh.boundingSphere,null);
+ mesh.visible=false;
+ await prepareActorBounds(root,async()=>{});
+ assert.equal(mesh.boundingSphere,null);
 });

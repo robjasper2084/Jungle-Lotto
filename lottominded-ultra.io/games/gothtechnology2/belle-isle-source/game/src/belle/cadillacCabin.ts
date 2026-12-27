@@ -243,13 +243,56 @@ function fitPinstripeSleeves(driver:T.Object3D){
   const point=vector();
   for(const side of sides){
    const arm=bones.findIndex(b=>b.name===side+'ForeArm'),hand=bones.findIndex(b=>b.name===side+'Hand');
-   if(arm<0||hand<0)continue;
+   const upper=bones.findIndex(b=>b.name===side+'Arm');
+   if(arm<0||hand<0||upper<0)continue;
    const palm=frame(hand),wrist=vector().setFromMatrixPosition(palm);
-   const axis=wrist.clone().sub(vector().setFromMatrixPosition(frame(arm))).normalize();
+   const elbow=vector().setFromMatrixPosition(frame(arm));
+   const axis=wrist.clone().sub(elbow).normalize();
+   const bend=elbow.clone().sub(vector().setFromMatrixPosition(frame(upper))).normalize().add(axis).normalize();
+   const radial=vector(),normal=vector(),smooth=T.MathUtils.smoothstep;
    const along=vector().set(0,1,0).transformDirection(palm);
    const adjust=quaternion().setFromUnitVectors(along,axis);
    for(let i=0;i<position.count;i++){
     const main=skinIndex.getX(i);
+    // The loose jacket has hip and leg weights in the sleeve. Follow the
+    // bisector of the two bind bones across the elbow, fading out before
+    // the torso, shoulder seam and cuff. Retain the cloth's local relief.
+    if(mesh===body&&(main===upper||main===arm)){
+     point.fromBufferAttribute(position,i);
+     radial.subVectors(point,elbow);
+     const d=radial.dot(bend),r=radial.addScaledVector(bend,-d).length();
+     const strength=smooth(d,-.125,-.059)*(1-smooth(d,.055,.100))*
+      smooth(Math.abs(point.x),.184,.231)*(1-smooth(r,.087,.111));
+     if(strength&&r>1e-6){
+      const radius=.042+.017*(1-smooth(d,-.060,.072))+.20*(r-.061);
+      radial.divideScalar(r);
+      point.addScaledVector(radial,strength*(radius-r));
+      position.setXYZ(i,point.x,point.y,point.z);
+      normal.fromBufferAttribute(geometry.attributes.normal,i);
+      if(normal.dot(radial)>0){
+       normal.lerp(radial,.68*strength).normalize();
+       geometry.attributes.normal.setXYZ(i,normal.x,normal.y,normal.z);
+      }
+      // Keep the four skin weights normalized as the two segments blend.
+      const other=main===arm?upper:arm;
+      const fore=smooth(d,-.129,.121);
+      let slot=-1;
+      for(let k=1;k<4;k++)if(skinIndex.getComponent(i,k)===other)slot=k;
+      const target=main===arm?1-fore:fore;
+      // If the other segment has no slot, fold the weakest influence
+      // into the main bone before introducing the new one.
+      if(slot<0){
+       slot=3;
+       skinWeight.setX(i,skinWeight.getX(i)+skinWeight.getW(i));
+       skinWeight.setW(i,0);
+      }
+      for(let k=0;k<4;k++){
+       const w=k===0?1-target:k===slot?target:0;
+       skinWeight.setComponent(i,k,T.MathUtils.lerp(skinWeight.getComponent(i,k),w,strength));
+      }
+      skinIndex.setComponent(i,slot,other);
+     }
+    }
     if(main!==arm&&main!==hand)continue;
     point.fromBufferAttribute(position,i).sub(wrist);
     if(mesh===body){

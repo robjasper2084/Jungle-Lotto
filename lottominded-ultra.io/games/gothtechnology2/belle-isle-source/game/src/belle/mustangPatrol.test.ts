@@ -120,17 +120,21 @@ test('Mach-E driver hands and elbows keep constant link lengths and meet behind 
  const rim=get('Patrol steering wheel and hands') as T.Mesh,grip=new T.Vector3();
  try{
   const X=new T.Vector3(1,0,0),Z=new T.Vector3(0,0,1),tilt=Math.atan2(.055,.18);
+  const geometry=rim.geometry,positions=geometry.getAttribute('position'),colors=geometry.getAttribute('color');
+  const seamSize=25,edgeA=new T.Vector3(),edgeB=new T.Vector3();
   const links=[-1,1].map(s=>{
-   const arm=get('Forearm '+s);
+   const arm=get('Forearm '+s) as T.Mesh;
+   let first=0;
+   while(first<positions.count&&(positions.getX(first)*s<=0||colors.getX(first)<=colors.getZ(first)))first++;
+   assert(first+seamSize<=positions.count,'missing palm edge');
    const wrist=new T.Vector3(s*.212,-.036,-.072).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
    const roll=new T.Vector3(s*.012,.013,-.008).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
    const knuckle=new T.Vector3(s*.213,.01,.004).applyAxisAngle(Z,s*.37).applyAxisAngle(X,tilt);
    const rest=wrist.clone().add(rim.position).sub(arm.position);
-   return {s,arm,wrist,rest,roll,knuckle,previous:arm.quaternion.clone()};
+   return {s,arm,wrist,rest,roll,knuckle,first,previous:arm.quaternion.clone()};
   });
   // Inspect the actual skin in wheel-local coordinates. The hand needs
   // material on both sides of the rim even if the IK anchors are correct.
-  const geometry=rim.geometry,positions=geometry.getAttribute('position'),colors=geometry.getAttribute('color');
   const points:T.Vector3[]=[];
   for(let i=0;i<positions.count;i++){
    if(colors.getX(i)>colors.getZ(i))points.push(new T.Vector3().fromBufferAttribute(positions,i).applyAxisAngle(new T.Vector3(1,0,0),-Math.atan2(.055,.18)));
@@ -153,9 +157,21 @@ test('Mach-E driver hands and elbows keep constant link lengths and meet behind 
   for(let i=0;i<=120;i++){
    ride.sim.pose.steering=-.43+.86*i/120;
    ride.present(1/60,.1,false);
-   for(const {s,arm,wrist,rest,roll,knuckle,previous} of links){
+   for(const {s,arm,wrist,rest,roll,knuckle,first,previous} of links){
     const upper=get('Sleeve '+s);
     const flex=s*ride.sim.pose.steering/.43;
+    // Compare both surfaces after the steering rotation and wrist morph.
+    // Coincident edges alone still leave a shading seam if normals differ.
+    const fore=arm.geometry.attributes;
+    for(let k=0;k<seamSize;k++){
+     const a=fore.position.count-seamSize+k,b=first+k;
+     arm.getVertexPosition(a,edgeA).applyQuaternion(arm.quaternion).add(arm.position);
+     rim.getVertexPosition(b,edgeB).applyQuaternion(rim.quaternion).add(rim.position);
+     assert(edgeA.distanceTo(edgeB)<1e-6,'open wrist edge');
+     edgeA.fromBufferAttribute(fore.normal,a).applyQuaternion(arm.quaternion);
+     edgeB.fromBufferAttribute(geometry.attributes.normal,b).applyQuaternion(rim.quaternion);
+     assert(edgeA.distanceTo(edgeB)<1e-5,'wrist shading seam');
+    }
     if(i===0||i===120){
      // Inspect both extreme skin poses, not just the analytic targets.
      const source=new T.Vector3(),actual=new T.Vector3(),local=new T.Vector3();
