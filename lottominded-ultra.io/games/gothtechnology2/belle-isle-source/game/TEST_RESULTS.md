@@ -1,5 +1,17 @@
 # Belle Isle test evidence
 
+## Tunnel name through the walking exit | 2026-12-27
+
+GPT-6 Codex checked the pinned Silver Cadillac at 62a9e406 in High and Ultra. The rider stayed on the correct floor but the district label described Jefferson above. A regression that executes the actual HUD assignment reproduced the wrong name on the parent. The same check now covers the transition from driver to pedestrian, the street overhead, GPS following, the mount threshold, the two ramps and bridge priority. All 112 tests across 13 focused files and strict TypeScript passed.
+
+Extended the keyboard checks below with a walk out toward the island. Both used the same game entry as the initial local fix. High covered 390.681 m on the through drive, then 32.488 m on foot after returning to the curb. Ultra covered 390.679 m and 32.415 m respectively. Belle Isle Tunnel remained visible on foot inside both times. The street label returned beyond the 23.5 m portal. The walks had no browser or request errors. Keep the hosted and physical checks open.
+
+## Jefferson tunnel on foot | 2026-12-26
+
+GPT-6 Codex reproduced a HUD mismatch on staged 62a9e406 in High. The Silver Cadillac reached MacArthur Bridge and the rider exited onto the lower road. At −3.65 m the place label then changed to “Jefferson Avenue · Bridge approach”. The walking check now gives the tunnel priority only at its actual height, within its portals and pavement bounds, with location following off. The driver’s route and collision queries are unchanged.
+
+Strict TypeScript, the nine-flag game build and 111 focused tests passed. Chrome 159.0.8154.113 on the RTX 3080 used a 1440 × 900 viewport, reduced motion and the built-in short loading sequence. Playwright supplied exact local asset bytes offline. The Guide opened East Grand Boulevard, followed by Belle Isle Tunnel, MacArthur Bridge approach and MacArthur Bridge. With the same patched entry, High drove 390.0745 m and Ultra 390.0783 m. After a second Guide visit and a keyboard curbside stop, the rider stood at −3.65 m and walked 0.7755 m in High and 0.9044 m in Ultra. The HUD retained Belle Isle Tunnel. Both passed with zero request or browser errors. Ultra reported concrete, limestone and brick resident at 1800 × 1125. The browser did not exercise external delivery, the default opening, original timing acceptance, image equivalence or physical M1.
+
 ## Jefferson tunnel curb clearance | 2026-12-26
 
 GPT-6 Codex tested the staged road-height fix 0790496c on c5cf4885. At a valid stop 3.80 m left of the centreline, the first exit fell 5.60 m left of centre, inside the lower curb. The rider stayed at −3.65 m but failed to stand. The obstruction query lacked the car's elevation and checked the upper deck. The extended Silver Cadillac test failed at the 0.50 m clearance assertion before the fix. The controller now uses the vehicle footprint query at the parked height, with the original fallback for terrain without that query. The existing door order, speed guard, height limits and bridge restrictions remain in effect.

@@ -1,4 +1,136 @@
 {
+  "tunnelPortalWalk20261227": {
+    "date": "2026-12-27",
+    "model": "GPT-6 Codex",
+    "parent": "62a9e406d84d3bba68d0fc92faf6a42b4c759937",
+    "scope": "Offline functional checks on Windows, Chrome 159.0.8154.113, RTX 3080, reduced motion and short loading. No hosted or physical-device clearance.",
+    "testFiles": 13,
+    "passed": 112,
+    "strictTypes": true,
+    "controls": [
+      {
+        "quality": "high",
+        "canvas": [
+          1440,
+          900
+        ],
+        "bridgeMetres": 390.679,
+        "entrySHA256": "e8e1d50bc6ddb0bc83d0dfc0acd223fa714962dcbc32216902311438be36825f",
+        "curbOffset": -3.905,
+        "exitY": -3.65,
+        "exitLabel": "Belle Isle Tunnel",
+        "finalLabel": "Jefferson Avenue · Bridge approach",
+        "errors": 0
+      },
+      {
+        "quality": "ultra",
+        "canvas": [
+          1800,
+          1125
+        ],
+        "bridgeMetres": 390.074,
+        "entrySHA256": "e8e1d50bc6ddb0bc83d0dfc0acd223fa714962dcbc32216902311438be36825f",
+        "curbOffset": -3.89,
+        "exitY": -3.65,
+        "exitLabel": "Jefferson Avenue · Bridge approach",
+        "finalLabel": "Jefferson Avenue · Bridge approach",
+        "errors": 0
+      }
+    ],
+    "walkThroughPortal": [
+      {
+        "quality": "high",
+        "canvas": [
+          1440,
+          900
+        ],
+        "bridgeMetres": 390.681,
+        "entrySHA256": "b22abf9809c38f95ea0da55dd91d446a06176de2b7ada414554732e398a7d12f",
+        "curbOffset": -3.899,
+        "exitY": -3.65,
+        "exitLabel": "Belle Isle Tunnel",
+        "finalLabel": "Jefferson Avenue · Bridge approach",
+        "errors": 0,
+        "insideSamples": 152,
+        "portalStationMetres": 23.5,
+        "firstObservedStreetStation": 23.64,
+        "walkMetres": 32.488,
+        "lastY": -3.594
+      },
+      {
+        "quality": "ultra",
+        "canvas": [
+          1800,
+          1125
+        ],
+        "bridgeMetres": 390.679,
+        "entrySHA256": "b22abf9809c38f95ea0da55dd91d446a06176de2b7ada414554732e398a7d12f",
+        "curbOffset": -3.879,
+        "exitY": -3.65,
+        "exitLabel": "Belle Isle Tunnel",
+        "finalLabel": "Jefferson Avenue · Bridge approach",
+        "errors": 0,
+        "insideSamples": 160,
+        "portalStationMetres": 23.5,
+        "firstObservedStreetStation": 23.774,
+        "walkMetres": 32.415,
+        "lastY": -3.595
+      }
+    ]
+  },
+  "tunnelWalkingLabel20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "base": "62a9e406d84d3bba68d0fc92faf6a42b4c759937",
+    "scope": "Local offline functional keyboard and HUD evidence. No timing, public playback or physical device certification.",
+    "entrySHA256": "b22abf9809c38f95ea0da55dd91d446a06176de2b7ada414554732e398a7d12f",
+    "chrome": "159.0.8154.113",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "viewport": [
+      1440,
+      900
+    ],
+    "reducedMotion": true,
+    "testsPassed": 111,
+    "originalOnFootLabels": [
+      "Belle Isle Tunnel",
+      "Jefferson Avenue · Bridge approach"
+    ],
+    "verified": [
+      {
+        "quality": "high",
+        "throughMetres": 390.0745,
+        "parkedLateralMetres": -3.8923,
+        "exitYMetres": -3.65,
+        "walkedMetres": 0.7755,
+        "placesOnFoot": [
+          "Belle Isle Tunnel"
+        ],
+        "canvas": [
+          1440,
+          900
+        ]
+      },
+      {
+        "quality": "ultra",
+        "throughMetres": 390.0783,
+        "parkedLateralMetres": -3.8468,
+        "exitYMetres": -3.65,
+        "walkedMetres": 0.9044,
+        "placesOnFoot": [
+          "Belle Isle Tunnel"
+        ],
+        "canvas": [
+          1800,
+          1125
+        ]
+      }
+    ],
+    "verifiedMedia": {
+      "cadillac": "a43f27c55c91c0960dc9281ea25f1c52012c73176a89903358c9367f02b796f1",
+      "underpass": "8fad12682a7b793bd84d0213d0b37705afb28fdc8c743849b1f1559e0c3cc6f3"
+    }
+  },
   "jeffersonCadillacCurbClearance20261226": {
     "date": "2026-12-26",
     "model": "GPT-6 Codex",

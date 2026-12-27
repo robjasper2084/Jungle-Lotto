@@ -30,3 +30,10 @@ export function tunnelPlace(x:number,y:number,z:number){
  return p.s<0?'East Grand Boulevard':'MacArthur Bridge approach';
 }
 
+/** Keep the lower road name after dismount without changing surface or GPS labels. */
+export function walkingTunnelPlace(pose:{x:number;y:number;z:number;footBlend:number},locationFollowing:boolean){
+ if(locationFollowing||pose.footBlend<=.5)return;
+ const place=tunnelPlace(pose.x,pose.y,pose.z);
+ return place==='Belle Isle Tunnel'?place:undefined;
+}
+

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import * as T from 'three';
 import {addStreetLighting} from './streetLighting.ts';
 import {planStreetLights} from './streetLightPlan.ts';
@@ -9,7 +10,7 @@ import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {districts} from './detroitGround.ts';
 import {CarController} from './carController.ts';
 import {clearTunnelStreetDetails} from './tunnelCut.ts';
-import {TUNNEL_HEADING,tunnelGroundY,tunnelLocal,tunnelPlace,tunnelSurfaceY,tunnelWorld} from './jeffersonTunnel.ts';
+import {TUNNEL_HEADING,tunnelGroundY,tunnelLocal,tunnelPlace,tunnelSurfaceY,tunnelWorld,walkingTunnelPlace} from './jeffersonTunnel.ts';
 
 const read=(name:string)=>readFileSync(new URL('../../public/belle/'+name,import.meta.url));
 const map=JSON.parse(read('map.json').toString()) as ParkMap;
@@ -92,4 +93,59 @@ test('stored medians and curb runs leave both Grand and the MacArthur merge clea
   }
  }
  assert(north>0&&south>0);
+});
+
+test('walking below Jefferson keeps the tunnel label without changing surface or GPS labels',()=>{
+ for(const s of [-23,-3,0,23]){
+  for(const side of [-3.8,-2,2,3.8]){
+   const [x,z]=tunnelWorld(s,side);
+   const pose={x,z,y:tunnelGroundY(s,side),footBlend:1};
+   assert.equal(walkingTunnelPlace(pose,false),'Belle Isle Tunnel');
+   assert.equal(walkingTunnelPlace({...pose,y:tunnelSurfaceY(s,side)},false),undefined);
+   assert.equal(walkingTunnelPlace({...pose,footBlend:0},false),undefined);
+   assert.equal(walkingTunnelPlace(pose,true),undefined);
+  }
+ }
+ for(const [s,side] of [[-134,2],[-24,2],[24,-2],[180,-2],[0,6]]){
+  const [x,z]=tunnelWorld(s,side);
+  assert.equal(walkingTunnelPlace({x,z,y:tunnelGroundY(s,side),footBlend:1},false),undefined);
+ }
+});
+
+test('the place HUD keeps the lower road through a Cadillac exit and releases it above Jefferson',()=>{
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const update=main.match(/const drivePlace=[\s\S]*?el\('place'\)\.textContent=[^;]+;/)?.[0];
+ assert(update,'missing place HUD update');
+ const [x,z]=tunnelWorld(-3,-2);
+ const lower={x,z,y:tunnelGroundY(-3,-2),footBlend:1};
+ const place={textContent:''};
+ const car={riding:true};
+ const hud={cadillac:car,pose:{...lower},locationFollowing:false,tunnelPlace,walkingTunnelPlace,
+  terrain:{bridge:()=>({active:false})},el:(id:string)=>{assert.equal(id,'place');return place;},
+  yachtRoom:()=>undefined,data:{}};
+ const expect=(name:string)=>{
+  place.textContent='';
+  runInNewContext(update,{...hud});
+  assert.equal(place.textContent,name);
+ };
+ const street='Jefferson Avenue · Bridge approach';
+ expect('Belle Isle Tunnel');
+ car.riding=false;
+ expect('Belle Isle Tunnel');
+ hud.pose.y=tunnelSurfaceY(-3,-2);
+ expect(street);
+ hud.pose={...lower};
+ hud.locationFollowing=true;
+ expect(street);
+ hud.locationFollowing=false;
+ hud.pose.footBlend=.5;
+ expect(street);
+ for(const s of [-24,24]){
+  const [x,z]=tunnelWorld(s,2);
+  hud.pose={x,z,y:tunnelGroundY(s,2),footBlend:1};
+  expect(street);
+ }
+ car.riding=true;
+ hud.terrain.bridge=()=>({active:true});
+ expect('MacArthur Bridge');
 });
