@@ -1,4 +1,5 @@
 import {addSurveyVegetation,keepOriginalTree} from './surveyVegetation.ts';
+import {moveTunnelPlant} from './tunnelPlanting.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
@@ -72,7 +73,17 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   }
  }
  const boundsCounts=new URLSearchParams(location.search).has('profile')?{requests:0,transforms:0}:undefined;
- const replacedInPreview=(p:Plant)=>previewReplacementSites?.has(p.x.toFixed(3)+','+p.z.toFixed(3))===true;
+ // Match the authored source before relocation. The same moved tree is used
+ // by the near/far renderers, encounter index and flight collision.
+ const replacements=new Set<Plant>();
+ for(let i=0;i<plan.trees.length;i++){
+  const source=plan.trees[i];
+  const tree=terrain?moveTunnelPlant(source,terrain):source;
+  if(previewReplacementSites?.has(source.x.toFixed(3)+','+source.z.toFixed(3)))replacements.add(tree);
+  plan.trees[i]=tree;
+ }
+ if(terrain)for(let i=0;i<plan.ground.length;i++)plan.ground[i]=moveTunnelPlant(plan.ground[i],terrain);
+ const replacedInPreview=(p:Plant)=>replacements.has(p);
  const treeIndex=new NatureSpatialIndex(plan.trees.filter(p=>!replacedByCherry(p)&&!replacedInPreview(p)));
  const groundIndex=new NatureSpatialIndex(plan.ground);
  status('Loading varied trees');

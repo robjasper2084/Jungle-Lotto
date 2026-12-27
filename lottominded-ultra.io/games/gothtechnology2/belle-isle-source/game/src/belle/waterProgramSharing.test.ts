@@ -47,12 +47,21 @@ test('actual connected river materials share the byte-identical gust-driven near
  const near=f.compile(f.near),far=f.compile(f.far),lagoon=f.compile(f.lagoon);
  assert.equal(near.vertexShader,far.vertexShader);assert.equal(near.fragmentShader,far.fragmentShader);
  assert.equal(f.near.material.customProgramCacheKey(),f.far.material.customProgramCacheKey());
- // SHA-256 of the gust-driven fallback (no island optics)
- // createWater near hook applied to the pinned r185 physical ShaderLib,
- // including the unchanged district-mask wrapper. This pins every source byte.
+ // Pin both complete r185 fallbacks before and after the two tunnel-mask
+ // insertions. The only permitted historical changes are exact literal spans.
  assert.equal(T.REVISION,'185');
  assert.equal(createHash('sha256').update(near.vertexShader).digest('hex'),'4b3e47cfe77799cf55f4e9bca7fa53743d3c5268158d0194187cf630446022ff');
- assert.equal(createHash('sha256').update(near.fragmentShader).digest('hex'),'a860dec59679a31db981d98f78832743266c9753980e15b3c0d5b0135998d213');
+ assert.equal(createHash('sha256').update(near.fragmentShader).digest('hex'),'7413407723dc7e724d7a4d0b43ed1f259ec529fae47c100e9ce8b0b9adb972b2');
+ let original=near.fragmentShader;
+ for(const insertion of ['uniform vec4 jeffersonAxis;',`    vec2 deltaJefferson=detroitXZ-jeffersonAxis.xy;
+    if(abs(dot(deltaJefferson,jeffersonAxis.zw))<123.00&&
+       abs(dot(deltaJefferson,vec2(-jeffersonAxis.w,jeffersonAxis.z)))<6.36)discard;
+`]){
+  assert.equal(original.split(insertion).length,2);
+  original=original.replace(insertion,'');
+ }
+ assert.equal(createHash('sha256').update(original).digest('hex'),'a860dec59679a31db981d98f78832743266c9753980e15b3c0d5b0135998d213');
+ assert.equal(near.uniforms.jeffersonAxis.value,far.uniforms.jeffersonAxis.value);
  assert(near.vertexShader.includes('transformed.y+=('+riverWaveGLSL+')*edge;'),'Original near-wave calculation is retained');
  assert.equal(near.uniforms.riverDisplacement,undefined);assert.equal(far.uniforms.riverDisplacement,undefined);
  assert.doesNotMatch(near.vertexShader,/riverDisplacement/);

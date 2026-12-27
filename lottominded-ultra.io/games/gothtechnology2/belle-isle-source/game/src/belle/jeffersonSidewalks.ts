@@ -1,5 +1,6 @@
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {districtTileDraw} from './districtTileDraw.ts';
+import {clipTunnelTriangle} from './tunnelCut.ts';
 import * as T from 'three';
 
 type Point=readonly [number,number];
@@ -26,6 +27,7 @@ export type JeffersonSidewalkStats={
  heightSamples:number;maxTerrainFitErrorM:number;
 };
 type Vertex={x:number;y:number;z:number};
+const blendSidewalk=(a:Vertex,b:Vertex,t:number):Vertex=>({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),z:a.z+t*(b.z-a.z)});
 type Triangle={
  ax:number;az:number;bx:number;bz:number;cx:number;cz:number;inverseArea:number;
  ay:number;by:number;cy:number;nx:number;ny:number;nz:number;
@@ -45,7 +47,7 @@ function sidewalkGeometry(batch:Batch){
  * Input polygons already exclude vehicle centerline guards, buildings, water
  * and source-qualified crossing/driveway gaps. Sourced sidewalks may replace
  * overly broad authored asphalt shoulders; this layer invents no connections. */
-export function createJeffersonSidewalkSurface(data:JeffersonSidewalkData,baseHeight:(x:number,z:number)=>number){
+export function createJeffersonSidewalkSurface(data:JeffersonSidewalkData,baseHeight:(x:number,z:number)=>number,excavateJefferson=false){
  if(data.schema!==1||![data.topOffsetM,data.roadOffsetM,data.tileSizeM].every(Number.isFinite)||data.tileSizeM<=0||data.roadOffsetM<0||data.topOffsetM<data.roadOffsetM||data.topOffsetM>.3)throw new Error('Invalid Jefferson sidewalk surface schema');
  const stats:JeffersonSidewalkStats={surfaces:data.surfaces.length,ramps:data.surfaces.filter(s=>s.kind==='ramp').length,tactileSurfaces:data.surfaces.filter(s=>s.kind==='tactile').length,curbRuns:data.curbs?.length??0,topTriangles:0,curbTriangles:0,supportTriangles:0,batches:0,tiles:0,refinedTriangles:0,rejectedTriangles:0,rejectedDepthTriangles:0,rejectedDegenerateTriangles:0,rejectedNonFiniteTriangles:0,rejectedOrientationTriangles:0,collinearVerticesRemoved:0,maxPlanarQuantizationM:0,heightSamples:0,maxTerrainFitErrorM:0};
  const batches=new Map<string,Batch>(),triangles:Triangle[]=[];
@@ -94,6 +96,11 @@ export function createJeffersonSidewalkSurface(data:JeffersonSidewalkData,baseHe
   return result;
  }
  function append(a:Vertex,b:Vertex,c:Vertex,kind:MaterialKind,support:boolean){
+  const pieces=excavateJefferson&&clipTunnelTriangle(a,b,c,blendSidewalk);
+  if(!pieces){writeTriangle(a,b,c,kind,support);return;}
+  for(const ring of pieces)for(let i=2;i<ring.length;i++)writeTriangle(ring[0],ring[i-1],ring[i],kind,support);
+ }
+ function writeTriangle(a:Vertex,b:Vertex,c:Vertex,kind:MaterialKind,support:boolean){
   // Keep Float32 vertices local to a320m tile. Absolute downtown coordinates
   // otherwise collapse narrow valid source edges and overlap ramp partitions.
   // The floor index uses these same values translated by the fixed mesh origin.

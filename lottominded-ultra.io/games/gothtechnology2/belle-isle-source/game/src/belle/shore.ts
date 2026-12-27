@@ -1,4 +1,5 @@
 import {shorelineFooting} from './companionRocks.ts';
+import {cutTunnelGeometry} from './tunnelCut.ts';
 import * as T from 'three';
 import {placementQuery} from './placementQuery.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -164,6 +165,7 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
    }
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
+  if(!island)cutTunnelGeometry(g);
   const mesh=new T.Mesh(g,grass);mesh.name='Graded bridge approach';mesh.receiveShadow=true;scene.add(mesh);
  }
 

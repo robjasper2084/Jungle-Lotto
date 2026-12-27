@@ -230,6 +230,17 @@ test('only the declared evidence reader and verifier selection change in the act
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });
 
+test('the tunnel build and all three tests are required once for runner replay',async()=>{
+ const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
+ for(const entry of ['src/belle/tunnelPhysics.test.ts','.test/tunnelPhysics.test.mjs','src/belle/tunnelCut.test.ts','src/belle/tunnelPlanting.test.ts']){
+  const registration="'"+entry+"',";
+  assert.throws(()=>projectRecoveryRunner(runner.replace(registration,'')));
+  assert.throws(()=>projectRecoveryRunner(runner.replace(registration,"'unreviewed.test.ts',")));
+  const duplicate=runner.replace(registration,registration+registration);
+  assert.throws(()=>assert.equal(hash(projectRecoveryRunner(duplicate)),hash(projectRecoveryRunner(runner))));
+ }
+});
+
 test('Cadillac build and test registrations must each appear once in the historical runner comparison',async()=>{
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
  for(const entry of ['src/belle/hydraulicAudio.test.ts','src/belle/fleetFinish.test.ts',

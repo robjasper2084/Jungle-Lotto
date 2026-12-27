@@ -6,7 +6,7 @@ import {
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
-import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows,rideShadowWarmupReceipts} from './rideShadowWarmup.ts';
+import {primeMetalPipelines,queueLaunchPrelink,queueCoveredCrossing,warmRideShadows,rideShadowWarmupReceipts} from './rideShadowWarmup.ts';
 import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 
@@ -284,6 +284,44 @@ for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warm
   assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
   assert.deepEqual(geometry.drawRange,{start:9,count:13});
  }finally{material.dispose();geometry.dispose();}
+});
+
+test('D3D11 crossing samples only the first covered screen, keeping reflections, full views and fences',async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),mirror=new PerspectiveCamera();
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
+ const scratch=new WebGLRenderTarget(16,16),ranges:number[][]=[];
+ let target:WebGLRenderTarget|null=null,fences=0,nested=false;
+ const draw:WebGLRenderer['renderBufferDirect']=(_view,_scene,buffer,surface,object,group)=>{
+  assert.equal(surface,material);assert.equal(object,mesh);assert.equal(group,geometry.groups[3]);
+  ranges.push([buffer.drawRange.start,buffer.drawRange.count]);
+ };
+ const renderer={
+  renderBufferDirect:draw,shadowMap:{enabled:false},getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(t:WebGLRenderTarget|null){target=t;},
+  getContext:()=>({isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  render(world:Scene,camera:PerspectiveCamera){
+   const submit=(v:PerspectiveCamera)=>this.renderBufferDirect(v,world,geometry,material,mesh,geometry.groups[3]);
+   submit(camera);
+   if(nested)return;
+   submit(mirror);
+   target=scratch;submit(camera);target=null;
+   nested=true;this.render(world,camera);nested=false;
+  }
+ };
+ geometry.setDrawRange(9,13);
+ const run=(full=false)=>warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,full);
+ try{
+  queueCoveredCrossing(view);
+  await run();
+  assert.deepEqual(ranges.splice(0),[[18,3],[9,13],[9,13],[9,13]]);
+  await run();
+  queueCoveredCrossing(view);
+  await run(true);
+  await run();
+  assert.deepEqual(ranges,Array(12).fill([9,13]));
+  assert.equal(fences,4);assert.equal(renderer.renderBufferDirect,draw);
+  assert.deepEqual(geometry.drawRange,{start:9,count:13});
+ }finally{scratch.dispose();material.dispose();geometry.dispose();}
 });
 
 for(const late of [false,true])test('software depth groups retain the final complete shadow pass and deadline, late='+late,async t=>{

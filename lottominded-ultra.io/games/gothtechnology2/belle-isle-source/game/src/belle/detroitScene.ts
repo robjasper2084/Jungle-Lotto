@@ -10,6 +10,7 @@ import type {ScenePreparationQueue} from './worldPerformancePolicy.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {districts,districtHeight} from './detroitGround.ts';
 import {cutMainlandLandingFlatLand} from './mainlandLanding.ts';
+import {cutTunnelGeometry} from './tunnelCut.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
 type Polygon=(ring:Point[],y:number,holes?:Point[][])=>T.BufferGeometry;
@@ -57,7 +58,8 @@ export function districtTileBatch(scene:T.Object3D,mat:T.Material,name:string,mu
 }
 export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,poly:Polygon,road:Road,grass:T.Material,asphalt:T.Material,preparation?:ScenePreparationQueue){
   for(const [outline,...holes] of cutMainlandLandingFlatLand(terrain.map.bridge,districts.flat)){
-    const m=new T.Mesh(poly(outline,2,holes),grass);m.name='Detroit mainland';m.receiveShadow=true;scene.add(m);
+    const m=new T.Mesh(poly(outline,2,holes),grass);cutTunnelGeometry(m.geometry);
+    m.name='Detroit mainland';m.receiveShadow=true;scene.add(m);
   }
   const {grid}=districts,positions:number[]=[],uv:number[]=[],indices:number[]=[];
   for(let j=0;j<grid.nz;j++)for(let i=0;i<grid.nx;i++){
@@ -101,7 +103,8 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
     streets.add(points[0],road(points,r.width,roadHeight));
     if(r.name==='Jefferson')paint.add(points[0],road(points,.16,(x,z)=>roadHeight(x,z)+.025));
   }
-  streets.finish(g=>terrain.roadContact.add(g));paint.finish();sidewalks.finish(g=>terrain.roadContact.add(g));
+  const registerStreet=(g:T.BufferGeometry)=>{cutTunnelGeometry(g);terrain.roadContact.add(g);};
+  streets.finish(registerStreet);paint.finish(g=>cutTunnelGeometry(g));sidewalks.finish(registerStreet);
   const facade=new T.MeshStandardMaterial({color:0xb19b8a,roughness:.84});
   facade.onBeforeCompile=s=>{
     s.vertexShader='varying vec3 wallPosition;varying vec3 wallNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwallPosition=position;wallNormal=normal;');

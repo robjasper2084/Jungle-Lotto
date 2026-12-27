@@ -67,6 +67,9 @@ export function projectFewTurnTest(source){
 
 export function projectRecoveryRunner(source){
  return project(source,[
+  // Historical runner projection retains every pre-tunnel registration.
+  ["entryPoints:['src/belle/tunnelPhysics.test.ts',","entryPoints:["],
+  ["'.test/tunnelPhysics.test.mjs','src/belle/tunnelCut.test.ts','src/belle/tunnelPlanting.test.ts','src/belle/tunnelStreets.test.ts',",""],
   // The LAN-preview UUID regression adds one build entry and its compiled
   // test. Remove only these exact registrations for the historical hash;
   // every original test, deadline and collision assertion stays protected.

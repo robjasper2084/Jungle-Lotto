@@ -1,4 +1,5 @@
 import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedJeffersonTunnelSource,tunnelProjectionInputs} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -510,6 +511,36 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('Jefferson tunnel replay restores the two pinned inputs and rejects changed bytes inside or outside each edit',async()=>{
+ const parents={
+  'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
+  'src/belle/world.ts':'cfa8427fa9a12ada1c19aede4d9190fcf74aa89d',
+ };
+ assert.deepEqual(Object.keys(tunnelProjectionInputs).sort(),Object.keys(parents).sort());
+ for(const [file,parent] of Object.entries(parents)){
+  const pin=tunnelProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
+  assert.equal(pin.previousBlob,parent,file);
+  assert.notEqual(pin.integratedBlob,parent);
+  assert.ok(pin.edits.length>0);
+  const prior=reviewedJeffersonTunnelSource(file,raw);
+  assert.equal(collisionSourceBlob(prior),parent,file);
+  assert.deepEqual(reviewedJeffersonTunnelSource(file,prior),prior);
+  assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,prior));
+  assert.deepEqual(reviewedJeffersonTunnelSource('src/belle/unknown.ts',raw),raw);
+  const mutations=[Buffer.concat([raw,Buffer.from('\n')])];
+  for(const offset of [0,...pin.edits.map(edit=>edit.offset),raw.length-1]){
+   const changed=Buffer.from(raw);changed[Math.min(raw.length-1,offset)]^=1;mutations.push(changed);
+  }
+  for(const changed of mutations){
+   assert.deepEqual(reviewedJeffersonTunnelSource(file,changed),changed);
+   assert.deepEqual(reviewedProductionSource(file,changed),changed);
+   assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed (world wildlife integration|wildlife source)/);
+  }
+  assert.deepEqual(raw,saved);
+ }
+});
+
 test('the Safari release restores five exact parent files and rejects every changed edit',async()=>{
  const parents={
   'src/belle/flightCollision.ts':'6fbfbe5d86d92702f633183eb22c0dab09e63498',
@@ -520,7 +551,7 @@ test('the Safari release restores five exact parent files and rejects every chan
  };
  assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){
-  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const pin=safariProjectionInputs[file],raw=reviewedJeffersonTunnelSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const original=reviewedSafariSource(file,raw);
   assert.equal(collisionSourceBlob(original),parent,file);
