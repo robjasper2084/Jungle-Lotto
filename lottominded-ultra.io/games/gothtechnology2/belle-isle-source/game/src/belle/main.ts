@@ -1178,6 +1178,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    return;
   }
   jump(...spot.stand,Math.atan2(spot.cast[0]-spot.stand[0],spot.cast[1]-spot.stand[1]));core.advance(1/60,{dismount:true});first=true;cameraPitch=.10;snap=true;},leave:()=>{first=fishingSaved.first;cameraYaw=fishingSaved.yaw;cameraPitch=fishingSaved.pitch;snap=true;clear();}});
+ startup.setPaddleLaunches(fishing.launches.map(point=>point.name));
  let drivingView=false;
  outing=fieldOuting(core,terrain,{
   car:()=>cadillac,
@@ -1560,6 +1561,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   if(choice.water){
    await prepareWater(choice.water,choice.team);
    if(choice.water==='speed')await companion.setEnabled(choice.boatDog);
+   if((choice.water==='kayak'||choice.water==='canoe')&&choice.boatDog){
+    if(companion.paddleState==='hold'){
+     starting=false;startup.retryRide('Your dog is staying ashore. Uncheck Bring your Boerboel to launch solo.');return;
+    }
+    try{await fishing!.paddle.prepareDog();}
+    catch{starting=false;startup.retryRide('Dog unavailable. Try again or uncheck Bring your Boerboel to launch solo.');return;}
+   }
   }
   // Decode the exact deferred actor concurrently with existing ride-selector
   // work, only for the native OneWheel path whose cold variants were measured.
@@ -1610,7 +1618,14 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   await hover!.selectVehicle(choice,scene);
   await hover!.prepare(scene,true);
  }
- startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){rideWater(choice.water,choice.camera==='fpp');finishRideStart()}else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
+ startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){
+  if(choice.water==='kayak'||choice.water==='canoe'){
+   if(!fishing?.launchPaddle(choice.water,choice.launchIndex,choice.boatDog,choice.camera==='fpp')){
+    home.click();startup.retryRide('Launch unavailable. Choose another spot or try again from shore.');
+   }
+  }else rideWater(choice.water,choice.camera==='fpp');
+  finishRideStart();
+ }else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
  let savedFirst=false,savedQuality='automatic';
  const restoreScreen=()=>{
   renderer.xr.removeEventListener('sessionend',restoreScreen);

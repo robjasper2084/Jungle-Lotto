@@ -70,3 +70,21 @@
  #welcome .ride-filters{position:static}
  #welcome .ride-options .ride-preview-slot,#welcome .ride-options [data-marine] .ride-preview-slot{height:78px}
 }
+
+#welcome .ride-options .paddle-card-art{
+ display:flex;width:100%;height:clamp(93px,15dvh,140px);align-items:center;justify-content:center
+}
+#welcome .ride-options .paddle-card-art img{
+ width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 7px 5px #0008);pointer-events:none
+}
+#welcome .ride-setup[data-fleet="Water"] .ride-options .boat-crew:not([hidden]){display:flex}
+#welcome .ride-setup[data-fleet="Air & land"] .boat-crew,
+#welcome .ride-options .boat-crew [hidden]{display:none}
+#welcome .ride-options .boat-crew label:has([name=startup-launch]){flex:2 1 196px;min-width:0}
+#welcome .ride-options .boat-crew [name=startup-launch]{color:#f2f9ff}
+@media(max-width:520px){
+ #welcome .ride-options .paddle-card-art{height:clamp(78px,25vw,118px)}
+}
+@media(max-height:500px){
+ #welcome .ride-options .paddle-card-art{height:78px}
+}

@@ -14,6 +14,7 @@ import {paddleLaunches,PaddleFishingSession} from './paddleFishing.ts';
 type Hooks={paddle:PaddleOptions;angler:BankAngler;travel:(spot?:FishingSpot)=>void;leave:()=>void;allowed:()=>boolean};
 export class Fishing{
  readonly paddle:PaddleRide;
+ readonly launches:ReturnType<typeof paddleLaunches>;
  active=false;session=new PaddleFishingSession();spots:FishingSpot[];spot?:FishingSpot;reeling=false;
  private readonly motionPreference=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion:reduce)'):undefined;
  private reelModel=fishingReel();private catchModel=caughtFish();private rod=new T.Group();private float=new T.Group();private fish=this.catchModel.group;private blank:RodBlank;private wake=new FloatWake();private line:T.Line;private tip=new T.Vector3();private ui=document.createElement('section');private dialog=document.createElement('dialog');private journal=new CatchLog();
@@ -40,7 +41,7 @@ export class Fishing{
   this.ui.className='fishing-hud';this.ui.hidden=true;this.ui.innerHTML='<div class="fishing-copy"><small>CATCH & RELEASE</small><h2>At the water’s edge</h2><p role="status" aria-live="polite"></p></div><div class="fishing-meters"><label>Line tension <meter min="0" max="1" optimum=".4" low=".15" high=".8" value=".25"></meter></label><label>Reeled in <progress max="1" value="0"></progress></label></div><div class="fishing-actions"><button id="fish-action" type="button">Cast · Space</button><button id="fish-end" type="button">Put rod away · Esc</button></div><small class="fishing-help">Hold to reel. Let go to ease the line.</small>';document.body.append(this.ui);
   this.controls=new TackleControls(this.ui,()=>this.paddle.view(),hooks.allowed);
   this.dialog.className='fishing-dialog';this.dialog.innerHTML='<h2>Fishing &amp; paddling</h2><p>Choose a boat or fish from shore. Try a worm for panfish, a minnow for largemouth bass or a grub for smallmouth bass.</p><div class="fishing-spots"></div><p class="fishing-journal"></p><button type="button" class="fishing-close">Back to island</button>';document.body.append(this.dialog);this.dialog.querySelector('button')!.onclick=()=>this.dialog.close();
-  const launches=paddleLaunches(this.spots);
+  const launches=this.launches=paddleLaunches(this.spots);
   const picker=document.createElement('div');
   picker.className='paddle-launch';
   picker.innerHTML='<label>Launch at <select aria-label="Launch at"></select></label><div><button type="button" data-launch="kayak">Fishing kayak</button><button type="button" data-launch="canoe">Touring canoe</button></div><output role="status"></output>';
@@ -83,12 +84,9 @@ export class Fishing{
      if(pet.state()==='hold'){preparePicker();return;}
     }
     this.dialog.close();
-    if(!this.paddle.launch(kind,launches[select.selectedIndex],withDog)){
+    if(!this.launchPaddle(kind,select.selectedIndex,withDog)){
      notice.textContent='Launch unavailable. Try another spot.';this.dialog.showModal();return;
     }
-    this.hooks.travel();
-    this.active=true;this.spot=undefined;this.reeling=false;
-    document.body.classList.add('is-fishing');
    };
   }
   this.dialog.querySelector('.fishing-spots')!.before(picker);
@@ -145,6 +143,15 @@ export class Fishing{
   document.body.classList.add('is-fishing');
   this.equip(spot,this.paddle.tackle(spot.level));
   document.getElementById('game')?.focus({preventScroll:true});
+ }
+ launchPaddle(kind:'kayak'|'canoe',index:number,withDog:boolean,firstPerson=false){
+  const point=this.launches[index];
+  if(!point||!this.paddle.launch(kind,point,withDog))return false;
+  this.hooks.travel();
+  this.active=true;this.spot=undefined;this.reeling=false;
+  document.body.classList.add('is-fishing');
+  if(firstPerson)this.paddle.view();
+  return true;
  }
  stop(){if(!this.active)return;this.active=false;this.hideRod();this.paddle.leave();document.body.classList.remove('is-fishing');this.hooks.leave();}
  clear(){

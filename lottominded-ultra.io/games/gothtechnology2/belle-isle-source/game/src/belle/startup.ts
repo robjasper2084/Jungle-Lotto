@@ -142,6 +142,7 @@ export function createStartup(){
   bindVehicles(wheel:Object3D,bike:()=>Promise<Object3D>,create:typeof createRidePreview){sources={wheel,bike,create};refreshPreview();},
   setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();},
   setCamera:setup.setCamera,
+  setPaddleLaunches:setup.setPaddleLaunches,
   preparing(retirePreview=false){
    previewEnabled=false;refreshPreview();
    // Once a ride is selected the cards are covered. Release the optional
