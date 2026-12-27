@@ -286,14 +286,22 @@ for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warm
  }finally{material.dispose();geometry.dispose();}
 });
 
-for(const late of [false,true])test('software depth groups retain the final complete shadow pass and deadline, late='+late,async t=>{
+for(const late of ['none','storage','first-draw'] as const)test('software depth groups isolate uploads and retain the complete shadow pass and deadline, late='+late,async t=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
  lamp.castShadow=true;rider.visible=false;scene.add(lamp,lamp.target,rider);
  const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),batches:number[][]=[];
  let slot=0,retired=0,now=0,target:WebGLRenderTarget|null=null;
  t.mock.method(performance,'now',()=>now);
+ const cold=new Set<number>();
  const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),ALREADY_SIGNALED:1,
-  clientWaitSync(){if(late)now+=3001;return 1;},deleteSync(){retired++;}};
+  clientWaitSync(){
+   // The upload and first eight pipelines cost more than a single fence
+   // permits together. Once resident they are cheap on the complete pass.
+   if(retired===0)now+=late==='storage'?3001:1100;
+   if(retired===1&&late==='first-draw')now+=3001;
+   for(const i of batches.at(-1)??[])if(!cold.has(i)){cold.add(i);now+=i<8?420:20;}
+   return 1;
+  },deleteSync(){retired++;}};
  const draw:WebGLRenderer['renderBufferDirect']=()=>{assert.equal(mesh.geometry.drawRange.count,3);batches.at(-1)!.push(slot);};
  const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
   getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
@@ -307,8 +315,17 @@ for(const late of [false,true])test('software depth groups retain the final comp
  try{
   const result=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
   const all=Array.from({length:17},(_,i)=>i);
-  if(late){await assert.rejects(result,/warmup GPU completion timed out/);assert.deepEqual(batches,[all.slice(0,8)]);}
-  else{await result;assert.deepEqual(batches,[all.slice(0,8),all.slice(8,16),all.slice(16),all]);}
+  if(late!=='none'){
+   await assert.rejects(result,/warmup GPU completion timed out/);
+   assert.deepEqual(batches,late==='storage'?[[]]:[[],[0]]);
+   const [receipt]=rideShadowWarmupReceipts(renderer as unknown as WebGLRenderer);
+   assert.equal(receipt.status,'failed');
+   assert.deepEqual(receipt.failedBatch,late==='storage'?{phase:'before-depth'}:{phase:'depth',first:0,draws:1,total:17});
+  }else{
+   await result;
+   assert.deepEqual(batches,[[],[0],[1],[2,3],[4,5,6,7],all.slice(8,16),all.slice(16),all]);
+   assert.deepEqual(batches.slice(0,-1).flat(),all);
+  }
   assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);assert.equal(rider.visible,false);
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}
@@ -504,7 +521,7 @@ test('cold tablet station primes bounded batches once before the unchanged full 
  assert.equal(fences,5);assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
 });
 
-test('covered software launch creates cold shadow storage before the unchanged depth groups',async()=>{
+for(const allocated of [false,true])test('covered software launch retains existing shadow storage, allocated='+allocated,async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
  lamp.castShadow=true;scene.add(lamp,lamp.target,rider);
  const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),passes:number[]=[];
@@ -521,10 +538,11 @@ test('covered software launch creates cold shadow storage before the unchanged d
    for(let i=0;i<17;i++)this.renderBufferDirect(view,null!,mesh.geometry,mesh.material,mesh,null!);
   }};
  try{
+  if(allocated)lamp.shadow.map=new WebGLRenderTarget(1,1);
   await prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,rider,view);
   assert.equal(retired,1);retired=0;
   await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
-  assert.deepEqual(passes,[0,8,8,1,17]);assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
+  assert.deepEqual(passes,[...(allocated?[]:[0]),1,1,2,4,8,1,17]);assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
- }finally{mesh.geometry.dispose();mesh.material.dispose();}
+ }finally{lamp.shadow.map?.dispose();mesh.geometry.dispose();mesh.material.dispose();}
 });

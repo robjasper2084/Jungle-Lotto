@@ -229,7 +229,11 @@ test('legacy and scoped software preparation retain every original GL call and c
   const baseline=fixture(false,'success',source),observed=fixture(true,'success',source);
   await baseline.run(true);await observed.run(true);
   assert.deepEqual(observed.log,baseline.log,'software observation must not insert, omit or reorder native operations');
-  assert.equal(observed.log.filter(([name])=>name==='fenceSync').length,2,'keep the existing software pre-color and final fences');
+  const drawsAndFences=observed.log.filter(([name])=>name==='fenceSync'||name==='drawElements');
+  assert.deepEqual(drawsAndFences,[
+   ['fenceSync',4,0],['drawElements',4,3,1,0],
+   ['fenceSync',4,0],['drawElements',4,12,1,0],['fenceSync',4,0]
+  ],'isolate storage, retain depth and color draws and both original completion checks');
   for(const f of [baseline,observed]){
    assert.equal(f.coveredScreenCalls.length,shape==='scoped'?1:0);
    for(const args of f.coveredScreenCalls)assert.deepEqual(args,[f.renderer,f.scene,f.view]);
@@ -237,6 +241,7 @@ test('legacy and scoped software preparation retain every original GL call and c
   }
   const snapshot=observed.context.__belleWarmupProbe.snapshot();
   assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.records.length,1);
+  assert.equal(snapshot.records[0].fences.length,3);
   for(const fence of snapshot.records[0].fences)assert.equal(fence.deadlineMs-fence.startedMs,3000);
  }
 });
