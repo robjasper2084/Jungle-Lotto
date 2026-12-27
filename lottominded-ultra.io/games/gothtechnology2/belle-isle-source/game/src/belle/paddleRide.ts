@@ -1,3 +1,5 @@
+import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
+import {PaddleDog} from './paddleDog.ts';
 import * as T from 'three';
 import type {ParkTerrain} from './terrain.ts';
 import type {FlightObstacle} from './hoverController.ts';
@@ -10,6 +12,7 @@ import {fitPaddler,type PaddlerAsset} from './paddleRig.ts';
 import './paddleRide.css';
 
 export type PaddleOptions={
+ dog?:{state:()=>'off'|'hold'|'follow';load:()=>Promise<GLTF>};
  terrain:ParkTerrain;hero:PaddlerAsset;traffic?:FlightObstacle;
  prepare?:Parameters<typeof fitPaddler>[2];hour:()=>number;available:()=>boolean;
 };
@@ -69,6 +72,15 @@ class PaddleWake{
 export class PaddleRide{
  private readonly cache=new Map<PaddleKind,Craft>();
  private craft?:Craft;
+ private passenger?:PaddleDog;
+ private dogStep=0;
+ get dogAboard(){return !!this.craft&&this.passenger?.root.parent===this.craft.rig.hull;}
+ async prepareDog(){
+  const provider=this.options.dog;
+  if(!provider||this.passenger)return;
+  const asset=await provider.load();
+  this.passenger??=new PaddleDog(asset);
+ }
  private wake?:PaddleWake;
  private water:DisplayedWaterSurface;
  private keys=new Set<string>();
@@ -129,22 +141,26 @@ export class PaddleRide{
   });
   document.body.append(panel);
  }
- launch(kind:PaddleKind,point:Launch){
+ launch(kind:PaddleKind,point:Launch,bringDog=false){
+  if(bringDog&&(!this.passenger||this.options.dog?.state()==='hold'))return false;
   if(!this.water||!this.options.available()||!this.controls.allowed()||this.craft)return false;
   const o=this.options,known=this.cache.get(kind);
   const sim=known?.sim??new PaddlePhysics(kind,o.terrain,this.water,o.traffic);
-  if(!sim.reset(point.x,point.z,point.heading))return false;
+  if(!sim.reset(point.x,point.z,point.heading,bringDog))return false;
   this.craft=known??{sim,rig:fitPaddler(sim,o.hero,o.prepare)};
   this.craft.rig.reset();
+  this.dogStep=0;
+  if(bringDog)this.passenger!.board(this.craft.rig.hull,kind);
   if(!known)this.cache.set(kind,this.craft);
   this.wake??=new PaddleWake();this.wake.clear();this.wakeStep=0;
   this.scene.add(this.craft.rig.hull,this.wake.mesh);
   this.first=false;this.viewSnap=true;this.anchored=false;this.warning=0;
   this.location=point.name;
   this.panel.dataset.kind=kind;
+  this.panel.dataset.dog=this.dogAboard?'aboard':'ashore';
   this.motor.hidden=kind!=='kayak';
   this.panel.querySelector('.paddle-keys')!.textContent='W S move · A D steer · '+(kind==='kayak'?'M motor · ':'')+'X anchor · Space fish · V view · Esc return';
-  this.panel.querySelector('strong')!.textContent=names[kind];
+  this.panel.querySelector('strong')!.textContent=names[kind]+(bringDog?' · Boerboel':'');
   this.panel.hidden=false;
   document.body.classList.add('is-paddling');
   this.refresh();focusGame();
@@ -216,6 +232,7 @@ export class PaddleRide{
  }
  leave(){
   if(!this.craft)return;
+  this.passenger?.leave();this.dogStep=0;delete this.panel.dataset.dog;
   this.clear();this.craft.rig.hull.removeFromParent();this.wake!.mesh.removeFromParent();
   this.craft=undefined;this.session=undefined;this.panel.hidden=true;
   document.body.classList.remove('is-paddling');
@@ -230,12 +247,17 @@ export class PaddleRide{
   }
   this.warning=Math.max(0,this.warning-dt);this.nextHud-=dt;
   if(!this.session&&this.nextHud<=0)this.refresh();
+  if(this.dogAboard)this.dogStep+=dt;
   this.wakeStep=reduced?0:dt;
   if(reduced)this.wake!.mesh.visible=false;
  }
  waterHeight(x:number,z:number){return this.water.height(x,z);}
  present(rod:T.Group,knob:T.Object3D,reduced:boolean){
   this.craft!.rig.update(rod,knob,this.session,reduced);
+  if(this.dogStep>0){
+   this.passenger!.update(this.dogStep,this.craft!.sim,this.session,reduced);
+   this.dogStep=0;
+  }
   if(this.wakeStep>0){
    this.wake!.tick(this.wakeStep,this.craft!,this.water,!!this.session);
    this.wakeStep=0;
@@ -258,7 +280,7 @@ export class PaddleRide{
    }
   }else{
    const d=(sim.kind==='canoe'?5.82:5.18)*Math.max(1,Math.min(1.38,.85/camera.aspect));
-   const side=this.session?1.85:.96;
+   const side=this.dogAboard?2.12:this.session?1.85:.96;
    aim.set(p.x+s*.85,p.y+.33,p.z+c*.85);
    at.set(p.x-s*d+c*side,p.y+(this.session?1.98:2.38),p.z-c*d-s*side);
    const dir=this.ray.subVectors(at,aim),length=dir.length();dir.normalize();

@@ -35,6 +35,7 @@ export class ParkCompanion {
  private live?:LiveParkCompanion;
  private fetch?:DogFetch;
  private removeVoice?:()=>void;
+ get paddleState():'follow'|'hold'|'off'{if(this.live)return this.live.paddleState;return !this.enabled?'off':this.canBoardBoat?'follow':'hold';}
  get canBoardBoat(){return this.live?this.live.canBoardBoat:this.enabled&&!this.behavior?.locked;}
  private swim?:DogSwimming;private swimNavigation?:ReturnType<typeof createDogSwimmingNavigation>;private coat?:ReturnType<typeof installDogWetCoat>;
  private swimButton?:HTMLButtonElement;private shoreButton?:HTMLButtonElement;private entryAge=0;private entryAvailable=false;
@@ -107,7 +108,7 @@ export class ParkCompanion {
   const held=b?.locked?(b.mode==='lay'?'Lying down':b.mode==='sit'?'Sitting':'Staying')+' · Come or Chase to release':undefined;
   const swimming=this.swim?.active?(this.swim.blocked?'Waiting for a clear water route':this.swim.trip==='approach'?'Walking to shallow water':this.swim.trip==='returning'?'Returning to shore':this.swim.trip==='treading'?'Paddling in place':this.swim.mode==='wading'?'Wading into the river':'Swimming'):undefined;
   const pursuit=b?.mode==='chase'?(this.chasePlanner?.status==='unavailable'?'Chase unavailable · choose Come':b.targetId?'Chasing nearby wildlife':this.chaseNavigation?.preparing?'Finding a clear chase route':this.chasePlanner?.latest?.status==='no-target'?'No nearby wildlife to chase':'Planning a chase'):undefined;
-  const ride=this.inVehicle?(document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac'):undefined;
+  const ride=this.inVehicle?(document.body.classList?.contains('is-paddling')?'Paddling with you':document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac'):undefined;
   const text=ride??held??(this.fetch?.label||undefined)??pursuit??swimming??(b?.mode==='come'?'Returning to you':waiting?'Waiting on shore':b?'Following':this.dog.note.replace('say come','choose Come'));
   this.tray.dataset.command=this.fetch?.active?'fetch':b?.mode??this.dog.command;if(text===this.current)return;this.current=text;this.summary.textContent='Boerboel · '+text;this.status.textContent=text;
  }

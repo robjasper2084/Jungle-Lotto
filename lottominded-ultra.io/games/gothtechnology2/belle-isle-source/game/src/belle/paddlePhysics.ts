@@ -55,6 +55,12 @@ export class PaddlePhysics {
  private pitchRate=0;
  private rollRate=0;
  private ready=false;
+ // Game tuning for a large dog on the stern pad. Keep the original solo
+ // hydrodynamics when the passenger is absent.
+ private loaded=false;
+ get loadedMass(){return this.profile.mass+(this.loaded?46:0);}
+ private get sink(){return this.loaded?(this.kind==='kayak'?.025:.019):0;}
+ private get trim(){return this.loaded?(this.kind==='kayak'?.021:.016):0;}
 
  constructor(kind:PaddleKind,terrain:ParkTerrain,water:DisplayedWaterSurface,traffic?:FlightObstacle){
   this.kind=kind;
@@ -73,7 +79,7 @@ export class PaddlePhysics {
 
  /** Test the prospective hull including the rotating tips, not just the
   * centre's path. Use the below-deck reference to retain bridge clearance. */
- canPlace(x:number,z:number,heading:number){
+ canPlace(x:number,z:number,heading:number,loaded=this.loaded){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(heading))return false;
   const {length,beam}=this.profile,half=length*.5,radius=beam*.5;
   const dx=Math.sin(heading),dz=Math.cos(heading),datum=this.water.datum(x,z);
@@ -87,16 +93,22 @@ export class PaddlePhysics {
   // Solid/traffic rays use a beam-width capsule from stern to bow. Probe
   // just below the waterline for submerged rocks and higher for the paddler.
   const y=this.water.height(x,z),o=this.origin,d=this.direction;
+  const extra=loaded?(this.kind==='kayak'?.025:.019):0;
   d.x=dx;d.z=dz;
   for(let i=0;i<3;i++){
    const reach=i===2?.52:half;
-   o.x=x-dx*reach;o.z=z-dz*reach;o.y=y+(i===0?-this.profile.draft:i===1?.22:1.03);
+   o.x=x-dx*reach;o.z=z-dz*reach;o.y=y+(i===0?-this.profile.draft-extra:i===1?.22:1.03);
    if(this.terrain.raycastFlight(o,d,reach*2,radius)!=null||this.traffic?.(o,d,reach*2,radius)!=null)return false;
+  }
+  if(loaded){
+   // Check the raised stern passenger underneath bridges and low obstacles.
+   o.x=x-dx*1.44;o.z=z-dz*1.44;o.y=y+(this.kind==='kayak'?1.01:1.09);
+   if(this.terrain.raycastFlight(o,d,.72,.27)!=null||this.traffic?.(o,d,.72,.27)!=null)return false;
   }
   if(this.kind==='kayak'){
    // The submerged drive stays fitted even when paddling with power off.
    // Limit extra draft to its actual footprint ahead of the seat.
-   o.x=x+dx*.95;o.z=z+dz*.95;o.y=y-this.profile.draft;
+   o.x=x+dx*.95;o.z=z+dz*.95;o.y=y-this.profile.draft-extra;
    const depth=.34-this.profile.draft;
    if(this.terrain.raycastFlight(o,this.down,depth,.16)!=null||this.traffic?.(o,this.down,depth,.16)!=null)return false;
   }
@@ -104,10 +116,11 @@ export class PaddlePhysics {
  }
 
  /** A blocked launch leaves the last valid state intact. */
- reset(x:number,z:number,heading:number){
-  if(!this.canPlace(x,z,heading))return false;
+ reset(x:number,z:number,heading:number,loaded=false){
+  if(!this.canPlace(x,z,heading,loaded))return false;
+  this.loaded=loaded;
   const {length,beam}=this.profile,c=sampleWaterPose(this.water,x,z,heading,length,beam,this.contact);
-  Object.assign(this.pose,{x,y:c.height,z,heading,speed:0,pitch:c.pitch,roll:c.roll});
+  Object.assign(this.pose,{x,y:c.height-this.sink,z,heading,speed:0,pitch:c.pitch-this.trim,roll:c.roll});
   this.vx=this.vz=this.yawRate=this.heaveRate=this.pitchRate=this.rollRate=0;
   this.motor=false;this.power=this.rotation=this.rudder=0;
   this.strokePhase=this.effort=0;
@@ -158,7 +171,7 @@ export class PaddlePhysics {
     // sideways slip much more strongly than travel along the keel.
     const sx=Math.sin(p.heading),cz=Math.cos(p.heading);
     const u=(this.vx-ux)*sx+(this.vz-uz)*cz,v=(this.vx-ux)*cz-(this.vz-uz)*sx;
-    const forward=(thrust-u*(10+a.drag*Math.abs(u)))/a.mass;
+    const forward=(thrust-u*(10+a.drag*Math.abs(u)))/this.loadedMass;
     const lateral=-v*(1.65+2.4*Math.abs(v));
     this.vx+=h*(forward*sx+lateral*cz);
     this.vz+=h*(forward*cz-lateral*sx);
@@ -200,9 +213,9 @@ export class PaddlePhysics {
   // Linearized buoyancy about the loaded draft, then damp the difference
   // between the hull and the wave plane. Anchoring keeps all three axes live.
   const waterline=c.height*.4+(c.bow+c.stern+c.positiveSide+c.negativeSide)*.15;
-  const pitch=c.pitch-.009*thrust/a.mass;
+  const pitch=c.pitch-this.trim-.009*thrust/this.loadedMass;
   const heel=this.water.snapshot().reducedMotion?0:-stroke*this.effort*a.heel+.34*p.speed*this.yawRate/9.81;
-  this.heaveRate+=(9.81/a.draft*(waterline-p.y)-14*this.heaveRate)*h;
+  this.heaveRate+=(9.81/(a.draft+this.sink)*(waterline-this.sink-p.y)-14*this.heaveRate)*h;
   this.pitchRate+=(82*(pitch-p.pitch)-12*this.pitchRate)*h;
   this.rollRate+=(53*(c.roll+heel-p.roll)-8.4*this.rollRate)*h;
   p.y+=h*this.heaveRate;

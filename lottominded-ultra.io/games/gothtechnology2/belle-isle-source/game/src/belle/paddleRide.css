@@ -89,3 +89,10 @@ body.belle-float.is-paddling .ride-header>.quick-tools{left:auto;right:var(--rig
 .paddle-hud [data-motor][hidden]{display:none}
 .paddle-hud [data-motor][aria-pressed=true]{background:#285752;border-color:#8cd4b3;color:#d6ffe9}
 @media(max-width:619px){.paddle-hud[data-kind=kayak] .paddle-tools{flex-direction:column-reverse}.paddle-hud[data-kind=kayak] .paddle-tools button{width:100%}}
+
+.paddle-launch .paddle-dog{min-height:44px;margin-top:6px;cursor:pointer;gap:10px}
+.paddle-launch .paddle-dog input{width:22px;height:22px;accent-color:#f3c678;flex:none;margin:0}
+.paddle-launch .paddle-dog:has(:disabled){opacity:.77}
+.paddle-launch[aria-busy=true] [data-launch]{opacity:.66}
+.paddle-launch output:empty{display:none}
+@media(max-width:790px){.paddle-hud[data-dog=aboard] .paddle-strip strong{display:none}}

@@ -109,7 +109,7 @@ import {connectSkySettings} from './skySettings.ts';
 import {BRIDGE_PICTURE_VIEW_ID,BRIDGE_PICTURE_VIEW_NAME,bridgePictureView} from './bridgePictureView.ts';
 import {setSharedSolarCalibration} from './skyModel.ts';
 import {Photography,mixGameAudio} from './photography.ts';
-import {ParkCompanion} from './parkCompanion.ts';
+import {ParkCompanion,boerboelModel} from './parkCompanion.ts';
 import {planDogRockGuideArrival} from './dogRockInspection.ts';
 import {bridgeOverlook} from './bridgeLighting.ts';
 import {resolveShowcaseStops} from './showcaseStops.ts';
@@ -1162,6 +1162,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  photo=new Photography(scene,canvas,hero.rider,()=>{if(photo?.active){realLocation?.stopFollow('Avatar follow stopped for photography.');trials?.interrupt();}clear();release();if(photo?.active&&!photoWasActive){photoSaved={first,yaw:cameraYaw,pitch:cameraPitch};first=true;}else if(!photo?.active&&photoWasActive){first=photoSaved.first;cameraYaw=photoSaved.yaw;cameraPitch=photoSaved.pitch;}photoWasActive=!!photo?.active;snap=true;},()=>mixGameAudio([natureAudio.capture(),hover?.captureAudio(),trials?.captureAudio(),radio.capture()]));
  let fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
  fishing=new Fishing(scene,data,{paddle:{
+  dog:{state:()=>companion.paddleState,load:boerboelModel},
   terrain,hero:rider,traffic:world.trafficRay,prepare:world.sky.prepareMaterial,hour:()=>world.sky.hour,
   available:()=>!fishing?.active&&!cadillac?.riding&&!online?.sessionActive&&!online?.online&&!locationFollowing&&!heroWater?.active&&!swimmingWet()&&!race?.active&&!coop?.active&&!vr?.active&&!golf?.active&&!slide?.active&&!photo?.active&&!trials?.active
  },angler:new BankAngler(hero),allowed:()=>!locationFollowing&&active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog(),travel:spot=>{if(activities?.active)activities.interrupt('Activity ended when fishing started. Your saved records are kept.');fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
@@ -1815,7 +1816,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   const companionPose=WILDLIFE_PREVIEW&&locationFollowing?pose:slide?.active?core.current:manualPose;
   const localCompanionRunning=WILDLIFE_PREVIEW&&locationFollowing?active&&!scenePreparing&&!paused&&!online?.inputBlocked&&!hasOpenDialog()&&!trials?.active&&!golf?.active&&!race?.active&&!fishing?.active&&!coop?.active:!blocked();
-  companion.update(companionPose,dt,active&&!paddling&&!vr?.active&&(WILDLIFE_PREVIEW||!locationFollowing),localCompanionRunning&&renderFocused&&!document.hidden,!!cadillac?.riding||!!boat?.dogAboard,swimmer?.wet??false);
+  companion.update(companionPose,dt,active&&!paddling&&!vr?.active&&(WILDLIFE_PREVIEW||!locationFollowing),localCompanionRunning&&renderFocused&&!document.hidden,!!cadillac?.riding||!!boat?.dogAboard||!!fishing?.paddle.dogAboard,swimmer?.wet??false);
   // The seated clone owns character presentation during a Cadillac ride.
   const swimmingView=!!heroWater?.active&&!locationFollowing;
   if(!cadillac?.riding&&!paddling){

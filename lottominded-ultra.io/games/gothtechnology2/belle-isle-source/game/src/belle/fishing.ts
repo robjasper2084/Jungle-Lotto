@@ -46,11 +46,44 @@ export class Fishing{
   picker.innerHTML='<label>Launch at <select aria-label="Launch at"></select></label><div><button type="button" data-launch="kayak">Fishing kayak</button><button type="button" data-launch="canoe">Touring canoe</button></div><output role="status"></output>';
   const select=picker.querySelector('select')!,notice=picker.querySelector('output')!;
   for(const launch of launches)select.add(new Option(launch.name));
+  // A launch choice never rewrites the shore companion setting. An
+  // explicit Sit, Stay or Lay order takes priority over a prior choice.
+  const pet=hooks.paddle.dog;
+  const label=document.createElement('label'),bring=document.createElement('input');
+  label.className='paddle-dog';bring.type='checkbox';bring.dataset.bringDog='';
+  label.append(bring,document.createTextNode('Bring your Boerboel'));
+  if(pet)select.parentElement!.after(label);
+  const buttons=picker.querySelectorAll<HTMLButtonElement>('[data-launch]');
+  const busy=(value:boolean)=>{
+   picker.setAttribute('aria-busy',String(value));select.disabled=value;
+   for(const b of buttons)b.disabled=value;
+  };
+  let request=0;
+  const preparePicker=()=>{
+   request++;busy(false);
+   const state=pet?.state();
+   bring.checked=state==='follow';bring.disabled=state==='hold';
+   notice.textContent=bring.disabled?'Your dog is staying ashore. Use Come before launching to bring your dog.':'';
+  };
+  bring.onchange=()=>{request++;busy(false);notice.textContent='';};
+  this.dialog.addEventListener('close',()=>{if(!this.dialog.open){request++;busy(false);}});
   for(const kind of ['kayak','canoe'] as const){
-   picker.querySelector<HTMLButtonElement>('[data-launch='+kind+']')!.onclick=()=>{
+   picker.querySelector<HTMLButtonElement>('[data-launch='+kind+']')!.onclick=async()=>{
     if(!hooks.paddle.available()){notice.textContent='Launch in solo exploration. If driving, park and exit your car first.';return;}
+    const withDog=!!pet&&bring.checked;
+    if(withDog){
+     const token=++request;
+     busy(true);notice.textContent='Getting your Boerboel ready…';
+     try{await this.paddle.prepareDog();}
+     catch{
+      if(this.dialog.open&&token===request)notice.textContent='Dog unavailable. Try again or uncheck Bring your Boerboel to launch solo.';
+      return;
+     }finally{if(token===request)busy(false);}
+     if(token!==request||!this.dialog.open)return;
+     if(pet.state()==='hold'){preparePicker();return;}
+    }
     this.dialog.close();
-    if(!this.paddle.launch(kind,launches[select.selectedIndex])){
+    if(!this.paddle.launch(kind,launches[select.selectedIndex],withDog)){
      notice.textContent='Launch unavailable. Try another spot.';this.dialog.showModal();return;
     }
     this.hooks.travel();
@@ -60,7 +93,7 @@ export class Fishing{
   }
   this.dialog.querySelector('.fishing-spots')!.before(picker);
   for(const spot of this.spots){const b=document.createElement('button');b.textContent='Fish at '+spot.name;b.onclick=()=>{this.dialog.close();this.begin(spot);};this.dialog.querySelector('.fishing-spots')!.append(b);const card=document.createElement('article');card.className='landmark';card.dataset.kind='water';card.dataset.search=('fishing '+spot.name).toLowerCase();const title=document.createElement('h3');title.textContent=spot.name+' · fishing';const visit=document.createElement('button');visit.textContent='Fish here';visit.onclick=()=>{(document.getElementById('guide') as HTMLDialogElement).close();this.begin(spot);};card.append(title,visit);document.getElementById('landmarks')!.append(card);}
-  const open=document.createElement('button');open.type='button';open.id='fishing-open';open.textContent='Fishing & paddling';open.onclick=()=>{if(!this.hooks.allowed())return;notice.textContent='';this.reeling=false;this.dialog.querySelector('.fishing-journal')!.textContent=this.journal.summary();this.dialog.showModal();};document.getElementById('friends-open')!.parentElement!.append(open);
+  const open=document.createElement('button');open.type='button';open.id='fishing-open';open.textContent='Fishing & paddling';open.onclick=()=>{if(!this.hooks.allowed())return;preparePicker();this.reeling=false;this.dialog.querySelector('.fishing-journal')!.textContent=this.journal.summary();this.dialog.showModal();};document.getElementById('friends-open')!.parentElement!.append(open);
   const action=this.ui.querySelector<HTMLButtonElement>('#fish-action')!;
   let pointer:number|undefined;
   action.onpointerdown=e=>{
