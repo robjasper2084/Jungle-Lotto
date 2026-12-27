@@ -4,7 +4,7 @@ import * as T from 'three';
 import {districts,districtCollisionBuildings} from './detroitGround.ts';
 import {createMeldrumShops,MELDRUM_SHOP_IDS} from './meldrumShops.ts';
 import {segment,inside} from './terrain.ts';
-import {SERENGETI_ID,SERENGETI_ARRIVAL as arrival,SERENGETI_DOOR as door,nearSerengeti,createSerengetiExterior} from './serengetiExterior.ts';
+import {SERENGETI_ID,SERENGETI_ARRIVAL as arrival,SERENGETI_DOOR as door,nearSerengeti,createSerengetiExterior,setSerengetiDoors} from './serengetiExterior.ts';
 
 const mapped=districts.buildings.find(b=>b.id===SERENGETI_ID)!;
 test('6470 E Jefferson arrival is on the street sidewalk, facing the entrance',()=>{
@@ -82,10 +82,43 @@ test('ventilation units remain on the correct roofs and murals avoid the light s
  const glass=(gallery.children[2] as T.Mesh).geometry.attributes.position;
  const ranges:number[][]=[];
  for(let i=0;i<glass.count;i+=6){
-  if(glass.getZ(i)>0)continue;
+  if(glass.getZ(i)>-7)continue;
   const depths=Array.from({length:6},(_,j)=>-glass.getZ(i+j));
   ranges.push([Math.min(...depths),Math.max(...depths)]);
  }
  assert.equal(ranges.length,2);
  for(const [lo,hi] of ranges)for(const anchor of [7,24,36])assert.ok(anchor<lo-1||anchor>hi+1);
+});
+
+test('both public entrances swing inward and reveal an unobstructed lobby, with the center pier intact',()=>{
+ const group=createSerengetiExterior(2),block=new T.Group();
+ block.add(new T.Group(),group);block.updateMatrixWorld(true);
+ const ray=new T.Raycaster();
+ const depth=(x:number,y:number)=>{
+  ray.set(group.localToWorld(new T.Vector3(x,y,1)),new T.Vector3(0,0,-1).applyQuaternion(group.quaternion));
+  return ray.intersectObject(group,true)[0]?.distance??Infinity;
+ };
+ const trim=(group.children[1] as T.Mesh).geometry;
+ const pos=trim.attributes.position as T.BufferAttribute;
+ const initial=pos.array.slice(),normal=trim.attributes.normal.array.slice();
+ for(const x of [-1.42,-.78,.78,1.42])assert.ok(depth(x,1.5)<1);
+ setSerengetiDoors(block,.5);
+ for(const x of [-1.42,-.78,.78,1.42]){
+  assert.ok(depth(x,1.5)>1.14&&depth(x,1.5)<1.45);
+ }
+ for(const x of [-1.1,1.1])assert.ok(depth(x,1.55)>5);
+ const version=pos.version;
+ assert.equal(pos.updateRanges.length,4);
+ assert.ok(pos.updateRanges.reduce((sum,r)=>sum+r.count,0)<pos.array.length/4);
+ setSerengetiDoors(block,.5);
+ assert.equal(pos.version,version);
+ setSerengetiDoors(block,1);
+ for(const side of [-1,1])for(const x of [.57,.83,1.1,1.34,1.61])for(const y of [.12,.45,1.1,1.6,2.08]){
+  const d=depth(side*x,y);
+  assert.ok(d>6&&d<7,'open doors should reveal the rear art wall');
+ }
+ assert.ok(depth(0,1.3)<=1&&depth(2.1,1.3)<=1&&depth(1.1,2.25)<=1);
+ setSerengetiDoors(group,0);
+ assert.deepEqual(pos.array,initial);
+ assert.deepEqual(trim.attributes.normal.array,normal);
 });

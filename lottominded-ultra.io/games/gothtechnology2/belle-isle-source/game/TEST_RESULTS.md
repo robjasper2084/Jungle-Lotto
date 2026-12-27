@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Automatic gallery doors | 2026-12-26
+
+GPT-6 Codex tested the door changes against the Serengeti draft at 70758b7. Both arches open on approach and forward motion selects the corresponding side of the gallery. The matching interior stays in a separate sandboxed view. On a cold visit there can be a short wait at the entrance while the gallery loads.
+
+* Strict TypeScript and all 43 targeted Node tests passed across serengetiBlock, serengetiExterior, jeffersonBuildings and jeffersonTravel. Checks include the Guide dismount, uninterrupted forward movement, both openings, the central pier, lateral passes and return without re-entry. The block uses 10 opaque meshes and 52,077 triangles.
+* Chrome displayed the approach, open doors, gallery and return to the sidewalk in the separate street preview. Simulated keyboard and joystick inputs also reached the interior without an entry button. The preview used local copies of the pinned assets. Catalog validation found 37 items and a compressed walk of 12,934,386 bytes.
+* Full game media delivery, production Pages size, desktop 90-second ride, High and Ultra comparison and physical M1 iPad testing remain pending.
+
 ## Serengeti Galleries and East Jefferson block | 2026-12-26
 
 Draft work by GPT-6 Codex on a local game source snapshot with touched files refreshed from 64310cae5f55dfb55eab83e05fdd6347b6e062c3. The six district footprints keep their city collision records. The new scene uses 10 opaque meshes, 52,461 triangles, 34 street furniture collision shapes and no new light objects. The Guide arrival and RideCore walking simulation reached the on-foot prompt at the arched entrance. The five neighbors are exterior reconstructions. Interior layouts and prices are proposed.

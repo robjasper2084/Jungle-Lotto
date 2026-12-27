@@ -211,6 +211,50 @@ export function appendRoofDetails(plan:T.Vector2[],height:number,emit:Quad,front
  }
 }
 
+type Leaf={pivot:number;side:number;start:number;end:number};
+type Controller=(amount:number)=>void;
+const controllers=new WeakMap<T.Object3D,Controller>();
+/** Root may be the gallery itself or its containing Jefferson block. */
+export function setSerengetiDoors(root:T.Group,amount:number):void{
+ let set=controllers.get(root);
+ if(!set){
+  root.traverse(child=>{set??=controllers.get(child);});
+  if(!set)return;
+  controllers.set(root,set);
+ }
+ set(Number.isFinite(amount)?Math.max(0,Math.min(1,amount)):0);
+}
+function registerDoors(root:T.Group,trim:T.BufferGeometry,leaves:Leaf[]){
+ const pos=trim.attributes.position as T.BufferAttribute,norm=trim.attributes.normal as T.BufferAttribute;
+ const parts=leaves.map(leaf=>({
+  ...leaf,points:pos.array.slice(leaf.start,leaf.end),normals:norm.array.slice(leaf.start,leaf.end),
+ }));
+ pos.setUsage(T.DynamicDrawUsage);norm.setUsage(T.DynamicDrawUsage);
+ let previous=0;
+ controllers.set(root,amount=>{
+  if(previous===amount)return;
+  previous=amount;
+  const co=Math.cos(amount*Math.PI/2),si=Math.sin(amount*Math.PI/2);
+  pos.clearUpdateRanges();norm.clearUpdateRanges();
+  for(const {pivot,side,start,end,points,normals} of parts){
+   pos.addUpdateRange(start,end-start);norm.addUpdateRange(start,end-start);
+   if(amount===0){
+    pos.array.set(points,start);norm.array.set(normals,start);
+    continue;
+   }
+   const sin=-side*si;
+   for(let j=0;j<points.length;j+=3){
+    const x=points[j]-pivot,z=points[j+2]-.063;
+    pos.array[start+j]=pivot+co*x+sin*z;
+    pos.array[start+j+2]=.063-sin*x+co*z;
+    norm.array[start+j]=co*normals[j]+sin*normals[j+2];
+    norm.array[start+j+2]=-sin*normals[j]+co*normals[j+2];
+   }
+  }
+  pos.needsUpdate=true;norm.needsUpdate=true;
+ });
+}
+
 export function createSerengetiExterior(baseHeight:number):T.Group{
  const root=new T.Group();
  root.name='Serengeti Galleries · 6470 East Jefferson';
@@ -224,8 +268,25 @@ export function createSerengetiExterior(baseHeight:number):T.Group{
   return new T.Vector2(-cz*dx+sx*dz,sx*dx+cz*dz);
  });
  const shape=new T.Shape(plan);
- const shell=new T.ExtrudeGeometry(shape,{depth:ring.height+.08,bevelEnabled:false});
- shell.rotateX(-Math.PI/2);shell.translate(0,-.08,0);
+ const extrusion=new T.ExtrudeGeometry(shape,{depth:ring.height+.08,bevelEnabled:false});
+ extrusion.rotateX(-Math.PI/2);extrusion.translate(0,-.08,0);
+ // Replace only the surveyed street edge, preserving the upper wall and
+ // the brick pier between the double doors. The gaps are real, not alpha masks.
+ const vertices:number[]=[];
+ for(let i=0;i<extrusion.attributes.position.count;i++){
+  if(extrusion.attributes.normal.getZ(i)>.99999)continue;
+  const p=extrusion.attributes.position;
+  vertices.push(p.getX(i),p.getY(i),p.getZ(i));
+ }
+ extrusion.dispose();
+ const half=width/2;
+ for(const [l,r,b,t] of [[-half,half,2.15,ring.height],[-half,-1.76,-.08,2.15],[-.44,.44,-.08,2.15],[1.76,half,-.08,2.15]]){
+  vertices.push(l,b,0,r,b,0,r,t,0,l,b,0,r,t,0,l,t,0);
+ }
+ const shell=new T.BufferGeometry();
+ shell.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ shell.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(vertices.length*2/3),2));
+ shell.computeVertexNormals();
  const {position,normal,uv}=shell.attributes;
  const colors=[];
  for(let i=0;i<position.count;i++){
@@ -262,14 +323,39 @@ export function createSerengetiExterior(baseHeight:number):T.Group{
   }
  }
  const stone=0xe7ca9d,shade=0x996946,light=0xf4ddb7,metal=0x11292b,gold=0xd9a450;
- const half=width/2;
+ const leaves:Leaf[]=[];
+ // Step-free vestibule. Side walls and illuminated canvases remain visible
+ // as the viewpoint moves past the threshold into the larger interior.
+ quad(0xad7a53,[-4.1,.072,.02],[4.1,.072,.02],[4.1,.072,-5.7],[-4.1,.072,-5.7]);
+ quad(0x673e27,[-4.1,3,-5.7],[4.1,3,-5.7],[4.1,3,.02],[-4.1,3,.02]);
+ quad(0xb08b67,[-4.1,0,-5.7],[4.1,0,-5.7],[4.1,3,-5.7],[-4.1,3,-5.7]);
+ for(const [x,u,v] of [[-3,275,1032],[-1.5,925,1032],[0,236,1416],[1.5,826,1416],[3,1240,1416]]){
+  block(metal,x,1.52,1.36,1.93,-5.59,-5.69);
+  panel(x,.635,1.22,1.78,-5.57,u,v,252,368);
+  panel(x,2.67,.6,.09,-4.38,1038,115,79,10);
+  for(const z of [-1.9,-4.4])quad(0x785038,[x-.01,.074,z],[x+.01,.074,z],[x+.01,.074,z-1.26],[x-.01,.074,z-1.26]);
+ }
+ for(const s of [-1,1]){
+  const wall=4.1*s;
+  const a=s===1?-5.7:0,b=s===1?0:-5.7;
+  quad(0x8f5742,[wall,0,a],[wall,0,b],[wall,3,b],[wall,3,a]);
+  block(0x6b4330,s*2.4,.52,.55,.94,-2.1,-2.7);
+  block(stone,s*2.4,1.02,.62,.1,-2.07,-2.73);
+  block(gold,s*2.4,1.43,.18,.72,-2.26,-2.52);
+  for(const x of [.44,1.76])block(metal,s*x,1.11,.04,2.1,.064,-.14);
+  block(stone,s*(half+1.76)/2,.24,half-1.76,.48,.045);
+ }
+ block(stone,0,.24,.88,.48,.045);
  // Limestone string courses, raised piers, dentils, and parapet.
- for(const [y,h,z,tint] of [[.24,.48,.045,stone],[3.65,.15,.13,shade],[3.79,.17,.18,light],
+ for(const [y,h,z,tint] of [[3.65,.15,.13,shade],[3.79,.17,.18,light],
   [3.92,.07,.12,stone],[6.05,.09,.1,stone],[6.25,.13,.19,light],[6.36,.08,.12,shade],[6.77,.1,.14,stone]]){
   block(tint,0,y,width,h,z);
  }
  for(let i=-24;i<=24;i++)block(stone,i*.232,6.15,.12,.12,.145);
- for(let i=-15;i<=15;i++)block(stone,i*.22,6.56,.055,.32,.065);
+ for(let i=-15;i<=15;i++){
+  const x=i*.22;
+  quad(stone,[x-.028,6.4,.065],[x+.028,6.4,.065],[x+.028,6.72,.065],[x-.028,6.72,.065]);
+ }
  for(const x of [-5.55,-3.58,-.23,.23,3.58,5.55]){
   block(0xc39164,x,4.98,.28,2.02,.075);
   for(const y of [4.01,5.94])block(stone,x,y,.34,.1,.12);
@@ -307,25 +393,39 @@ export function createSerengetiExterior(baseHeight:number):T.Group{
  }
  for(const s of [-1,1]){
   const center=s*2.02,outer=s*4.53;
-  block(metal,center,1.52,3.16,2.22,.024);
-  panel(center,.45,3.11,2.15,.035,s<0?3:771,5,760,630);
+  block(metal,s*2.68,1.52,1.84,2.22,.024);
+  panel(s*2.665,.45,1.81,2.15,.035,s<0?3:1089,5,442,630);
+  panel(s*1.1,2.15,1.32,.45,.035,s<0?445:771,5,318,132);
   arch(center,3.18,2.6,.26);
   block(metal,center,2.54,3.16,.07,.069);
   block(metal,center,2.18,3.16,.055,.069);
-  block(metal,center,.45,3.16,.075,.069);
-  for(const offset of [-1.58,-.24,.39,1.58])block(metal,center+s*offset,1.55,.054,2.2,.08);
+  block(metal,s*2.68,.45,1.84,.075,.069);
+  for(const offset of [.39,1.58])block(metal,center+s*offset,1.55,.054,2.2,.08);
   for(let j=0;j<7;j++){
    const y=.62+j*.287;
-   for(const x of [s*3.83,s*5.49,0])block(shade,x,y,x===0?.8:.44,.028,.055);
+   for(const x of s===1?[3.83,5.49,0]:[-3.83,-5.49]){
+    const r=x===0?.4:.22;
+    quad(shade,[x-r,y-.014,.055],[x+r,y-.014,.055],[x+r,y+.014,.055],[x-r,y+.014,.055]);
+   }
   }
   block(metal,outer,1.01,1.19,2.02,.045);
   arch(outer,1.2,2,.17);
   block(0x592f20,outer,1.06,1.09,1.75,.052);
   for(const [x,w] of [[s*1.1,1.31],[outer,1.16]]){
-   block(metal,x,.255,w,.51,.083);
-   block(metal,x,1.055,.065,2.11,.09);
+   const main=Math.abs(x)<2;
+   if(!main){
+    block(metal,x,.255,w,.51,.083);
+    block(metal,x,1.055,.065,2.11,.09);
+   }
    for(const f of [-1,1]){
-    const leaf=x+f*w*.25;
+    const leaf=x+f*w*.25,start=positions.length;
+    if(main){
+     const l=leaf-w*.25,r=leaf+w*.25;
+     block(metal,leaf,1.095,w*.5,2.1,.082,.043);
+     quad(metal,[r,.045,.043],[l,.045,.043],[l,2.145,.043],[r,2.145,.043]);
+     quad(0x496264,[l+.041,.54,.084],[r-.041,.54,.084],[r-.041,2,.084],[l+.041,2,.084]);
+     quad(0x6a8082,[l+.041,1.51,.087],[r-.041,1.86,.087],[r-.041,2,.087],[l+.041,2,.087]);
+    }
     for(const [y,h] of [[.13,.17],[.35,.18],[1.27,1.46]]){
      const a=w*.5-.085;
      for(const k of [-1,1]){
@@ -334,6 +434,7 @@ export function createSerengetiExterior(baseHeight:number):T.Group{
      }
     }
     block(gold,x+f*.093,1.1,.025,.34,.14,.1);
+    if(main)leaves.push({pivot:x+f*w/2,side:f,start,end:positions.length});
    }
   }
   panel(outer,2.78,.65,.65,.095,s<0?1026:1282,704,252,252);
@@ -397,6 +498,7 @@ export function createSerengetiExterior(baseHeight:number):T.Group{
  trim.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  trim.setAttribute('color',new T.Float32BufferAttribute(tints,3));
  trim.computeVertexNormals();
+ registerDoors(root,trim,leaves);
  const details=new T.Mesh(trim,new T.MeshStandardMaterial({vertexColors:true,roughness:.69}));
  details.name='Serengeti · stone and bronze';details.receiveShadow=true;root.add(details);
  const glass=new T.BufferGeometry();

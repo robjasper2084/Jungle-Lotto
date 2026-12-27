@@ -320,7 +320,7 @@ import {nearWintergardenDoor,WINTERGARDEN_DOOR,WINTERGARDEN_NAME,wintergardenArr
 import {createWintergardenExterior} from './wintergardenExterior.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
-import {SERENGETI_ARRIVAL,nearSerengeti} from './serengetiExterior.ts';
+import {SERENGETI_ARRIVAL,nearSerengeti,setSerengetiDoors} from './serengetiExterior.ts';
 import {installSerengetiBlock} from './serengetiBlock.ts';
 import {installGalleryDoor} from './serengetiVenue.ts';
 import './serengeti.css';
@@ -882,7 +882,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    radio.update(false,true,false,false,false);
   },()=>{
    clear();release();snap=true;resetFrameClock=true;canvas.focus({preventScroll:true});
-  });
+  },amount=>setSerengetiDoors(galleryBlock,amount));
   const wintergardenBase=terrain.height(WINTERGARDEN_DOOR.x,WINTERGARDEN_DOOR.z);
   terrain.boxes.push(...wintergardenExteriorCollision(wintergardenBase));
   const wintergardenExterior=createWintergardenExterior(wintergardenBase);
@@ -1293,7 +1293,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    card.dataset.search='serengeti galleries gallery 6470 east jefferson 6470 e jefferson meldrum beaufait station c studios food drinks bar menu film';
    const heading=document.createElement('h3');heading.textContent='Serengeti Galleries · 6470 E Jefferson';
    const description=document.createElement('p');
-   description.textContent='Walk up to the arched doors and stop. Tap Enter or press E to visit the gallery, menu, studios and cellar. The film is available at the door.';
+   description.textContent='Walk straight through either pair of arched gallery doors. They open automatically. The film is also available outside.';
    const visit=document.createElement('button');visit.type='button';visit.textContent='Visit Jefferson storefront';
    visit.onclick=()=>{
     destination=undefined;jump(x,z,yaw);core.advance(1/60,{dismount:true,instantDismount:true});
@@ -1784,7 +1784,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   wintergardenExterior.visible=active&&Math.hypot(pose.x-WINTERGARDEN_DOOR.x,pose.z-WINTERGARDEN_DOOR.z)<840;
   updateWintergardenEntry();
-  gallery.update();galleryBlock.updateLighting(world.sky.nightAmount.value);
+  gallery.update(dt);galleryBlock.updateLighting(world.sky.nightAmount.value);
   swimmer?.update(pose,blocked()?0:dt,canSwim(),!blocked()&&!photo?.active);
   // The companion may follow the local GPS presentation. Online messages,
   // saved progress and the authoritative ride simulation still use manualPose.

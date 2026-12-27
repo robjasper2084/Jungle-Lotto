@@ -33,3 +33,13 @@ dialog.sg-visit[open] {
  .sg-entry,.sg-bar { gap:.3rem; }
  .sg-entry button,.sg-bar button { font-size:.79rem; padding:.4rem .55rem; }
 }
+
+dialog.sg-visit.sg-waiting[open] { background:transparent; }
+.sg-visit.sg-waiting::backdrop { background:transparent; }
+.sg-waiting iframe { opacity:0; pointer-events:none; }
+.sg-stage iframe { transition:opacity .24s ease-out; }
+.sg-waiting .sg-stage p {
+ position:absolute; bottom:12%; margin:auto; padding:.65rem 1.25rem; border-radius:2rem;
+ background:#0b2728ee; color:#ffe1a4; font:500 1rem system-ui,sans-serif;
+}
+@media(prefers-reduced-motion:reduce){.sg-stage iframe {transition:none}}

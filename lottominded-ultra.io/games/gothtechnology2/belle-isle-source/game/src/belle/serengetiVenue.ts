@@ -1,8 +1,11 @@
+import {SERENGETI_ARRIVAL,SERENGETI_DOOR} from './serengetiExterior.ts';
+type Side='left'|'right';
+type Walker={x:number;z:number;footBlend:number};
 // The film and walk live outside the startup / Pages asset inventory. Pin
 // them as a pair and verify bytes before parsing any gallery scripts.
-const origin='https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/a4715b476425e203cabbcf57de4d50927dc8a07e/media/Serengeti/';
+const origin='https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/7beb30cab8fa7b64ba0b83479ee259cb10a8c610/media/Serengeti/';
 export const galleryMedia={
- walk:{file:'Serengeti.pack',bytes:12923663,digest:'914c201882e05032a61a3d1ef618550e0ed11937ad156714e201f8cd17506ec2'},
+ walk:{file:'Serengeti.pack',bytes:12934386,digest:'995c2f9cdd8813d0d2c95a3260cc2e76dd46de4dfcb0dc6296d0f672f233eb4b'},
  film:{file:'Serengeti_H264.mp4',bytes:4866013,digest:'6db68e3ddac74b39698cf4bebf54da16d810666144a43519edc3ac3880ecd0c0'},
 } as const;
 type Visit=keyof typeof galleryMedia;
@@ -34,8 +37,24 @@ export function createGalleryVisit(enter:()=>void,leave:()=>void,load=galleryCon
  const retry=action('Try again');
  bar.append(name,back);dialog.append(bar,stage);document.body.append(dialog);
  let request:AbortController|undefined,frame:HTMLIFrameElement|undefined,film:HTMLVideoElement|undefined;
- let source:string|undefined;
+ let source:string|undefined,readyTimer:ReturnType<typeof setTimeout>|undefined;
+ // Stage just the verified bytes while the visitor walks toward the doors.
+ // No second renderer runs while the user is still exploring the street.
+ let staged:{controller:AbortController;result:Promise<string|Blob|null>}|undefined;
+ function prepare(){
+  if(staged||dialog.open)return;
+  const controller=new AbortController();
+  const result=load('walk',controller.signal).catch(()=>null);
+  staged={controller,result};
+ }
+ function discard(){staged?.controller.abort();staged=undefined;}
+ function reveal(){
+  clearTimeout(readyTimer);dialog.classList.remove('sg-waiting');
+  status.remove();
+  frame?.focus({preventScroll:true});
+ }
  function cleanup(){
+  discard();clearTimeout(readyTimer);dialog.classList.remove('sg-waiting');
   if(!request)return;
   request.abort();request=undefined;
   if(film){film.pause();film.removeAttribute('src');film.load();film=undefined;}
@@ -52,23 +71,31 @@ export function createGalleryVisit(enter:()=>void,leave:()=>void,load=galleryCon
  dialog.addEventListener('close',()=>{if(!dialog.open)cleanup();});
  window.addEventListener('pagehide',close);
  window.addEventListener('message',e=>{
-  if(dialog.open&&frame&&e.source===frame.contentWindow&&e.data==='serengeti:leave')close();
+  if(!dialog.open||!frame||e.source!==frame.contentWindow)return;
+  if(e.data==='serengeti:leave')close();
+  if(e.data==='serengeti:ready')reveal();
  });
- async function show(which:Visit){
+ async function show(which:Visit,side:Side){
   request?.abort();
-  request=new AbortController();
+  if(which==='film')discard();
+  const pending=staged;staged=undefined;
+  request=pending?.controller??new AbortController();
+  dialog.classList.toggle('sg-waiting',which==='walk');
   const {signal}=request;
   stage.replaceChildren(status);
-  status.textContent=which==='film'?'Loading the film · 4.87 MB':'Opening the gallery · 12.9 MB';
+  status.textContent=which==='film'?'Loading the film · 4.87 MB':'Walking inside…';
   const timer=setTimeout(()=>request?.signal===signal&&request.abort('timeout'),60000);
   try{
-   const content=await load(which,signal);
+   const content=pending?await pending.result:await load(which,signal);
+   if(!content)throw Error('Could not prepare the gallery');
    signal.throwIfAborted();
    if(typeof content==='string'){
     frame=document.createElement('iframe');frame.title='Walk through Serengeti Galleries and browse the menu';
     frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
-    frame.onload=()=>{if(!signal.aborted)frame?.focus({preventScroll:true});};
-    frame.srcdoc=content;stage.replaceChildren(frame);
+    // Keep the open street doors visible until the first interior frame.
+    frame.srcdoc=content.replace('<body>','<body data-entry="'+side+'">');
+    stage.append(frame);
+    readyTimer=setTimeout(()=>{if(!signal.aborted)reveal();},30000);
    }else{
     film=document.createElement('video');film.controls=true;film.playsInline=true;
     film.setAttribute('aria-label','Serengeti Galleries · gallery, production studios and cellar');
@@ -78,40 +105,73 @@ export function createGalleryVisit(enter:()=>void,leave:()=>void,load=galleryCon
   }catch{
    if(!dialog.open||request?.signal!==signal)return;
    status.textContent='The visit could not load. Check the connection and try again, or return to the street.';
-   retry.onclick=()=>void show(which);stage.replaceChildren(status,retry);
+   dialog.classList.remove('sg-waiting');
+   retry.onclick=()=>void show(which,side);stage.replaceChildren(status,retry);
   }finally{clearTimeout(timer);}
  }
- function open(which:Visit){
+ function open(which:Visit,side:Side='left'){
   if(dialog.open)return;
-  dialog.showModal();enter();back.focus();void show(which);
+  dialog.showModal();enter();back.focus();void show(which,side);
  }
- return {open,close,get active(){return dialog.open;}};
+ return {open,close,prepare,discard,get active(){return dialog.open;}};
 }
 
-export function installGalleryDoor(canApproach:()=>boolean,state:()=>{footBlend:number;speed:number},enter:()=>void,leave:()=>void){
- const visit=createGalleryVisit(enter,leave);
+
+// Distances are measured in the front wall frame. A visitor can turn,
+// inspect the windows, or walk past without being admitted sideways.
+const c=Math.cos(SERENGETI_ARRIVAL.yaw),s=Math.sin(SERENGETI_ARRIVAL.yaw);
+export function entranceMotion(){
+ let amount=0,lastDepth=Infinity,latched=false,pending:Side|undefined;
+ const output={opening:0,changed:false,entry:undefined as Side|undefined,prepare:false};
+ return {
+  // Closing a visit happens at the same sidewalk position. Require a step
+  // away from the door before another forward crossing can start a visit.
+  returned(){latched=true;pending=undefined;lastDepth=Infinity;},
+  step(p:Walker,eligible:boolean,dt:number){
+   const dx=p.x-SERENGETI_DOOR.x,dz=p.z-SERENGETI_DOOR.z;
+   const depth=-dx*s-dz*c,across=dx*c-dz*s;
+   const offset=Math.abs(Math.abs(across)-1.1);
+   const onFoot=eligible&&p.footBlend>.95&&depth>=0;
+   const inside=onFoot&&depth<=3.85&&offset<=1.16;
+   const inward=Number.isFinite(lastDepth)&&depth<lastDepth-.00001;
+   if(depth>2.15||offset>1.45)latched=false;
+   if(!onFoot||depth>1.05||offset>.66||depth>lastDepth+.015)pending=undefined;
+   else if(!latched&&depth<=.82&&offset<=.655&&inward)pending=across>=0?'left':'right';
+   const prev=amount;
+   amount=Math.max(0,Math.min(1,amount+(inside?1/.54:-1/.72)*Math.max(0,dt)));
+   output.changed=amount!==prev;
+   output.opening=amount*amount*(3-2*amount);
+   output.prepare=inside&&!latched&&offset<.95&&(inward||!!pending);
+   output.entry=undefined;
+   if(pending&&amount>=.95){
+    output.entry=pending;latched=true;pending=undefined;
+   }
+   lastDepth=onFoot?depth:Infinity;
+   return output;
+  }
+ };
+}
+
+export function installGalleryDoor(canApproach:()=>boolean,state:()=>Walker,enter:()=>void,leave:()=>void,animate:(amount:number)=>void){
+ const motion=entranceMotion();
+ const visit=createGalleryVisit(enter,()=>{motion.returned();leave();});
  const entry=document.createElement('div');entry.className='sg-entry';entry.hidden=true;
- const walk=action('Enter Serengeti · E'),film=action('Watch film');
- entry.append(walk,film);document.body.append(entry);
- function ready(){const p=state();return p.footBlend>.95&&Math.abs(p.speed)<.8;}
- function start(which:Visit){
-  if(visit.active||!canApproach()||!ready())return;
-  entry.hidden=true;visit.open(which);
- }
- walk.onclick=()=>start('walk');film.onclick=()=>start('film');
- window.addEventListener('keydown',event=>{
-  if(event.code!=='KeyE'||event.ctrlKey||event.metaKey||event.altKey||event.repeat||!canApproach()||!ready()||
-    (event.target as HTMLElement)?.closest?.('button,a,input,textarea,select,summary,[contenteditable]'))return;
-  event.preventDefault();event.stopImmediatePropagation();start('walk');
- },true);
- function update(){
-  const hidden=visit.active||!canApproach();
+ const film=action('Watch film');
+ entry.append(film);document.body.append(entry);
+ film.onclick=()=>{
+  if(visit.active||!canApproach()||state().footBlend<=.95)return;
+  entry.hidden=true;visit.open('film');
+ };
+ function update(dt:number){
+  if(visit.active)return;
+  const enabled=canApproach(),p=state();
+  const result=motion.step(p,enabled,dt);
+  if(result.changed)animate(result.opening);
+  if(result.prepare)visit.prepare();
+  else if(!enabled||p.footBlend<=.95)visit.discard();
+  const hidden=!enabled||p.footBlend<=.95||!!result.entry;
   if(entry.hidden!==hidden)entry.hidden=hidden;
-  if(hidden)return;
-  const disabled=!ready();
-  if(walk.disabled!==disabled){walk.disabled=disabled;film.hidden=disabled;}
-  const label=!disabled?'Enter Serengeti · E':state().footBlend<=.95?'Dismount for Serengeti':'Stop to enter Serengeti';
-  if(walk.textContent!==label)walk.textContent=label;
+  if(result.entry)visit.open('walk',result.entry);
  }
  return {update,get active(){return visit.active;}};
 }

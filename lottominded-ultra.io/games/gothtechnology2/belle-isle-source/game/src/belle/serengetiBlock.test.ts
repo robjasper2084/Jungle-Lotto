@@ -72,3 +72,51 @@ test('bounded opaque batches and emissive night cycle need no new light passes',
  block.updateLighting(0);const day=lamp.material.emissiveIntensity;
  block.updateLighting(1);assert.ok(lamp.material.emissiveIntensity>day);
 });
+
+import {entranceMotion} from './serengetiVenue.ts';
+
+function walkPoint(across:number,depth:number,footBlend=1){
+ const [x,z]=streetPoint(across,-depth);
+ return {x,z,footBlend};
+}
+test('Guide dismount and continuous forward motion open the doors and enter without a stop or key',()=>{
+ const core=new RideCore(terrain,{spawn:{position:{x:at.x,y:terrain.height(at.x,at.z),z:at.z},headingY:at.yaw}});
+ core.advance(1/60,{dismount:true,instantDismount:true});
+ const motion=entranceMotion(),events:string[]=[];
+ let prepared=false,swung=false;
+ for(let i=0;i<330;i++){
+  core.advance(1/60,{throttle:1});
+  const p=core.current,r=motion.step(p,nearSerengeti(p.x,p.z),1/60);
+  if(r.prepare)prepared=true;
+  if(r.opening>.05&&r.opening<.95)swung=true;
+  if(r.entry){
+   assert.ok(p.speed>1&&swung&&prepared&&r.opening>.98);events.push(r.entry);
+   motion.returned();
+  }
+ }
+ assert.deepEqual(events,['left']);
+});
+test('both entrances rearm after stepping away, never during an exit or lateral pass',()=>{
+ for(const across of [-1.1,1.1]){
+  const motion=entranceMotion(),side=across>0?'left':'right';
+  const step=(depth:number)=>motion.step(walkPoint(across,depth),depth<4,.3);
+  assert.equal(step(3.5).entry,undefined);
+  assert.equal(step(1.8).opening,1);
+  assert.equal(step(.68).entry,side);
+  motion.returned();
+  for(const d of [.68,.49,.61,1.8])assert.equal(step(d).entry,undefined);
+  step(2.8);assert.equal(step(.6).entry,side);
+  assert.equal(step(5).entry,undefined);step(6);assert.equal(step(7).opening,0);
+ }
+ const motion=entranceMotion();
+ for(let u=-3;u<=3;u+=.08)assert.equal(motion.step(walkPoint(u,.65),true,.05).entry,undefined);
+});
+test('window shoppers, blocked riders, flyovers and the center pier never enter',()=>{
+ for(const [u,blend,eligible] of [[2.35,1,1],[0,1,1],[1.1,0,1],[-1.1,1,0]]){
+  const motion=entranceMotion();
+  for(let d=4;d>.3;d-=.05)assert.equal(motion.step(walkPoint(u,d,blend),!!eligible,.02).entry,undefined);
+ }
+ const motion=entranceMotion();
+ motion.step(walkPoint(-1.1,3),true,.05);motion.step(walkPoint(-1.1,.6),true,.05);
+ assert.equal(motion.step(walkPoint(-1.1,2),true,.6).entry,undefined);
+});

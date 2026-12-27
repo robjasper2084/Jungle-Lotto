@@ -1,4 +1,29 @@
 {
+  "serengetiAutomaticDoors20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "base": "70758b7a7d6e5187090bcdb05e3e57e985ced5f3",
+    "scope": "Automatic gallery entrances, game source tests and separate street preview",
+    "opaqueMeshes": 10,
+    "triangles": 52077,
+    "tests": {
+      "passed": 43,
+      "failed": 0,
+      "types": "pass"
+    },
+    "onDemand": {
+      "revision": "7beb30cab8fa7b64ba0b83479ee259cb10a8c610",
+      "compressedWalkBytes": 12934386,
+      "videoBytes": 4866013
+    },
+    "releaseVerified": false,
+    "pending": [
+      "Full game browser and media delivery",
+      "Pages size",
+      "90 second desktop High and Ultra comparison",
+      "Physical M1 iPad"
+    ]
+  },
   "serengetiJeffersonDraft20261226": {
     "date": "2026-12-26",
     "model": "GPT-6 Codex",
