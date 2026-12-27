@@ -344,3 +344,64 @@ test('static flower uploads retain a shared prefix and reuse a returning selecti
   }
  }
 });
+
+test('covered Sunset flower rows allocate once without changing staged or first live draws',()=>{
+ for(const petals of [true,false]){
+  const scene=new T.Scene(),root=new T.Group();
+  root.name='Sunset Point reference garden';scene.add(root);
+  const geo=petals?new T.SphereGeometry(1,4,2):new T.CylinderGeometry(.009,.015,1,4);
+  const mat=new T.MeshStandardMaterial({name:petals?'Reference late-summer flower heads':'Reference flower stems'});
+  const source=new T.InstancedMesh(geo,mat,5),rows=[];
+  for(const [i,x] of [0,40,1,8,2].entries()){
+   source.setMatrixAt(i,new T.Matrix4().makeTranslation(x,0,-8));
+   if(petals)source.setColorAt(i,new T.Color(i/5,.2,.7));
+   rows.push({box:new T.Box3(new T.Vector3(x-.2,-.2,-8.2),new T.Vector3(x+.2,.2,-7.8)),end:i+1});
+  }
+  trimOffscreenInstanceRows(source,rows);root.add(source);
+  const live=new T.PerspectiveCamera(60,1,.1,100),covered=live.clone();
+  stageGardenPackets(covered);
+  let active=false,target=false;
+  const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>target?{}:null,
+   renderBufferDirect(_c:unknown,_s:unknown,_g:unknown,_m:unknown,mesh:typeof source){
+    draws.push({mesh,count:mesh.count});
+   }};
+  const draws:{mesh:typeof source;count:number}[]=[];
+  const renderer=mock as unknown as T.WebGLRenderer;
+  installGardenPackets(renderer,scene,()=>active);
+  function draw(camera:T.PerspectiveCamera){
+   const n=draws.length;
+   mock.info.render.frame++;
+   source.onBeforeRender(renderer,scene,camera,geo,mat,null!);
+   renderer.renderBufferDirect(camera,scene,geo,mat,source,null!);
+   source.onAfterRender(renderer,scene,camera,geo,mat,null!);
+   assert.equal(draws.length,n+1);assert.equal(source.count,5);
+   return draws[n];
+  }
+  draw(live);
+  target=true;draw(covered);target=false;
+  mock.xr.isPresenting=true;draw(covered);mock.xr.isPresenting=false;
+  assert.equal(root.children.length,1);
+  assert.equal(draw(covered).mesh,source);
+  const packet=root.children[1] as T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
+  assert(packet,'stage the partial flower rows before the first ride');
+  assert.equal(packet.count,0);assert(packet.visible&&!packet.frustumCulled&&!packet.material.visible);
+  const check=(indices:number[])=>{
+   for(const [a,b] of [[source.instanceMatrix,packet.instanceMatrix],[source.instanceColor,packet.instanceColor]] as const){
+    if(!a){assert.equal(b,null);continue;}
+    const copy=indices.flatMap(i=>Array.from(a.array.slice(i*a.itemSize,(i+1)*a.itemSize)));
+    assert.deepEqual(Array.from(b!.array.slice(0,copy.length)),copy);
+   }
+  };
+  check([0,2,4]);
+  covered.fov=110;covered.updateProjectionMatrix();
+  assert.equal(draw(covered).mesh,source);check([0,2,4]);
+  active=true;
+  assert.equal(draw(live).mesh,source);assert.equal(draw(live).mesh,source);
+  const first=draw(live);assert.equal(first.mesh,packet);assert.equal(first.count,3);check([0,2,4]);
+  assert.equal(packet.instanceMatrix.version,0);
+  live.fov=110;live.updateProjectionMatrix();
+  assert.equal(draw(live).mesh,source);assert.equal(draw(live).mesh,source);
+  const changed=draw(live);assert.equal(changed.mesh,packet);assert.equal(changed.count,4);check([0,2,3,4]);
+  assert.equal(packet.count,0);assert.equal(root.children.length,2);
+ }
+});

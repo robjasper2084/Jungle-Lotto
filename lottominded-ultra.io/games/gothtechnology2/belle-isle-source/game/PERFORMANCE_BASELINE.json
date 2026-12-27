@@ -39,6 +39,73 @@
     },
     "releaseQualified": false
   },
+  "coveredBridgePrograms20261227": {
+    "model": "GPT-6 Codex",
+    "parent": "7f186da34eda7dcf908c20c22ab168d69299a1cc",
+    "previousTestMerge": "b73bcf57600825f5da4c502b3c12c8ca9c120b2a",
+    "priorNative": {
+      "run": 52086123755,
+      "job": 161056687204,
+      "seconds": 90,
+      "quality": "High",
+      "device": "desktop",
+      "viewport": [
+        1440,
+        900,
+        1
+      ],
+      "backend": "angle-metal",
+      "frames": 1082,
+      "metres": 938.99,
+      "p95Ms": 134.9,
+      "maxMs": 404.8,
+      "over250ms": 3,
+      "renderSubmitP95Ms": 24.1,
+      "renderSubmitMaxMs": 306.9,
+      "passed": false
+    },
+    "local": {
+      "strictTypes": true,
+      "buildFiles": 331,
+      "focusedTests": 91,
+      "uploadReplay": {
+        "flowers": 1804,
+        "matchedScratchDrawsPerCamera": 506,
+        "coveredAllocationBytes": 800976,
+        "chaseLiveBytesSaved": 800976,
+        "firstPersonAdditionalSubDataBytes": 331984,
+        "firstPersonLiveBytesSaved": 468992
+      },
+      "backend": "angle-d3d11",
+      "device": "RTX 3080",
+      "before": {
+        "frames": 5336,
+        "p95Ms": 16.8,
+        "maxMs": 366.6,
+        "over250ms": 1,
+        "passed": false
+      },
+      "supplementalBefore": {
+        "frames": 5307,
+        "maxMs": 283.3,
+        "precedingSample": 1935,
+        "draw": "PanelReveals",
+        "drawMs": 266,
+        "maxOtherShaderQueryMs": 263.1
+      },
+      "candidate": {
+        "frames": 5302,
+        "metres": 1243,
+        "p95Ms": 16.8,
+        "maxMs": 66.7,
+        "over250ms": 0,
+        "submitMaxMs": 52.3,
+        "gpsPassed": true,
+        "passed": true
+      }
+    },
+    "nativeCandidateVerified": false
+  },
   "metalFlowerPrefix20261226": {
     "model": "GPT-6 Codex",
     "parent": "0b1e359fb901700286f1074c9c6d83283a849abb",

@@ -159,9 +159,11 @@ function flowerDraw(tile:Tile,hidden:T.Material){
  }
  // A transient camera change invalidates selection, not the stored bytes.
  // Only immutable source rows qualify, so their shared prefix remains valid.
- const mask=new Uint8Array(rows.length),packed=new Uint8Array(rows.length);
+ const liveMask=new Uint8Array(rows.length),packed=new Uint8Array(rows.length);
  let packet:T.InstancedMesh|undefined,prepared=0,frame=-1,previous:T.BufferGeometry|undefined;
  return (camera:T.Camera,currentFrame:number)=>{
+  const staging=stagingViews.has(camera);
+  if(staging&&(packet||parent.name!=='Sunset Point reference garden'))return;
   const geo=tile.geometry,compile=material.onBeforeCompile;
   if(tile.parent!==parent||tile.material!==material||tile.instanceMatrix!==matrix||
      tile.instanceColor!==tint||matrix.version!==mv||matrix.array!==matrices||
@@ -170,6 +172,9 @@ function flowerDraw(tile:Tile,hidden:T.Material){
      material.onBeforeRender!==T.Material.prototype.onBeforeRender||material.wireframe||
      material.transparent||material.displacementMap||!safeGeometry(geo)||Object.keys(geo.morphAttributes).length||
      (compile!==T.Material.prototype.onBeforeCompile&&!isStaticAtmosphereProgram(compile)))return;
+  // The covered bridge view can seed the buffer, but never counts as a
+  // live camera observation or changes the order of a pending live upload.
+  const mask=staging?new Uint8Array(rows.length):liveMask;
   const frustum=localViewFrustum(camera,tile.matrixWorld);
   let count=0,begin=0,changed=previous!==geo;
   for(let i=0;i<rows.length;i++){
@@ -179,9 +184,11 @@ function flowerDraw(tile:Tile,hidden:T.Material){
    if(keep)count+=end-begin;
    begin=end;
   }
-  previous=geo;
-  if(changed)prepared=0;
-  if(!count||count>=tile.count||changed)return;
+  if(!staging){
+   previous=geo;
+   if(changed)prepared=0;
+  }
+  if(!count||count>=tile.count||(!staging&&changed))return;
   if(prepared&&packet){
    if(frame===currentFrame||packet.parent!==parent||packet.geometry!==geo||
       !packet.layers.test(camera.layers)||!packet.visible||packet.frustumCulled)return;
@@ -191,8 +198,8 @@ function flowerDraw(tile:Tile,hidden:T.Material){
    packet.count=prepared;
    return packet;
   }
-  // Wait for a repeated mask before copying. Three uploads the hidden
-  // object's attributes during projection of the next frame.
+  // During play, wait for a repeated mask. During launch, the next
+  // covered projection uploads these hidden attributes through Three.
   const fresh=!packet;
   if(!packet){
    packet=new T.InstancedMesh(geo,hidden,matrix.count);
@@ -231,7 +238,7 @@ function flowerDraw(tile:Tile,hidden:T.Material){
    dirty(packet.instanceMatrix);
    if(packet.instanceColor)dirty(packet.instanceColor);
   }
-  frame=currentFrame;prepared=offset;
+  frame=currentFrame;prepared=staging?0:offset;
  };
 }
 
@@ -254,7 +261,7 @@ export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,play
  }
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){
   const select=flowers.get(object);
-  if(select&&this===renderer&&world===scene&&playing()&&!stagingViews.has(camera)&&!group&&!scene.overrideMaterial&&
+  if(select&&this===renderer&&world===scene&&(playing()||stagingViews.has(camera))&&!group&&!scene.overrideMaterial&&
      camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&!renderer.xr.isPresenting&&
      renderer.getRenderTarget()===null&&object instanceof T.InstancedMesh&&!object.castShadow&&!object.receiveShadow&&
      object.geometry===geometry&&object.material===material){

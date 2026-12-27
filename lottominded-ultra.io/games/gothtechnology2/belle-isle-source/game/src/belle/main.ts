@@ -551,6 +551,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        stagedJetson=jetson;
        trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
       }
+      // The fitted traffic Cadillac can be hidden when the covered views
+      // collect visible draws. Compile its live materials with each view's lights.
+      if(desktopMetal&&primeGameplay&&fullLaunchDraw){
+       const car=await preloadBridgeCadillac(scene);
+       if(car)await warmTrafficPrograms(renderer,bridgeTrafficDraws(undefined,car),view,scene);
+      }
       // Preserve the current patrol and tablet coverage under the same GPU owner.
       if(primeMetalStation||(warmCrossing&&ipad&&appleTouchGpu&&((x===223&&z===406)||touchBerth))){
        const aircraft=await preloadBridgePatrol(scene,clock);

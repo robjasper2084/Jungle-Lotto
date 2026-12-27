@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
+import {DoubleSide,Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
 import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
@@ -28,6 +28,26 @@ test('only the measured actor drawables compile in their live lighting scene',as
  assert.equal(hoodie.parent,rider);assert.equal(seat.parent,jetson);
  assert.equal(hoodie.material,generic);assert.equal(jetson.visible,false);assert.equal(rider.visible,false);
  assert.deepEqual(bridgeTrafficDraws(undefined,undefined,undefined),[]);
+});
+
+test('a hidden traffic Cadillac retains its fitted suspension shader for both bridge light layouts',async()=>{
+ const root=new Group(),body=new Group(),scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(root);root.visible=false;root.add(body);body.name='SprungBody';
+ const paint=new MeshStandardMaterial({name:'Panel reveal',vertexColors:true,side:DoubleSide});
+ const panel=new Mesh(undefined,paint);panel.name='PanelReveals';
+ const decoy=new Mesh();decoy.name='PanelReveals';
+ body.add(panel,new Mesh(undefined,paint),decoy);
+ const draws=bridgeTrafficDraws(undefined,root);
+ assert.deepEqual(draws,[panel]);
+ const seen=[];
+ const renderer={getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),info:{programs:[]},
+  compile(batch,view,lighting){
+   assert.equal(view,camera);assert.equal(lighting,scene);
+   batch.traverse(mesh=>{assert.equal(mesh,panel);seen.push(mesh.material);});
+  }};
+ for(let i=0;i<2;i++)await warmTrafficPrograms(renderer,draws,camera,scene);
+ assert.deepEqual(seen,[paint,paint]);assert.equal(panel.parent,body);
+ assert.equal(root.visible,false);assert.equal(panel.material,paint);
 });
 
 test('bridge preparation selects only existing Chrysler exteriors in the enabled fleet',()=>{

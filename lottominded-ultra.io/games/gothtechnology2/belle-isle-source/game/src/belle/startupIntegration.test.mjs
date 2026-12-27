@@ -276,6 +276,19 @@ test('actual prepareView awaits prerequisites before staging and owns the lane t
  assert(f.events.indexOf('view:end')<f.events.indexOf('late-upload:start'));
 });
 
+test('only desktop Metal gameplay views request the traffic Cadillac under cover before the unchanged fence',async()=>{
+ const f=preparationViewFixture();
+ await f.prepare(312,12,563,.51,true,true);
+ assert(f.events.indexOf('cadillac')>f.events.indexOf('world'));
+ assert(f.events.indexOf('cadillac')<f.events.indexOf('warmup'));
+ f.assertRestored();
+ for(const options of [{ipad:true},{appleMetal:false},{primeGameplay:false,warmCrossing:true}]){
+  const other=preparationViewFixture(options);
+  await other.prepare(312,12,563,.51,true,true);
+  assert(!other.events.includes('cadillac'));other.assertRestored();
+ }
+});
+
 test('actual prepareView restores every staged root and releases its lane after warmup rejection',async()=>{
  const f=preparationViewFixture(),fence=deferred(),failure=Error('Actual warmup failed');
  f.setWarmup(()=>fence.promise);
