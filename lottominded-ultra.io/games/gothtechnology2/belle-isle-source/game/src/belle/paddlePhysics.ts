@@ -25,6 +25,11 @@ export class PaddlePhysics {
  // until 2π. The single canoe blade takes the second half to recover.
  strokePhase=0;
  strokeDirection=1;
+ // Filter visual commands on the same clock as the hull. The thrust and
+ // rudder still respond to the raw input, including emergency reversals.
+ strokeReach=1;
+ strokeTurn=0;
+ rideTime=0;
  effort=0;
  motor=false;
  private power=0;
@@ -106,7 +111,8 @@ export class PaddlePhysics {
   this.vx=this.vz=this.yawRate=this.heaveRate=this.pitchRate=this.rollRate=0;
   this.motor=false;this.power=this.rotation=this.rudder=0;
   this.strokePhase=this.effort=0;
-  this.strokeDirection=1;
+  this.strokeDirection=this.strokeReach=1;
+  this.strokeTurn=this.rideTime=0;
   this.collision=false;
   this.ready=true;
   return true;
@@ -134,6 +140,12 @@ export class PaddlePhysics {
    }else this.power=this.rudder=0;
    if(this.effort<.001)this.effort=0;
    if(drive)this.strokeDirection=Math.sign(drive);
+   if(this.kind==='canoe'){
+    this.rideTime+=h;
+    this.strokeTurn+=(turn-this.strokeTurn)*(1-Math.exp(-h*7));
+    const reach=drive?this.strokeDirection:turn?Math.sign(turn):this.strokeDirection;
+    this.strokeReach+=Math.max(-h*5.4,Math.min(h*5.4,reach-this.strokeReach));
+   }
    if(this.effort)this.strokePhase=(this.strokePhase+tau*a.hz*(.57+.43*this.effort)*h)%tau;
    const stroke=Math.sin(this.strokePhase);
    const blade=this.kind==='kayak'?Math.abs(stroke):Math.max(0,stroke);

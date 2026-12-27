@@ -135,6 +135,7 @@ export class PaddleRide{
   const sim=known?.sim??new PaddlePhysics(kind,o.terrain,this.water,o.traffic);
   if(!sim.reset(point.x,point.z,point.heading))return false;
   this.craft=known??{sim,rig:fitPaddler(sim,o.hero,o.prepare)};
+  this.craft.rig.reset();
   if(!known)this.cache.set(kind,this.craft);
   this.wake??=new PaddleWake();this.wake.clear();this.wakeStep=0;
   this.scene.add(this.craft.rig.hull,this.wake.mesh);
