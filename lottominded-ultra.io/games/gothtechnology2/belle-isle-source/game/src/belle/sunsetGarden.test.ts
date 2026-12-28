@@ -37,6 +37,46 @@ test('flower draws skip only complete offscreen rows and restore every instance 
  flowers.onBeforeRender(renderer,scene,camera,geometry,material,null!);
  assert.equal(flowers.count,301);
 });
+test('one visible planting does not submit offscreen flowers from the same 128-instance row',()=>{
+ const view=new T.OrthographicCamera(-4,4,4,-4,.1,45);
+ const xr={isPresenting:false},renderer={xr} as T.WebGLRenderer;
+ const scene=new T.Scene(),matrix=new T.Matrix4();
+ for(const perFlower of [1,5]){
+  const geometry=perFlower===1?new T.CylinderGeometry(.009,.015,1,4):new T.SphereGeometry(1,7,4);
+  const material=new T.MeshStandardMaterial(),total=173*perFlower;
+  const flowers=new T.InstancedMesh(geometry,material,total);
+  const bedAt=(i:number)=>Math.floor(i/(19*perFlower));
+  for(let i=0;i<total;i++){
+   matrix.makeScale(.1,.34,.12).setPosition(31*bedAt(i),.25,-14);
+   flowers.setMatrixAt(i,matrix);
+   if(perFlower===5)flowers.setColorAt(i,new T.Color(i/total,1,.42));
+  }
+  scene.add(flowers);flowers.position.set(3,0,-1);scene.updateMatrixWorld(true);
+  const matrices=flowers.instanceMatrix.array.slice(),colors=flowers.instanceColor?.array.slice();
+  const box=new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1));
+  trimOffscreenFlowerRows(flowers,box,bedAt);
+  for(const bed of [0,1,6,2,9,-1,0]){
+   view.position.x=3+31*bed;view.updateMatrixWorld(true);
+   const frustum=new T.Frustum().setFromProjectionMatrix(view.projectionMatrix.clone().multiply(view.matrixWorldInverse));
+   flowers.onBeforeRender(renderer,scene,view,geometry,material,null!);
+   assert.equal(flowers.count,Math.min(total,(bed+1)*19*perFlower));
+   for(let i=flowers.count;i<total;i++){
+    flowers.getMatrixAt(i,matrix);
+    assert.ok(!frustum.intersectsBox(box.clone().applyMatrix4(matrix).applyMatrix4(flowers.matrixWorld)));
+   }
+   flowers.onAfterRender(renderer,scene,view,geometry,material,null!);
+   assert.equal(flowers.count,total);
+  }
+  xr.isPresenting=true;
+  flowers.onBeforeRender(renderer,scene,view,geometry,material,null!);
+  assert.equal(flowers.count,total);
+  flowers.onAfterRender(renderer,scene,view,geometry,material,null!);
+  xr.isPresenting=false;
+  assert.deepEqual(flowers.instanceMatrix.array,matrices);
+  assert.deepEqual(flowers.instanceColor?.array,colors);
+ }
+});
+
 test('Fountain garden keeps every petal but only uses close detail around the camera',async()=>{
  const garden=await addSunsetGarden(new T.Scene(),map,new ParkTerrain(map),{
   name:'Fountain & Casino',x:440,z:1300,radius:250,trees:0,seed:209585,shore:true

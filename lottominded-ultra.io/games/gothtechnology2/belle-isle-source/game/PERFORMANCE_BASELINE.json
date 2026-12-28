@@ -1,4 +1,253 @@
 {
+  "bridgeGardenRendering20261228": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-28",
+    "pr": 466,
+    "branchBefore": "2d499671847402e92b271c04c3879c9b851bbd1d",
+    "heldParent": "4552c81892841a75a269c18cb527e2994a82ec35",
+    "testMergeBefore": "b67b3eef4bb32f9db888d5c997b7f90faae72eda",
+    "localGamePatchSha256": "aabb8a0e828b5a6590ea24b6ee68a4a176fd3c05ef83286faa01b068771adabf",
+    "entrySHA256": "41cc3ad343a85a1f469eb4c65c5123dace5d28b61ec7b66603a45418ae368f5c",
+    "baselineEntrySHA256": "139905c536e867947f5a29560720d9704ee2ce0c7b4ea496c62b0c371a5a5d36",
+    "flags": {
+      "BELLE_PAGES_DISTRICT_ASSETS": "1",
+      "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+      "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+      "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+      "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+      "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+      "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+      "VITE_BELLE_RIVER_REALISM": "1"
+    },
+    "filesVerified": 335,
+    "controls": {
+      "p95Ms": 50,
+      "over250": 0,
+      "seconds": 90
+    },
+    "targetedTests": 43,
+    "typecheck": "passed",
+    "flowerParity": {
+      "width": 1194,
+      "height": 740,
+      "comparisons": 108,
+      "pixels": 95424480,
+      "changed": 0,
+      "webglErrors": 0,
+      "viewsWithFewerTriangles": 88,
+      "totalBefore": 13810802,
+      "totalAfter": 13107914
+    },
+    "diagnostic": {
+      "hardware": "Windows Chrome RTX 3080 D3D11 at 2388x1480, Ultra, native scale, 60 cap. Apple garden packet path enabled consistently on PC for these three traces.",
+      "method": "Whole render EXT_disjoint_timer_query_webgl2 samples outside detailed draw observations. Includes launch and end of straight-input route. Movement-only comparison from positive z through first arrival at final collision. Above250 lists observed render submission outliers as x, z and ms. One run per variant.",
+      "control": {
+        "entry": "3bb23f880252a5825a94e04a25aa25dd9f2e92ce235c45201e7a9dfb76d8422c",
+        "records": 5422,
+        "samples": 286,
+        "gpuSamples": 734,
+        "gpuDisjoint": 0,
+        "gpuMedianMs": 7.849,
+        "gpuP95Ms": 11.771,
+        "gpuMaxMs": 66.372,
+        "cpuSubmissionP95Ms": 9.3,
+        "cpuSubmissionMaxMs": 231.6,
+        "meanTriangles": 1366765.055,
+        "meanCalls": 414.806,
+        "meanFlowerTriangles": 77433.958,
+        "meanGrassTriangles": 67838.028,
+        "nearZ445to465GpuP95Ms": 11.057,
+        "nearZ445to465Calls": 547.347,
+        "movementAndOutliers": {
+          "movingSampleCount": 4016,
+          "firstArrivalS": 67.69,
+          "atEndS": 23.24,
+          "endXZ": [
+            602.07,
+            1087.48
+          ],
+          "gpuP95Ms": 12.112,
+          "cpuP95Ms": 9.5,
+          "gpuSamples": 543,
+          "drawSamples": 212,
+          "bedMean": 64589.0,
+          "above250": []
+        }
+      },
+      "flowerOnly": {
+        "entry": "61987b43ff1f5465e0e11f72b1bd6a0f5405f99306103b10f7f645eac7bd45d9",
+        "records": 5423,
+        "samples": 286,
+        "gpuSamples": 734,
+        "gpuDisjoint": 0,
+        "gpuMedianMs": 7.295,
+        "gpuP95Ms": 11.011,
+        "gpuMaxMs": 39.004,
+        "cpuSubmissionP95Ms": 9.4,
+        "cpuSubmissionMaxMs": 335,
+        "meanTriangles": 1354397.285,
+        "meanCalls": 414.124,
+        "meanFlowerTriangles": 65763.385,
+        "meanGrassTriangles": 67841.406,
+        "nearZ445to465GpuP95Ms": 11.126,
+        "nearZ445to465Calls": 547.333,
+        "movementAndOutliers": {
+          "movingSampleCount": 4016,
+          "firstArrivalS": 67.84,
+          "atEndS": 23.22,
+          "endXZ": [
+            602.07,
+            1087.48
+          ],
+          "gpuP95Ms": 11.596,
+          "cpuP95Ms": 9.7,
+          "gpuSamples": 543,
+          "drawSamples": 212,
+          "bedMean": 57471.1,
+          "above250": [
+            [
+              0,
+              0,
+              335
+            ]
+          ]
+        }
+      },
+      "grassExperiment": {
+        "entry": "536b76735853b709e1dddcc40e1e07983d5d484dd25f3d2f8da3ec0ca3da02bc",
+        "records": 5422,
+        "samples": 286,
+        "gpuSamples": 734,
+        "gpuDisjoint": 0,
+        "gpuMedianMs": 7.81,
+        "gpuP95Ms": 11.144,
+        "gpuMaxMs": 38.657,
+        "cpuSubmissionP95Ms": 9.3,
+        "cpuSubmissionMaxMs": 233.2,
+        "meanTriangles": 1350625.259,
+        "meanCalls": 414.227,
+        "meanFlowerTriangles": 65763.385,
+        "meanGrassTriangles": 63771.126,
+        "nearZ445to465GpuP95Ms": 11.237,
+        "nearZ445to465Calls": 547.347,
+        "movementAndOutliers": {
+          "movingSampleCount": 4016,
+          "firstArrivalS": 67.7,
+          "atEndS": 23.24,
+          "endXZ": [
+            602.07,
+            1087.48
+          ],
+          "gpuP95Ms": 11.53,
+          "cpuP95Ms": 9.5,
+          "gpuSamples": 543,
+          "drawSamples": 212,
+          "bedMean": 57471.1,
+          "above250": []
+        }
+      },
+      "grassParity": {
+        "width": 1194,
+        "height": 740,
+        "comparisons": 96,
+        "pixels": 84821760,
+        "changed": 0,
+        "webglErrors": 0,
+        "viewsWithFewerTriangles": 93,
+        "totalBefore": 13131664,
+        "totalAfter": 12442094
+      },
+      "choice": "Flower change only. The extra grass bounds reduced triangles but showed no consistent timing advantage."
+    },
+    "physicalM1Final": null,
+    "nativeMetalFinal": null,
+    "releaseQualified": false,
+    "desktop": {
+      "High": {
+        "quality": "high",
+        "activeSeconds": 90.18,
+        "movingSeconds": 67.6,
+        "metres": 1243.02,
+        "frames": 5407,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "stallsOver250": 0,
+        "submitP95Ms": 9.8,
+        "drawsP95": 546,
+        "trianglesP95": 1676512,
+        "welcomeMs": 28880,
+        "rideStartedMs": 52301,
+        "errors": 0,
+        "requestFailures": 0,
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "ultraSets": 0,
+        "syntheticGPS": {
+          "off": {
+            "frames": 1800,
+            "p95Ms": 17.5,
+            "stalls": 0
+          },
+          "marker": {
+            "frames": 1800,
+            "p95Ms": 19,
+            "stalls": 0
+          },
+          "follow": {
+            "frames": 1800,
+            "p95Ms": 18.1,
+            "stalls": 0
+          }
+        },
+        "passed": true
+      },
+      "Ultra": {
+        "quality": "ultra",
+        "activeSeconds": 90.17,
+        "movingSeconds": 67.6,
+        "metres": 1243.02,
+        "frames": 5405,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "stallsOver250": 0,
+        "submitP95Ms": 9.1,
+        "drawsP95": 546,
+        "trianglesP95": 1707229,
+        "welcomeMs": 29799,
+        "rideStartedMs": 53199,
+        "errors": 0,
+        "requestFailures": 0,
+        "pixelRatio": 1.25,
+        "adaptiveScale": 1,
+        "ultraSets": 3,
+        "syntheticGPS": {
+          "off": {
+            "frames": 1800,
+            "p95Ms": 17.4,
+            "stalls": 0
+          },
+          "marker": {
+            "frames": 1800,
+            "p95Ms": 17.7,
+            "stalls": 0
+          },
+          "follow": {
+            "frames": 1800,
+            "p95Ms": 17.8,
+            "stalls": 0
+          }
+        },
+        "passed": true
+      },
+      "scope": "Windows Chrome RTX 3080 via ANGLE D3D11, 1440x900. Original High driver c722b581. Supplemental Ultra with same timing and input. GPS checks use simulated positions."
+    },
+    "earlierPhysicalM1": {
+      "build": "4552c818",
+      "highP95Ms": 82,
+      "ultraP95Ms": 87,
+      "over250Each": 0
+    }
+  },
   "machEPatrolAndFrameWork20261228": {
     "model": "GPT-6 Codex",
     "parentHead": "2d499671847402e92b271c04c3879c9b851bbd1d",

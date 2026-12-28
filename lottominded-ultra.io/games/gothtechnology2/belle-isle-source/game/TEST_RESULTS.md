@@ -1,5 +1,34 @@
 # Belle Isle test evidence
 
+## #466 bridge garden rendering | 2026-12-28
+
+GPT-6 Codex tested the change against 4552c818, the Mach-E-only police car follow-up to 2d499671. The release remains on hold for a physical M1 retest and a native Mac Metal result. On the older head, job 162032652676 was cancelled without a runner or ride. The previous iPad bridge measurements on the Mach-E build were 82 ms High and 87 ms Ultra. They cannot certify this change.
+
+### What changed
+
+The renderer previously treated each 128-instance flower row as a single bounding box. A row could span several lamps on different roads. The new rows break at planting boundaries and retain every previous row boundary. Stems and petals stay in the original order, with the same transforms, tint, geometry, distance thresholds and collision registrations. Only the offscreen tail is skipped. Tiled and whole-garden draws use the same rule.
+
+### Clean desktop runs
+
+Chrome on Windows, RTX 3080 via ANGLE D3D11, 1440×900 viewport, 60 fps cap, unchanged presets. High used the original sustained-ride driver c722b581. The supplemental Ultra driver kept the same input sequence, timing thresholds and GPS checks with the preset and report destination changed. Both ran the same game entry without supplemental profiling code. The build contained 335 verified files. The ride script holds forward input. In both runs the rider travelled about 1,243 m, then came to rest at a tree. Timing includes the final stationary portion. All three GPS modes use synthetic sensors.
+
+| Tier | Active s | Moving s | Frames | p95 ms | Max ms | Above 250 ms | GPS p95 ms off / marker / follow |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| High | 90.18 | 67.6 | 5407 | 16.8 | 50 | 0 | 17.5 / 19 / 18.1 |
+| Ultra | 90.17 | 67.6 | 5405 | 16.8 | 50 | 0 | 17.4 / 17.7 / 17.8 |
+
+TypeScript and 43 focused tests passed. Both rides recorded zero failed requests and zero page errors. Ultra kept all three architecture texture sets. Native-scale High and Ultra, shadows, vegetation, reflections, collision, the 50 ms p95 limit and the zero-stall requirement are unchanged.
+
+### Separate rendering measurements
+
+The baseline rebuild matched all 335 files. The instrumented runs used the existing Apple garden rendering path on the RTX 3080 at 2388×1480. Each had 286 detailed frames and 734 valid asynchronous GPU timer samples with zero disjoint samples. One run per build limits timing comparisons.
+
+- Mean flower triangles per sampled frame fell from 77,434 to 65,763. Mean triangles for the whole scene went from 1,366,765 to 1,354,397. Whole-render GPU p95 went from 11.771 to 11.011 ms, CPU submission p95 from 9.3 to 9.4 ms. The instrumented candidate trace included one 335 ms submission at the origin. The clean runs above determine desktop timing.
+- The shared straight route ended at X602/Z1087 with about 23 seconds at rest. Before reaching that point, flower triangles averaged 64,589 and 57,471, GPU p95 was 12.112 and 11.596 ms, and CPU submission p95 was 9.5 and 9.7 ms. Around Z445–465 the mean call count stayed near 547 and sampled GPU p95 did not improve. The earlier iPad spike near X253/Z457 remains unresolved.
+- In separate full draw captures of the earlier build near X252/Z455 High and X248/Z448 Ultra, 19 nonempty utility cover draws shared a single material, 43 used monument materials and 20 used the same transparent conservatory glass material. These counts identify candidates for investigation. They do not measure time per object or establish what caused the iPad spike.
+- An isolated matched-camera WebGL comparison exercised whole and tiled flowers in the Fountain and Casino and Aquarium gardens, including first draws and repeated packet use. Across 108 comparisons at 1194×740 all 95,424,480 pixels matched. No GL errors. This test isolates the affected materials.
+- A second trial trimmed trailing grass instances. It matched 84,821,760 pixels across 96 comparisons and reduced grass triangles. Whole-render GPU p95 was 11.144 ms. The extra work showed no consistent timing benefit over flower grouping alone, so both meadow files remain unchanged.
+
 ## Mach-E patrol and frame work | 2026-12-28
 
 **Hold #466.** GPT-6 Codex tested a Windows build based on 2d499671. The physical iPad target remains 50 ms p95 with no intervals above 250 ms. The new build has no native macOS Metal certification.
