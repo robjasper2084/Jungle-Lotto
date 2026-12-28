@@ -69,7 +69,7 @@ const startupScript=new Script(startupBuild.outputFiles[0].text,{filename:'start
 const filmBuild=await build({
  entryPoints:[fileURLToPath(new URL('./loadingFilm.ts',import.meta.url))],
  bundle:true,platform:'node',format:'cjs',write:false,logLevel:'error',loader:{'.css':'empty'},
- define:{'import.meta.env.VITE_REEL_BASE':'"./reel/"','import.meta.url':'"https://example.test/src/belle/loadingFilm.ts"'},
+ define:{'import.meta.env.PROD':'true','import.meta.env.VITE_REEL_BASE':'"./reel/"','import.meta.url':'"https://example.test/src/belle/loadingFilm.ts"'},
 });
 const filmScript=new Script(filmBuild.outputFiles[0].text,{filename:'loading-film.factory.cjs'});
 
@@ -711,7 +711,7 @@ test('Race Day releases the decoder before a pending segment drains, without can
   if(stop==='assembled')assert.equal(v.disableRemotePlayback,true);
   v.currentTime=0;source.dispatchEvent(new Event('sourceopen'));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(requests.length,1);assert.match(String(requests[0].url),/\/0\.mp4$/);
+  assert.equal(requests.length,1);assert.equal(String(requests[0].url),'https://example.test/game/assets/reel/race-day/0.mp4');
   if(stop==='skip')f.screen.querySelector('#skip-scenes').click();
   else{
    f.film.islandAssembled();v.currentTime=31.1;v.ontimeupdate();
@@ -750,6 +750,8 @@ test('Race Day sound-on stream stays segmented through late skip and natural com
   }
   const f=filmFixture('',undefined,{URL:StreamUrl,fetch:async(url,options)=>{
    const name=new URL(url).pathname.split('/').pop();
+   if(name==='0.mp4')assert.equal(String(url),'https://example.test/game/assets/reel/race-day/0.mp4');
+   else assert.ok(String(url).startsWith('https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/e7017d5d72be1f082175e127730e49e61ad61af4/media/Race-Day/'));
    requests.push(name);
    if(skip&&name==='188.m4s')return {ok:true,arrayBuffer:async()=>{
     await new Promise(resolve=>{finishResponse=resolve;});

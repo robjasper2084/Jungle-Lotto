@@ -1,5 +1,17 @@
 # Belle Isle test evidence
 
+## Bridge startup and local opening assets | 2026-12-27
+
+GPT-6 Codex tested a local candidate based on PR #466 at 2ffb3ad8, test merge 73b70f93. The unchanged High desktop driver on an RTX 3080 ran 90.201 seconds and recorded 5,408 frames at 16.8 ms p95 with a 49.9 ms maximum, zero gaps over 250 ms, no request failures and passing GPS checks. The production build and TypeScript passed. Of 744 targeted checks, 743 passed and one optional CPU benchmark was skipped.
+
+The previous iPad run measured 60.94 s in a combined rider stage that includes bridge station preparation and weather. The new opt-in profile records station timestamps, program counts, prelink duration, covered bindings, verification, final fence and weather time. In a Windows-only diagnostic enabling tablet preparation, X399/Z708 added 100 programs across the view and took 7.95 s in prelink. X223/Z406 avoided 6,886 repeated instance submissions during hidden preflight. That manual-profile harness lacked its optional build marker. A repeat in standard profiling mode during the software capture reported zero failed requests, the same counts at both stations and 10.06 s in berth prelink. Windows timings under background load are indicative only. The production playback and desktop ride diagnostics together loaded all four affected assets from the game origin and reported no request failures. Later film segments used verified local copies of the pinned media.
+
+The initialized shadow map comparison used a 768 by 512 instancing fixture in baseline, candidate, candidate, baseline order. Hidden triangles fell from 9,600 to 3. Full shadow and color submissions matched, with zero pixel changes or GL errors. An earlier fixture began without shadow storage and triggered a sampler warning on its first baseline preflight. The game tablet path initializes depth first. The fixture covers the instancing change only.
+
+Both Windows SwiftShader diagnostics reached the Lagoon submerged stone bed through the Guide and completed GPU fences and two paint opportunities without request failures. The original three-second batch check, final shadow pass and ride deadlines remain in effect. These are local captures with the checked candidate manifest. The hosted shallow-water checks and full visual equivalence remain open.
+
+The four local assets add 5,311,392 bytes. The previous Pages artifact contained 1,068,165,461 bytes. The estimated candidate is 1023.75 MiB before a fresh hosted packaging check. Keep release on hold. Hosted Apple Metal job 161433917844 measured 150.2 ms p95 with three gaps above 250 ms and a 683.8 ms worst frame on the unmodified PR. Neither physical iPad quality has been certified for this candidate.
+
 ## Bridge terrain and tablet shader replay | 2026-12-27
 
 GPT-6 Codex checked 9cc64cd1 at test merge 0d3ab4e3. The Windows RTX 3080 High ride passed 90 seconds with 16.8 ms p95, 66.6 ms maximum, zero intervals over 250 ms, GPS passing and no failed requests. The M1 iPad verified 331 files for both attempts. Both stopped in Automatic before the preset picker at the original 45-second tablet shader submission deadline. The High attempt ended at 112.530 seconds. The Ultra attempt with startup-only diagnostics ended at 114.433 seconds. Its observer counted 154 distinct program pairs and 138 completed handles. Neither attempt produced a ride p95. A separate local early prelink experiment also timed out and was excluded.

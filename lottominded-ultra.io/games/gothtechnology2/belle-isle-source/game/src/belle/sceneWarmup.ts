@@ -21,7 +21,7 @@ export function prepareColoredDetailPool(mesh:InstancedMesh){
 class IslandWarmupRoot extends Group {
  private drawables:Object3D[];
  constructor(drawables:Object3D[]){super();this.drawables=drawables;}
- static batches(scene:Scene,camera:Camera){
+ static batches(scene:Scene,camera:Camera,queued?:readonly Object3D[]){
   const drawables:Object3D[]=[];
   function collect(object:Object3D){
    if(!object.visible&&!object.userData.warmIslandShaders){
@@ -32,6 +32,15 @@ class IslandWarmupRoot extends Group {
    for(const child of object.children)collect(child);
   }
   collect(scene);
+  // The initial inventory also contains hidden and out-of-layer meshes.
+  // A mesh can disappear between the initial traversal and actor fitting.
+  // Keep each such input even when it isn't part of the visible set now.
+  if(queued){
+   const seen=new Set(drawables);
+   for(const object of queued)if(!seen.has(object)){
+    drawables.push(object);seen.add(object);
+   }
+  }
   const batches:IslandWarmupRoot[]=[];
   for(let i=0;i<Math.max(1,drawables.length);i+=64)batches.push(new IslandWarmupRoot(drawables.slice(i,i+64)));
   return batches;
@@ -151,7 +160,7 @@ const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reas
 /** Submit every required light topology before final verification. Keep each distinct GL
  * handle so a later submission cannot replace the material pointer we verify. */
 async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Scene,camera:Camera,policies:boolean[],
- setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime){
+ setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime,checkSubmission:()=>void=checkDeadline,joinedIsland=false){
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
  if(!gl||!renderer.compile||!renderer.info?.programs||typeof gl.getProgramParameter!=='function'||typeof gl.isContextLost!=='function')return false;
  // Preserve strict link/reflection verification on WebKit too: lack of the
@@ -159,13 +168,100 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
  // inside the original loading deadline; never substitute a shorter draw.
  const checkCurrent=()=>{checkDeadline();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);if(gl.isContextLost())throw Error('WebGL context lost during island preparation');};
  checkCurrent();
- const throttle=tablet?tabletCompileQueue(gl,checkCurrent):undefined;
+ // The speculative prime only throttles submissions. For the real tablet
+ // pass, finish each completed link as the queue drains, while the other
+ // shaders continue compiling. A readiness poll alone never counts.
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
  // Tablet priming starts the same island build while rider assets load.
  // Its new GL handles are still pending until link and reflection succeed.
  if(prime?.epoch===epoch)for(const handle of prime.handles)existing.delete(handle);
  const inventory=new Map<LandmarkProgram,{handle:WebGLProgram;reflect:LandmarkProgram['getUniforms']}>();
  const newLinks=new Set<WebGLProgram>();
+ const outstanding=new Set<LandmarkProgram>();
+ const collect=(candidate:unknown)=>{
+  const entry=candidate as Partial<LandmarkProgram>;
+  if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');
+  const wrapper=entry as LandmarkProgram;
+  const receipt=inventory.get(wrapper);
+  if(receipt)assertWarmProgramIdentity(wrapper,receipt.handle,receipt.reflect);
+  else inventory.set(wrapper,{handle:wrapper.program,reflect:wrapper.getUniforms});
+  return wrapper;
+ };
+ // Use the same verifier during submission and the final inventory sweep.
+ // Capture identity before polling. Neither a cached result nor a program
+ // present at entry can extend the inactivity deadline.
+ const readyForReflection=(entry:LandmarkProgram)=>{
+  const {handle,reflect}=inventory.get(entry)!;
+  checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
+  if(hasVerifiedWarmProgram(epoch,entry,handle))return true;
+  if(extension){
+   const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);
+   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
+   if(!complete)return false;
+  }
+  const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
+  checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
+  if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
+  return true;
+ };
+ const verify=(entry:LandmarkProgram)=>{
+  if(!readyForReflection(entry))return false;
+  const {handle,reflect}=inventory.get(entry)!;
+  if(hasVerifiedWarmProgram(epoch,entry,handle))return true;
+  reflect.call(entry);checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
+  rememberVerifiedWarmProgram(epoch,entry,handle,reflect);
+  if(!existing.has(handle)&&!newLinks.has(handle)){newLinks.add(handle);onNewLink();}
+  return true;
+ };
+ // Link failure is fatal immediately. Move the many synchronous WebKit
+ // uniform queries off the submission path when a burst of links finishes.
+ // Neither a completed poll nor LINK_STATUS renews the inactivity budget.
+ const deferred=new Set<LandmarkProgram>();
+ const drainTablet=async(start:number)=>{
+  const programs=renderer.info!.programs!;
+  for(let i=start;i<programs.length;i++)outstanding.add(collect(programs[i]));
+  // Keep the compiler supplied until the final inventory pass. Only
+  // the joined island with parallel status queries can pipeline this much
+  // work. A program stays in inventory even after it leaves this queue.
+  const pipeline=!!extension&&joinedIsland;
+  const high=pipeline?40:8,low=pipeline?28:3;
+  if(outstanding.size<high)return;
+  gl.flush();
+  let reflected=false;
+  while(outstanding.size>low){
+   let sliceStart=performance.now();
+   // Check at most eight outstanding links per turn. Move incomplete
+   // handles to the tail so the oldest one cannot starve its neighbours.
+   let slots=pipeline?8:outstanding.size,progress=false;
+   for(const entry of outstanding){
+    if(slots--===0)break;
+    const defer=pipeline&&reflected;
+    if(defer?readyForReflection(entry):verify(entry)){
+     outstanding.delete(entry);progress=true;
+     if(defer)deferred.add(entry);
+     else reflected=true;
+    }
+    else if(pipeline){outstanding.delete(entry);outstanding.add(entry);}
+    if(outstanding.size<=low)break;
+    if(performance.now()-sliceStart>=8){
+     await yieldStartupTask();checkCurrent();sliceStart=performance.now();
+    }
+   }
+   if(outstanding.size>low){
+    if(pipeline&&progress)await yieldStartupTask();
+    else if(pipeline&&deferred.size){
+     // Spend an otherwise idle turn on one reflection. Every entry stays
+     // in the final sweep, including any whose status changed meanwhile.
+     const entry=deferred.values().next().value!;
+     deferred.delete(entry);verify(entry);
+     await yieldStartupTask();
+    }
+    else await new Promise(resolve=>setTimeout(resolve,pipeline?12:4));
+   }
+   checkCurrent();
+   if(pipeline)checkSubmission();
+  }
+ };
  for(const enabled of policies){
   setShadows(enabled);
   for(const [i,root] of roots.entries()){
@@ -175,27 +271,27 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
    const visible=model?.visible;
    if(model)model.visible=true;
    const start=renderer.info.programs.length;
+   checkSubmission();
    try{renderer.compile(root,camera,scene);}
    finally{if(model)model.visible=visible!;}
    checkCurrent();
-   if(throttle&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start);
+   if(tablet&&renderer.info.programs.length>start)await drainTablet(start);
+   checkSubmission();
   }
-  for(const candidate of renderer.info.programs){
-   // Three's public declarations do not describe the native wrapper's
-   // linked handle. Validate the actual runtime shape before narrowing.
-   const entry=candidate as unknown as Partial<LandmarkProgram>;
-   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');
-   const wrapper=entry as LandmarkProgram;
-   const receipt=inventory.get(wrapper);
-   if(receipt)assertWarmProgramIdentity(wrapper,receipt.handle,receipt.reflect);
-   else inventory.set(wrapper,{handle:wrapper.program,reflect:wrapper.getUniforms});
-  }
+  // Include pre-existing, late and non-appended entries for every topology.
+  for(const candidate of renderer.info.programs)collect(candidate);
   // Keep the required submission flush for each topology, even if earlier
   // programs were verified: compile may have submitted other driver work.
-  gl.flush();await yieldStartupTask();checkCurrent();
+  gl.flush();await yieldStartupTask();checkCurrent();checkSubmission();
  }
  const pending=new Map(inventory);
- const total=pending.size;let lastReported=-1;
+ // A fully verified program should not consume one of the 16 WebKit poll
+ // slots or incur another 10 ms sleep. Keep it in the final identity check.
+ if(tablet)for(const [entry,{handle,reflect}] of pending){
+  assertWarmProgramIdentity(entry,handle,reflect);
+  if(hasVerifiedWarmProgram(epoch,entry,handle))pending.delete(entry);
+ }
+ const total=inventory.size;let lastReported=-1;
  while(pending.size){
   checkCurrent();
   if(pending.size!==lastReported){
@@ -208,28 +304,12 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
   let remaining=tablet&&extension?Math.min(16,pending.size):pending.size;
   for(const [entry,receipt] of pending){
    if(remaining--===0)break;
-   const {handle,reflect}=receipt;
-   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
-   // Reuse only the exact independently verified wrapper/handle in this GPU
-   // epoch. Cached readiness does not renew the inactivity deadline.
-   if(hasVerifiedWarmProgram(epoch,entry,handle)){pending.delete(entry);continue;}
-   if(extension){
-    const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);
-    checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
-    if(!complete){
-     if(!tablet)break;
-     pending.delete(entry);pending.set(entry,receipt);
-     if(performance.now()-sliceStart>=8)break;
-     continue;
-    }
+   if(!verify(entry)){
+    if(!tablet)break;
+    pending.delete(entry);pending.set(entry,receipt);
+    if(performance.now()-sliceStart>=8)break;
+    continue;
    }
-   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
-   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
-   if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
-   // Three r185 initializes both uniform and attribute caches here.
-   reflect.call(entry);checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);
-   rememberVerifiedWarmProgram(epoch,entry,handle,reflect);
-   if(!existing.has(handle)&&!newLinks.has(handle)){newLinks.add(handle);onNewLink();}
    pending.delete(entry);
    if(performance.now()-sliceStart>=8){await yieldStartupTask();checkCurrent();sliceStart=performance.now();}
   }
@@ -256,6 +336,7 @@ function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
 export class SceneWarmup {
  private tablet=false;
  private prime?:TabletPrime;
+ private queuedIsland?:Object3D[];
  private completed=new Set<string>();
  private epoch?:AbortSignal;
  private pending=new Map<string,Pending>();
@@ -265,13 +346,20 @@ export class SceneWarmup {
  /** Submit the mapped island's current programs while the rider assets load.
   * No light or model visibility is changed. prepare() still validates the
   * complete scene, including actors, both lighting states and textures. */
- primeIsland(tablet=false){
+ primeIsland(tablet=false,joinIsland=false){
   if(tablet)this.tablet=true;
   const gl=this.renderer.getContext?.();
   if(!this.renderer.compile||!this.renderer.shadowMap?.enabled||!gl||gl.isContextLost()||!gl.getExtension('KHR_parallel_shader_compile'))return;
   if(tablet){
    const meshes:Object3D[]=[];
    this.scene.traverse(object=>{if('material' in object)meshes.push(object);});
+   // On WebKit a second compile of this same island would run before
+   // the required, link-checked pass. Retain all the initial inputs, then
+   // submit their union with the fitted scene once per lighting policy.
+   if(joinIsland&&this.renderer.info?.programs&&typeof gl.getProgramParameter==='function'){
+    this.queuedIsland=meshes;
+    return;
+   }
    const prime:TabletPrime={epoch:preparationEpoch(this.renderer),handles:new Set()};
    this.prime=prime;
    return submitTabletBatches(this.renderer,meshes,this.camera,this.scene,prime);
@@ -328,7 +416,8 @@ export class SceneWarmup {
    // Rider-only preparation must not recompile every island material. A model
    // with lights changes the scene light topology and still needs the full scene.
    let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});
-   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];
+   const queued=model?undefined:this.queuedIsland;
+   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera,queued):[!addsLights?model:this.scene];
    const shadows:{light:DirectionalLight;enabled:boolean}[]=[];
    this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});
    try{
@@ -346,8 +435,16 @@ export class SceneWarmup {
     const varyingShadow=shadows.some(({light})=>!light.userData.fixedShadowLayout);
     const policies=mappedShadows&&varyingShadow?[false,true]:[mappedShadows];
     const setShadows=(enabled:boolean)=>{for(const {light} of shadows)light.castShadow=light.userData.fixedShadowLayout?mappedShadows:enabled;};
+    // The joined submission retains the original 45 s limit in addition
+    // to the preparation inactivity and total deadlines. A failed attempt
+    // retains the inventory for retry, and can never mark the island ready.
+    const submissionEnd=queued?performance.now()+45_000:Infinity;
+    const checkSubmission=()=>{
+     checkDeadline();
+     if(performance.now()>=submissionEnd)throw Error('Graphics preparation took too long during tablet shader submission');
+    };
     const islandReady=await readyOrCancelled(prepareIslandPrograms(this.renderer,compileRoots,this.scene,this.camera,
-     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime),cancel.signal);
+     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime,checkSubmission,!!queued),cancel.signal);
     for(const enabled of islandReady?[]:policies){
      if(cancel.signal.aborted)throw cancelled(cancel.signal);
      setShadows(enabled);
@@ -381,6 +478,7 @@ export class SceneWarmup {
      if(!shadows.length)break;
     }
     checkDeadline();
+    if(queued===this.queuedIsland&&!model)this.queuedIsland=undefined;
     this.completed.add(key);
    }finally{
     clearTimeout(timeout);

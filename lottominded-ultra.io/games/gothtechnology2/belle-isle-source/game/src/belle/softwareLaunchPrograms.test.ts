@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Scene,Group,PerspectiveCamera,Mesh,BoxGeometry,MeshBasicMaterial,Vector4,type WebGLRenderer} from 'three';
+import {Scene,Group,PerspectiveCamera,Mesh,InstancedMesh,BoxGeometry,MeshBasicMaterial,Vector4,type WebGLRenderer} from 'three';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 
 for(const scenario of ['ready','throw','late'])test('software preflight restores every temporary state · '+scenario,t=>{
@@ -87,4 +87,42 @@ for(const fail of [false,true])test('tablet primes one triangle per hidden bindi
  renderer.renderBufferDirect(view,scene,geo,mesh.material,mesh,group);
  assert.deepEqual(ranges.at(-1),[3,24]);
  geo.dispose();mesh.material.dispose();
+});
+
+for(const fail of [false,true])test('one real instance primes only a covered tablet binding, fail='+fail,async()=>{
+ const mesh=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial(),4096);
+ const scene=new Scene(),view=new PerspectiveCamera(),secondary=new PerspectiveCamera();
+ const seen:number[][]=[];
+ const draw:WebGLRenderer['renderBufferDirect']=(camera,world,geometry,material,object)=>{
+  assert.equal(mesh,object);assert.equal(world,scene);assert.equal(geometry,mesh.geometry);
+  seen.push([mesh.count,geometry.drawRange.count]);
+  if(fail&&camera===view)throw Error('binding failed');
+ };
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}};
+ const renderer={getContext:()=>gl,shadowMap:{autoUpdate:true,needsUpdate:true},getRenderTarget:()=>null,
+  getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,getScissor:(v:Vector4)=>v,getScissorTest:()=>false,
+  setScissorTest(){},setScissor(){},setRenderTarget(){},renderBufferDirect:draw,
+  render(){
+   this.renderBufferDirect(secondary,scene,mesh.geometry,mesh.material,mesh,null!);
+   this.renderBufferDirect(view,scene,mesh.geometry,mesh.material,mesh,null!);
+  }};
+ const run=(tablet:boolean)=>prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,mesh,view,tablet);
+ try{
+  mesh.geometry.setDrawRange(0,36);
+  if(fail)await assert.rejects(run(true),/binding failed/);
+  else assert.deepEqual(await run(true),{batches:1,bindings:1,avoidedInstances:4095});
+  assert.deepEqual(seen,[[4096,36],[1,3]]);
+  assert.equal(mesh.count,4096);assert.deepEqual(mesh.geometry.drawRange,{start:0,count:36});
+  assert.equal(renderer.renderBufferDirect,draw);
+  if(!fail){
+   renderer.render();assert.deepEqual(seen.at(-1),[4096,36]);
+   await run(false);assert.deepEqual(seen.at(-1),[4096,36]);
+   mesh.geometry.setDrawRange(0,3);
+   for(const n of [0,1,7,2.5,-1,4097]){
+    mesh.count=n;await run(true);
+    assert.equal(mesh.count,n);assert.deepEqual(seen.at(-1),[n===7?1:n,3]);
+   }
+   mesh.material.wireframe=true;mesh.count=24;await run(true);assert.deepEqual(seen.at(-1),[24,3]);
+  }
+ }finally{mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();}
 });

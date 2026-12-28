@@ -1,5 +1,5 @@
 import {takePatrolDraw} from './stagePatrol.ts';
-import {Vector4,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {Vector4,type Camera,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
@@ -13,6 +13,24 @@ export function takeCoveredLaunch(view:Camera,epoch:AbortSignal){
 }
 
 export const needsBridgePreflight=(fraction:number)=>fraction===.34||fraction===.94;
+
+// Only for an obscured, one-pixel color binding probe. Instancing selects
+// the same program and VAO for one instance as for the entire population.
+// The full view, auxiliary passes and shadow maps keep their real counts.
+export function drawCoveredBinding(renderer:WebGLRenderer,draw:WebGLRenderer['renderBufferDirect'],...args:Parameters<WebGLRenderer['renderBufferDirect']>){
+ const mesh=args[4] as InstancedMesh;
+ if(mesh?.isInstancedMesh===true&&!('isBatchedMesh' in mesh)){
+  const count=mesh.count;
+  if(Number.isSafeInteger(count)&&count>1&&count<=mesh.instanceMatrix.count){
+   mesh.count=1;
+   try{draw.call(renderer,...args);}
+   finally{mesh.count=count;}
+   return count-1;
+  }
+ }
+ draw.call(renderer,...args);
+ return 0;
+}
 
 /** A linked shader may still have a cold native draw pipeline.
  * Use small batches in the covered launch view. Never replace the actual
@@ -33,9 +51,10 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
  // The tablet has already prelinked the station. Group its covered draws
  // to avoid traversing the island for every eight objects on native Metal.
  const size=tablet?32:8;
- let end=Infinity;
+ let end=Infinity,batches=0,bindings=0,avoidedInstances=0;
  for(let offset=0;offset<end;offset+=size){
   check();
+  batches++;
   const draw=renderer.renderBufferDirect,previous=renderer.getRenderTarget();
   const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
   const scissor=renderer.getScissor(new Vector4()),clipped=renderer.getScissorTest();
@@ -48,6 +67,7 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     if(camera===view&&world===scene&&renderer.getRenderTarget()===null){
      const slot=index++;
      if(slot<offset||slot>=offset+size)return;
+     bindings++;
      // Only the tablet's covered 1x1 preflight needs a binding here. A
      // scissor limits fragments, but the entire vertex range still runs.
      // Exercise this group's real pipeline with its first triangle, then
@@ -57,10 +77,11 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
       const {start,count}=geometry.drawRange;
       const first=Math.max(start,group?.start??start);
       const end=Math.min(start+count,group?group.start+group.count:Infinity);
-      if(end-first>3){
-       geometry.setDrawRange(first,3);
-       try{return draw.call(this,camera,world,geometry,material,object,group);}
-       finally{geometry.setDrawRange(start,count);}
+      if(end-first>=3){
+       if(end-first>3)geometry.setDrawRange(first,3);
+       try{avoidedInstances+=drawCoveredBinding(this,draw,camera,world,geometry,material,object,group);}
+       finally{if(end-first>3)geometry.setDrawRange(start,count);}
+       return;
       }
      }
     }
@@ -99,4 +120,5 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
  }
  if(!tablet)covered.set(view,epoch);
+ return {batches,bindings,avoidedInstances};
 }

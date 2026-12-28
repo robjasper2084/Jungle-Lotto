@@ -1,5 +1,6 @@
+import joinedWarmup from '../../scripts/tablet-joined-warmup-source-projection-20261227.json' with {type:'json'};
 import tabletWarmup from '../../scripts/tablet-warmup-source-projection-20261227.json' with {type:'json'};
-import {reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedJoinedWarmupSource,reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -511,6 +512,53 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('joined island preparation and tablet task dispatch restore only the two reviewed sources',async()=>{
+ const expected={
+  'src/belle/sceneWarmup.ts':['b28e685b00e78e4f9c7efade24916e36fd8a3f09','5796d58225cdea771951f503e6543fd62d712904',19],
+  'src/belle/startupWork.ts':['67c8360449457976c8e2d6d44df65961e71565b0','9c07619b3cb2e2c869fe27ed5ede8145ec325033',1],
+ };
+ assert.equal(joinedWarmup.version,1);
+ assert.deepEqual(Object.keys(joinedWarmup.inputs).sort(),Object.keys(expected).sort());
+ for(const [file,[integrated,parent,count]] of Object.entries(expected)){
+  const pin=joinedWarmup.inputs[file];
+  assert.equal(pin.integratedBlob,integrated,file);
+  assert.equal(pin.previousBlob,parent,file);
+  assert.equal(parent,(tabletWarmup.inputs[file]??safariProjectionInputs[file]).integratedBlob,file);
+  assert.equal(pin.edits.length,count,file);
+  const current=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(current);
+  assert.equal(collisionSourceBlob(current),integrated,file);
+  const restored=reviewedJoinedWarmupSource(file,current);
+  assert.equal(collisionSourceBlob(restored),parent,file);
+  assert.deepEqual(current,saved);
+  assert.deepEqual(reviewedJoinedWarmupSource(file,restored),restored);
+  for(const other of [...Object.keys(expected),'src/belle/unreviewed.ts']){
+   if(other!==file)assert.deepEqual(reviewedJoinedWarmupSource(other,current),current);
+  }
+  const prior=[reviewedTabletWarmupSource,reviewedSafariSource,reviewedProductionSource];
+  for(const project of prior)assert.deepEqual(project(file,current),project(file,restored),file);
+  const offsets=new Set([0,current.length-1]);
+  for(const edit of pin.edits){
+   assert.equal(edit.length,Buffer.byteLength(edit.currentText));
+   assert.deepEqual(current.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText));
+   for(const edge of [edit.offset,edit.offset+edit.length]){
+    if(edge>0)offsets.add(edge-1);
+    if(edge<current.length)offsets.add(edge);
+   }
+  }
+  const reject=changed=>{
+   assert.notDeepEqual(changed,current);
+   for(const project of [reviewedJoinedWarmupSource,...prior])assert.deepEqual(project(file,changed),changed,file);
+  };
+  reject(Buffer.concat([current,Buffer.from('\n')]));
+  reject(current.subarray(0,current.length-1));
+  for(const offset of offsets){
+   const changed=Buffer.from(current);changed[offset]^=1;
+   reject(changed);
+  }
+  assert.deepEqual(current,saved);
+ }
+});
+
 test('only the four reviewed tablet warmup edits reconstruct the Safari release bytes',async()=>{
  const file='src/belle/sceneWarmup.ts',pin=tabletWarmup.inputs[file];
  assert.deepEqual(Object.keys(tabletWarmup.inputs),[file]);
@@ -518,7 +566,7 @@ test('only the four reviewed tablet warmup edits reconstruct the Safari release 
  assert.equal(pin.previousBlob,'55926eb626631fd7c6e4f14aa80805b9a0463ab2');
  assert.equal(pin.previousBlob,safariProjectionInputs[file].integratedBlob);
  assert.equal(pin.edits.length,4);
- const current=await readFile(new URL('./sceneWarmup.ts',import.meta.url)),saved=Buffer.from(current);
+ const current=reviewedJoinedWarmupSource(file,await readFile(new URL('./sceneWarmup.ts',import.meta.url))),saved=Buffer.from(current);
  assert.equal(collisionSourceBlob(current),pin.integratedBlob);
  const restored=reviewedTabletWarmupSource(file,current);
  assert.equal(collisionSourceBlob(restored),pin.previousBlob);

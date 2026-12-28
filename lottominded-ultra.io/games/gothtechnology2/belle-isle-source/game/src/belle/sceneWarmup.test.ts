@@ -421,3 +421,177 @@ test('tablet verification moves past pending links but still checks every exact 
  assert.deepEqual(reflected,[...programs.slice(1).map(p=>p.program.i),0]);
  assert.deepEqual(linked,reflected);
 });
+
+
+test('tablet submits all island batches before doing speculative uniform reflection',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(...Array.from({length:50},()=>new Mesh()));
+ const programs:{program:object;getUniforms:()=>void}[]=[];
+ let reflected=0,submitted=0;
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,
+  isContextLost:()=>false,flush(){},getProgramParameter:()=>true};
+ const renderer={info:{programs},getContext:()=>gl,shadowMap:{enabled:true},compile(){
+  submitted++;
+  programs.push({program:{},getUniforms(){assert.equal(submitted,2);reflected++;}});
+ }};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{});
+ await warmup.primeIsland(true);
+ assert.equal(submitted,2);assert.equal(reflected,0);
+ await warmup.yieldForRiderFit();
+ assert.equal(reflected,1);
+});
+
+
+test('joined island checks hidden, late and newly hidden meshes once and rejects a failed link before retry',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ const early=new Mesh(),hidden=new Mesh(),late=new Mesh(),visible=new Mesh();
+ hidden.visible=false;scene.add(early,hidden,visible);
+ const seen:Object3D[]=[],linked:object[]=[],reflected:object[]=[];
+ const programs:{program:object;getUniforms:()=>void}[]=[];
+ let fail=true;
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,
+  isContextLost:()=>false,flush(){},getProgramInfoLog:()=>'deliberate link failure',
+  getProgramParameter(handle:object,k:number){
+   if(k===1)return true;
+   linked.push(handle);return !(fail&&handle===hidden);
+  }};
+ const renderer={info:{programs},getContext:()=>gl,shadowMap:{enabled:true},compile(batch:Group){
+  batch.traverse(item=>{
+   seen.push(item);
+   if(!programs.some(p=>p.program===item))programs.push({program:item,getUniforms(){reflected.push(item);}});
+  });
+ }};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.primeIsland(true,true);
+ assert.equal(seen.length,0);
+ early.visible=false;scene.add(late);
+ await assert.rejects(warmup.prepare(),/deliberate link failure/);
+ fail=false;seen.length=0;
+ await warmup.prepare();
+ assert.equal(seen.length,4);
+ for(const item of [early,hidden,late,visible]){
+  assert.ok(seen.includes(item)&&linked.includes(item)&&reflected.includes(item));
+ }
+ assert.equal(hidden.visible,false);
+ assert.equal(early.visible,false);
+});
+
+
+test('pipelined island links cannot skip slow handles, hide link failures or drop a later batch',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(...Array.from({length:87},()=>new Mesh()));
+ const programs:{program:{index:number};getUniforms:()=>void}[]=[];
+ const reflected=new Set<number>(),linked=new Set<number>();
+ let batches=0,firstPending=true;
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,
+  isContextLost:()=>false,flush(){},
+  getProgramParameter({index}:{index:number},key:number){
+   if(key===1&&index===0&&firstPending){firstPending=false;return false;}
+   if(key===2)linked.add(index);
+   return true;
+  }};
+ const renderer={info:{programs},getContext:()=>gl,shadowMap:{enabled:true},compile(batch:Group){
+  batches++;
+  batch.traverse(()=>{
+   const index=programs.length;
+   programs.push({program:{index},getUniforms(){reflected.add(index);}});
+  });
+ }};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.primeIsland(true,true);await warmup.prepare();
+ assert.equal(batches,2);
+ assert.equal(programs.length,87);
+ assert.equal(reflected.size,87);assert.equal(linked.size,87);
+ assert.ok(reflected.has(0));assert.equal(firstPending,false);
+});
+
+test('joined tablet submission keeps its own 45-second limit even with recent verified progress',async t=>{
+ let clock=0,batches=0,verified=0;
+ t.mock.method(performance,'now',()=>clock);
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ const meshes=Array.from({length:70},()=>new Mesh());
+ for(const m of meshes){m.material=meshes[0].material;m.visible=false;scene.add(m);}
+ const programs:{program:object;getUniforms():void}[]=[];
+ const gl={LINK_STATUS:2,getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,
+  flush(){},getProgramParameter(){return true;}};
+ const renderer={info:{programs},getContext:()=>gl,shadowMap:{enabled:true},compile(batch:Group){
+  batches++;
+  if(batches===1){
+   clock=30000;
+   batch.traverse(object=>programs.push({program:object,getUniforms(){verified++;}}));
+  }else clock=45000;
+ }};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.primeIsland(true,true);
+ await assert.rejects(warmup.prepare(),/too long during tablet shader submission/);
+ assert.equal(batches,2);assert.ok(verified>0);assert.equal(programs.length,64);
+});
+
+test('parallel island compilation can submit the next batch before reflecting a burst of ready handles',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(...Array.from({length:70},()=>new Mesh()));
+ const programs:{program:{id:number};getUniforms():void}[]=[];
+ const linked=new Set<number>(),reflected=new Set<number>();
+ let batches=0,beforeSecond=-1;
+ const gl={LINK_STATUS:2,getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,flush(){},
+  getProgramParameter({id}:{id:number},key:number){if(key===2)linked.add(id);return true;}};
+ const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>gl,compile(batch:Group){
+  if(++batches===2)beforeSecond=reflected.size;
+  batch.traverse(()=>{
+   const id=programs.length;
+   programs.push({program:{id},getUniforms(){
+    assert.ok(linked.has(id));assert.ok(!reflected.has(id));reflected.add(id);
+   }});
+  });
+ }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warm.primeIsland(true,true);await warm.prepare();
+ assert.equal(batches,2);assert.equal(beforeSecond,1);
+ assert.equal(programs.length,70);assert.equal(linked.size,70);assert.equal(reflected.size,70);
+});
+
+test('a stalled parallel queue reflects ready work while unrelated shaders compile',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(...Array.from({length:64},()=>new Mesh()));
+ const programs:{program:{id:number};getUniforms():void}[]=[];
+ const reflected=new Set<number>();let waits=0;
+ const gl={LINK_STATUS:2,getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,flush(){},
+  getProgramParameter({id}:{id:number},key:number){
+   if(key===1&&id>=8&&reflected.size<2){
+    if(++waits>64)throw Error('idle turn never reflected a ready program');
+    return false;
+   }
+   return true;
+  }};
+ const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>gl,compile(batch:Group){
+  batch.traverse(()=>{
+   const id=programs.length;
+   programs.push({program:{id},getUniforms(){reflected.add(id);}});
+  });
+ }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warm.primeIsland(true,true);await warm.prepare();
+ assert.ok(waits>0);assert.equal(reflected.size,64);
+});
+
+for(const failure of ['link','reflect','identity'] as const)test('parallel tablet work still rejects a '+failure+' failure',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();scene.add(...Array.from({length:65},()=>new Mesh()));
+ const programs:{program:{id:number};getUniforms():void}[]=[];
+ let batches=0;
+ const gl={LINK_STATUS:2,getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,flush(){},
+  getProgramInfoLog:()=>'rejected deferred shader',
+  getProgramParameter({id}:{id:number},key:number){return !(key===2&&id===4&&failure==='link');}};
+ const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>gl,compile(batch:Group){
+  if(++batches===2&&failure==='identity')programs[4].program={id:4};
+  batch.traverse(()=>{
+   const id=programs.length;
+   programs.push({program:{id},getUniforms(){
+    if(id===4&&failure==='reflect')throw Error('rejected deferred reflection');
+   }});
+  });
+ }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warm.primeIsland(true,true);
+ await assert.rejects(warm.prepare(),failure==='link'?/rejected deferred shader/:failure==='reflect'?/rejected deferred reflection/:/changed|replaced|identity/i);
+ assert.equal(batches,failure==='link'?1:2);
+});

@@ -528,3 +528,44 @@ test('covered software launch creates cold shadow storage before the unchanged d
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}
 });
+
+for(const lateFence of [0,1,2])test('existing software shadow storage isolates queued work and the first binding, late fence '+lateFence,async t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
+ lamp.castShadow=true;lamp.shadow.map=new WebGLRenderTarget(16,16);scene.add(lamp,lamp.target,rider);
+ const mesh=new InstancedMesh(new BoxGeometry(),new MeshDepthMaterial(),17),groups:number[][]=[];
+ let slot=0,fences=0,now=0,target:WebGLRenderTarget|null=null;
+ t.mock.method(performance,'now',()=>now);
+ const gl={isContextLost:()=>false,flush(){},fenceSync(){fences++;return {};},ALREADY_SIGNALED:1,
+  clientWaitSync(){if(fences===lateFence)now+=3001;return 1;},deleteSync(){}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{
+  assert.equal(mesh.geometry.drawRange.count,3);assert.equal(mesh.count,17);
+  groups.at(-1)!.push(slot);
+ };
+ const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   if(!target)return;
+   assert.equal(fences,groups.length+1);
+   groups.push([]);
+   for(slot=0;slot<17;slot++)this.renderBufferDirect(view,null!,mesh.geometry,mesh.material,mesh,null!);
+  }};
+ const actual=renderer as unknown as WebGLRenderer;
+ try{
+  const work=warmRideShadows(actual,scene,rider,0,0,view,false,false,true);
+  const all=Array.from({length:17},(_,i)=>i);
+  if(lateFence){
+   await assert.rejects(work,/warmup GPU completion timed out/);
+   const failure=rideShadowWarmupReceipts(actual).at(-1)!.softwareTimeout!;
+   assert.equal(failure.phase,lateFence===1?'before-depth':'depth');
+   assert.equal(failure.elapsedMs,3001);assert.equal(failure.polls,1);
+   assert.deepEqual(groups,lateFence===1?[]:[[0]]);
+   failure.polls=999;assert.equal(rideShadowWarmupReceipts(actual).at(-1)!.softwareTimeout?.polls,1);
+  }else{
+   await work;
+   assert.deepEqual(groups,[[0],all.slice(1,8),all.slice(8,16),[16],all]);
+  }
+  assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
+  assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
+ }finally{lamp.shadow.map.dispose();mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();}
+});

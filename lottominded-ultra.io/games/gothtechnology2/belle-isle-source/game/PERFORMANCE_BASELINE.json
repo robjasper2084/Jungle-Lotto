@@ -1,4 +1,149 @@
 {
+  "bridgeStartup20261227": {
+    "model": "GPT-6 Codex",
+    "head": "2ffb3ad8ea4c3e644e69cd5fdba453e6737b3042",
+    "testedBaseMerge": "73b70f93a3b31dc55d72cf57b1a83abf7aff7134",
+    "scope": "Local candidate on the verified test merge. No release authorization or Apple hardware pass.",
+    "entry": "57e205b069f39ec410b1755774a7dc86f72ed5fc4beee5b51424ebd6a1ceea4e",
+    "manifestFiles": 335,
+    "hostedHeadMetal": {
+      "job": 161433917844,
+      "p95ms": 150.2,
+      "over250ms": 3,
+      "maxMs": 683.8,
+      "passed": false
+    },
+    "priorPhysicalDiagnostic": {
+      "model": "iPad13,4",
+      "candidate": "r16",
+      "riderStageMs": 60940,
+      "welcomeSeconds": 197.665,
+      "highP95Ms": 107,
+      "worstMs": 263,
+      "passed": false
+    },
+    "localWindowsHigh": {
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "seconds": 90.2012,
+      "frames": 5408,
+      "p95ms": 16.8,
+      "worstMs": 49.9,
+      "over250ms": 0,
+      "gps": true,
+      "reportSha256": "f3c56957b3a6458e723f1f973d8874f603f9af5ab4e0aa05f205a3cc81e65f77"
+    },
+    "localCoverage": {
+      "passed": 743,
+      "optionalBenchmarksSkipped": 1,
+      "typecheck": true,
+      "batteryGuardSimulatedCases": 6
+    },
+    "coverageProof": {
+      "backend": "RTX 3080, WebGL2, initialized directional shadow target",
+      "order": "ABBA",
+      "resolution": [
+        768,
+        512
+      ],
+      "coveredTriangles": [
+        9600,
+        3
+      ],
+      "fullInstancedCalls": 6,
+      "differingPixels": 0,
+      "glErrors": 0,
+      "sha256": "171c0fc49742b38d54ae5067f90d0170420b0c179b3f994be54b8dd0bebdfc0c"
+    },
+    "packaging": {
+      "basePagesJob": 161431196359,
+      "baselineBytes": 1068165461,
+      "mediaDeltaBytes": 5311392,
+      "estimateBytes": 1073479803,
+      "maximumBytes": 1073741824,
+      "actualCandidatePagesVerified": false
+    },
+    "localShallows": {
+      "high": {
+        "renderer": "Windows SwiftShader",
+        "status": "local diagnostic only",
+        "selectedGuide": "Lagoon \u00b7 submerged stone bed",
+        "hud": "James Scott Memorial Fountain",
+        "frameProof": {
+          "first": 1,
+          "after": 5,
+          "gpuFence": true,
+          "paintOpportunities": 2,
+          "elapsedMs": 4954.5
+        },
+        "failedRequests": 0,
+        "errors": 0,
+        "warmupMs": [
+          2163.8,
+          4463.4
+        ],
+        "screenshotSha256": "30048142504e81e5267ceb556d78a5828c33e97c8ac2859ee5dfdfebdeb80160"
+      },
+      "automatic": {
+        "renderer": "Windows SwiftShader",
+        "status": "local diagnostic only",
+        "selectedGuide": "Lagoon \u00b7 submerged stone bed",
+        "hud": "James Scott Memorial Fountain",
+        "frameProof": {
+          "first": 1,
+          "after": 5,
+          "gpuFence": true,
+          "paintOpportunities": 2,
+          "elapsedMs": 1483.5999999940395
+        },
+        "failedRequests": 0,
+        "errors": 0,
+        "warmupMs": [
+          2350.1,
+          4740.5
+        ],
+        "screenshotSha256": "568dddf9737482b78ac1c2eea96c1ffac6e92190f80c1d5708583f5177b96331"
+      }
+    },
+    "localStartupIssues": [],
+    "deviceCandidateVerified": false,
+    "highAndUltraVerified": false,
+    "releaseEligible": false,
+    "localMedia": {
+      "initialRequests": [
+        "assets/district/detroit-scenery-45b909a248ab.glb.gz",
+        "assets/district/street-at-sunset-217fa0a4a077.glb.gz",
+        "assets/reel/explorer-chrome.mp4",
+        "assets/reel/race-day/0.mp4"
+      ],
+      "verifiedBytes": true,
+      "followOnTransport": "Later Race Day segments tested with local media verified against the pinned media commit. Live network availability unverified.",
+      "failures": 0
+    },
+    "windowsForcedTabletDiagnostic": {
+      "hardware": "RTX 3080, isolated startup selection, no iPad timing inference",
+      "viewWallMs": 17128.2,
+      "weatherMs": 0.9,
+      "firstStation": {
+        "batches": 12,
+        "bindings": 355,
+        "avoidedInstances": 6886
+      },
+      "berthPrelinkWallMs": 7950.1,
+      "berthProgramDelta": 100,
+      "berthObjects": 371,
+      "unavailableManualBuildMarker": true,
+      "profileRecheck": {
+        "profile": "1",
+        "requestFailures": 0,
+        "viewWallMs": 23176.3,
+        "weatherMs": 0.8,
+        "prelinkWallMs": 10063.5,
+        "newPrograms": 100,
+        "avoidedInstances": 6886,
+        "concurrentSoftwareCapture": true
+      }
+    }
+  },
   "macArthurReplay20261227": {
     "model": "GPT-6 Codex",
     "head": "9cc64cd1326b60143bb3a02135fe2a8fc7044bbb",
