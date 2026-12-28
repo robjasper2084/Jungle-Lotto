@@ -1,4 +1,133 @@
 {
+  "macArthurPatrolPilot20261228": {
+    "model": "GPT-6 Codex",
+    "parent": "df013c2939507a213f981635e0ed6aaace3159d8",
+    "parentTestMerge": "3795faf8d5d5c13f77ee5d286aa875bde1700154",
+    "entrySHA256": "0f49e3295e2fb8353dbd5e490a39d5fcab41ab0bf1230128c0c71bfeaefee318",
+    "twoFilePatchSHA256": "52952e939822c5faa81940383bd60964f8ddfb5df774e25ffd836a9343081194",
+    "scope": "Local Windows production build with parent test merge marker. Pilot change on top of the ten-file df013c29 revision. No new Apple timing claim.",
+    "pilotSourceBlob": "54bbda6407349b13da7afcb3484138553d0a47d2",
+    "parentMetal": {
+      "head": "3795faf8d5d5c13f77ee5d286aa875bde1700154",
+      "job": 161953741230,
+      "p95Ms": 150.7,
+      "frames": 970,
+      "activeSeconds": 89.852,
+      "maxFrameMs": 311.3,
+      "over250Ms": 3,
+      "gps": true,
+      "failedRequests": 0,
+      "gaps": [
+        {
+          "x": 279.78,
+          "z": 505.35,
+          "frameMs": 311.3,
+          "renderMs": 29
+        },
+        {
+          "x": 357.82,
+          "z": 646.32,
+          "frameMs": 285.1,
+          "renderMs": 29.4
+        },
+        {
+          "x": 229.04,
+          "z": 413.71,
+          "frameMs": 250.3,
+          "renderMs": 18.7
+        }
+      ]
+    },
+    "previousHosted": {
+      "highShallow": 161948269752,
+      "autoShallow": 161948270381,
+      "phoneShallow": 161948270534,
+      "lightingCapture": 161948270805,
+      "cinematicFailure": 52359731470
+    },
+    "hardware": "Windows RTX 3080 ANGLE D3D11",
+    "diagnostics": {
+      "before": {
+        "frames": 2199,
+        "maxZ": 573.2,
+        "geometryFirstUploadsZ480to540": 80,
+        "windowFrames": 95,
+        "renderSubmitP95MsZ490to517": 17.2
+      },
+      "after": {
+        "frames": 2189,
+        "maxZ": 572.5,
+        "geometryFirstUploadsZ480to540": 0,
+        "windowFrames": 97,
+        "renderSubmitP95MsZ490to517": 11.7
+      },
+      "drawingBuffer": [
+        2388,
+        1480
+      ],
+      "seconds": 36.2,
+      "note": "Distinct pilot geometries first drawn with new GL buffers. Narrow-window CPU render submission times from two instrumented passes are not hardware GPU time."
+    },
+    "isolatedPilotComparison": {
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "error": 0,
+      "W": 768,
+      "H": 512,
+      "samples": 25,
+      "total": 9830400,
+      "active": 11956,
+      "delta": 0,
+      "saved": 682,
+      "maxSaved": 74,
+      "errors": []
+    },
+    "independentDrivers": {
+      "high": "original",
+      "ultra": "explicit quality selector with separate output directory",
+      "desktopViewport": [
+        1440,
+        900
+      ]
+    },
+    "windows": {
+      "high": {
+        "quality": "high",
+        "seconds": 90.217,
+        "frames": 5393,
+        "p95Ms": 16.8,
+        "maxMs": 66.7,
+        "over250Ms": 0,
+        "passed": true,
+        "gps": true,
+        "failedRequests": 0,
+        "gpsFailedRequests": 0
+      },
+      "ultra": {
+        "quality": "ultra",
+        "seconds": 90.168,
+        "frames": 5404,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "over250Ms": 0,
+        "passed": true,
+        "gps": true,
+        "failedRequests": 0,
+        "gpsFailedRequests": 0
+      }
+    },
+    "thresholds": {
+      "p95Ms": 50,
+      "over250Ms": 0
+    },
+    "checks": {
+      "typeScript": true,
+      "focusedPassed": 219,
+      "failed": 0
+    },
+    "physicalVerified": false,
+    "metalVerified": false,
+    "releaseVerified": false
+  },
   "bridgeContact20261228": {
     "model": "GPT-6 Codex",
     "parent": "93368952621463ad65eacb200ef9b0f08936f7cc",

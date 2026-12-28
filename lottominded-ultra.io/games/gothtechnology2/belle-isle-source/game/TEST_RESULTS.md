@@ -1,5 +1,30 @@
 # Belle Isle test evidence
 
+## MacArthur Bridge patrol pilot | 2026-12-28
+
+**Hold #466.** GPT-6 Codex tested a two-file follow-up to df013c29. The local production entry had SHA-256 0f49e3295e2fb8353dbd5e490a39d5fcab41ab0bf1230128c0c71bfeaefee318. A new Metal run and both physical M1 tiers still need to pass at 50 ms p95 with zero intervals above 250 ms.
+
+### Work observed at the bridge
+
+On the parent, Detroit River job 161953741230 measured 150.7 ms p95 on Metal. Its three longest gaps were 311.3 ms at X280 Z505, 285.1 ms at X358 Z646 and 250.3 ms at X229 Z414. CPU render submission reached 98.9 ms in the callback before the largest gap. The ride recorded no failed requests and GPS passed.
+
+In a separate instrumented Windows ride, the Jetson patrol first submitted 80 individual pilot geometries with fresh buffer uploads near Z502. The first clipped part sent its entire material group down the individual mesh path. The fix applies the existing frustum test to each part and keeps the visible index ranges together in native depth and object order. Independent edits, hidden parts, shadow casters and fully clipped groups retain their previous fallback. Models, animation, lighting, materials, visibility distances, resolution and collision data are unchanged.
+
+### Follow-up checks
+
+- In two 36.2-second RTX 3080 traces at 2388 by 1480, the count of pilot geometries first submitted with new buffers between Z480 and Z540 fell from 80 to zero. CPU submission at Z490 to Z517 measured 17.2 ms p95 across 95 frames before and 11.7 ms across 97 frames after. These traces locate work in the Windows renderer. They cannot prove the cause of a Metal stall.
+- An isolated comparison rendered the shipped professional pilot in 25 animated views crossing both screen edges. Triangle counts matched in every view. All 9,830,400 pixel comparisons matched, including 11,956 covered samples. The renderer made 682 fewer draw calls in total, up to 74 fewer per view. No GL errors occurred. This is limited to the pilot.
+- The new visible-index test failed on the original code. With the fix, TypeScript and 219 checks passed, including the original fallback and shadow behavior.
+
+| Windows Chrome · RTX 3080 · 1440 by 900 | Ride s | Frames | p95 ms | Max ms | Over 250 ms | Failed requests |
+| --- | --- | --- | --- | --- | --- | --- |
+| High | 90.22 | 5393 | 16.8 | 66.7 | 0 | 0 |
+| Ultra | 90.17 | 5404 | 16.8 | 50 | 0 | 0 |
+
+High used the original sustained ride driver. The Ultra trial selected Ultra and stored output separately with the same acceptance limits. Both passed GPS. The paired M1 iPad was still detected, but Safari did not appear in Web Inspector on two attempts. Neither started gameplay. The prior physical candidate measured 109 ms High and 100 ms Ultra at native resolution. Those measurements do not cover the pilot change.
+
+On df013c29, desktop High, desktop Automatic and phone Smooth shallow-water captures all reached the submerged stone bed through the Guide with a completed fence and two paint opportunities. All three had zero request failures. The default and opt-in lighting captures also completed. These capture checks are separate from hardware performance and visual approval. The cinematic desktop check encountered a welcome error and the compact landscape check recorded HTTP 503 responses for a Race Day segment, Perch.webp and chrysler.json.
+
 ## M1 bridge rides, rider contacts and startup | 2026-12-28
 
 **Hold #466.** Both physical rides missed 50 ms p95. GPT-6 Codex ran the local changes on top of 93368952 using the test merge marker 174e20ff. The production entry SHA-256 was 7c2cf05bb5d01dc0622019f825c35d07ebfd12b8e829fe11b48b047878dbf1ab. All 335 files were checked before each device test. The comparison used the prior entry from 93368952. The earlier local startup work documented below is included in this candidate.
