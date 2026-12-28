@@ -32,7 +32,7 @@ import {primeMetalIsland} from './metalIslandPrime.ts';
 import {primeTabletSky} from './tabletSky.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
-import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeGameplayDraws,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
@@ -321,7 +321,7 @@ import {createWintergardenExterior} from './wintergardenExterior.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
 import {SERENGETI_ARRIVAL,nearSerengeti,setSerengetiDoors} from './serengetiExterior.ts';
-import {installSerengetiBlock} from './serengetiBlock.ts';
+import {installSerengetiBlock,SERENGETI_VISIT} from './serengetiBlock.ts';
 import {installGalleryDoor} from './serengetiVenue.ts';
 import './serengeti.css';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
@@ -536,7 +536,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   resolutionStatus.textContent=w+' × '+h+' · '+percent+'% of display resolution.'+
    (limited?' Limited by the device or frame budget.':'');
  };
- const updateScale=()=>world.quality.setDisplayScale(resolutionScale(resolution.value),nativePixelLimit(innerWidth,innerHeight,maxDimension));
+ const updateScale=()=>world.quality.setDisplayScale(resolutionScale(resolution.value),nativePixelLimit(innerWidth,innerHeight,maxDimension),appleTablet);
  let renderedPausedRevision:number|undefined;
  const refreshDisplay=()=>{
   if(renderer.xr.isPresenting||vr?.active)return;
@@ -632,6 +632,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high'){
        const patrol=bridgePatrolPrograms(scene);
        if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
+      }
+      if(desktopMetal&&primeGameplay&&fullLaunchDraw){
+       const [car,aircraft]=await Promise.all([preloadBridgeCadillac(scene),preloadBridgePatrol(scene,clock)]);
+       await warmTrafficPrograms(renderer,bridgeGameplayDraws(scene,aircraft,car),view,scene);
+      }
+      if(primeGameplay&&ipad&&appleTouchGpu&&rider===hero.root&&!fullLaunchDraw){
+       // The welcome preview may run on Automatic. After the player picks
+       // High or Ultra, compile the live Chrysler and Mach-E exteriors with
+       // the launch lights even when neither is in the camera frustum.
+       const traffic=bridgeGameplayDraws(scene);
+       for(const mesh of traffic)await warmObjectTextures(renderer,mesh);
+       if(traffic.length)await warmTrafficPrograms(renderer,traffic,view,scene,true);
       }
       if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
       // Native preparation keeps its original single absolute GPU deadline.
@@ -1290,7 +1302,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   if(visit)forestVisits.set(site.id,()=>visit.click());
  }
  {
-  const {x,z,yaw}=SERENGETI_ARRIVAL;
+  const {x,z,yaw}=terrain.land(SERENGETI_VISIT.x,SERENGETI_VISIT.z)&&!terrain.obstructed(SERENGETI_VISIT.x,SERENGETI_VISIT.z,1.2)
+   ?SERENGETI_VISIT:SERENGETI_ARRIVAL;
   if(galleryAccessible){
    const card=document.createElement('article');card.className='landmark';card.dataset.kind='attraction';
    card.dataset.search='explore detroit serengeti galleries gallery 6470 east jefferson 6470 e jefferson meldrum beaufait station c studios food drinks bar menu film';

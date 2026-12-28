@@ -36,3 +36,20 @@ test('the sky uses observed drift only in shaders declaring the wind uniform',()
  const calm=livingSkyFragment(fragment.replace('uniform vec2 liveCloudOffset;',''));
  assert.equal(calm,wind.replace('uniform vec2 liveCloudOffset;','').replace('+liveCloudOffset;',';'));
 });
+
+test('traced and layered skies supply color and cover before shared moon and meteor shading',()=>{
+ const src=readFileSync(new URL('./islandSky.ts',import.meta.url),'utf8');
+ const shader=livingSkyFragment(src.match(/const fragment=\x60([\s\S]*?)\x60;/)![1]);
+ const ready=shader.indexOf('if(volumeReady>.5){'),fallback=shader.indexOf('else {',ready);
+ const night=shader.indexOf('if(night>.01',fallback);
+ assert.ok(ready>0&&fallback>ready&&night>fallback);
+ assert.match(shader.slice(ready,fallback),/texture2D\(volumeRadiance,panorama\);color=traced.rgb;cover=traced.a;/);
+ const layer=shader.slice(fallback,night);
+ for(const token of ['color=mix(horizon,zenith','photoScatter','float halo=','+liveCloudOffset','cover=clamp(cover+veil']){
+  assert.ok(layer.includes(token),token);
+ }
+ const openBlocks=(source:string)=>[...source].reduce((n,c)=>n+Number(c==='{')-Number(c==='}'),0);
+ assert.equal(openBlocks(shader.slice(ready,night)),0);
+ assert.equal(openBlocks(shader),0);
+ assert.ok(shader.slice(night).includes('meteorOpacity'));
+});

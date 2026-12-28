@@ -100,3 +100,36 @@ test('different bones, independent inverse arrays and already uploaded palettes 
  const other=new T.Skeleton([b]);same.skeleton=other;
  restore();assert.equal(same.skeleton,other);uploaded.skeleton.dispose();
 });
+
+test('the patrol keeps the exact ordered visible triangles while the pilot crosses either camera edge',async()=>{
+ const {pilot,root,camera,model}=await fixture();
+ const mixer=new T.AnimationMixer(root);mixer.clipAction(model.animations[0]).play();
+ const projection=new T.Matrix4(),frustum=new T.Frustum(),point=new T.Vector4();
+ let partial=0,outside=0;
+ for(const step of [0,60,64,66,67,68,69,70,71,72,74,78,90,-90,-77,-74,-72,-70,-69,-68,-67,-66,-64,-60,0]){
+  mixer.update(.08);root.rotation.y+=.043;root.updateMatrixWorld(true);
+  camera.position.set(step/10,0,8);camera.updateMatrixWorld(true);
+  projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(projection,T.WebGLCoordinateSystem,camera.reversedDepth);
+  pilot.begin(camera);
+  for(const {parts,batch} of pilot.groups){
+   const visible=parts.filter(p=>!p.frustumCulled||frustum.intersectsObject(p));
+   if(!visible.length){outside++;assert(!batch.visible);continue;}
+   if(visible.length<parts.length)partial++;
+   assert(batch.visible);assert(parts.every(p=>!p.visible));
+   const z=(p:T.SkinnedMesh)=>point.set(p.boundingSphere!.center.x,p.boundingSphere!.center.y,p.boundingSphere!.center.z,1).applyMatrix4(p.matrixWorld).applyMatrix4(projection).z;
+   visible.sort((a,b)=>z(a)-z(b)||a.id-b.id);
+   const bases=new Map<typeof parts[number],number>();
+   let offset=0;
+   for(const p of parts){bases.set(p,offset);offset+=p.geometry.attributes.position.count;}
+   const expected=visible.flatMap(p=>Array.from(p.geometry.index!.array,i=>i+bases.get(p)!));
+   const {index,drawRange}=batch.geometry;
+   assert.equal(drawRange.start,0);
+   assert.equal(Math.min(index!.count,drawRange.count),expected.length);
+   assert.deepEqual(Array.from(index!.array.subarray(0,expected.length)),expected);
+  }
+  pilot.end();assert(pilot.groups.every(g=>!g.batch.visible&&g.parts.every(p=>p.visible)));
+ }
+ assert(partial>0&&outside>0);
+ pilot.dispose();
+});

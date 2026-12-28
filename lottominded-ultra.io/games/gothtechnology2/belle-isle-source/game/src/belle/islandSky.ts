@@ -44,8 +44,12 @@ uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,daylight,ni
 varying vec3 skyDirection;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){
- vec3 d=normalize(skyDirection);float h=max(0.,d.y),towardSun=pow(max(0.,dot(normalize(vec3(d.x,.001,d.z)),normalize(vec3(sunDirection.x,.001,sunDirection.z)))),3.);
- vec3 color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));
+ vec3 d=normalize(skyDirection);
+ vec3 color;float cover=0.;
+ // A ready panorama supplies both radiance and cloud cover.
+ if(volumeReady>.5){vec2 panorama=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.318309886+.5);vec4 traced=texture2D(volumeRadiance,panorama);color=traced.rgb;cover=traced.a;} else {
+ float h=max(0.,d.y),towardSun=pow(max(0.,dot(normalize(vec3(d.x,.001,d.z)),normalize(vec3(sunDirection.x,.001,sunDirection.z)))),3.);
+ color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));
  float dusk=1.-smoothstep(.04,.48,abs(sunDirection.y));
  color=mix(color,warm,towardSun*exp(-h*4.5)*(.18+.72*dusk));
  // Broad but bounded Mie scattering softens the solar horizon in the reference.
@@ -61,7 +65,6 @@ void main(){
  float sunDot=dot(d,sunDirection),disc=smoothstep(cos(.0068),cos(.0057),sunDot)*smoothstep(-.04,.015,sunDirection.y);
  float halo=pow(max(0.,sunDot),80.)*.22+pow(max(0.,sunDot),900.)*.3;
  color+=sunColor*(halo+disc*5.)*smoothstep(-.05,.025,sunDirection.y);
- float cover=0.;
 
  if(volumeReady<.5&&d.y>-.02&&coverage>.001){
   // Perspective-compressed lower banks and a separate high cirrus layer.
@@ -102,7 +105,7 @@ void main(){
   float angle=atan(dot(d,up),dot(d,right));float streak=pow(max(0.,sin(angle*17.+texture2D(cloudNoise,vec2(angle*.13,cloudTime*.0001)).r*5.)),9.);
   color+=sunColor*streak*pow(max(0.,sunDot),22.)*dusk*(1.-cover)*.055;
  }
- if(volumeReady>.5){vec2 panorama=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.318309886+.5);vec4 traced=texture2D(volumeRadiance,panorama);color=traced.rgb;cover=traced.a;}
+ } // End layered sky
  // Stars, lunar terrain and brief meteors share the cloud occlusion.
  if(night>.01&&d.y>0.){
   vec2 starUV=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.63661977)*vec2(1300.,650.);

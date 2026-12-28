@@ -1,5 +1,29 @@
 # Belle Isle test evidence
 
+## Explore Detroit storefront and M1 bridge follow-up | 2026-12-28
+
+GPT-6 Codex reviewed the physical M1 Safari report for parent `cc3166c17bea24047daaad660fdf46f4104a156b`. Both trusted forward rides lasted over 91 seconds and covered 1,243 m. Selecting Native yielded 1791 × 1110 instead of the expected 2388 × 1480. All three Ultra 4K surfaces were resident.
+
+| Parent run | Welcome | p95 | Longest frame | Over 250 ms | Serengeti |
+| --- | ---: | ---: | ---: | ---: | --- |
+| High | 170.114 s | 85 ms | 752 ms | 3 | Doors at 15.429 s, interior at 15.960 s, street return confirmed |
+| Ultra | 177.566 s | 87 ms | 807 ms | 2 | No automatic entry within 20 s |
+
+The longest intervals followed costly shader queries on the patrol Mustang and Chrysler around X148 Z268 and X249 Z449. These events alone do not account for the missed 50 ms p95. The report lacks a frame trace for the later Ultra walk. A slow-frame replay showed that the 10 m approach can exceed the time limit with the existing 50 ms simulation step cap.
+
+### Changes under test
+
+The Guide starts the on-foot visit 4.6 m from the front, compensating for the dismount offset and keeping the original navigation marker. The entrance still requires actual inward movement. The native scale, covered traffic preparation, patrol batching, contact reads, sky and asphalt work adapt selected changes from #466 at `2d499671`. The test fixtures now include the gallery and the current settings. The original performance limits, historical fixture hashes and full-resolution Ultra assets remain in force. A separate experimental compiler queue edit was dropped after it failed historical source checks.
+
+### Local checks
+
+* Strict TypeScript and 307 focused tests passed. Across the 15 standard game test groups, 3,533 tests passed and 4 were skipped. The first 12 groups ran via npm test. The wildlife group initially lacked its workflow file in the sparse checkout. After restoring that file from the same revision, the final three groups passed separately. The three optional CPU benchmarks also passed separately. Windows path handling remains platform-specific.
+* The production game built with the nine Pages flags and the unchanged reel pinned to the parent commit. Game dist totaled 311,758,907 bytes before complete site assembly. This does not certify the full Pages artifact.
+* A Guide fixture checked startup deferral, label, travel and dismount. Real movement on the mapped block triggered entry in under 20 seconds at simulated 2, 3, 5, 10, 30 and 60 fps. The 10 m sidewalk route and both door pairs remain covered.
+* Chromium 140 with SwiftShader rendered the isolated block at 2388 × 1480. Closed and open door frames were inspected. The walker entered on the left without a WebGL error. In 10 separate 640 × 384 shader comparisons with fixed inputs, the five asphalt and five sky outputs matched the parent byte for byte. This covers specific shader cases only.
+
+Keep the draft open. The new commit needs native M1 High and Ultra tests for full resolution, 90-second p95 at or below 50 ms, zero stalls above 250 ms, gallery entry and street return. Full-game visual and desktop Metal checks, Pages validation and the other hosted checks still apply.
+
 ## Explore Detroit guide | 2026-12-28
 
 GPT-6 Codex added Serengeti to the destination list and minimap on draft ded0559. Local strict TypeScript and 43 targeted Jefferson and gallery tests passed after restoring the matching RideCore and Elmwood sources. A simulated Guide check covered selection, label drawing, startup deferral and on-foot arrival. Overview bounds include the player and storefront at six sampled east-west positions. Full game browser, 90-second ride and physical iPad checks remain pending.

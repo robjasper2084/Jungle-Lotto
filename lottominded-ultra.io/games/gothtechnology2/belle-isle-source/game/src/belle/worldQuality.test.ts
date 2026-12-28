@@ -141,6 +141,26 @@ test('Native targets the device ratio without changing world detail or resetting
  assert.equal(f.pixels.at(-1),.875);assert.deepEqual(f.details,['high','automatic','smooth']);
 });
 
+test('Apple tablet Native uses the real M1 screen on fixed tiers without changing preset or adaptive budgets',()=>{
+ const pixels:number[]=[],details:string[]=[];
+ const q=new WorldQuality((tier,_,ultra)=>details.push(ultra?'ultra':tier),ratio=>pixels.push(ratio),()=>2,false,1.5);
+ q.setQuality('high');
+ q.setDisplayScale('native',3,true);
+ assert.deepEqual([1194,740].map(n=>n*pixels.at(-1)!),[2388,1480]);
+ q.setQuality('ultra');
+ assert.equal(pixels.at(-1),2);
+ q.setTabletFlightView(true);q.setTabletFlightView(false);
+ q.setDisplayScale('native',1.3,true);
+ q.setDisplayScale('preset',3,true);
+ q.setDisplayScale('native',3,true);
+ q.setQuality('automatic');q.setBudget(.75);
+ assert.deepEqual(pixels,[1.5,2,.72,2,1.3,1.5,2,1.5,1.125]);
+ assert.deepEqual(details,['high','ultra','automatic','smooth']);
+ const software=new WorldQuality(()=>{},n=>pixels.push(n),()=>2,true,1.5);
+ software.setDisplayScale('native',3,true);software.setQuality('high');
+ assert.equal(pixels.at(-1),.7);
+});
+
 test('Native respects touch, flight and software limits and can restore Ultra supersampling',()=>{
  const pixels:number[]=[];
  const touch=new WorldQuality(()=>{},n=>pixels.push(n),()=>3,false,1.5);

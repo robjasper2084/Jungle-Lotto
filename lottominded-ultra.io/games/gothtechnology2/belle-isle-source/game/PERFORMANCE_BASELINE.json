@@ -1,4 +1,76 @@
 {
+  "serengetiIpadFollowup20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "#475 Explore Detroit and M1 bridge follow-up",
+    "physicalBaseline": {
+      "commit": "cc3166c17bea24047daaad660fdf46f4104a156b",
+      "device": "M1 iPad Safari",
+      "requestedScale": "native",
+      "expectedPixels": [
+        2388,
+        1480
+      ],
+      "actualPixels": [
+        1791,
+        1110
+      ],
+      "rides": [
+        {
+          "quality": "high",
+          "activeSeconds": 91.259,
+          "distanceM": 1243.02,
+          "frames": 1528,
+          "p95Ms": 85,
+          "maxMs": 752,
+          "over250ms": 3,
+          "welcomeSeconds": 170.114,
+          "gallery": "entry and return"
+        },
+        {
+          "quality": "ultra",
+          "activeSeconds": 91.219,
+          "distanceM": 1243.02,
+          "frames": 1459,
+          "p95Ms": 87,
+          "maxMs": 807,
+          "over250ms": 2,
+          "welcomeSeconds": 177.566,
+          "gallery": "entry timeout at 20 s"
+        }
+      ],
+      "passed": false
+    },
+    "localCandidate": {
+      "strictTypes": true,
+      "focusedPass": 307,
+      "gameGroups": 15,
+      "passedAcrossGroups": 3533,
+      "skippedInStandardGroups": 4,
+      "optionalCpuChecksSeparate": 3,
+      "pagesFlags": 9,
+      "externalReelSource": "cc3166c17bea24047daaad660fdf46f4104a156b",
+      "gameDistBytes": 311758907,
+      "simulatedWalkFps": [
+        2,
+        3,
+        5,
+        10,
+        30,
+        60
+      ],
+      "isolatedSoftwareWebGL": {
+        "width": 2388,
+        "height": 1480,
+        "doorEntry": "left",
+        "roadAndSkyPairs": 10,
+        "differingChannels": 0
+      }
+    },
+    "candidatePhysicalRetest": null,
+    "candidateDesktopMetal": null,
+    "releaseVerified": false
+  },
   "exploreDetroitGuide20261228": {
     "model": "GPT-6 Codex",
     "base": "ded0559ef6cdc5d64c8985e273f9df4e82ff0c40",

@@ -7,7 +7,7 @@ import {ParkTerrain,type ParkMap,segment} from './terrain.ts';
 import {districtCollisionBuildings,districts} from './detroitGround.ts';
 import {fitStreetBuilding,streetVariantFits} from './detroitAssets.ts';
 import {JEFFERSON_BUILDING_IDS,planJeffersonBuildings,registerJeffersonBuildingSolids} from './jeffersonBuildings.ts';
-import {SERENGETI_BLOCK_IDS,installSerengetiBlock,streetFurniture,streetPoint} from './serengetiBlock.ts';
+import {SERENGETI_VISIT,SERENGETI_BLOCK_IDS,installSerengetiBlock,streetFurniture,streetPoint} from './serengetiBlock.ts';
 import {nearSerengeti,SERENGETI_ARRIVAL as at,SERENGETI_DOOR as door} from './serengetiExterior.ts';
 
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
@@ -79,7 +79,29 @@ function walkPoint(across:number,depth:number,footBlend=1){
  const [x,z]=streetPoint(across,-depth);
  return {x,z,footBlend};
 }
-test('Guide dismount and continuous forward motion open the doors and enter without a stop or key',()=>{
+test('Guide arrival walks through an open door within 20 seconds even at slow presentation rates',()=>{
+ const {x,z,yaw}=SERENGETI_VISIT;
+ assert.ok(terrain.land(x,z)&&!terrain.obstructed(x,z,1.2)&&!nearSerengeti(x,z));
+ assert.ok(Math.abs(Math.hypot(at.x-door.x,at.z-door.z)-10)<.001);
+ for(const fps of [60,30,10,5,3,2]){
+  const core=new RideCore(terrain,{spawn:{position:{x,y:terrain.height(x,z),z},headingY:yaw}});
+  core.advance(1/60,{dismount:true,instantDismount:true});
+  const motion=entranceMotion(),dt=Math.min(1/fps,.05);
+  const p=core.current;
+  let prepared=false,entered=false;
+  for(let i=0;i<20*fps;i++){
+   core.advance(dt,{throttle:1,facingYaw:yaw});
+   const r=motion.step(p,nearSerengeti(p.x,p.z),dt);
+   if(r.prepare)prepared=true;
+   if(!r.entry)continue;
+   assert.ok(r.opening>.98&&prepared&&p.speed>1);
+   assert.equal(r.entry,'left');
+   entered=true;break;
+  }
+  assert.ok(entered,'missed entry at '+fps+' fps');
+ }
+});
+test('Sidewalk dismount and continuous forward motion open the doors and enter without a stop or key',()=>{
  const core=new RideCore(terrain,{spawn:{position:{x:at.x,y:terrain.height(at.x,at.z),z:at.z},headingY:at.yaw}});
  core.advance(1/60,{dismount:true,instantDismount:true});
  const motion=entranceMotion(),events:string[]=[];

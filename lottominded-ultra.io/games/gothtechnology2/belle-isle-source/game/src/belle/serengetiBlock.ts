@@ -12,6 +12,10 @@ const angle=SERENGETI_ARRIVAL.yaw, c=Math.cos(angle),s=Math.sin(angle);
 export function streetPoint(u:number,v:number):Point{
  return [SERENGETI_DOOR.x+c*u+s*v,SERENGETI_DOOR.z-s*u+c*v];
 }
+// Keep the road navigation target independent of the Guide's walking start.
+// The dismount adds .68 m sideways, placing the walker on the 1.1 m door axis.
+const [visitX,visitZ]=streetPoint(.42,-4.6);
+export const SERENGETI_VISIT={x:visitX,z:visitZ,yaw:angle};
 function local([x,z]:Point):Point{
  x-=SERENGETI_DOOR.x;z-=SERENGETI_DOOR.z;return [x*c-z*s,x*s+z*c];
 }

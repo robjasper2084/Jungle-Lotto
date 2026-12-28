@@ -51,7 +51,7 @@ function frameClockFixture(){
  // This fixture models the same empty document as the previous querySelector stub.
  const hasOpenDialog=createOpenDialogState({querySelector:()=>null} as unknown as Document).hasOpenDialog;
  const interiorFrames:number[]=[];const reviewFrames:number[]=[];
- const context={hasOpenDialog,mirrors:{dispose(){}},recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+ const context={hasOpenDialog,gallery:{active:false},mirrors:{dispose(){}},recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   cadillac:{riding:true},first:true,blocked:()=>false,photo:{active:false},
@@ -70,6 +70,19 @@ function frameClockFixture(){
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
  return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('the gallery pauses outdoor frames and breaks the previous timing association',()=>{
+ const f=frameClockFixture();
+ f.context.gallery.active=true;
+ assert.equal(f.run.frame(480),undefined);
+ assert.equal(f.context.previous,480);
+ assert.equal(f.context.lastMeasurementEligible,false);
+ assert.equal(f.associationsBroken,1);
+ assert.equal(f.context.gyroGameplay,false);
+ f.context.gallery.active=false;
+ assert.equal(f.run.frame(515)!.eligibleFrame,false);
+ assert.equal(f.run.frame(550)!.eligibleFrame,true);
+});
 
 test('tuning keeps the driver clock running and yields the dashboard to other views',()=>{
  const f=frameClockFixture(),inside:boolean[]=[];
@@ -364,8 +377,9 @@ test('road presentation preserves GPS walking height while aligning only the par
 
 test('GPS extent changes invalidate the existing minimap cache while ordinary jitter reuses it',()=>{
  let backgroundRenders=0;
- const ctx=Object.fromEntries(['clearRect','drawImage','save','translate','rotate','beginPath','moveTo','lineTo','fill','restore','fillText'].map(name=>[name,()=>{}]));
+ const ctx=Object.fromEntries(['clearRect','drawImage','save','translate','rotate','beginPath','moveTo','lineTo','fill','restore','fillText','strokeText','arc','stroke'].map(name=>[name,()=>{}]));
  const context:Record<string,any>={nativeZoom:0,navigation:{hidden:false},minimap:{hidden:false},opacity:{value:'.8'},cityMap:false,
+  galleryAccessible:true,galleryStop:{x:-508,z:257,name:'Serengeti Galleries'},
   mapFrame:{minX:-600,maxX:4100,minZ:-700,maxZ:2000},mapLayerOpacity:-1,mapLayer:{},ctx,data:{landmarks:[]},districtDestinations:[],destination:undefined,
   online:undefined,race:undefined,activities:undefined,realLocation:{snapshot:{status:'off'},drawMap:()=>{}}};
  context.px=(x:number)=>(x-context.mapFrame.minX)/(context.mapFrame.maxX-context.mapFrame.minX)*420;
@@ -379,6 +393,15 @@ test('GPS extent changes invalidate the existing minimap cache while ordinary ji
  context.realLocation.snapshot.fix.z=2101;draw(0,0,0);assert.equal(backgroundRenders,2,'Small GPS jitter keeps the same expanded tile');
  context.realLocation.snapshot.fix.z=2300;draw(0,0,0);assert.equal(backgroundRenders,3);assert.equal(context.mapFrame.maxZ,2400);
  context.realLocation.snapshot={status:'off'};draw(0,0,0);assert.equal(backgroundRenders,4);assert.equal(context.mapFrame.maxZ,2000,'Stopping location restores the ordinary map viewport');
+ const labels:string[]=[];
+ context.ctx.strokeText=(label:string)=>labels.push(label);
+ context.destination=context.galleryStop;
+ for(const x of [3850,601,600,0,-508,-3100]){
+  draw(x,0,0);
+  assert.ok(context.px(x)>=0&&context.px(x)<=420);
+  assert.ok(context.px(context.galleryStop.x)>=0&&context.px(context.galleryStop.x)<=420);
+ }
+ assert.deepEqual(labels,Array(6).fill('Serengeti Galleries'));
 });
 
 test('online session guard includes in-flight joins and reconnecting channels',()=>{
