@@ -1,4 +1,53 @@
 {
+  "deepExplorerBoatClub20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "sourceTreeBeforeEvidence": "f86295a93da3ad8c335cf90c88892cd4bcf64d21",
+    "scope": "Boat Club solo river pilot, Sea Creature and Detroit Rise",
+    "build": {
+      "pagesFlags": 9,
+      "typescript": true,
+      "productionBuild": true
+    },
+    "suites": {
+      "seabreacher": 147,
+      "riverExploration": 58,
+      "adjacentBoatSwimFish": 43,
+      "surveyPython": 14
+    },
+    "windowsTestChain": {
+      "passedInvocations": 3530,
+      "failed": 5,
+      "skipped": 3,
+      "includedRemainingCommandsRunSeparately": true,
+      "failuresReproducedFromBase": 5
+    },
+    "geographicReview": {
+      "mapCells": 12000,
+      "covered": 4015,
+      "excluded": 1,
+      "unobserved": 7985,
+      "approvedForDiving": 0,
+      "packSha256": "2342e9196bf8d344ec46724f325acd5dfb6d17203ca3e4cfd5c4b1d8bf7aa138",
+      "source": "NOAA H13618 / H13619",
+      "gameUses": "authored-game-bed"
+    },
+    "interactive": {
+      "platform": "Chrome on Windows, RTX 3080 D3D11",
+      "desktopRed": true,
+      "phoneViewportSilverReducedMotion": true,
+      "dockingDepthMetres": 3.25
+    },
+    "release": {
+      "native90sP95Ms": null,
+      "stallsOver250ms": null,
+      "m1Ipad": null,
+      "graphicsEquivalence": null,
+      "accepted": false
+    },
+    "sourceCommit": "ef573363c39254b7a7cad50e79c39330f2385eca"
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",
