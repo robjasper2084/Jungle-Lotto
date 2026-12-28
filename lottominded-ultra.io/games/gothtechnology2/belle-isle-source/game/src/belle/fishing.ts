@@ -163,6 +163,14 @@ export class Fishing{
   if(this.paddle.afloat&&!this.spot){this.paddle.key(e);return true;}
   if(e.ctrlKey||e.metaKey||e.altKey)return true;
   const code=e.code;
+  if(this.paddle.afloat){
+   if(code==='KeyC'||code==='Minus'||code==='Equal'){this.paddle.key(e);return true;}
+   if(code==='KeyA'||code==='KeyD'||code==='ArrowLeft'||code==='ArrowRight'){
+    e.preventDefault();
+    if(!e.repeat&&this.hooks.allowed())this.session.counter(code==='KeyA'||code==='ArrowLeft'?-1:1);
+    return true;
+   }
+  }
   if(!['Escape','Space','KeyB','KeyV','BracketLeft','BracketRight'].includes(code))return true;
   e.preventDefault();if(e.repeat)return true;
   if(code==='Escape')this.putAway();
@@ -199,6 +207,7 @@ export class Fishing{
    s.phase='ready';s.age=s.progress=0;s.tension=.25;
    this.lastPhase='';this.reeling=false;
   }else if(s.phase==='bite'){s.hook();this.reeling=true;}
+  else if(s.phase==='waiting'&&s.paddlePlay)s.twitch();
   else if(s.phase==='reeling')this.reeling=true;
   else if(s.phase==='ready'||s.phase==='lost')this.hold=0;
   this.renderUI();
@@ -206,7 +215,7 @@ export class Fishing{
  advance(dt:number,running:boolean){
   if(!this.active)return;
   if(!running){this.clear();return;}
-  if(this.paddle.afloat)this.paddle.advance(dt,this.spot,this.reduced());
+  if(this.paddle.afloat)this.paddle.advance(dt,this.spot,this.reduced(),this.reeling);
   if(!this.spot)return;
   const s=this.session;
   if(this.hold>=0)this.hold+=Math.max(0,Math.min(dt,.05));
@@ -266,7 +275,11 @@ export class Fishing{
   if(visible&&s.phase!=='casting'){
    this.bob.y=level+(quiet?(s.phase==='bite'?-.065:.028):s.tackle.bobber.height-s.environment.waterLevel-.027);
   }
-  if(!quiet&&s.phase==='reeling')this.run.update(this.bob,level,this.target.heading,s.age,s.catchIndex,s.cm,s.running,s.progress);
+  if(!quiet&&s.paddlePlay&&visible){
+   this.bob.y+=s.pop*.086-(s.attackWindow?.04*Math.abs(Math.sin(s.age*16)):0);
+   this.paddle.floatContact(this.bob);
+  }
+  if(!quiet&&s.phase==='reeling')this.run.update(this.bob,level,this.target.heading,s.age,s.catchIndex,s.cm,s.running,s.progress,s.paddlePlay);
   else this.run.root.visible=false;
   this.float.position.copy(this.bob);
   this.wake.show(s,this.bob,level,quiet);
@@ -298,11 +311,12 @@ export class Fishing{
    caught:FISH[s.catchIndex].name+' · '+s.cm+' cm · '+s.kg.toFixed(2)+' kg'+(this.journal.best?' · Personal best':' · Logged'),
    lost:s.reason
   };
+  if(s.paddlePlay&&phase==='caught')messages.caught+=' · '+s.points+' pts'+(s.streak>1?' · '+s.streak+' in a row':'');
   this.ui.dataset.phase=phase;
   this.ui.querySelector('p')!.textContent=messages[phase];
   const b=this.ui.querySelector<HTMLButtonElement>('#fish-action')!;
-  b.textContent=phase==='bite'?'Strike · Space':phase==='reeling'?'Hold to reel · Space':phase==='caught'?'Release fish · Space':phase==='waiting'?'Watching float…':phase==='casting'?'Casting…':'Cast · Space';
-  b.disabled=phase==='casting'||phase==='waiting';
+  b.textContent=phase==='bite'?'Strike · Space':phase==='reeling'?'Hold to reel · Space':phase==='caught'?'Release fish · Space':phase==='waiting'?(s.paddlePlay?'Twitch · Space':'Watching float…'):phase==='casting'?'Casting…':'Cast · Space';
+  b.disabled=phase==='casting'||phase==='waiting'&&!s.paddlePlay;
   this.ui.querySelector<HTMLElement>('.fishing-meters')!.hidden=phase!=='reeling';
   this.ui.querySelector<HTMLElement>('.fishing-help')!.hidden=true;
   this.controls.update(s,this.target,this.hold,true);

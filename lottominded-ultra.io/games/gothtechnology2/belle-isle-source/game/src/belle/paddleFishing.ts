@@ -69,6 +69,65 @@ export class PaddleFishingSession extends FishingSession{
  drag=.55;
  distance=12;
  landingRange=2.65;
+ // Enable the active lure and rod controls only after boarding a paddle craft.
+ paddlePlay=false;
+ twitchCount=0;
+ perfectStrike=false;
+ counters=0;
+ streak=0;
+ private lastTwitch=-10;
+ private cooldown=0;
+ private turn=0;
+ private pulled=0;
+ private runIndex=0;
+ private feedbackUntil=0;
+ private feedbackText='';
+ get feedback(){return this.elapsed<this.feedbackUntil?this.feedbackText:'';}
+ get attackWindow(){
+  if(!this.paddlePlay||this.phase!=='waiting'||this.elapsed<this.cooldown)return false;
+  const beat=(this.age+.075*this.catchIndex)%1.36;
+  return beat>=.48&&beat<1.19;
+ }
+ get rodDirection(){return this.paddlePlay&&this.running?this.turn:0;}
+ get rodSweep(){return this.pulled;}
+ get pop(){return this.phase==='waiting'?Math.max(0,1-(this.elapsed-this.lastTwitch)*3.4):0;}
+ get points(){
+  return Math.round(this.cm*2+100*this.kg+this.counters*40+this.twitchCount*20+(this.perfectStrike?60:0)+(this.streak-1)*25);
+ }
+ private cue(text:string,duration=.64){
+  this.feedbackText=text;this.feedbackUntil=this.elapsed+duration;
+ }
+ twitch(){
+  if(!this.paddlePlay||this.phase!=='waiting'||this.elapsed<this.cooldown)return;
+  this.lastTwitch=this.elapsed;
+  if(this.attackWindow){
+   this.twitchCount++;this.wait=Math.max(this.age+.28,this.wait-1.65);
+   this.cue('Good twitch · fish closing in');this.cooldown=this.elapsed+.8;
+  }else{
+   this.wait=Math.min(6,this.wait+.24);this.cooldown=this.elapsed+.46;
+   this.cue('Too soon · wait for the flash',.4);
+  }
+ }
+ override hook(){
+  const quick=this.paddlePlay&&this.age<=.58;
+  if(!super.hook())return false;
+  if(quick){this.perfectStrike=true;this.energy=.89;this.progress=.038;this.cue('Perfect strike · +60');}
+  return true;
+ }
+ counter(side:number){
+  if(!this.rodDirection)return;
+  const correct=Math.sign(side)===this.turn;
+  this.turn=0;this.pulled=Math.sign(side);
+  if(correct){
+   this.counters++;this.energy=Math.max(0,this.energy-.115);
+   this.tension=this.tackle.tension=clamp(this.tension*.71,.18,1);
+   this.progress=Math.min(.995,this.progress+.055);
+   this.cue('Run turned · +40');
+  }else{
+   this.progress=Math.max(0,this.progress-.048);
+   this.cue('Fish gained line');
+  }
+ }
  private slackTime=0;
  private energy=1;
  private sizeRatio=1;
@@ -91,7 +150,9 @@ export class PaddleFishingSession extends FishingSession{
   this.landingRange=Number.isFinite(this.landingRange)?clamp(this.landingRange,0,this.distance-.5):2.65;
   this.catchIndex=selectFish(roll,this.bait,this.environment);
   const interest=fishingActivity(this.catchIndex,this.environment)*preference[this.bait][this.catchIndex];
-  this.wait=clamp(this.wait/interest,2.5,9);
+  this.wait=this.paddlePlay?clamp(.72*this.wait/interest,2.2,5.7):clamp(this.wait/interest,2.5,9);
+  this.perfectStrike=false;this.lastTwitch=-10;
+  this.pulled=this.turn=this.counters=this.twitchCount=this.cooldown=this.runIndex=this.feedbackUntil=0;
   this.sizeRatio=.66+.68*(Number.isFinite(size)?clamp(size):.5);
   this.energy=1;
   this.slackTime=this.surge=0;
@@ -115,7 +176,15 @@ export class PaddleFishingSession extends FishingSession{
   const drag=Number.isFinite(this.drag)?clamp(this.drag,.15,1):.55;
   // The first burst follows hook set. Fish with quicker beats run more often.
   const burst=Math.max(0,Math.sin(this.age*(.9+.12*fish.beat)-.72))**4;
+  const wasRunning=this.running;
   this.surge=burst*this.energy;
+  if(this.paddlePlay){
+   this.pulled*=Math.exp(-h*5);
+   if(!wasRunning&&this.running){
+    this.turn=Math.sin(this.cm*3.2+this.catchIndex+this.runIndex++*2.43)>0?1:-1;
+    this.feedbackUntil=0;
+   }
+  }
   const pull=this.sizeRatio*(t.pull*(.56+.44*this.energy)+this.surge*(.45+fish.burst));
   // A soft clutch pays line out under load, relieving the rod. The base
   // spring already applied the stock species pull, so add only its change.
@@ -134,7 +203,7 @@ export class PaddleFishingSession extends FishingSession{
   this.progress=clamp(this.progress+h*(recover-payout)/(this.distance-this.landingRange));
   if(this.tension>=1)this.lose('Line snapped. Ease off before the red zone.');
   else if(this.slackTime>=fish.slackLimit)this.lose('Slack line. Reel sooner to hold the hook.');
-  else if(this.progress>=1){this.phase='caught';this.age=0;}
+  else if(this.progress>=1){this.phase='caught';this.age=0;if(this.paddlePlay)this.streak++;}
  }
- private lose(reason:string){this.phase='lost';this.reason=reason;this.age=0;}
+ private lose(reason:string){this.streak=0;this.phase='lost';this.reason=reason;this.age=0;}
 }

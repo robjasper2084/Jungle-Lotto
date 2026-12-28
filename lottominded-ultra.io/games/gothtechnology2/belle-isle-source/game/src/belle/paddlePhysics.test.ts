@@ -48,7 +48,7 @@ for(const kind of kinds){
   assert(sim.reset(...lake.cast,Math.PI));
   paddle(sim,3,1);
   const speed=sim.pose.speed;
-  assert(speed>1&&speed<3);
+  assert(kind==='kayak'?speed>3.4&&speed<3.7:speed>2.9&&speed<3.2);
   paddle(sim,2,0);
   assert(sim.pose.speed>0&&sim.pose.speed<speed);
   paddle(sim,6,-1);
@@ -177,7 +177,7 @@ test('electric kayak soft starts, coasts, steers and reverses without paddle str
  sim.advance(1/60,1,0,false);
  assert(sim.motorEffort>0&&sim.motorEffort<.1&&sim.propellerPhase>0);
  paddle(sim,12,1);
- assert(sim.pose.speed>1.6&&sim.pose.speed<2);
+ assert(sim.pose.speed>5.55&&sim.pose.speed<5.72);
  assert.equal(sim.effort,0);
  assert.equal(sim.strokePhase,0);
  const before=sim.pose.speed;

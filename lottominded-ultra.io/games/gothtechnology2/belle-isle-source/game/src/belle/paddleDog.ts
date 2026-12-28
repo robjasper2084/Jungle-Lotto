@@ -44,6 +44,8 @@ export class PaddleDog{
  readonly root=new T.Group();
  private readonly model:T.Object3D;
  private readonly mixer:T.AnimationMixer;
+ private readonly sitting:T.AnimationAction;
+ private readonly lying?:T.AnimationAction;
  private readonly expression:BoerboelExpression;
  private readonly decks=new Map<PaddleKind,T.Group>();
  private readonly chest:T.Object3D;
@@ -51,7 +53,7 @@ export class PaddleDog{
  private readonly jaw:T.Object3D;
  private readonly neutral=new T.Quaternion();
  private readonly chestInverse=new T.Matrix4();
- private readonly legs:{upper:T.Object3D;planted:T.Matrix4}[]=[];
+ private readonly legs:{upper:T.Object3D;planted:T.Matrix4;down:T.Matrix4}[]=[];
  private readonly attitude={speed:0,sit:1,excitement:.15,lookYaw:0};
  private t=0;private roll=0;private nod=0;private lean=0;private interest=0;
  private speed=0;private heading=0;private tracking=false;
@@ -64,7 +66,9 @@ export class PaddleDog{
   this.model.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false;}});
   this.root.add(this.model);
   this.mixer=new T.AnimationMixer(this.model);
-  this.mixer.clipAction(fitBoerboelClip(sit)).play();
+  this.sitting=this.mixer.clipAction(fitBoerboelClip(sit)).play();
+  const down=asset.animations.find(a=>a.name==='Dog_Down');
+  if(down)this.lying=this.mixer.clipAction(fitBoerboelClip(down)).setEffectiveWeight(0).play();
   this.mixer.update(0);
   this.model.updateMatrixWorld(true);
   this.expression=new BoerboelExpression(this.model);
@@ -78,7 +82,7 @@ export class PaddleDog{
    const upper=this.model.getObjectByName('front_upper_'+side)!;
    const planted=new T.Matrix4().multiplyMatrices(this.chest.matrix,upper.matrix);
    upper.matrixAutoUpdate=false;
-   this.legs.push({upper,planted});
+   this.legs.push({upper,planted,down:new T.Matrix4()});
   }
  }
  board(hull:T.Group,kind:PaddleKind){
@@ -92,6 +96,7 @@ export class PaddleDog{
   this.t=this.roll=this.nod=this.lean=this.interest=0;
   this.tracking=false;
   this.expression.restore();
+  this.sitting.setEffectiveWeight(1);this.lying?.setEffectiveWeight(0);
   this.mixer.setTime(0);
   this.pose(0,false);
  }
@@ -119,20 +124,30 @@ export class PaddleDog{
   this.roll=ease(this.roll,clamp(-p.roll*.68+turn*.055,-.09,.09),8,dt);
   this.lean=ease(this.lean,clamp(-p.pitch*.52-.026*accel+(watching?.039:0),-.085,.085),6,dt);
   this.nod=ease(this.nod,alert?-.19:cast?-.13:watching?.14:.023*Math.sin(this.t*2.4),8,dt);
-  this.pose(dt,reduced);
+  const cover=this.lying?sim.overhead:0;
+  this.sitting.setEffectiveWeight(1-cover);this.lying?.setEffectiveWeight(cover);
+  this.pose(dt,reduced,cover);
  }
- private pose(dt:number,reduced:boolean){
+ private pose(dt:number,reduced:boolean,cover=0){
   this.expression.restore();
   this.chest.quaternion.copy(this.neutral);
   this.mixer.update(reduced?0:dt);
+  if(cover>0){
+   // The down clip moves the forelegs too. Keep those animated shoulder
+   // frames, then cancel only the additive balance motion below.
+   this.chest.updateMatrix();
+   for(const {upper,down} of this.legs){
+    upper.updateMatrix();down.multiplyMatrices(this.chest.matrix,upper.matrix);
+   }
+  }
   if(!reduced){
    this.chest.rotateX(this.lean);
    this.chest.rotateZ(this.roll);
   }
   this.chest.updateMatrix();
   this.chestInverse.copy(this.chest.matrix).invert();
-  for(const {upper,planted} of this.legs){
-   upper.matrix.multiplyMatrices(this.chestInverse,planted);
+  for(const {upper,planted,down} of this.legs){
+   upper.matrix.multiplyMatrices(this.chestInverse,cover?down:planted);
    upper.matrixWorldNeedsUpdate=true;
   }
   this.expression.apply(this.attitude,reduced?0:dt,0,0,reduced);

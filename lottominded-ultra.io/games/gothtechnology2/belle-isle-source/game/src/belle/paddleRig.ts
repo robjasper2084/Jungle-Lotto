@@ -7,6 +7,7 @@ import {FingerPose} from '../../runtime/ride-core/src/fingerPose.ts';
 import {fishingGrip,shareWristRoll} from './handGrip.ts';
 import {castMotion} from './fishingMotion.ts';
 import type {FishingSession} from './fishingPlan.ts';
+import type {PaddleFishingSession} from './paddleFishing.ts';
 import {makeKayakDrive} from './paddleDrive.ts';
 import {createPaddleModel} from './paddleModels.ts';
 import type {PaddlePhysics} from './paddlePhysics.ts';
@@ -85,6 +86,11 @@ export function fitPaddler(sim:PaddlePhysics,asset:PaddlerAsset,prepare?:Paramet
   canoe?.sample(sim,reduced,dt);
   const rise=canoe?T.MathUtils.clamp((canoe.drop-.135)/.56,0,1):0;
   const m=session?castMotion(session,reduced):stow>0?priorMotion:undefined;
+  if(m&&session&&!reduced){
+   const active=session as Partial<PaddleFishingSession>;
+   m.sweep-=.103*(active.rodSweep??0);
+   m.pitch+=.22*(active.pop??0);
+  }
   priorMotion=m;
   if(motor){
    motor.column.rotation.y=-.6*sim.motorSteer;
@@ -128,7 +134,13 @@ export function fitPaddler(sim:PaddlePhysics,asset:PaddlerAsset,prepare?:Paramet
    paddle.rotation.set(0,-(reduced?.24:.30)*c*drive*power,-.89*s*power,'YXZ');
    paddle.position.set(.102*s*power,.705-.036*s*s*power,hip.z+.329+.062*s*s*power);
   }
-  const parked=Math.max(stow,rest);
+  // Feather the blade and brace both hands at the knees in low passages.
+  const tuck=sim.overhead;
+  if(kayak)upperBack.quaternion.copy(backRest);
+  if(tuck){
+   upperBack.rotateX(.89*tuck);chest.rotateX(.24*tuck);spine.rotateX(.18*tuck);
+  }
+  const parked=Math.max(stow,rest,tuck);
   if(parked){
    const stage=T.MathUtils.smoothstep(parked,kayak?.32:.16,1);
    paddle.position.lerp(dock,stage);
@@ -151,7 +163,7 @@ export function fitPaddler(sim:PaddlePhysics,asset:PaddlerAsset,prepare?:Paramet
    // The upper glove releases first. On a kayak both palms face down
    // and the thumbs face inward, even when reversing a loaded stroke.
    const rodWeight=T.MathUtils.smoothstep(stow,i?0:.18,i?.49:.77);
-   const motorWeight=T.MathUtils.smoothstep(rest,.08,.65);
+   const motorWeight=T.MathUtils.smoothstep(Math.max(rest,tuck),.08,.65);
    if(rodWeight<1){
     if(motorWeight<1){
      if(canoe){

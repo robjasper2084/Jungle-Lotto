@@ -52,7 +52,7 @@ export class FishRunVisual{
   this.fish.position.x=shape.children.length===1?-.605:-.5;
  }
 
- update(bob:T.Vector3,waterY:number,heading:number,age:number,species:number,cm:number,running:boolean,progress:number){
+ update(bob:T.Vector3,waterY:number,heading:number,age:number,species:number,cm:number,running:boolean,progress:number,afloat=false){
   if(age<this.lastAge){
    this.wasRunning=this.closeRoll=false;
    this.start=-Infinity;
@@ -81,7 +81,7 @@ export class FishRunVisual{
    const rise=smooth(t,0,.31)*(1-smooth(t,.41,.78));
    const turn=Math.sin(t*21),roll=Math.sin(t*6.3-.78);
    this.jaw.scale.setScalar(cm/121);
-   this.jaw.position.set(0,length*(-.35+rise*.45)+.25*(bob.y-waterY),0);
+   this.jaw.position.set(0,length*(-.35+rise*(afloat?1.05:.45))+.25*(bob.y-waterY),0);
    this.jaw.rotation.set(side*(.12+roll*.98),side*(.29+turn*.19)+(side<0?Math.PI:0),
     .29*Math.cos(t*6.2)+.044*turn,'YZX');
   }
@@ -102,7 +102,7 @@ export class FishRunVisual{
   const points=this.spray.geometry.attributes.position;
   for(let i=0;i<sprayCount;i++){
    const flight=Math.max(0,dt-.016*(i%4)),a=i*2.4;
-   const r=flight*(.34+.11*(i%6)),y=flight*(1.04+.145*(i%7)-4.905*flight);
+   const r=flight*(.34+.11*(i%6)),y=flight*((afloat?1.65:1.04)+.145*(i%7)-4.905*flight);
    points.setXYZ(i,r*Math.cos(a),y>0?y:-.05,r*Math.sin(a));
   }
   points.needsUpdate=true;

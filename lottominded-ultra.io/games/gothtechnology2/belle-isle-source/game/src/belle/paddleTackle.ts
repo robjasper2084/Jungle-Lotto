@@ -84,12 +84,27 @@ export class TackleControls{
  private view:HTMLButtonElement;
  private hint:HTMLElement;
  private next=0;
+ private runPanel:HTMLElement;
+ private left:HTMLButtonElement;
+ private right:HTMLButtonElement;
+ private action:HTMLButtonElement;
+ private strength:HTMLMeterElement;
  private session?:PaddleFishingSession;
  private controls:HTMLElement;
  private power:HTMLProgressElement;
  private allowed:()=>boolean;
  constructor(ui:HTMLElement,view:()=>void,allowed:()=>boolean){
   this.allowed=allowed;
+  this.action=ui.querySelector('#fish-action')!;
+  this.runPanel=document.createElement('div');
+  this.runPanel.className='paddle-fight';this.runPanel.hidden=true;
+  this.runPanel.innerHTML=`<button type="button" data-turn="-1">← Left</button>
+   <label>Fish energy<meter min="0" max="1" value="1"></meter></label>
+   <button type="button" data-turn="1">Right →</button>`;
+  this.left=this.runPanel.querySelector('[data-turn="-1"]')!;
+  this.right=this.runPanel.querySelector('[data-turn="1"]')!;
+  this.strength=this.runPanel.querySelector('meter')!;
+  ui.querySelector('.fishing-meters')!.after(this.runPanel);
   const controls=this.controls=document.createElement('div');
   controls.className='tackle-controls';
   controls.innerHTML=`
@@ -117,6 +132,7 @@ export class TackleControls{
     fn();document.getElementById('game')?.focus({preventScroll:true});
    };
   };
+  bind(this.left,()=>this.session?.counter(-1));bind(this.right,()=>this.session?.counter(1));
   bind(this.baitButton,()=>this.adjust(0));bind(this.view,view);
   controls.querySelectorAll<HTMLButtonElement>('[data-drag]').forEach(b=>bind(b,()=>this.adjust(Number(b.dataset.drag))));
  }
@@ -145,6 +161,15 @@ export class TackleControls{
   const ready=s.phase==='ready'||s.phase==='lost',charging=ready&&hold>=.18;
   if(!force&&!charging&&s.elapsed<this.next)return;
   this.next=s.elapsed+.09;
+  const fight=s.paddlePlay&&s.phase==='reeling';
+  this.runPanel.hidden=!fight;
+  this.action.classList.toggle('paddle-flash',s.attackWindow);
+  if(fight){
+   this.strength.value=s.stamina;
+   this.left.disabled=this.right.disabled=!s.rodDirection;
+   this.left.classList.toggle('paddle-flash',s.rodDirection<0);
+   this.right.classList.toggle('paddle-flash',s.rodDirection>0);
+  }
   this.controls.hidden=s.phase==='caught';
   this.power.hidden=!charging;
   this.baitButton.hidden=!ready||charging;
@@ -154,6 +179,12 @@ export class TackleControls{
   if(charging){
    this.power.value=Math.min(1,(hold-.18)/1.12);
    this.message('Release to cast.');
+  }else if(s.paddlePlay&&s.phase==='waiting'){
+   this.message(s.feedback||(s.attackWindow?'Twitch now!':'Tap Twitch when it lights up to draw a bite.'));
+  }else if(fight&&s.rodDirection){
+   this.message(s.rodDirection<0?'Run! Pull left · A':'Run! Pull right · D');
+  }else if(fight&&s.feedback&&s.tension<.78){
+   this.message(s.feedback);
   }else if(s.phase==='reeling'){
    this.message(s.tension>.8?'Ease off the reel!':s.tension<.15?'Slack line · reel now':s.running?'Fish running · ease the drag':s.stamina<.3?'Fish tiring · bring it in':'Hold to reel. Release to ease tension.');
   }

@@ -1162,6 +1162,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  photo=new Photography(scene,canvas,hero.rider,()=>{if(photo?.active){realLocation?.stopFollow('Avatar follow stopped for photography.');trials?.interrupt();}clear();release();if(photo?.active&&!photoWasActive){photoSaved={first,yaw:cameraYaw,pitch:cameraPitch};first=true;}else if(!photo?.active&&photoWasActive){first=photoSaved.first;cameraYaw=photoSaved.yaw;cameraPitch=photoSaved.pitch;}photoWasActive=!!photo?.active;snap=true;},()=>mixGameAudio([natureAudio.capture(),hover?.captureAudio(),trials?.captureAudio(),radio.capture()]));
  let fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
  fishing=new Fishing(scene,data,{paddle:{
+  effectsLevel:()=>belleAudio.effectsEnabled?belleAudio.effectsVolume:0,
   dog:{state:()=>companion.paddleState,load:boerboelModel},
   terrain,hero:rider,traffic:world.trafficRay,prepare:world.sky.prepareMaterial,hour:()=>world.sky.hour,
   available:()=>!fishing?.active&&!cadillac?.riding&&!online?.sessionActive&&!online?.online&&!locationFollowing&&!heroWater?.active&&!swimmingWet()&&!race?.active&&!coop?.active&&!vr?.active&&!golf?.active&&!slide?.active&&!photo?.active&&!trials?.active

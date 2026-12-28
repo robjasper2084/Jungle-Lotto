@@ -1,3 +1,4 @@
+import {PaddlePassages} from './paddlePassages.ts';
 import {DETROIT_RIVER_CURRENT} from './detroitRiverEnvironment.ts';
 import {type DisplayedWaterSurface,newWaterPose,sampleWaterPose} from './displayedWater.ts';
 import type {FlightObstacle} from './hoverController.ts';
@@ -9,9 +10,10 @@ export type PaddleKind='kayak'|'canoe';
 // cycle drives twice. A longer open canoe has more windage and yaw inertia.
 // These are game handling parameters, not measured boat specifications.
 const profiles={
- kayak:{length:3.9,beam:.88,mass:122,draft:.095,force:139,hz:.64,drag:12,leeway:.017,turn:.99,heel:.046},
- canoe:{length:4.8,beam:.94,mass:139,draft:.087,force:186,hz:.77,drag:11,leeway:.026,turn:.68,heel:.062}
+ kayak:{length:3.9,beam:.88,mass:122,draft:.095,force:368,hz:.76,drag:12,leeway:.017,turn:1.16,heel:.046},
+ canoe:{length:4.8,beam:.94,mass:139,draft:.087,force:605,hz:.93,drag:11,leeway:.026,turn:.88,heel:.062}
 } as const;
+const waterOnly:never[]=[];
 const tau=2*Math.PI;
 const bound=(n:number,limit=1)=>Number.isFinite(n)?Math.max(-limit,Math.min(limit,n)):0;
 
@@ -41,6 +43,8 @@ export class PaddlePhysics {
  get propellerPhase(){return this.rotation;}
  collision=false;
 
+ private readonly passages:PaddlePassages;
+ get overhead(){return this.passages.cover(this.pose.x,this.pose.z);}
  private readonly terrain:ParkTerrain;
  private readonly water:DisplayedWaterSurface;
  private readonly traffic?:FlightObstacle;
@@ -66,6 +70,7 @@ export class PaddlePhysics {
   this.kind=kind;
   this.profile=profiles[kind];
   this.terrain=terrain;
+  this.passages=new PaddlePassages(terrain);
   this.water=water;
   this.traffic=traffic;
  }
@@ -83,26 +88,30 @@ export class PaddlePhysics {
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(heading))return false;
   const {length,beam}=this.profile,half=length*.5,radius=beam*.5;
   const dx=Math.sin(heading),dz=Math.cos(heading),datum=this.water.datum(x,z);
+  // Let the water polygon decide whether there is a channel. Road decks
+  // are overhead, tested below by the same solid rays as rocks and piers.
   for(let i=-2;i<=2;i++){
    const along=i*half*.5,px=x+along*dx,pz=z+along*dz;
    for(let j=-1;j<=1;j++){
     const side=j*radius,tx=px+side*dz,tz=pz-side*dx;
-    if(Math.abs(tx)>7500||Math.abs(tz)>7500||this.terrain.land(tx,tz,datum)||this.water.datum(tx,tz)!==datum)return false;
+    if(Math.abs(tx)>7500||Math.abs(tz)>7500||this.terrain.land(tx,tz,datum,waterOnly)||this.water.datum(tx,tz)!==datum)return false;
    }
   }
   // Solid/traffic rays use a beam-width capsule from stern to bow. Probe
   // just below the waterline for submerged rocks and higher for the paddler.
   const y=this.water.height(x,z),o=this.origin,d=this.direction;
+  const tucked=this.passages.cover(x,z)>.98;
   const extra=loaded?(this.kind==='kayak'?.025:.019):0;
   d.x=dx;d.z=dz;
   for(let i=0;i<3;i++){
    const reach=i===2?.52:half;
-   o.x=x-dx*reach;o.z=z-dz*reach;o.y=y+(i===0?-this.profile.draft-extra:i===1?.22:1.03);
-   if(this.terrain.raycastFlight(o,d,reach*2,radius)!=null||this.traffic?.(o,d,reach*2,radius)!=null)return false;
+   o.x=x-dx*reach;o.z=z-dz*reach;o.y=y+(i===0?-this.profile.draft-extra:i===1?(tucked?.12:.22):(tucked?.38:1.03));
+   const r=tucked&&i===2?.22:radius;
+   if(this.terrain.raycastFlight(o,d,reach*2,r)!=null||this.traffic?.(o,d,reach*2,r)!=null)return false;
   }
   if(loaded){
    // Check the raised stern passenger underneath bridges and low obstacles.
-   o.x=x-dx*1.44;o.z=z-dz*1.44;o.y=y+(this.kind==='kayak'?1.01:1.09);
+   o.x=x-dx*1.44;o.z=z-dz*1.44;o.y=y+(tucked?.35:this.kind==='kayak'?1.01:1.09);
    if(this.terrain.raycastFlight(o,d,.72,.27)!=null||this.traffic?.(o,d,.72,.27)!=null)return false;
   }
   if(this.kind==='kayak'){
@@ -147,7 +156,7 @@ export class PaddlePhysics {
     // Soft-start the motor and pass through neutral on direction changes.
     this.power+=(drive-this.power)*(1-Math.exp(-h*3.8));
     if(Math.abs(this.power)<.001)this.power=0;
-    this.rudder+=((drive?turn:0)-this.rudder)*(1-Math.exp(-h*8));
+    this.rudder+=(turn-this.rudder)*(1-Math.exp(-h*8));
     if(Math.abs(this.rudder)<.001)this.rudder=0;
     if(this.power)this.rotation=(this.rotation+tau*(1+6*this.power*h))%tau;
    }else this.power=this.rudder=0;
@@ -160,8 +169,8 @@ export class PaddlePhysics {
    if(this.effort)this.strokePhase=(this.strokePhase+tau*a.hz*(.57+.43*this.effort)*h)%tau;
    const stroke=Math.sin(this.strokePhase);
    const blade=this.kind==='kayak'?Math.abs(stroke):Math.max(0,stroke);
-   // 58 N balances this hull's drag at about 1.82 m/s in calm water.
-   const thrust=electric?this.power*(this.power<0?38:58):drive*blade*a.force*(drive<0?.61:1);
+   // Touring mode targets 5.64 m/s under power, with a gentler reverse.
+   const thrust=electric?this.power*(this.power<0?158:438):drive*blade*a.force*(drive<0?.61:1);
    if(anchored){
     this.vx=this.vz=this.yawRate=p.speed=0;
    }else{
@@ -174,7 +183,7 @@ export class PaddlePhysics {
     this.vx+=h*(forward*sx+lateral*cz);
     this.vz+=h*(forward*cz-lateral*sx);
     // Sweep strokes can pivot at a standstill. Water resists yaw on release.
-    const sweep=electric?.54*Math.abs(this.power):.38+blade*(this.kind==='kayak'?.98:1.95);
+    const sweep=electric?.76+.37*Math.abs(this.power):.38+blade*(this.kind==='kayak'?.98:1.95);
     const steering=electric?this.rudder:turn;
     this.yawRate+=(-steering*a.turn*sweep-this.yawRate)*(1-Math.exp(-h*3.6));
     if(Math.abs(this.yawRate)<.00001)this.yawRate=0;
@@ -199,6 +208,18 @@ export class PaddlePhysics {
   if(yaw!==p.heading&&this.canPlace(x,z,p.heading)){
    p.x=x;p.z=z;this.yawRate=0;
    return;
+  }
+  // Slide along an abutment if one component of the step is still legal.
+  // Recheck both tips and the drive, even on the shortened movement.
+  if(x!==p.x&&z!==p.z){
+   const xFirst=Math.abs(this.vx)>=Math.abs(this.vz);
+   for(let i=0;i<2;i++){
+    const slideX=(i===0)===xFirst,tx=slideX?x:p.x,tz=slideX?p.z:z;
+    if(!this.canPlace(tx,tz,yaw))continue;
+    p.x=tx;p.z=tz;p.heading=yaw;
+    if(slideX)this.vz=0;else this.vx=0;
+    return;
+   }
   }
   if(yaw!==p.heading&&this.canPlace(p.x,p.z,yaw))p.heading=yaw;
   else this.yawRate=0;
