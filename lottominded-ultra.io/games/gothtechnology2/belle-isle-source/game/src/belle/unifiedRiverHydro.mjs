@@ -21,10 +21,23 @@ export class UnifiedRiverHydro extends HydroZ{
   if(submerged&&Number.isFinite(input.pitch)&&Math.abs(this.speed)<.9)
    this.pitch=follow(this.pitch,-.32*pitch,dt,.18);
   const heave=axis(input.heave??input.dive);
-  if(heave){
+  if(Number.isFinite(input.holdDepth)){
+   const target=clamp(input.holdDepth,0,this.depthLimit);
+   const wanted=clamp((target-depth)*1.8,-limits.maxVerticalSpeed,limits.maxVerticalSpeed);
+   this.verticalSpeed=clamp(follow(this.verticalSpeed,wanted,dt,.11),-depth/dt,(this.depthLimit-depth)/dt);
+   this.targetDepth=target;
+  }else if(heave){
    const v=follow(this.verticalSpeed,heave*limits.maxVerticalSpeed,dt,.18);
    this.verticalSpeed=clamp(v,Math.max(-limits.maxVerticalSpeed,-depth/dt),Math.min(limits.maxVerticalSpeed,(this.depthLimit-depth)/dt));
    this.targetDepth=clamp(depth+this.verticalSpeed*dt,0,this.depthLimit);
+  }
+  // Differential ballast is additive to normal trim. No change to unassisted
+  // flight, stunts or the original neutral response when the control is centred.
+  if(input.ballastTrim&&submerged){
+   const trim=axis(input.ballastTrim)*submerged;
+   this.foreBallast=follow(this.foreBallast,.5+.3*trim,dt,.12);
+   this.aftBallast=follow(this.aftBallast,.5-.3*trim,dt,.12);
+   this.pitch=follow(this.pitch,(this.aftBallast-this.foreBallast)*.5,dt,.12);
   }
   const yaw=axis(input.steer)*submerged*clamp(1-Math.abs(this.speed)/.9,0,1)*.55*dt;
   return{heading:Math.atan2(Math.sin(motion.heading+yaw),Math.cos(motion.heading+yaw)),sideSpeed:this.sideSpeed};
