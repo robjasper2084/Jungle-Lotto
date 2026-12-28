@@ -1,11 +1,11 @@
 /** Same sky draw and same noise texture; preserve sun/moon/stars and time settings. */
 export function livingSkyFragment(source:string):string {
  const liveWind=source.includes('uniform vec2 liveCloudOffset;');
- const gradient='vec3 color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));';
+ const gradient='color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));';
  const warmth='color=mix(color,warm,towardSun*exp(-h*4.5)*(.18+.72*dusk));';
  const traced=source.includes('if(volumeReady<.5&&d.y>-.02&&coverage>.001){');
  const begin=traced?' if(volumeReady<.5&&d.y>-.02&&coverage>.001){':' if(d.y>-.02&&coverage>.001){';
- const end=traced?' if(volumeReady>.5){':' // Stars, lunar terrain and brief meteors share the cloud occlusion.';
+ const end=traced?(source.includes(' } // End layered sky')?' } // End layered sky':' if(volumeReady>.5){'):' // Stars, lunar terrain and brief meteors share the cloud occlusion.';
  const a=source.indexOf(begin),b=source.indexOf(end);
  if(!source.includes(gradient)||!source.includes(warmth)||a<0||b<=a)throw new Error('Living sky: source shader contract changed');
  const clouds=` if(${traced?'volumeReady<.5&&':''}d.y>-.02&&coverage>.001){
@@ -43,7 +43,7 @@ export function livingSkyFragment(source:string):string {
  }
 `;
  return (source.slice(0,a)+clouds+source.slice(b))
-  .replace(gradient,'vec3 color=mix(horizon,zenith,pow(smoothstep(-.025,.62,d.y),.56));')
+  .replace(gradient,'color=mix(horizon,zenith,pow(smoothstep(-.025,.62,d.y),.56));')
   .replace(warmth,'color=mix(color,warm,towardSun*exp(-h*6.8)*(.10+.54*dusk));');
 }
 /** Bounded directional-sun modulation. Not a spatially projected cloud-shadow map. */

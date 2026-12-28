@@ -1,4 +1,328 @@
 {
+  "macArthurDeckSky20261228": {
+    "model": "GPT-6 Codex",
+    "parentHead": "f754d5328e00da962d0ae5444608c86bd04126d0",
+    "testMerge": "c38d1abf0ac8823d8d571e9e7fd858ae8edab077",
+    "entrySHA256": "393ce747167280bf42710afcb5f1a1e3448dcecff02a3a0fab3795df9653545b",
+    "patchSHA256": "1f13f56a1e0a263ebe571545fe89aa741e3812714e29b0a76590802ee958d038",
+    "parentMetal": {
+      "head": "c38d1abf0ac8823d8d571e9e7fd858ae8edab077",
+      "job": 161973167475,
+      "p95Ms": 118.5,
+      "frames": 1122,
+      "activeSeconds": 89.884,
+      "maxFrameMs": 301.5,
+      "over250Ms": 2,
+      "gps": true,
+      "failedRequests": 0,
+      "gaps": [
+        {
+          "x": 360.99,
+          "z": 652.04,
+          "frameMs": 301.5,
+          "renderMs": 91.2
+        },
+        {
+          "x": 73.05,
+          "z": 131.95,
+          "frameMs": 254.1,
+          "renderMs": 16
+        }
+      ]
+    },
+    "parentTablet": [
+      {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 172.688,
+        "preparationMs": 45752,
+        "station399PrelinkMs": 12141,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.015,
+        "seconds": 91.177,
+        "frames": 1619,
+        "distanceM": 1243.02,
+        "motionSeconds": 76.828,
+        "p50Ms": 52,
+        "p95Ms": 82,
+        "maxMs": 223,
+        "over50Ms": 1033,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 28,
+        "drawCallsP95": 482,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      },
+      {
+        "quality": "ultra",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": true,
+        "resident4K": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "welcomeSeconds": 184.318,
+        "preparationMs": 51527,
+        "station399PrelinkMs": 16906,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.027,
+        "seconds": 90.961,
+        "frames": 1372,
+        "distanceM": 1243.02,
+        "motionSeconds": 89.601,
+        "p50Ms": 61,
+        "p95Ms": 93,
+        "maxMs": 204,
+        "over50Ms": 1335,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 38,
+        "drawCallsP95": 481,
+        "failedChecks": [
+          "frameBudget",
+          "welcomeWithin180s"
+        ]
+      }
+    ],
+    "releaseVerified": false,
+    "criteria": {
+      "p95Ms": 50,
+      "over250ms": 0,
+      "tabletWelcomeSeconds": 180
+    },
+    "candidateWindows": [
+      {
+        "quality": "high",
+        "seconds": 90.134,
+        "frames": 5402,
+        "p95Ms": 16.8,
+        "maxMs": 49.9,
+        "over250Ms": 0,
+        "passed": true,
+        "gps": true,
+        "failedRequests": 0,
+        "gpsFailedRequests": 0,
+        "gpsP95Ms": {
+          "off": 17.4,
+          "marker": 18,
+          "follow": 18.8
+        },
+        "localDiagnosticOnly": true
+      },
+      {
+        "quality": "ultra",
+        "seconds": 90.018,
+        "frames": 5396,
+        "p95Ms": 16.8,
+        "maxMs": 49.9,
+        "over250Ms": 0,
+        "passed": true,
+        "gps": true,
+        "failedRequests": 0,
+        "gpsFailedRequests": 0,
+        "gpsP95Ms": {
+          "off": 18.9,
+          "marker": 19.1,
+          "follow": 17.3
+        },
+        "localDiagnosticOnly": true
+      }
+    ],
+    "hardware": "RTX 3080, Chrome D3D11",
+    "candidateMetal": null,
+    "candidateTablet": [
+      {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 171.962,
+        "preparationMs": 43733,
+        "station399PrelinkMs": 15025,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.033,
+        "seconds": 91.211,
+        "frames": 1447,
+        "distanceM": 1243.02,
+        "motionSeconds": 85.255,
+        "p50Ms": 59,
+        "p95Ms": 88,
+        "maxMs": 205,
+        "over50Ms": 1286,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 35,
+        "drawCallsP95": 481,
+        "failedChecks": [
+          "frameBudget"
+        ],
+        "serverResponses": {
+          "http-200": 179,
+          "http-304": 4
+        },
+        "frameBudgetMet": false
+      },
+      {
+        "quality": "ultra",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": true,
+        "resident4K": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "welcomeSeconds": 167.788,
+        "preparationMs": 40782,
+        "station399PrelinkMs": 12471,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.003,
+        "seconds": 91.177,
+        "frames": 1628,
+        "distanceM": 1243.02,
+        "motionSeconds": 76.63,
+        "p50Ms": 52,
+        "p95Ms": 83,
+        "maxMs": 182,
+        "over50Ms": 972,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 27,
+        "drawCallsP95": 485,
+        "failedChecks": [
+          "frameBudget"
+        ],
+        "serverResponses": {
+          "http-200": 181,
+          "http-304": 7
+        },
+        "frameBudgetMet": false
+      }
+    ],
+    "isolatedPixels": {
+      "views": 54,
+      "display": [
+        1440,
+        900
+      ],
+      "pixels": 69984000,
+      "differentChannels": 0,
+      "gpuTimeMedianUsBeforeAfter": [
+        {
+          "desc": "traced sky photo 0",
+          "median": [
+            30.976,
+            16.768
+          ],
+          "n": [
+            36,
+            36
+          ]
+        },
+        {
+          "desc": "traced sky photo 1",
+          "median": [
+            42.112,
+            26.752
+          ],
+          "n": [
+            36,
+            36
+          ]
+        },
+        {
+          "desc": "asphalt 323,3,0",
+          "median": [
+            40.96,
+            34.304
+          ],
+          "n": [
+            36,
+            36
+          ]
+        },
+        {
+          "desc": "asphalt 35,9,35",
+          "median": [
+            41.088,
+            41.856
+          ],
+          "n": [
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    "sceneComparisons": [
+      {
+        "tier": "High",
+        "view": [
+          2388,
+          1480
+        ],
+        "draws": 23,
+        "drawsWithVisibleColor": 15,
+        "byMaterial": {
+          "deck": 7,
+          "sky": 8
+        },
+        "changedChannels": 0,
+        "reach": 855.09
+      },
+      {
+        "tier": "Ultra",
+        "view": [
+          2388,
+          1480
+        ],
+        "draws": 23,
+        "drawsWithVisibleColor": 15,
+        "byMaterial": {
+          "deck": 7,
+          "sky": 8
+        },
+        "changedChannels": 0,
+        "reach": 856.76
+      }
+    ],
+    "sourceTests": 204,
+    "tsc": true,
+    "parentPagesBytes": 1073481343,
+    "parentPagesFiles": 3162,
+    "localEntryAndChunkDelta": 481,
+    "flags": {
+      "BELLE_PAGES_DISTRICT_ASSETS": "1",
+      "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+      "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+      "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+      "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+      "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+      "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+      "VITE_BELLE_RIVER_REALISM": "1"
+    },
+    "nonHtmlNonJsFilesMatched": 312
+  },
   "macArthurPatrolPilot20261228": {
     "model": "GPT-6 Codex",
     "parent": "df013c2939507a213f981635e0ed6aaace3159d8",

@@ -1,5 +1,47 @@
 # Belle Isle test evidence
 
+## MacArthur Bridge asphalt and sky | 2026-12-28
+
+**Hold #466.** GPT-6 Codex tested the Windows candidate. The target remains 50 ms p95 with zero frame intervals over 250 ms. The following physical iPad rides missed the frame budget. Native Metal validation of this patch is still outstanding.
+
+### Parent measurements on f754d532
+
+The Detroit River test on c38d1abf (job 161973167475) measured 118.5 ms p95 on Metal with no failed requests. The two long intervals measured 301.5 ms near X361 Z652 and 254.1 ms near X73 Z132. Physical iPad13,4 Safari at 2388 x 1480 measured 82 ms High and 93 ms Ultra. Neither ride had a gap over 250 ms. The Ultra welcome took 184.3 seconds against a 180 second limit. At X399 Z708, prelink alone took 12.1 and 16.9 seconds.
+
+### Shader work
+
+The baseline Windows bridge trace recorded 3,309 frames at 2388 x 1480 and 47 complete draw samples. The deck shader ran the street repair hash and edge filter inside a region where the final repair amount was always zero. Keep the original mask at its boundaries and skip the hash only in the interior. Derivatives run before the branch. An earlier version without the guard changed 86 color channels in oblique views and was rejected.
+
+A ready traced panorama supplies both sky color and cloud cover. Calculate layered sunlight and haze only on the fallback path. Retain the day photo, celestial effects, weather, horizon and final color transforms. Both changes use existing programs. No settings, view distances, shadows, reflections, textures, geometry, collision code, launch deadlines or pass criteria changed.
+
+### Physical M1 retest
+
+Both 90-second Safari runs used the verified shader candidate at 2388 x 1480, native scale and a 60 FPS cap. The tablet received trusted forward input on the same 1,243 m route. Ultra retained all three 4K architecture textures. GPU observers were off.
+
+| Tier | Welcome seconds | Rider preparation seconds | Median ms | p95 ms | Worst ms | Above 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 171.962 | 43.73 | 59 | 88 | 205 | 0 |
+| Ultra | 167.788 | 40.78 | 52 | 83 | 182 | 0 |
+
+The welcome deadline passed on both. At X399 Z708, prelink took 15.03 s on High and 12.47 s on Ultra. Render submission p95 was 35 ms and 27 ms respectively. These are CPU submission times. The longest High interval was 205 ms near X245 Z443. The longest Ultra interval was 182 ms near X252 Z455. The associated submission numbers (28 and 23 ms) describe work in the callback after each gap. They do not identify the cause of the preceding gap. Single runs in a different order cannot isolate the effect of the shader edits or the device thermal state.
+
+### Windows verification
+
+The production build used all eight existing flags and the local entry SHA-256 393ce747167280bf42710afcb5f1a1e3448dcecff02a3a0fab3795df9653545b. The 312 files outside HTML and JavaScript matched the previous build byte for byte. The local entry and script total grew by 481 bytes. The parent Pages audit measured 1,073,481,343 bytes. Run the hosted audit again on this revision.
+
+| 90-second desktop ride | Frames | p95 ms | Worst ms | Above 250 ms | GPS |
+| --- | ---: | ---: | ---: | ---: | --- |
+| High | 5402 | 16.8 | 49.9 | 0 | Pass |
+| Ultra | 5396 | 16.8 | 49.9 | 0 | Pass |
+
+Chrome on an RTX 3080 used the 1440 x 900 full route. High used the original driver. The supplemental Ultra run set the requested tier to Ultra. Both used local files with verified digests, so these runs do not assess remote media reliability. Both passed the GPS regression and reported zero failed requests. TypeScript and 204 focused tests passed.
+
+### Separate rendering diagnostics
+
+In 54 isolated 1440 x 900 comparisons, all 69,984,000 pixel pairs matched. These covered the deck edges and ends, adjacent roads, near and distant views, traced and layered lighting, the switch threshold, photo skies and night. EXT_disjoint_timer_query_webgl2 measured 36 alternating batches per version with eight renders per batch. Median microseconds per isolated render were 30.976 to 16.768 for traced sky, 42.112 to 26.752 with photo, 40.960 to 34.304 on the deck and 41.088 to 41.856 off the deck. The off-deck measurement was slightly slower. These samples do not predict Apple frame times.
+
+In a separate full-game Windows probe at 2388 x 1480, the parent and candidate drew the same opaque object consecutively using the same camera, uniforms and depth test. High had 15 comparisons that wrote visible color and Ultra had 15. No color channels differed in the framebuffer reads. The extra draws and readbacks were excluded from all timing runs.
+
 ## MacArthur Bridge patrol pilot | 2026-12-28
 
 **Hold #466.** GPT-6 Codex tested a two-file follow-up to df013c29. The local production entry had SHA-256 0f49e3295e2fb8353dbd5e490a39d5fcab41ab0bf1230128c0c71bfeaefee318. A new Metal run and both physical M1 tiers still need to pass at 50 ms p95 with zero intervals above 250 ms.

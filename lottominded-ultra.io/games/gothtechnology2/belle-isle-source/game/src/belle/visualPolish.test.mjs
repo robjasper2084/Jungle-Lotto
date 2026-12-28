@@ -45,3 +45,16 @@ test('a missing expected option host leaves the HUD unmodified',()=>{const f=fix
 test('the existing summary describes only its actual optional controls',()=>{const f=fixture();installHoverPresentation(f.hud);assert.equal(f.summary.textContent,'Ride options');assert.match(f.summary.attributes['aria-label'],/Drive gear.*LED.*high beam/);assert.doesNotMatch(f.summary.attributes['aria-label'],/hoverbike sound/);});
 
 test('hiding optional flight settings cannot hide the light or sound buttons',()=>{const f=fixture();installHoverPresentation(f.hud);f.options.hidden=true;for(const button of [f.lights,f.sound]){assert.equal(button.parentElement,f.actions);assert.notEqual(button.parentElement,f.options);}});
+
+test('bridge repair mask leaves derivative filtering intact at both ends and outer edges',()=>{
+ const code=ASPHALT_PATCH_DETAIL;
+ const mask=code.indexOf('if(!(station>repairGuard && station<699.84-repairGuard && abs(dot(bridgeDelta,vec2(.87486,-.48436)))<13.-repairGuard)){');
+ assert.ok(code.includes('repairGuard=length(repairAa*vec2(14.,19.))*2.'));
+ assert.ok(code.includes('if(station>0. && station<699.84 && abs(dot(bridgeDelta,vec2(.87486,-.48436)))<13.)repairAmount=0.;'));
+ assert.ok(code.includes('asphaltXZ-vec2(94.62,161.41)')&&code.includes('dot(bridgeDelta,vec2(.48436,.87486))'));
+ assert.ok(code.indexOf('fwidth(repairGrid)')>=0&&code.indexOf('fwidth(repairGrid)')<mask);
+ const end=code.indexOf('}',mask);
+ for(const op of ['fract(sin(dot(repairCell','smoothstep(0.,repairAa.x','diffuseColor.rgb*=1.-repairAmount']){
+  assert.ok(code.indexOf(op)>mask&&code.indexOf(op)<end,op);
+ }
+});
