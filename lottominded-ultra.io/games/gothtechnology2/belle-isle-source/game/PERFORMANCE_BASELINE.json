@@ -1,4 +1,311 @@
 {
+  "machEPatrolAndFrameWork20261228": {
+    "model": "GPT-6 Codex",
+    "parentHead": "2d499671847402e92b271c04c3879c9b851bbd1d",
+    "parentTestMerge": "b67b3eef4bb32f9db888d5c997b7f90faae72eda",
+    "entrySHA256": "139905c536e867947f5a29560720d9704ee2ce0c7b4ea496c62b0c371a5a5d36",
+    "gameSourcePatchSHA256": "4dd159e6cc0267fa1b05e9e152a9f4d5103178d130a255b5ceb54da4b25699f0",
+    "features": {
+      "BELLE_PAGES_DISTRICT_ASSETS": "1",
+      "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+      "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+      "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+      "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+      "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+      "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+      "VITE_BELLE_RIVER_REALISM": "1"
+    },
+    "releaseVerified": false,
+    "decision": "Hold for iPad and native Metal acceptance",
+    "goal": {
+      "p95Ms": 50,
+      "allowedOver250Ms": 0,
+      "minimumRideSeconds": 90,
+      "welcomeLimitSeconds": 180
+    },
+    "previousPhysicalIPad": [
+      {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 171.962,
+        "preparationMs": 43733,
+        "station399PrelinkMs": 15025,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.033,
+        "seconds": 91.211,
+        "frames": 1447,
+        "distanceM": 1243.02,
+        "motionSeconds": 85.255,
+        "p50Ms": 59,
+        "p95Ms": 88,
+        "maxMs": 205,
+        "over50Ms": 1286,
+        "over250Ms": 0,
+        "presentationP95Ms": 15,
+        "simulationP95Ms": 5,
+        "worldAndActivityP95Ms": 10,
+        "longestFrames": [
+          {
+            "place": "MacArthur Bridge",
+            "x": 245.36005996153935,
+            "z": 443.1783057853266,
+            "frameMs": 205,
+            "renderMs": 28
+          },
+          {
+            "place": "Jefferson Avenue \u00b7 Bridge approach",
+            "x": 2.545902118086658e-05,
+            "z": 4.598501433223404e-05,
+            "frameMs": 187,
+            "renderMs": 26
+          },
+          {
+            "place": "Shelter #1",
+            "x": 575.1395286182689,
+            "z": 1038.8380322501137,
+            "frameMs": 175,
+            "renderMs": 24
+          }
+        ],
+        "renderSubmitP95Ms": 35,
+        "drawCallsP95": 481,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      },
+      {
+        "quality": "ultra",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": true,
+        "resident4K": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "welcomeSeconds": 167.788,
+        "preparationMs": 40782,
+        "station399PrelinkMs": 12471,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.003,
+        "seconds": 91.177,
+        "frames": 1628,
+        "distanceM": 1243.02,
+        "motionSeconds": 76.63,
+        "p50Ms": 52,
+        "p95Ms": 83,
+        "maxMs": 182,
+        "over50Ms": 972,
+        "over250Ms": 0,
+        "presentationP95Ms": 15,
+        "simulationP95Ms": 5,
+        "worldAndActivityP95Ms": 8,
+        "longestFrames": [
+          {
+            "place": "MacArthur Bridge",
+            "x": 252.18155637209168,
+            "z": 455.4995418602733,
+            "frameMs": 182,
+            "renderMs": 23
+          },
+          {
+            "place": "Jefferson Avenue \u00b7 Bridge approach",
+            "x": 2.391003715663957e-05,
+            "z": 4.318718278763355e-05,
+            "frameMs": 178,
+            "renderMs": 25
+          },
+          {
+            "place": "Floral Clock Hill \u00b7 Bridge Entrance",
+            "x": 475.6161226873599,
+            "z": 859.0752198618256,
+            "frameMs": 167,
+            "renderMs": 23
+          }
+        ],
+        "renderSubmitP95Ms": 27,
+        "drawCallsP95": 485,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      }
+    ],
+    "physicalIPad": [
+      {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 171.417,
+        "preparationMs": 45314,
+        "station399PrelinkMs": 12283,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.036,
+        "seconds": 91.081,
+        "frames": 1614,
+        "distanceM": 1243.02,
+        "motionSeconds": 77.152,
+        "p50Ms": 53,
+        "p95Ms": 82,
+        "maxMs": 154,
+        "over50Ms": 1030,
+        "over250Ms": 0,
+        "presentationP95Ms": 15,
+        "simulationP95Ms": 4,
+        "worldAndActivityP95Ms": 8,
+        "longestFrames": [
+          {
+            "place": "MacArthur Bridge",
+            "x": 253.15847160286444,
+            "z": 457.26408184668196,
+            "frameMs": 154,
+            "renderMs": 22
+          },
+          {
+            "place": "Loop Canal",
+            "x": 533.0451369558891,
+            "z": 962.8056038959567,
+            "frameMs": 146,
+            "renderMs": 21
+          },
+          {
+            "place": "Floral Clock Hill \u00b7 Bridge Entrance",
+            "x": 475.1004829737924,
+            "z": 858.1438525696498,
+            "frameMs": 145,
+            "renderMs": 23
+          }
+        ],
+        "renderSubmitP95Ms": 28,
+        "drawCallsP95": 482,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      },
+      {
+        "quality": "ultra",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": true,
+        "resident4K": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "welcomeSeconds": 174.278,
+        "preparationMs": 46252,
+        "station399PrelinkMs": 12490,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.058,
+        "seconds": 91.264,
+        "frames": 1499,
+        "distanceM": 1243.02,
+        "motionSeconds": 82.515,
+        "p50Ms": 56,
+        "p95Ms": 87,
+        "maxMs": 193,
+        "over50Ms": 1236,
+        "over250Ms": 0,
+        "presentationP95Ms": 15,
+        "simulationP95Ms": 5,
+        "worldAndActivityP95Ms": 9,
+        "longestFrames": [
+          {
+            "place": "Loop Canal",
+            "x": 533.2142413352716,
+            "z": 963.1110464050894,
+            "frameMs": 193,
+            "renderMs": 24
+          },
+          {
+            "place": "MacArthur Bridge",
+            "x": 247.74313002702985,
+            "z": 447.4826940152501,
+            "frameMs": 191,
+            "renderMs": 26
+          },
+          {
+            "place": "Jefferson Avenue \u00b7 Bridge approach",
+            "x": 3.6301909350456226e-05,
+            "z": 6.556983514443852e-05,
+            "frameMs": 183,
+            "renderMs": 26
+          }
+        ],
+        "renderSubmitP95Ms": 33,
+        "drawCallsP95": 484,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      }
+    ],
+    "windowsChromeRTX3080FleetOnly": [
+      {
+        "quality": "high",
+        "visible": 3,
+        "welcomeMs": 31361,
+        "displacementM": {
+          "cadillac": 192.27,
+          "chrysler-black": 104.8,
+          "dpd-mach-e": 445.31
+        },
+        "patrols": 1
+      },
+      {
+        "quality": "ultra",
+        "visible": 3,
+        "welcomeMs": 31507,
+        "displacementM": {
+          "cadillac": 191.42,
+          "chrysler-black": 104.52,
+          "dpd-mach-e": 445.15
+        },
+        "patrols": 1
+      }
+    ],
+    "chromeMustangComparison": {
+      "frames": 8,
+      "nodes": 140,
+      "bytes": 160367032,
+      "atlases": 13,
+      "errors": []
+    },
+    "regression": {
+      "fleetTests": 53,
+      "frameAndEnvironmentTests": 140,
+      "fleetGuideTests": 3,
+      "tsc": true,
+      "stableReads": 10000,
+      "stableScans": 0,
+      "textReplacements": 2000,
+      "textReplacementScans": 0
+    },
+    "parentCinematicDesktopFirstAttempt": {
+      "job": 162022474790,
+      "reason": "River optics exceeded the shared graphics preparation deadline",
+      "failedRequests": 0
+    }
+  },
   "macArthurDeckSky20261228": {
     "model": "GPT-6 Codex",
     "parentHead": "f754d5328e00da962d0ae5444608c86bd04126d0",

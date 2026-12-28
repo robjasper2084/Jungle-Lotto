@@ -55,3 +55,15 @@ export function createOpenDialogState(root:DialogRoot,
  }
  return {hasOpenDialog,dispose};
 }
+
+// The frame loop, weather and sky all query the same Document. Share its
+// observer, but still drain pending mutations each time a consumer reads.
+const readers=new WeakMap<Document,Pick<ReturnType<typeof createOpenDialogState>,'hasOpenDialog'>>();
+export function documentDialogState(doc:Document){
+ let reader=readers.get(doc);
+ if(!reader){
+  reader={hasOpenDialog:createOpenDialogState(doc).hasOpenDialog};
+  readers.set(doc,reader);
+ }
+ return reader;
+}

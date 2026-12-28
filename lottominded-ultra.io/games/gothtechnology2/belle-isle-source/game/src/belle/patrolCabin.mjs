@@ -8,7 +8,7 @@ const sides=[-1,1];
 
 // One screen texture also supplies the instrument cluster and the smaller
 // radio head. Only change pixels when a nearby vehicle's readout changes.
-function patrolDisplays(b,suv,base,ev){
+function patrolDisplays(b,base){
  const canvas=document.createElement('canvas');
  canvas.width=512;canvas.height=256;
  const c=canvas.getContext('2d');
@@ -35,8 +35,8 @@ function patrolDisplays(b,suv,base,ev){
   lastSpeed=mph;lastRoad=road;lastBlock=block;
   c.fillStyle='#071727';c.fillRect(0,0,512,256);
   c.fillStyle='#154477';c.fillRect(0,0,319,33);
-  text('DETROIT POLICE',11,23,18);text(suv?'235026':'313',240,22,15);
-  const assignment=ev&&v.gear?'MUSTANG MACH-E GT   /   EV':'BELLE ISLE   /   FIELD UNIT';
+  text('DETROIT POLICE',11,23,18);text('313',240,22,15);
+  const assignment=v.gear?'MUSTANG MACH-E GT   /   EV':'BELLE ISLE   /   FIELD UNIT';
   text(assignment,13,58,14,'#73a4bb');text(road.toUpperCase(),12,85,20);
   c.fillStyle='#102f45';c.fillRect(12,97,294,89);
   const project=p=>[28+p.x*.076,118+p.z*.041];
@@ -68,7 +68,7 @@ function patrolDisplays(b,suv,base,ev){
  return {mesh,update};
 }
 
-export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
+export function patrolCabin(b,screenBatch,base,H,batch){
  const trim=batch?.(),wheel=batch?.(),driver=batch?.(),face=batch?.(),limbs=[];
  const {box,grid,rail}=b;
  function pad(x,y,z,w,h,d,color,exponent=.42,tilt=0,n=12){
@@ -78,7 +78,7 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
     z+d*f*signed(Math.sin(a*2*Math.PI),exponent)+v*tilt];
   },color);
  }
- const seatY=base-(suv?.437:.515),head=H-(suv?.268:.219);
+ const seatY=base-(.515),head=H-(.219);
  box(0,.351,-.35,1.637,.103,2.52,rubber);
  box(0,base-.326,.946,1.651,.62,.114,rubber);
  box(0,base-.16,-1.412,1.72,.266,.24,rubber);
@@ -209,7 +209,7 @@ export function patrolCabin(b,screenBatch,suv,base,H,batch,ev=false){
  rail([[.645,head-.17,.09],[.24,seatY+.103,.155]],.024,0x0b121a);
  const shell=new T.Mesh(b.finish(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.65}));
  shell.name='Patrol cabin • driver, seating, dashboard and console';
- const screens=patrolDisplays(screenBatch,suv,base,ev);
+ const screens=patrolDisplays(screenBatch,base);
  if(!batch)return {shell,...screens};
  const part=(source,name,origin=new T.Vector3())=>{
   const g=source.finish().translate(-origin.x,-origin.y,-origin.z);

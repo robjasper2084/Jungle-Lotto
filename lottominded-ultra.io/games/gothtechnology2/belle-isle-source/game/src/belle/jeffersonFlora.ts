@@ -1,3 +1,4 @@
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import * as T from 'three';
 import {createJeffersonFloraModel,JEFFERSON_FLORA_SPECIES,JEFFERSON_FLORA_SPECS,type JeffersonFloraSpecies} from './jeffersonFloraModels.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
@@ -96,7 +97,7 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   const visibility=new TreeInstanceVisibility([mesh],undefined,near?'near':'far',undefined,true);
   const alternateCanopy=!near&&kind==='tree';
   pools.push({species,near,enabled:flight=>!alternateCanopy||flight===compact,mesh,visibility,uniforms,triangles:model.triangleCount,indices:[],weights:[]});
-  stats.modelTriangles[species+'/'+detail]=model.triangleCount;scene.add(mesh);
+  stats.modelTriangles[species+'/'+detail]=model.triangleCount;scene.add(cacheStaticLocalTransform(mesh));
  }
  function setMonth(value:number){
   month=Number.isFinite(value)?Math.min(12,Math.max(1,value)):7;stats.month=month;

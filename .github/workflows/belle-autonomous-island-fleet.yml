@@ -54,7 +54,7 @@ jobs:
         run: npm run check
       - name: Validate the shared public and local fleet checks
         run: node --test scripts/belle-fleet-guide.test.mjs
-      - name: Verify four road vehicles, aerial patrol and hybrid unicycle wayfinding
+      - name: Verify three road vehicles, aerial patrol and hybrid unicycle wayfinding
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: npm run test:autonomous-fleet
 
@@ -84,7 +84,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chrome
-      - name: Exercise actual game and record four-vehicle desktop evidence
+      - name: Exercise actual game and record three-vehicle desktop evidence
         timeout-minutes: 25
         env:
           BELLE_AUTONOMOUS_DESKTOP_HEADED: '1'

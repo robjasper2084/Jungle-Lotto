@@ -56,28 +56,6 @@ function batch(){
  return {grid,box,rail,finish,route(to){target=to;},get count(){return indices.length;}};
 }
 
-// Recessed five-spoke steel centers and a short polished hub cover.
-function utilityWheel(radius){
- const b=batch();
- function rim(section,color){
-  b.grid(steps(40),section,(t,[r,x])=>[x,r*Math.cos(t*Math.PI*2),r*Math.sin(t*Math.PI*2)],color);
- }
- rim([[0,-.102],[radius-.033,-.106],[radius,-.072],[radius,.073],[radius-.009,.10],
-  [radius-.032,.118],[.261,.126],[.237,.12],[.231,.088],[0,.088]],0x181b20);
- rim([[.238,.122],[.234,.127],[.224,.125],[.212,.096],[.208,.09]],0x3c424c);
- rim([[.077,.124],[.06,.144],[.03,.148],[0,.148]],0x939eab);
- for(let i=0;i<5;i++){
-  const a=i*2*Math.PI/5;
-  b.grid([-.52,-.41,0,.41,.52],[.051,.09,.14,.212,.219],(q,r)=>{
-   const t=a+q*(1.53-4.2*r);
-   return [.126-.019*(r/.216)**3-.019*Math.abs(q),r*Math.cos(t),r*Math.sin(t)];
-  },0x343942);
-  b.box(.136,.091*Math.cos(a),.091*Math.sin(a),.017,.015,.015,0xb4bcc3);
- }
- return b.finish();
-}
-
-
 // Lathed 20-inch GT wheels. Calipers attach to the knuckles, independent of wheel spin.
 function gtWheel(radius){
  const {grid,finish}=batch(),tau=Math.PI*2;
@@ -115,7 +93,6 @@ function gtWheel(radius){
  }
  return finish();
 }
-
 
 // The GT has a closed, patterned nose panel. The lower opening and
 // outer brake ducts sit below it. Lamp strips share the fender curvature.
@@ -172,7 +149,6 @@ function gtNose(b,fascia,lamps,far){
  if(!far)for(let k=-2;k<=2;k++)rail(across.map(u=>intake(u,k*.337,.015)),.004,0x303b49);
 }
 
-
 // Mach-E grille guard. Stamped steel uprights, sacrificial rubber strips
 // and two through-bumper braces on each chassis rail. Keep it in the body
 // batch so the guard follows pitch and roll and needs no extra draw calls.
@@ -216,43 +192,39 @@ function machEPushBar({box,grid,rail},L,lamps,far){
 }
 
 // Longitudinal dimensions in metres, excluding the bolt-on guards and light bar.
-// Ford 2025 PI Utility tech sheet and Mach-E GT fleet guide.
-const profiles={
- 'dpd-utility':{L:2.525,W:1.002,H:1.763,R:.382,axles:[1.521,-1.504],base:1.128,front:1.147,back:-1.998,roofFront:.385,roofBack:-1.938},
- 'dpd-mach-e':{L:2.371,W:.941,H:1.608,R:.365,axles:[1.479,-1.506],base:1.055,front:1.138,back:-1.984,roofFront:.285,roofBack:-1.03}
-};
+const machE={L:2.371,W:.941,H:1.608,R:.365,axles:[1.479,-1.506],base:1.055,front:1.138,back:-1.984,roofFront:.285,roofBack:-1.03};
 export function detroitPoliceCar(kind,playable=false){
- const suv=kind==='dpd-utility',ev=kind==='dpd-mach-e';
+ if(kind!=='dpd-mach-e')throw new RangeError('Unsupported police car: '+kind);
  const root=new T.Group();
- root.name=suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Mustang Mach-E GT 313';
- const {L,W,H,R,axles,base,front,back,roofFront,roofBack}=profiles[kind];
+ root.name='Detroit Police • Mustang Mach-E GT 313';
+ const {L,W,H,R,axles,base,front,back,roofFront,roofBack}=machE;
  root.userData.wheelbase=axles[0]-axles[1];
  const paint=new T.MeshStandardMaterial({map:policeLivery(kind),vertexColors:true,side:T.DoubleSide,roughness:.247,metalness:.32});
  const windows=batch(),privacy=batch();
  // Unit 313 shares its painted shell, glass and hardware with the traffic car.
  // Split the interactive panels only for the driver-controlled version.
- const player=playable&&ev,jamb=-.07,hinge=.93;
+ const player=playable,jamb=-.07,hinge=.93;
  const doorSkin=player&&batch(),doorGlass=player&&batch(),mirrorLed=player&&batch(),reverse=player&&batch();
  const lamps={blue:batch(),red:batch(),driving:batch(),brake:batch(),left:batch(),right:batch()};
  function coachwork(far){
   const b=batch(),{grid,box,rail}=b;
   const bell=(x,w)=>Math.exp(-((x/w)**2)),ramp=(x,a,b)=>T.MathUtils.smoothstep(x,a,b);
-  const arch=R+(suv?.048:.036),end=L-.33;
-  const belt=z=>base-(suv?.022:.036)*z
-   +(suv?.009:.071)*bell(z-axles[1],.51)+(ev?.012:.02)*bell(z-axles[0],.41)
-   -(suv?.053:.169)*ramp(z,front+.199,L+.04)-(ev?.058:.061)*ramp(-z,1.65,L+.17);
+  const arch=R+(.036),end=L-.33;
+  const belt=z=>base-(.036)*z
+   +(.071)*bell(z-axles[1],.51)+(.012)*bell(z-axles[0],.41)
+   -(.169)*ramp(z,front+.199,L+.04)-(.058)*ramp(-z,1.65,L+.17);
   const well=z=>Math.min(...axles.map(a=>Math.abs(z-a)));
   function panel(z,y){
    const h=belt(z)-y,d=well(z);
    const radius=Math.hypot(d,Math.max(0,y-R));
    return W-.026-.008*(z/end)**4-.053*(Math.max(0,.591-y)/.44)**2
     +.028*bell(d,.48)+.019*bell(radius-arch-.025,.051)
-    -(ev?.031:.011)*bell(y-.574-.024*z,.151)+ (ev?.018*bell(h-.204,.046):0)+.013*bell(h-.091,.044)-(ev?.063:.047)*bell(h,.059)
+    -(.031)*bell(y-.574-.024*z,.151)+ (.018*bell(h-.204,.046))+.013*bell(h-.091,.044)-(.063)*bell(h,.059)
     -.009*bell(y-.35,.033)-.043*ramp(Math.abs(z),end-.35,end+.135);
   }
   // Roll the end sections into the fenders, then round under the sill.
   const setback=u=>.109*u*u+.038*u**4+.142*u**10+.041*u**24;
-  const roll=(y,d)=>(ev&&d>0?.064*ramp(y,.513,1.021):0)+.062*bell(y-.2,.099)+.038*bell(y-belt(d*end),.093)-.022*bell(y-.478,.065);
+  const roll=(y,d)=>(d>0?.064*ramp(y,.513,1.021):0)+.062*bell(y-.2,.099)+.038*bell(y-belt(d*end),.093)-.022*bell(y-.478,.065);
   const point=(s,z,y,offset=0)=>[s*(panel(z,y)+offset),y,z-Math.sign(z)*roll(y,Math.sign(z))*ramp(Math.abs(z),end-.28,end)];
   const endPoint=(d,u,y,offset=0)=>[u*panel(d*end,y),y,d*(L-setback(u)-roll(y,d)+offset)];
   const sill=.203;
@@ -302,16 +274,16 @@ export function detroitPoliceCar(kind,playable=false){
     grid(arc,[0,1],(t,f)=>[s*(W-.271),R+arch*f*Math.sin(t*Math.PI),z+arch*f*Math.cos(t*Math.PI)],0x08090d);
     if(far)grid(steps(16),[0,1],(t,f)=>[s*(W-.036),R+R*f*Math.cos(t*Math.PI*2),z+R*f*Math.sin(t*Math.PI*2)],black);
     {
-     grid(arc,[0,.18,.68,1],(t,k)=>lip(t,arch+k*(suv?.05:.049),.007+.009*Math.sin(k*Math.PI)),ev?white:0x1e242b);
+     grid(arc,[0,.18,.68,1],(t,k)=>lip(t,arch+k*(.049),.007+.009*Math.sin(k*Math.PI)),white);
     }
    }
    const runner=(t,y)=>point(s,mix(axles[1]+arch+.009,axles[0]-arch-.009,t),y,.014);
-   grid(steps(18),[.155,.192,.237,suv?.336:.323],(t,y)=>runner(t,y+(ev&&y>.3?.055*Math.sin(Math.PI*t)-.047:0)),0x161c25);
-   if(!far)rail(steps(12).map(t=>runner(t,suv?.286:.274)),.007,chrome);
+   grid(steps(18),[.155,.192,.237,.323],(t,y)=>runner(t,y+(y>.3?.055*Math.sin(Math.PI*t)-.047:0)),0x161c25);
+   if(!far)rail(steps(12).map(t=>runner(t,.274)),.007,chrome);
   }
   box(0,.326,0,1.27,.225,2*end,black);
   const cross=steps(far?14:40).map(t=>2*t-1);
-  const crown=(t,z)=>.039*(1-t*t)+.029*(1-t**12)+(ev?.033:.014)*bell(Math.abs(t)-.652,ev?.17:.074)*ramp(z,front,front+.261)*(ev?1-ramp(z,end-.297,end):1);
+  const crown=(t,z)=>.039*(1-t*t)+.029*(1-t**12)+(.033)*bell(Math.abs(t)-.652,.17)*ramp(z,front,front+.261)*(1-ramp(z,end-.297,end));
   const deck=(t,z)=>{
    const d=Math.sign(z),f=ramp(Math.abs(z),end-.28,end);
    return [t*panel(z,belt(z)),belt(z)+crown(t,z),z+d*f*(.33-setback(t)-roll(belt(z),d))];
@@ -329,7 +301,7 @@ export function detroitPoliceCar(kind,playable=false){
     const y=mix(lower(d*end),belt(d*end),f);
     const p=endPoint(d,u,y);p[1]+=crown(u,d*end)*f**4;return p;
    },white);
-   const skirt=[.175,.196,.226,.263,suv?.337:d===1?.229:.345];
+   const skirt=[.175,.196,.226,.263,d===1?.229:.345];
    grid(cross,skirt,(u,y)=>endPoint(d,u,y,.01),0x222a32);
    for(const s of sides){
     const distance=end-arch-Math.abs(axles[d<0?1:0])-.009;
@@ -342,9 +314,9 @@ export function detroitPoliceCar(kind,playable=false){
   function windowPoint(t,z,f){
    const a=(z-back)/(front-back),top=mix(roofBack,roofFront,a);
    const edge=deck(t,z);
-   const y=H-.042*t*t-.024*t**12-(a<.5?(suv?.039:.077):.063)*Math.abs(2*a-1)**2.35;
+   const y=H-.042*t*t-.024*t**12-(a<.5?(.077):.063)*Math.abs(2*a-1)**2.35;
    const sweep=.108*(1-t*t)*(2*a-1);
-   return [mix(edge[0],t*(W-(suv?.235:.207)+.042*Math.sin(Math.PI*a)),f)+.034*t*Math.sin(f*Math.PI),
+   return [mix(edge[0],t*(W-(.207)+.042*Math.sin(Math.PI*a)),f)+.034*t*Math.sin(f*Math.PI),
     mix(edge[1],y,f)+.049*Math.sin(Math.PI*f),
     mix(edge[2],top,f)+sweep*f+.022*(2*a-1)*Math.sin(f*Math.PI)];
   }
@@ -365,7 +337,7 @@ export function detroitPoliceCar(kind,playable=false){
     for(let i=1;i<9;i++)rail(cross.filter((_,i)=>i%2===0).map(t=>windowPoint(t*.93,z,.08+i*.094)),.0019,trim);
    }
   }
-  grid(cross,steps(far?7:21),(t,f)=>windowPoint(t,mix(back,front,f),1),ev?0x10141b:white);
+  grid(cross,steps(far?7:21),(t,f)=>windowPoint(t,mix(back,front,f),1),0x10141b);
   for(const s of sides){
    const win=(z,f,extra=0)=>{
     const p=windowPoint(s,z,f);p[0]+=s*extra;return p;
@@ -392,7 +364,7 @@ export function detroitPoliceCar(kind,playable=false){
      windows.grid(steps(4),rows,(t,f)=>guide(mix(leading(f),frontEdge(f),t),f),white);
      for(const edge of [leading,split])doorSkin.rail(rows.map(f=>guide(edge(f),f,.008)),.013,black);
      for(const f of [.03,.963]){
-      const r=ev&&f>.8?.029:.018,color=f>.8?white:black;
+      const r=f>.8?.029:.018,color=f>.8?white:black;
       rail(steps(26).map(t=>guide(mix(mix(back,roofBack,f),split(f),t),f,.008)),r,color);
       doorSkin.rail(steps(15).map(t=>guide(mix(split(f),leading(f),t),f,.008)),r,color);
       rail(steps(3).map(t=>guide(mix(leading(f),frontEdge(f),t),f,.008)),r,color);
@@ -408,20 +380,17 @@ export function detroitPoliceCar(kind,playable=false){
    },color);
    pillar(-.132,-.015,-.195,-.083,black);
    rail(rows.map(f=>win(mix(back,front,(mix(-.07,-.14,f)-mix(back,roofBack,f))/mix(front-back,roofFront-roofBack,f)),f,-.026)),.044,black);
-   pillar(front-.095,front,roofFront-.069,roofFront,suv?black:white);
-   if(suv){
-    pillar(-1.29,-1.17,-1.35,-1.22,white);
-    pillar(back,back+.13,roofBack,roofBack+.12,black);
-   }else{
+   pillar(front-.095,front,roofFront-.069,roofFront,white);
+   {
     grid(steps(12),rows,(t,f)=>{
      const start=mix(back,roofBack,f),end=mix(front,roofFront,f);
      const width=.187+.729*(1-ramp(f,-.06,.476))-.064*f;
      return win(mix(back,front,width*t/(end-start)),f,.018);
     },white);
    }
-   if(!player||s!==1)for(const f of [.03,.963])rail(steps(44).map(t=>win(mix(back,front,t),f,.008)),ev&&f>.8?.029:.018,!suv&&f>.8?white:black);
+   if(!player||s!==1)for(const f of [.03,.963])rail(steps(44).map(t=>win(mix(back,front,t),f,.008)),f>.8?.029:.018,f>.8?white:black);
    // Body color around the latch recess, with a separate pull and shadow line.
-   if(ev&&!far){
+   if(!far){
     // Rolled charging flap on the driver side and release buttons on the pillars.
     if(s===1)rail(steps(32).map(t=>{
      const sign=q=>Math.sign(q)*Math.abs(q)**.54;
@@ -442,12 +411,6 @@ export function detroitPoliceCar(kind,playable=false){
     }
    }
 
-   if(!ev)for(const z of [.096,-.91]){
-    const y=belt(z)-.114;
-    const pad=(u,v,deep)=>point(s,z+.104*u,y+.022*v,deep);
-    grid(steps(16),[0,1],(t,r)=>pad(r*Math.cos(t*2*Math.PI),1.3*r*Math.sin(t*2*Math.PI),.006),0x18232f);
-    grid(steps(12),steps(6),(t,k)=>pad(2*t-1,.42*Math.sin(k*Math.PI*2),.009+.026*Math.sin(t*Math.PI)+.01*Math.cos(k*Math.PI*2)),chrome);
-   }
    const housing=player&&s===1?doorSkin:b;
    housing.rail([[s*(W-.117),base-.012,.829],[s*(W+.035),base+.079,.83]],.033,black);
    housing.grid(steps(18),steps(10),(a,t)=>{
@@ -459,64 +422,35 @@ export function detroitPoliceCar(kind,playable=false){
     const a=.34+t*1.26;
     return [s*(W+.029+.123*Math.cos(a)),base+.086+h,.843+.093*Math.sin(a)];
    },white);
-   if(suv)rail([[s*.68,H-.09,-1.94],[s*.68,H+.012,-1.73],[s*.68,H+.032,.042],[s*.68,H-.09,.307]],.021,trim);
+
   }
   // Project every aperture and lens onto the same wrapped fascia as the paint.
   const fascia=(d,u,y,depth=0)=>{
    const p=endPoint(d,u,y,depth);
    const f=clamp((y-.22)/(belt(d*end)-.22),0,1);
-   p[2]+=d*((ev&&d>0?.039:.012)*f**4);return p;
+   p[2]+=d*((d>0?.039:.012)*f**4);return p;
   };
-  const head=suv?.949:.793,tail=suv?.967:.966;
+  const head=.793,tail=.966;
   const throat=.537,gh=.174,mid=head-.069;
   const screen=(u,v,h)=>fascia(1,u*(throat+.038*v-.067*v**6),mid+v*gh+.012*u*u,h);
   const rowsFace=steps(far?4:14).map(t=>2*t-1);
-  if(ev){
+  {
    gtNose(b,fascia,lamps,far);
    machEPushBar(b,L,lamps,far);
-  }
-  else{
-  grid(cross,rowsFace,(u,v)=>screen(u,v,.014),0x090f14);
-  for(const sign of sides){
-   rail(cross.map(u=>screen(u,sign,.019)),.012,0x707c84);
-   rail(rowsFace.map(v=>screen(sign,v,.019)),.012,trim);
-  }
-  const intake=(u,v)=>fascia(1,u*(.65-v*.039-.029*v**6),.391+v*.067+.018*u*u,.012);
-  grid(cross,rowsFace,intake,0x0b1017);
-  if(!far){
-   for(const v of [-.66,-.22,.22,.66])rail(rowsFace.map(u=>intake(u,v)),.007,0x4e5965);
-   if(!ev){
-    for(let i=-4;i<=4;i++)rail(rowsFace.map(u=>screen(u,i*.191,.02)),.005,0x434e5b);
-    for(let i=-12;i<=12;i++)rail(rowsFace.map(v=>screen(i/13,v,.019)),.004,trim);
-   }
-    for(const [w,h,o,col] of [[.114,.044,.035,chrome],[.102,.037,.039,0x114783]])
-     grid(steps(32),[0,1],(t,r)=>fascia(1,w*r*Math.cos(Math.PI*2*t),mid+h*r*Math.sin(Math.PI*2*t),o),col);
-  }
   }
   for(const s of sides){
    const headlight=(t,v,o)=>fascia(1,s*mix(throat-.02+v*.029,.976-.039*v**4,t),
     head+t*t*(.03)+v*(.079)*(1-.27*t*t)-.013*Math.sin(Math.PI*t),o);
-   if(suv)grid(rowsFace.map(t=>.5+.5*t),rowsFace,(t,v)=>headlight(t,v,.018),0x101720);
+
    const lens=(x,y,rad,col,h,aspect=1,dir=1)=>grid(steps(22),[0,.78,1],(t,r)=>
     fascia(dir,s*(x+rad*r*Math.cos(t*Math.PI*2)*aspect),y+rad*r*Math.sin(t*Math.PI*2),h+.004*(1-r)),col);
-   const lamp=(u,v,h)=>fascia(-1,s*mix(suv?.618:.311,.993-.047*v**4,u),
-    tail+(suv?.024:.039)*u+v*(suv?.135:.089)*(.67+.39*Math.sin(Math.PI*u)),h);
+   const lamp=(u,v,h)=>fascia(-1,s*mix(.311,.993-.047*v**4,u),
+    tail+(.039)*u+v*(.089)*(.67+.39*Math.sin(Math.PI*u)),h);
    grid(steps(far?6:18),rowsFace,(u,v)=>lamp(u,v,.015),0x320f18);
    if(!far){
     const turn=s===1?lamps.left:lamps.right;
-    if(suv){
-    for(const [x,y,r]of [[throat+.088,head-.003,.049],[throat+.223,head-.001,.041]]){
-     lens(x,y,r,chrome,.025);lens(x,y,r*.86,0x26313f,.031);
-     lens(x,y,r*.7,0x8096a6,.036);lens(x,y,r*.57,0x233443,.041);
-     lens(x,y+.006,.012,white,.046);
-    }
-    for(const h of [-.94,.95])rail(steps(20).map(t=>headlight(t,h,.026)),.005,chrome);
-    lamps.driving.grid(steps(20),[.54,.79],(t,h)=>headlight(t,h,.048),white);
-    lamps.driving.grid(steps(18),[0,1],(a,r)=>fascia(1,s*(throat+.088+.022*r*Math.cos(2*Math.PI*a)),head+.022*r*Math.sin(2*Math.PI*a),.049),white);
-    turn.grid([.727,.78],[-.61,.43],(t,h)=>headlight(t,h,.029),white);
-    grid([.714,.795],[-.64,.46],(t,h)=>headlight(t,h,.025),0xff9629);
-    }
-    if(ev){
+
+    {
      if(player)turn.sweep=[];
      for(let j=0;j<3;j++){
       const stripe=(u,v,h)=>lamp(.393+.174*j+.088*u+.056*v,.88*v,h);
@@ -531,42 +465,31 @@ export function detroitPoliceCar(kind,playable=false){
        turn.sweep.push(turn.count);
       }
      }
-    }else if(suv){
-     for(const v of [-.6,.26,.69])lamps.brake.grid(steps(14),[v,v+.19],(u,h)=>lamp(u,h,.029),white);
     }
     if(!player)turn.grid([.68,.83],[-.47,-.24],(u,v)=>lamp(u,v,.037),white);
-    if(suv){
-    const fog=(u,v)=>fascia(1,s*(.77+.128*u*(1-.23*v**4)),.429+.095*v+.025*u,.013);
-    grid(rowsFace,rowsFace,fog,0x151b22);
-    rail(rowsFace.map(u=>fog(u,-.847)),.008,chrome);
-    for(const v of [-.37,.16,.64])rail(rowsFace.map(u=>fog(.8*u,v)),.006,0x5b6874);
-    }
+
    }
   }
-  const panelRear=(u,v,k)=>fascia(-1,u*(suv?.60:.324),tail+.089*v,k);
+  const panelRear=(u,v,k)=>fascia(-1,u*(.324),tail+.089*v,k);
   grid(cross,[-1,1],(u,v)=>panelRear(u,v,.013),white);
   grid(cross,[0,1],(u,v)=>[...panelRear(-u*.835,1-2*v,.024),...uv(mix(522,1013,.5+.5*u),mix(522,624,v))],0xffffff);
-  const plateY=suv?.652:.546;
+  const plateY=.546;
   box(0,plateY,-L-.012,.347,.188,.044,black);
   grid([0,1],[0,1],(u,v)=>[(.5-u)*.32,plateY+(.5-v)*.162,-L-.039,...uv(526+218*u,646+107*v)],0xffffff);
   if(!far){
    for(const s of sides){
     rail(steps(18).map(t=>fascia(-1,s*(.357+.213*t*t),mix(plateY-.152,tail+.114,t),.012)),.005,trim);
-    if(!ev){
-     grid(steps(28),[[.061,.031],[.056,.037],[.044,.036],[.042,.014]],(t,[r,k])=>
-      fascia(-1,s*(.643+r*1.45*Math.cos(t*Math.PI*2)),.268+r*.69*Math.sin(t*Math.PI*2),k),chrome);
-     grid(steps(20),[0,1],(t,r)=>fascia(-1,s*(.643+r*.063*Math.cos(t*Math.PI*2)),.268+r*.032*Math.sin(t*Math.PI*2),.018),black);
-    }
+
    }
    rail(cross.map(u=>fascia(-1,.86*u,.386+.015*u*u,.018)),.009,chrome);
-   if(suv)rail([windowPoint(-.51,back,.092),windowPoint(0,back,.053),windowPoint(.16,back,.043)],.012,black);
+
   }
   {
    grid(cross,[0,.08,.9,1],(u,q)=>{
     const p=windowPoint(u,back,1);p[1]+=.01+.033*Math.sin(q*Math.PI)-.023*q;p[2]-=.164*q;return p;
    },black);
   }
-   if(ev){
+   {
     // Dark upper extension over the backlight and a high brake strip.
     grid(cross,[0,.24,.94,1],(u,k)=>{
      const p=windowPoint(.999*u,back,1);
@@ -587,7 +510,7 @@ export function detroitPoliceCar(kind,playable=false){
     }
     grid(cross,[.18,.24,.31,.35],(u,y)=>fascia(-1,u*(.976-.15*ramp(y,.24,.35)),y,.021),0x191e24);
    }
-  if(ev&&!far){
+  if(!far){
    const fin=windowPoint(0,mix(back,front,.167),1);
    grid(steps(12),[0,.24,.86,1],(a,k)=>[.039*(1-k)*Math.cos(a*Math.PI*2),fin[1]-.019+.101*k,
     fin[2]-.067*k+.113*(1-k)*Math.sin(a*Math.PI*2)],0x131723);
@@ -609,23 +532,18 @@ export function detroitPoliceCar(kind,playable=false){
     const led=s===1?lamps.blue:lamps.red;
     for(let i=0;i<5;i++)led.box(s*(.081+.112*i),bar,-.28,.098,.046,.235,white);
     led.box(.617*s,bar,-.28,.023,.049,.207,white);
-    if(suv)led.box(.243*s,head-.017,L+.171,.162,.038,.029,white);
+
    }
-   if(!ev){
-    const guard=1.003;
-    rail([[s*.374,.234,L+.128],[s*.372,.32,L+.163],[s*.349,guard-.047,L+.138],[s*.327,guard,L+.082],[s*.317,guard-.013,L+.019]],.038,black);
-    for(const y of [.385,.599])box(s*.37,y,L+.046,.053,.047,.193,trim);
-   }
+
   }
   for(const k of [-1,1])box(0,bar+k*.035,-.28,1.244,.012,.235,k<0?black:chrome);
-  if(!ev)for(const y of [.302,.537,head-.017])box(0,y,L+.136,.727,.05,.054,black);
-  if(!far&&suv)rail([[.314,H-.046,-.788],[.344,H+.183,-.944]],.006,black);
+
   return b.finish();
  }
 
  const near=coachwork(false);
  const far=player?undefined:coachwork(true);
- const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null,ev);
+ const cabin=patrolCabin(batch(),batch(),base,H,player?batch:null);
  function glazing(parts,opacity){
   const mesh=new T.Mesh(parts.finish(),new T.MeshStandardMaterial({color:0x263e57,roughness:.135,metalness:.24,
    side:T.DoubleSide,transparent:true,opacity,depthWrite:false}));
@@ -637,7 +555,7 @@ export function detroitPoliceCar(kind,playable=false){
  exterior.name=kind+' body';exterior.receiveShadow=true;
  const contact=shadowFor(new T.Vector4(R,...axles,1));
  root.add(exterior,contact);
- const wheels=[],wheel=suv?utilityWheel(R):gtWheel(R);
+ const wheels=[],wheel=gtWheel(R);
  for(const z of axles)for(const s of sides){
   const mesh=new T.Mesh(wheel,paint);
   mesh.position.set(s*(W-.152),R,z);
@@ -688,7 +606,7 @@ export function detroitPoliceCar(kind,playable=false){
   right.visible=detailed&&v.turn>0&&(reduced||time%1<.5);
   // Quiet patrols. Slow alternating light banks, with a steady accessible mode.
   blue.visible=red.visible=v.d<310;
-  const phase=reduced?0:.5*Math.sin(time*4+(suv?0:Math.PI));
+  const phase=reduced?0:.5*Math.sin(time*4+(Math.PI));
   blue.material.color.set(0x178cff).multiplyScalar(.69+phase);
   red.material.color.set(0xff2635).multiplyScalar(.69-phase);
  }

@@ -1,5 +1,28 @@
 # Belle Isle test evidence
 
+## Mach-E patrol and frame work | 2026-12-28
+
+**Hold #466.** GPT-6 Codex tested a Windows build based on 2d499671. The physical iPad target remains 50 ms p95 with no intervals above 250 ms. The new build has no native macOS Metal certification.
+
+### Changes and coverage
+
+- Retire the Interceptor from the simulation, model builder, and livery. One Cadillac, one black Chrysler and one electric Mustang Mach-E GT 313 make up the island fleet. The playable Mustang, police hoverbike and Jetson remain. The former #366 ten-car roster and the #464 two-patrol roster conflict with this request.
+- Apply #234's fixed local transform approach to the leaf litter mesh and Jefferson plant pools. Instance matrices, moving parents, geometry, visibility, shadows and collision rules remain dynamic where required. Extend #253, #255 and #257 dialog reuse across the frame loop, sky and weather. Pending mutations remain visible on the very next read.
+- Existing street, ground contact, garden, parking, water-camera and shader readiness work from #222, #246, #250, #367, #390, #394 and #400 was checked for overlap. Reapplying those older branches would duplicate changes. No historical acceptance result transfers to this build.
+- Passed TypeScript, 53 vehicle tests, 140 rendering and input tests, and three shared fleet guide tests. Chromium compared eight patrol and player cases across 140 mesh visits and 13 atlas checks. No differences in the checked transforms, material values, geometry buffers or atlas bytes. Native dialog checks saw zero new scans across 10,000 stable reads and 2,000 text replacements.
+- In separate High and Ultra Chrome checks on the RTX 3080, all three vehicles were visible and driving by the end of each 54.7 second run. The Mustang moved about 445 m in both. These checks establish fleet behavior only.
+
+### Physical iPad13,4 Safari
+
+Native 2388 x 1480 at scale 1, cap 60, trusted forward input for at least 90 seconds across the bridge. Ultra retained all three 4K architecture sets. One ride per tier per build. Frame and CPU values in milliseconds.
+
+| Tier | Parent p95 | New p95 | New max | Over 250 | Welcome seconds | Render submission CPU p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 88 | 82 | 154 | 0 | 171.417 | 28 |
+| Ultra | 83 | 87 | 193 | 0 | 174.278 | 33 |
+
+The changes were tested together. One paired sample cannot isolate any single optimization. The former Interceptor starts outside the bridge draw range. Its removal saves simulation work there, with no guaranteed drop in draw calls. The parent desktop cinematic job 162022474790 reached the river optics deadline on its first attempt with zero failed requests. All original graphics, time limits and acceptance conditions remain in effect.
+
 ## MacArthur Bridge asphalt and sky | 2026-12-28
 
 **Hold #466.** GPT-6 Codex tested the Windows candidate. The target remains 50 ms p95 with zero frame intervals over 250 ms. The following physical iPad rides missed the frame budget. Native Metal validation of this patch is still outstanding.

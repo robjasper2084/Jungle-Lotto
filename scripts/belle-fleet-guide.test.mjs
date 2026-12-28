@@ -3,8 +3,8 @@ import {test} from 'node:test';
 import {assertIslandFleet,nearestPath,waitForFleet} from './belle-fleet-guide.mjs';
 
 const fleet=()=>({
- total:4,cadillacs:1,chryslers:1,patrols:2,islandOnly:true,
- cars:['cadillac','chrysler-black','dpd-mach-e','dpd-utility']
+ total:3,cadillacs:1,chryslers:1,patrols:1,islandOnly:true,
+ cars:['cadillac','chrysler-black','dpd-mach-e']
   .map((kind,id)=>({kind,id,patrol:id>=2}))
 });
 
@@ -22,7 +22,7 @@ test('wait for simulation publication, then validate the exact island roster',as
   assertIslandFleet(snapshot);
   snapshot.total=10;
   assert.equal(probe(),true,'a published mismatch must fail immediately, not wait three minutes');
-  assert.throws(()=>assertIslandFleet(snapshot),/four ambient/);
+  assert.throws(()=>assertIslandFleet(snapshot),/three ambient/);
  }});
 });
 
@@ -31,9 +31,10 @@ test('reject missing, duplicate, wrong-model, off-island and misassigned cars',(
  exact.cars.reverse();
  assertIslandFleet(exact);
  for(const change of [
-  f=>f.cars.pop(), f=>f.cars[0].id=1, f=>f.cars[2].kind='dpd-charger',
+  f=>{f.cars.push({kind:'dpd-utility',id:3,patrol:true});f.patrols=2;f.total=4;},
+  f=>f.cars[2].kind='dpd-utility', f=>f.cars.pop(), f=>f.cars[0].id=1, f=>f.cars[2].kind='dpd-charger',
   f=>f.cars[1].kind='chrysler-white', f=>f.islandOnly=false,
-  f=>f.cars[0].patrol=true, f=>f.patrols=1, f=>f.chryslers=8, f=>f.cadillacs=2,
+  f=>f.cars[0].patrol=true, f=>f.patrols=2, f=>f.chryslers=8, f=>f.cadillacs=2,
  ]){
   const bad=fleet();change(bad);
   assert.throws(()=>assertIslandFleet(bad),assert.AssertionError);

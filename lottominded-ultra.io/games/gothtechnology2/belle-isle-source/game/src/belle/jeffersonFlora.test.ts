@@ -37,6 +37,10 @@ test('real view rotation compacts native instances without rebuilding unchanged 
  const original=scene.onBeforeRender;
  const flora=await addJeffersonFlora(scene,plants,{yieldStartup:false,listenToSeason:false});
  const pools=scene.children.filter((x):x is T.InstancedMesh=>(x as T.InstancedMesh).isInstancedMesh);
+ for(const pool of pools){
+  assert.equal(pool.matrixAutoUpdate,false);assert.equal(pool.matrixWorldAutoUpdate,true);
+  assert.equal(pool.instanceMatrix.usage,T.DynamicDrawUsage);
+ }
  const renderer={shadowMap:{enabled:false}} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(65,1.6,.1,2000);camera.position.set(0,8,0);
  const placeholder=new T.BufferGeometry(),material=new T.MeshBasicMaterial();

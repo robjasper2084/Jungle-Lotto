@@ -212,7 +212,7 @@ try{
  await waitForFleet(page);
  const initial=await snapshot();
  validateFleet(initial);
- pass('Actual mobile game initializes the black Chrysler, Cadillac, two Detroit patrol cars and one island Jetson patrol',
+ pass('Actual mobile game initializes the black Chrysler, Cadillac, one Detroit Police Mustang Mach-E GT and one island Jetson patrol',
   {fleet:initial.fleet.total,parkingBays:initial.fleet.parkingBays,
    parkingGeometryBytes:initial.fleet.parkingGeometryBytes,jetsonCircuitM:initial.jetson.routeLength});
  await shot('mobile-cadillac-high');
@@ -284,7 +284,7 @@ try{
  report.jsHeapPeakMiB=maxHeap;
  report.heapGrowthMiB=Math.round((afterBudget.jsHeapUsedMiB-beforeBudget.jsHeapUsedMiB)*100)/100;
  assert.ok(maxHeap<768,'Emulated mobile WebGL JS heap exceeded conservative 768 MiB diagnostic cap');
- pass('Throttled 28-second mobile observation retained four vehicles and a live WebGL context',
+ pass('Throttled 28-second mobile observation retained three vehicles and a live WebGL context',
   {peakJsHeapMiB:maxHeap,heapGrowthMiB:report.heapGrowthMiB,
    observations:report.samples.length,frames:report.samples.at(-1)?.frame,
    activeTrafficWindow:report.trafficFrameWindow});
@@ -335,7 +335,7 @@ try{
 
  // Move through the player's actual touch Guide to a known island-side
  // landmark. Bridge-start checks alone cannot prove NPC models or active
- // Chrysler LOD choices because the four island cars are far out of range.
+ // Chrysler LOD choices because the three island cars are far out of range.
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
  const landmark=await visitFleetLandmark(page,root,expect,'chrysler',true);
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});

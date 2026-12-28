@@ -1,4 +1,4 @@
-// Keep both patrols on their assigned circuits. Only the GT's throttle
+// Keep the Mustang on its assigned circuit. Only the GT's throttle
 // changes. The same traffic speed and spacing limits apply to every mode.
 const response={whisper:1.35,engage:2.1,unbridle:3.05};
 export function setGTMode(fleet,choice){
