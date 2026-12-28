@@ -1,5 +1,9 @@
 # Belle Isle test evidence
 
+## Explore Detroit guide | 2026-12-28
+
+GPT-6 Codex added Serengeti to the destination list and minimap on draft ded0559. Local strict TypeScript and 43 targeted Jefferson and gallery tests passed after restoring the matching RideCore and Elmwood sources. A simulated Guide check covered selection, label drawing, startup deferral and on-foot arrival. Overview bounds include the player and storefront at six sampled east-west positions. Full game browser, 90-second ride and physical iPad checks remain pending.
+
 ## Automatic gallery doors | 2026-12-26
 
 GPT-6 Codex tested the door changes against the Serengeti draft at 70758b7. Both arches open on approach and forward motion selects the corresponding side of the gallery. The matching interior stays in a separate sandboxed view. On a cold visit there can be a short wait at the entrance while the gallery loads.

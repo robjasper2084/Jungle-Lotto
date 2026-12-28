@@ -1,4 +1,12 @@
 {
+  "exploreDetroitGuide20261228": {
+    "model": "GPT-6 Codex",
+    "base": "ded0559ef6cdc5d64c8985e273f9df4e82ff0c40",
+    "types": "pass",
+    "targetedTestsPassed": 43,
+    "overviewPositionsChecked": 6,
+    "releaseVerified": false
+  },
   "serengetiAutomaticDoors20261226": {
     "date": "2026-12-26",
     "model": "GPT-6 Codex",
