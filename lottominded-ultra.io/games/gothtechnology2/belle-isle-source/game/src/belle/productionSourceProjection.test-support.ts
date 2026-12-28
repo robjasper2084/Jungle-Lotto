@@ -8,6 +8,7 @@ import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.j
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/production-source-projection-20261209.json' with {type:'json'};
 import landmarkFlight from '../../scripts/landmark-flight-source-projection.json' with {type:'json'};
+import terrainBounds from './terrainBoundsSourceProjection.test-support.json' with {type:'json'};
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
@@ -56,6 +57,12 @@ export function reviewedWoodlandSource(file:string,bytes:Buffer):Buffer{
 export function reviewedWarmupOwnerSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedWoodlandSource(file,bytes),ownerInputs[file]);
 }
+const terrainBoundsInputs:Readonly<Partial<Record<string,Projection>>>=terrainBounds.inputs;
+export function reviewedTerrainBoundsSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,terrainBoundsInputs[file]);
+}
 export function reviewedProductionSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,reverseExact(file,reviewedWarmupOwnerSource(file,bytes),gpuInputs[file]),inputs[file]);
+ // Restore the four bounds checks before the older aquarium flight and club projections.
+ const prior=reviewedTerrainBoundsSource(file,bytes);
+ return reverseExact(file,reverseExact(file,reviewedWarmupOwnerSource(file,prior),gpuInputs[file]),inputs[file]);
 }

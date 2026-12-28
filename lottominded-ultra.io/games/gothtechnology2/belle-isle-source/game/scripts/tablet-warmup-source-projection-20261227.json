@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "inputs": {
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "5796d58225cdea771951f503e6543fd62d712904",
+      "previousBlob": "55926eb626631fd7c6e4f14aa80805b9a0463ab2",
+      "edits": [
+        {
+          "offset": 3187,
+          "length": 15,
+          "currentText": "  let delay=4;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3239,
+          "length": 31,
+          "currentText": "   const waiting=pending.size;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3637,
+          "length": 336,
+          "currentText": "   if(pending.size>3){\n    // Each WebKit status query crosses into the GPU process. Back off only\n    // while the entire queue is unchanged. Keep checking the original timer.\n    if(pending.size<waiting)delay=4;\n    await new Promise(resolve=>setTimeout(resolve,delay));\n    if(pending.size===waiting)delay=Math.min(24,delay*2);\n   }\n",
+          "previousText": "   if(pending.size>3)await new Promise(resolve=>setTimeout(resolve,4));\n"
+        },
+        {
+          "offset": 6534,
+          "length": 296,
+          "currentText": "  // Leave synchronous reflection for the rider-fit yields. Even a completed\n  // program can need many IPC calls for its active uniforms. Do not put\n  // those calls ahead of the next shader submission. prepare() still\n  // checks every handle, link and reflection under its original deadlines.\n",
+          "previousText": "  // WebKit reflects each active uniform through the GPU process. Fill Three's\n  // lazy caches for one completed program per rider-loading batch. Never wait\n  // for an unfinished link here or issue a verification receipt: prepare()\n  // still checks the full inventory under the island/river deadlines.\n  prime?.prefetch?.();\n"
+        }
+      ]
+    }
+  }
+}

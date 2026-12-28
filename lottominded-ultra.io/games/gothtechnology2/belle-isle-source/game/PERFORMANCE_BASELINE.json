@@ -1,4 +1,59 @@
 {
+  "macArthurReplay20261227": {
+    "model": "GPT-6 Codex",
+    "head": "9cc64cd1326b60143bb3a02135fe2a8fc7044bbb",
+    "testedMerge": "0d3ab4e3148846587a4dd984d533bc4a2d367b82",
+    "entry": "71732b6528cab862c3e508df945c0e0bd1c91498e2935c801e0dbe2ae6b08a4f",
+    "verifiedFiles": 331,
+    "windowsHigh": {
+      "seconds": 90.0008,
+      "p95Ms": 16.8,
+      "maximumMs": 66.6,
+      "over250ms": 0,
+      "gps": true
+    },
+    "physicalM1Startup": [
+      {
+        "intendedQuality": "high",
+        "selectedQuality": "automatic",
+        "endSeconds": 112.53,
+        "reason": "Game startup failed. Island could not load. Graphics preparation took too long during tablet shader submission",
+        "startupObserver": false,
+        "glTiming": null,
+        "sha256": "c25271d086b732c483862ee352510ecd236cc94215b00ce5135556b0eb551c65"
+      },
+      {
+        "intendedQuality": "ultra",
+        "selectedQuality": "automatic",
+        "endSeconds": 114.433,
+        "reason": "Game startup failed. Island could not load. Graphics preparation took too long during tablet shader submission",
+        "startupObserver": true,
+        "glTiming": {
+          "links": 154,
+          "unique": 154,
+          "queries": 17670,
+          "completed": 138,
+          "verified": 5,
+          "pollMs": 827,
+          "longestQueryMs": 1,
+          "linkCpuMs": 0,
+          "longestLinkMs": 0,
+          "longestWaitMs": 9504,
+          "pollFalse": 17532,
+          "flushes": 31,
+          "ended": true
+        },
+        "sha256": "9e98ef3550895d5764844081772ea52b4d65bdad9542a436825be169364346d3"
+      }
+    ],
+    "ipadRidesCompleted": 0,
+    "metalJob": {
+      "id": 161430504568,
+      "outcome": "skipped"
+    },
+    "replayChecksPassed": 171,
+    "releaseAccepted": false
+  },
   "macArthurTerrain20261227": {
     "model": "GPT-6 Codex",
     "baseHead": "17fb86e5077da0af601c28af305b8322d4993637",

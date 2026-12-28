@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Bridge terrain and tablet shader replay | 2026-12-27
+
+GPT-6 Codex checked 9cc64cd1 at test merge 0d3ab4e3. The Windows RTX 3080 High ride passed 90 seconds with 16.8 ms p95, 66.6 ms maximum, zero intervals over 250 ms, GPS passing and no failed requests. The M1 iPad verified 331 files for both attempts. Both stopped in Automatic before the preset picker at the original 45-second tablet shader submission deadline. The High attempt ended at 112.530 seconds. The Ultra attempt with startup-only diagnostics ended at 114.433 seconds. Its observer counted 154 distinct program pairs and 138 completed handles. Neither attempt produced a ride p95. A separate local early prelink experiment also timed out and was excluded.
+
+The 18 historical replay failures in job 161424112265 blocked the Mac step. The test-only reconstruction now checks each reviewed preimage and the exact previous blob for the four terrain modules and tablet scheduling. Mutation controls reject unknown bytes. All 171 tests in the affected group passed locally. The game, timing gates, original hash pins and historical captures are unchanged by this replay fix. Hold release pending real Apple results.
+
 ## M1 terrain query follow-up | 2026-12-27
 
 GPT-6 Codex tested the previous deck and shoreline changes on the M1 iPad with the in-game frame recorder and no supplemental graphics observers. High started after 198.046 seconds and missed the 180-second deadline. Its diagnostic ride measured 104 ms p95 with two intervals over 250 ms. The Ultra attempt timed out in tablet shader submission before quality selection. No Ultra result was recorded for that build.

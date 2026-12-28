@@ -4,14 +4,20 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/ultra-world-source-projection.json' with {type:'json'};
+import tabletWarmup from '../../scripts/tablet-warmup-source-projection-20261227.json' with {type:'json'};
 import safari from '../../scripts/safari-source-projection-20261220.json' with {type:'json'};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 type Projection=Pick<typeof fixture,'integratedBlob'|'previousBlob'|'edits'>;
 export const safariProjectionInputs:Readonly<Partial<Record<string,Projection>>>=safari.inputs;
 export const ultraWorldProjectionInput=fixture;
 
+/** Reverse only the reviewed queue and reflection scheduling edits before
+ * applying the original Safari release receipt. */
+export function reviewedTabletWarmupSource(file:string,bytes:Buffer):Buffer{
+ return file==='src/belle/sceneWarmup.ts'?reverseExact(file,bytes,tabletWarmup.inputs[file]):bytes;
+}
 export function reviewedSafariSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,safariProjectionInputs[file]);
+ return reverseExact(file,reviewedTabletWarmupSource(file,bytes),safariProjectionInputs[file]);
 }
 export function reviewedUltraWorldSource(file:string,bytes:Buffer):Buffer{
  const previous=reviewedSafariSource(file,bytes);
