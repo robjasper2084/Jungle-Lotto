@@ -514,7 +514,7 @@ test('only the three reviewed river edits reconstruct the forest world source',a
 
 test('joined island preparation and tablet task dispatch restore only the two reviewed sources',async()=>{
  const expected={
-  'src/belle/sceneWarmup.ts':['b28e685b00e78e4f9c7efade24916e36fd8a3f09','5796d58225cdea771951f503e6543fd62d712904',19],
+  'src/belle/sceneWarmup.ts':['1808e0a41e21859fd5c242a08082a17bd8f2fc48','5796d58225cdea771951f503e6543fd62d712904',29],
   'src/belle/startupWork.ts':['67c8360449457976c8e2d6d44df65961e71565b0','9c07619b3cb2e2c869fe27ed5ede8145ec325033',1],
  };
  assert.equal(joinedWarmup.version,1);

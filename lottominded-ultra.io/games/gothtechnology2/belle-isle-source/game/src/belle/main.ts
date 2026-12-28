@@ -1667,9 +1667,34 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   viewportWidth:innerWidth,viewportHeight:innerHeight,devicePixelRatio,renderPixelRatio:renderer.getPixelRatio(),targetFrameCap:cap,reducedMotion:reduced,
   locationState:locationFollowing?'follow':realLocation?.snapshot.status??'off',
  }));
+ let pendingTitle:{epoch:AbortSignal;completed:number;revision:number|undefined}|undefined;
+ const publishWelcome=()=>{
+  if(!prepared&&!graphicsGuard.check(gameGl))return;
+  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
+   activities?.refreshAvailability();
+   trials?.refreshAvailability();
+   coop?.refreshAvailability();
+  }
+ };
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
+  if(!prepared&&pendingTitle){
+   const title=pendingTitle;
+   pendingTitle=undefined;
+   const queue=gpuFramePacingDiagnostics(renderer);
+   // A software title can take seconds to finish after the CPU returns.
+   // Publish it only after the same renderer has retired its actual frame.
+   if(!xrFrame&&!title.epoch.aborted&&title.epoch===preparationEpoch(renderer)&&
+      queue?.installed&&queue.mode==='fence'&&queue.capacity===1&&queue.pendingCallbacks===0&&
+      queue.completedCallbacks!==null&&queue.completedCallbacks>title.completed&&
+      title.revision===startup.pausedSceneRevision&&title.revision===renderedPausedRevision){
+    publishWelcome();
+    // ready() updates the menu. Do not submit a duplicate paused island.
+    if(title.revision!==undefined)renderedPausedRevision=startup.pausedSceneRevision;
+    previous=now;lastMeasurementEligible=false;return;
+   }
+  }
   gyroGameplay=active&&!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
@@ -1832,11 +1857,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
-  if(!prepared&&!graphicsGuard.check(gameGl))return;
-  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
-   activities?.refreshAvailability();
-   trials?.refreshAvailability();
-   coop?.refreshAvailability();
+  if(!prepared){
+   const queue=softwareStartup&&!xrFrame?gpuFramePacingDiagnostics(renderer):null;
+   if(queue?.installed&&queue.mode==='fence'&&queue.capacity===1&&queue.completedCallbacks!==null){
+    if(!graphicsGuard.check(gameGl))return;
+    // The animation loop submits its own fence immediately after this draw.
+    pendingTitle={epoch:preparationEpoch(renderer),completed:queue.completedCallbacks,revision:pausedRevision};
+   }else publishWelcome();
   }
   if(eligibleFrame&&!blocked()){samples.push(elapsed*1000);activeFrames++;fpsWindowFrames++;fpsWindowSeconds+=elapsed;if(elapsed>.25)stalledFrames++;if(elapsed>2)severeFrames++;longestFrameMs=Math.max(longestFrameMs,elapsed*1000);}if(samples.length>1800)samples.shift();if(now-lastUI>300){lastUI=now;
     if(fpsWindowSeconds>0){

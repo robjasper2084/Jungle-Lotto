@@ -1,5 +1,68 @@
 # Belle Isle test evidence
 
+## M1 bridge rides, rider contacts and startup | 2026-12-28
+
+**Hold #466.** Both physical rides missed 50 ms p95. GPT-6 Codex ran the local changes on top of 93368952 using the test merge marker 174e20ff. The production entry SHA-256 was 7c2cf05bb5d01dc0622019f825c35d07ebfd12b8e829fe11b48b047878dbf1ab. All 335 files were checked before each device test. The comparison used the prior entry from 93368952. The earlier local startup work documented below is included in this candidate.
+
+### Physical M1 iPad Safari
+
+Trusted forward input on the One Wheel route reached MacArthur Bridge. Native output was 2388 by 1480 at scale 1 with a 60 FPS cap. All three 4K architecture surfaces were resident on Ultra. Startup includes the title. The preparation column includes several covered views. X399 is the shader prelink time at Z708, with 372 inputs and 101 additional programs. The last column measures CPU submission, which can include waiting for the GPU.
+
+| Build and tier in test order | Ride s | Frames | p95 ms | Max ms | Over 250 ms | Welcome s | Preparation s | X399 s | Submit p95 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Candidate Ultra | 91.20 | 1258 | 100 | 231 | 0 | 164.55 | 42.74 | 17.93 | 42 |
+| Candidate High | 91.01 | 1105 | 109 | 246 | 0 | 160.49 | 41.08 | 15.03 | 49 |
+| Parent High repeat | 91.03 | 1134 | 108 | 233 | 0 | 208.41 | 56.10 | 24.55 | 46 |
+
+Both candidate rides reached the welcome screen within 180 seconds and passed all the device checks except the frame budget. The control repeat missed the startup deadline and is diagnostic only. It also missed the frame budget. An earlier attempt at the control was interrupted during startup and contributed no ride samples. The candidate reached the bridge view faster than this control, but 109 versus 108 ms p95 does not show a High frame improvement. The parent also recorded 81 ms High and 83 ms Ultra in an earlier session. Device load, shader caches and run order were not controlled across sessions.
+
+### Work retained
+
+The rider contact path reads native packed position, bone and weight arrays and computes the same weighted xyz values in the same order. It retains all 2,096 support probes and updates the joint transforms per pose. Morphs and nonstandard layouts keep their reader paths. The Windows Node comparisons covered 124 armored poses. Across ten paired samples of 122 calls, median settled contact time went from 1.982 to 1.851 ms, and mixed fall time from 1.756 to 1.642 ms. This is a CPU measurement. It cannot establish an iPad frame gain.
+
+The tablet compiler now overlaps station submissions where parallel completion is available. The software renderer waits for the actual first title fence before enabling play. Both changes keep the original deadlines and readiness tests. Geometry, texture selection, lighting, shadows, reflections, vegetation, resolution and collision data are unchanged.
+
+### Excluded rendering experiments
+
+Indexed plant corners matched 10,321,920 pixels across 14 species in isolated Windows color and depth tests. The iPad recorded 91 ms High and 96 ms Ultra, with a late 202.895 s welcome on Ultra. An architecture multi-draw trial lowered p95 calls to 444 but measured 109 ms High. Its 52-monument comparison changed 331 pixels across five views. Reproducing the individual matrix precision and original order restored those pixels in the isolated comparison only. Neither experiment is in this build.
+
+A subsequent buffer trial moved 229,968 bytes of vertex uploads out of active travel on the RTX 3080. Two new geometries at X227 Z409 were the gull body and wings. The shell of the Onyx Black Chrysler shared one interleaved vertex buffer. Its 53,772-byte index buffer still uploaded on approach. The trace identifies upload locations but cannot attribute the Metal stall to them.
+
+That separate trial measured 120 ms High and 122 ms Ultra on the iPad. Ultra recorded a 278 ms interval at Jefferson X52 Z94. The private server logged 185 HTTP 200 and three HTTP 304 responses during Ultra, with no HTTP errors. This does not verify public loading. The buffer trial and its associated diagnostic edits are excluded from this draft.
+
+### Other checks
+
+TypeScript passed. Of 437 selected checks, 434 passed and three optional benchmarks skipped. A final overlapping set of 214 checks, including the original diagnostic, passed after the experimental files were removed. Windows Chrome on RTX 3080 at 1440 by 900 ran the original sustained High driver and a separate Ultra selection with the same ride and thresholds. High measured 16.8 ms p95 and 66.6 ms maximum over 90.10 s. Ultra measured 16.8 ms p95 and 66.7 ms maximum over 90.23 s. Both passed the GPS checks, with no failed requests and no intervals above 250 ms.
+
+On the parent, dedicated Detroit River Metal job 161505567877 was cancelled without a runner. A separate sustained desktop Metal job 161506083838 recorded 116.7 ms p95 and a 483.9 ms stall. A new hosted run, full visual comparisons, packaging and passing physical Apple rides are still required.
+
+## Native iPad rides and startup follow-up | 2026-12-28
+
+GPT-6 Codex tested the submitted #466 draft at 93368952. The two startup changes described below remain local. They require separate iPad and hosted verification.
+
+### Submitted source
+
+Both M1 Safari rides held the original 2388 by 1480 drawing buffer, covered 1,243 metres with trusted input and reached MacArthur Bridge. Only the frame budget failed in the ride reports.
+
+| Quality | Seconds | Frame p95 | Maximum | Gaps over 250 ms | Welcome | Rider preparation |
+| --- | --- | --- | --- | --- | --- | --- |
+| High | 91.20 | 81 ms | 181 ms | 0 | 95.71 s | 17.36 s |
+| Ultra | 91.27 | 83 ms | 216 ms | 0 | 169.40 s | 16.79 s |
+
+Ultra had all three 4K architectural textures resident. Its page clock restarted once during startup. Welcome time includes the reload, while the rider phase refers to the successful page load. High completed without a reload after a separate attempt stopped on low battery. Each ride recorded 27 ms p95 for CPU render submission. The slowest interval occurred at the Jefferson launch. The second slowest occurred near X253 Z456 on both rides. The reports do not assign the delay to a specific GPU operation.
+
+Windows RTX 3080 at 1440 by 900 passed 90 seconds on High at 16.8 ms p95 and Ultra at 16.9 ms p95. Both passed GPS with zero gaps over 250 ms. The full sustained hosted desktop Metal ride failed at 116.7 ms p95. The phone timing and golden reference jobs passed. The hosted before/after comparison timed out on the default baseline after 90 seconds. Only the candidate image was captured.
+
+### Local follow-up
+
+The hosted High shallow-water and phone environment failures occurred before the first ride depth draw at spawn. Both logged 188 programs and zero passes. Desktop Automatic and phone Smooth reached the shallow-water scene. A Windows Chrome 159 SwiftShader trace using the default feature settings showed the menu was available before the GPU had finished drawing the title. The new code waits for the original software frame fence and acknowledges only the already drawn paused view. The two traces recorded a wait of 2,798 ms before the first ride depth draw on the submitted code and 161 ms in the trial. Both ran 52 passes. The work needed to render the title still counts towards startup. The original deadlines stand.
+
+The local High test with the final graphics guard and no trace wrappers reached the Lagoon submerged stone bed through the Guide, completed the fence and two paint opportunities, and saved a screenshot with zero failed requests. The local test used Windows Chrome and verified fixture files. A fresh hosted run is required.
+
+A separate forced tablet startup trial on Windows RTX 3080 used two baseline runs bracketing two candidate runs. At X399 Z708 the 371 inputs and 100 new programs matched. Median prelink time fell from 7,237.9 to 6,503.1 ms and the rider phase from 15,584.05 to 14,889.70 ms. The trial changed parallel shader scheduling. It preserved the original link, identity, reflection, context, draw and timeout checks. The results do not predict iPad performance.
+
+TypeScript and 263 focused tests passed. The combined local suite recorded 2,547 passes, three skips and two failures. All 15 landmark identity tests passed on rerun with Git long paths enabled for that process. Windows denied creation of the media server junction fixture. That test remains unverified locally. The submitted draft and the local trial remain unapproved for release.
+
 ## Bridge startup and local opening assets | 2026-12-27
 
 GPT-6 Codex tested a local candidate based on PR #466 at 2ffb3ad8, test merge 73b70f93. The unchanged High desktop driver on an RTX 3080 ran 90.201 seconds and recorded 5,408 frames at 16.8 ms p95 with a 49.9 ms maximum, zero gaps over 250 ms, no request failures and passing GPS checks. The production build and TypeScript passed. Of 744 targeted checks, 743 passed and one optional CPU benchmark was skipped.

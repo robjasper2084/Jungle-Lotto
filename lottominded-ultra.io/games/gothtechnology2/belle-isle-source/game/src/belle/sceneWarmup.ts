@@ -52,34 +52,47 @@ class IslandWarmupRoot extends Group {
 // WebKit translates GLSL in its GPU process. A task yield alone does not
 // drain that queue. Apply backpressure only to newly submitted handles.
 // This is scheduling only: the full link/identity/reflection sweep still runs.
-function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void){
+function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void,station=false){
  const parallel=gl.getExtension('KHR_parallel_shader_compile');
  const pending=new Set<WebGLProgram>();
- return async(programs:NonNullable<WebGLRenderer['info']['programs']>,start:number,flushed=false)=>{
+ const pipeline=station&&!!parallel;
+ return async(programs:NonNullable<WebGLRenderer['info']['programs']>,start:number,flushed=false,final=false)=>{
   // Three appends new programs synchronously during compile. Take the start
   // index immediately before each compile, never across an asynchronous yield.
   for(let j=start;j<programs.length;j++){
    const handle=(programs[j] as unknown as LandmarkProgram).program;
    if(handle)pending.add(handle);
   }
-  if(pending.size<8)return;
+  // Keep the compiler working across consecutive 48-object groups while
+  // the covered view is being prepared. Only the parallel station path
+  // has this budget. Leave a small tail for the complete verification.
+  const overlap=pipeline&&!final;
+  const low=overlap?28:3;
+  if(pending.size<(overlap?40:8))return;
   if(!flushed)gl.flush();
   let delay=4;
-  while(pending.size>3){
+  while(pending.size>low){
    check();
    const waiting=pending.size;
+   let misses=0;
    for(const handle of pending){
     if(parallel){
-     if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR))continue;
+     if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR)){
+      if(pipeline){
+       pending.delete(handle);pending.add(handle);
+       if(++misses===8)break;
+      }
+      continue;
+     }
     }else if(!gl.getProgramParameter(handle,gl.LINK_STATUS)){
      check();
      throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
     }
     pending.delete(handle);
-    if(pending.size<=3)break;
+    if(pending.size<=low)break;
    }
    check();
-   if(pending.size>3){
+   if(pending.size>low){
     // Each WebKit status query crosses into the GPU process. Back off only
     // while the entire queue is unchanged. Keep checking the original timer.
     if(pending.size<waiting)delay=4;
@@ -100,7 +113,7 @@ async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Ca
  const throttle=renderer.info?.programs&&typeof gl.getProgramParameter==='function'?tabletCompileQueue(gl,()=>{
   assertPreparationEpoch(renderer,epoch);
   if(performance.now()>=stopPrefetch+10_000)throw Error('Graphics preparation took too long during tablet shader submission');
- }):undefined;
+ },!prime):undefined;
  if(prime&&parallel)prime.prefetch=()=>{
   if(performance.now()>=stopPrefetch||epoch.aborted||!candidates.size)return;
   assertPreparationEpoch(renderer,epoch);
@@ -134,7 +147,8 @@ async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Ca
    if(wrapper.program&&typeof wrapper.getUniforms==='function')candidates.set(wrapper,wrapper.program);
   }
   gl.flush();
-  if(throttle&&renderer.info?.programs&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start,true);
+  const lastStationBatch=!prime&&i+48>=meshes.length;
+  if(throttle&&renderer.info?.programs&&(renderer.info.programs.length>start||lastStationBatch))await throttle(renderer.info.programs,start,true,lastStationBatch);
   // Leave synchronous reflection for the rider-fit yields. Even a completed
   // program can need many IPC calls for its active uniforms. Do not put
   // those calls ahead of the next shader submission. prepare() still

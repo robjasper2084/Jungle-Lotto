@@ -2,7 +2,7 @@
   "version": 1,
   "inputs": {
     "src/belle/sceneWarmup.ts": {
-      "integratedBlob": "b28e685b00e78e4f9c7efade24916e36fd8a3f09",
+      "integratedBlob": "1808e0a41e21859fd5c242a08082a17bd8f2fc48",
       "previousBlob": "5796d58225cdea771951f503e6543fd62d712904",
       "edits": [
         {
@@ -18,103 +18,163 @@
           "previousText": ""
         },
         {
-          "offset": 8317,
+          "offset": 2934,
+          "length": 107,
+          "currentText": "function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void,station=false){\n",
+          "previousText": "function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void){\n"
+        },
+        {
+          "offset": 3145,
+          "length": 150,
+          "currentText": " const pipeline=station&&!!parallel;\n return async(programs:NonNullable<WebGLRenderer['info']['programs']>,start:number,flushed=false,final=false)=>{\n",
+          "previousText": " return async(programs:NonNullable<WebGLRenderer['info']['programs']>,start:number,flushed=false)=>{\n"
+        },
+        {
+          "offset": 3601,
+          "length": 318,
+          "currentText": "  // Keep the compiler working across consecutive 48-object groups while\n  // the covered view is being prepared. Only the parallel station path\n  // has this budget. Leave a small tail for the complete verification.\n  const overlap=pipeline&&!final;\n  const low=overlap?28:3;\n  if(pending.size<(overlap?40:8))return;\n",
+          "previousText": "  if(pending.size<8)return;\n"
+        },
+        {
+          "offset": 3960,
+          "length": 27,
+          "currentText": "  while(pending.size>low){\n",
+          "previousText": "  while(pending.size>3){\n"
+        },
+        {
+          "offset": 4030,
+          "length": 17,
+          "currentText": "   let misses=0;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 4098,
+          "length": 205,
+          "currentText": "     if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR)){\n      if(pipeline){\n       pending.delete(handle);pending.add(handle);\n       if(++misses===8)break;\n      }\n      continue;\n     }\n",
+          "previousText": "     if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR))continue;\n"
+        },
+        {
+          "offset": 4491,
+          "length": 32,
+          "currentText": "    if(pending.size<=low)break;\n",
+          "previousText": "    if(pending.size<=3)break;\n"
+        },
+        {
+          "offset": 4540,
+          "length": 25,
+          "currentText": "   if(pending.size>low){\n",
+          "previousText": "   if(pending.size>3){\n"
+        },
+        {
+          "offset": 5744,
+          "length": 22,
+          "currentText": " },!prime):undefined;\n",
+          "previousText": " }):undefined;\n"
+        },
+        {
+          "offset": 7319,
+          "length": 218,
+          "currentText": "  const lastStationBatch=!prime&&i+48>=meshes.length;\n  if(throttle&&renderer.info?.programs&&(renderer.info.programs.length>start||lastStationBatch))await throttle(renderer.info.programs,start,true,lastStationBatch);\n",
+          "previousText": "  if(throttle&&renderer.info?.programs&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start,true);\n"
+        },
+        {
+          "offset": 8915,
           "length": 252,
           "currentText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime,checkSubmission:()=>void=checkDeadline,joinedIsland=false){\n",
           "previousText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime){\n"
         },
         {
-          "offset": 9247,
+          "offset": 9845,
           "length": 217,
           "currentText": " // The speculative prime only throttles submissions. For the real tablet\n // pass, finish each completed link as the queue drains, while the other\n // shaders continue compiling. A readiness poll alone never counts.\n",
           "previousText": " const throttle=tablet?tabletCompileQueue(gl,checkCurrent):undefined;\n"
         },
         {
-          "offset": 9919,
+          "offset": 10517,
           "length": 3977,
           "currentText": " const outstanding=new Set<LandmarkProgram>();\n const collect=(candidate:unknown)=>{\n  const entry=candidate as Partial<LandmarkProgram>;\n  if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');\n  const wrapper=entry as LandmarkProgram;\n  const receipt=inventory.get(wrapper);\n  if(receipt)assertWarmProgramIdentity(wrapper,receipt.handle,receipt.reflect);\n  else inventory.set(wrapper,{handle:wrapper.program,reflect:wrapper.getUniforms});\n  return wrapper;\n };\n // Use the same verifier during submission and the final inventory sweep.\n // Capture identity before polling. Neither a cached result nor a program\n // present at entry can extend the inactivity deadline.\n const readyForReflection=(entry:LandmarkProgram)=>{\n  const {handle,reflect}=inventory.get(entry)!;\n  checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n  if(hasVerifiedWarmProgram(epoch,entry,handle))return true;\n  if(extension){\n   const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);\n   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   if(!complete)return false;\n  }\n  const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);\n  checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n  if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n  return true;\n };\n const verify=(entry:LandmarkProgram)=>{\n  if(!readyForReflection(entry))return false;\n  const {handle,reflect}=inventory.get(entry)!;\n  if(hasVerifiedWarmProgram(epoch,entry,handle))return true;\n  reflect.call(entry);checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n  rememberVerifiedWarmProgram(epoch,entry,handle,reflect);\n  if(!existing.has(handle)&&!newLinks.has(handle)){newLinks.add(handle);onNewLink();}\n  return true;\n };\n // Link failure is fatal immediately. Move the many synchronous WebKit\n // uniform queries off the submission path when a burst of links finishes.\n // Neither a completed poll nor LINK_STATUS renews the inactivity budget.\n const deferred=new Set<LandmarkProgram>();\n const drainTablet=async(start:number)=>{\n  const programs=renderer.info!.programs!;\n  for(let i=start;i<programs.length;i++)outstanding.add(collect(programs[i]));\n  // Keep the compiler supplied until the final inventory pass. Only\n  // the joined island with parallel status queries can pipeline this much\n  // work. A program stays in inventory even after it leaves this queue.\n  const pipeline=!!extension&&joinedIsland;\n  const high=pipeline?40:8,low=pipeline?28:3;\n  if(outstanding.size<high)return;\n  gl.flush();\n  let reflected=false;\n  while(outstanding.size>low){\n   let sliceStart=performance.now();\n   // Check at most eight outstanding links per turn. Move incomplete\n   // handles to the tail so the oldest one cannot starve its neighbours.\n   let slots=pipeline?8:outstanding.size,progress=false;\n   for(const entry of outstanding){\n    if(slots--===0)break;\n    const defer=pipeline&&reflected;\n    if(defer?readyForReflection(entry):verify(entry)){\n     outstanding.delete(entry);progress=true;\n     if(defer)deferred.add(entry);\n     else reflected=true;\n    }\n    else if(pipeline){outstanding.delete(entry);outstanding.add(entry);}\n    if(outstanding.size<=low)break;\n    if(performance.now()-sliceStart>=8){\n     await yieldStartupTask();checkCurrent();sliceStart=performance.now();\n    }\n   }\n   if(outstanding.size>low){\n    if(pipeline&&progress)await yieldStartupTask();\n    else if(pipeline&&deferred.size){\n     // Spend an otherwise idle turn on one reflection. Every entry stays\n     // in the final sweep, including any whose status changed meanwhile.\n     const entry=deferred.values().next().value!;\n     deferred.delete(entry);verify(entry);\n     await yieldStartupTask();\n    }\n    else await new Promise(resolve=>setTimeout(resolve,pipeline?12:4));\n   }\n   checkCurrent();\n   if(pipeline)checkSubmission();\n  }\n };\n",
           "previousText": ""
         },
         {
-          "offset": 14273,
+          "offset": 14871,
           "length": 22,
           "currentText": "   checkSubmission();\n",
           "previousText": ""
         },
         {
-          "offset": 14404,
+          "offset": 15002,
           "length": 98,
           "currentText": "   if(tablet&&renderer.info.programs.length>start)await drainTablet(start);\n   checkSubmission();\n",
           "previousText": "   if(throttle&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start);\n"
         },
         {
-          "offset": 14506,
+          "offset": 15104,
           "length": 145,
           "currentText": "  // Include pre-existing, late and non-appended entries for every topology.\n  for(const candidate of renderer.info.programs)collect(candidate);\n",
           "previousText": "  for(const candidate of renderer.info.programs){\n   // Three's public declarations do not describe the native wrapper's\n   // linked handle. Validate the actual runtime shape before narrowing.\n   const entry=candidate as unknown as Partial<LandmarkProgram>;\n   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');\n   const wrapper=entry as LandmarkProgram;\n   const receipt=inventory.get(wrapper);\n   if(receipt)assertWarmProgramIdentity(wrapper,receipt.handle,receipt.reflect);\n   else inventory.set(wrapper,{handle:wrapper.program,reflect:wrapper.getUniforms});\n  }\n"
         },
         {
-          "offset": 14801,
+          "offset": 15399,
           "length": 72,
           "currentText": "  gl.flush();await yieldStartupTask();checkCurrent();checkSubmission();\n",
           "previousText": "  gl.flush();await yieldStartupTask();checkCurrent();\n"
         },
         {
-          "offset": 14911,
+          "offset": 15509,
           "length": 384,
           "currentText": " // A fully verified program should not consume one of the 16 WebKit poll\n // slots or incur another 10 ms sleep. Keep it in the final identity check.\n if(tablet)for(const [entry,{handle,reflect}] of pending){\n  assertWarmProgramIdentity(entry,handle,reflect);\n  if(hasVerifiedWarmProgram(epoch,entry,handle))pending.delete(entry);\n }\n const total=inventory.size;let lastReported=-1;\n",
           "previousText": " const total=pending.size;let lastReported=-1;\n"
         },
         {
-          "offset": 15898,
+          "offset": 16496,
           "length": 159,
           "currentText": "   if(!verify(entry)){\n    if(!tablet)break;\n    pending.delete(entry);pending.set(entry,receipt);\n    if(performance.now()-sliceStart>=8)break;\n    continue;\n",
           "previousText": "   const {handle,reflect}=receipt;\n   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   // Reuse only the exact independently verified wrapper/handle in this GPU\n   // epoch. Cached readiness does not renew the inactivity deadline.\n   if(hasVerifiedWarmProgram(epoch,entry,handle)){pending.delete(entry);continue;}\n   if(extension){\n    const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);\n    checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n    if(!complete){\n     if(!tablet)break;\n     pending.delete(entry);pending.set(entry,receipt);\n     if(performance.now()-sliceStart>=8)break;\n     continue;\n    }\n"
         },
         {
-          "offset": 16062,
+          "offset": 16660,
           "length": 0,
           "currentText": "",
           "previousText": "   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);\n   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n   // Three r185 initializes both uniform and attribute caches here.\n   reflect.call(entry);checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   rememberVerifiedWarmProgram(epoch,entry,handle,reflect);\n   if(!existing.has(handle)&&!newLinks.has(handle)){newLinks.add(handle);onNewLink();}\n"
         },
         {
-          "offset": 17286,
+          "offset": 17884,
           "length": 35,
           "currentText": " private queuedIsland?:Object3D[];\n",
           "previousText": ""
         },
         {
-          "offset": 18204,
+          "offset": 18802,
           "length": 45,
           "currentText": " primeIsland(tablet=false,joinIsland=false){\n",
           "previousText": " primeIsland(tablet=false){\n"
         },
         {
-          "offset": 18590,
+          "offset": 19188,
           "length": 358,
           "currentText": "   // On WebKit a second compile of this same island would run before\n   // the required, link-checked pass. Retain all the initial inputs, then\n   // submit their union with the fitted scene once per lighting policy.\n   if(joinIsland&&this.renderer.info?.programs&&typeof gl.getProgramParameter==='function'){\n    this.queuedIsland=meshes;\n    return;\n   }\n",
           "previousText": ""
         },
         {
-          "offset": 21937,
+          "offset": 22535,
           "length": 168,
           "currentText": "   const queued=model?undefined:this.queuedIsland;\n   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera,queued):[!addsLights?model:this.scene];\n",
           "previousText": "   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n"
         },
         {
-          "offset": 23400,
+          "offset": 23998,
           "length": 476,
           "currentText": "    // The joined submission retains the original 45 s limit in addition\n    // to the preparation inactivity and total deadlines. A failed attempt\n    // retains the inventory for retry, and can never mark the island ready.\n    const submissionEnd=queued?performance.now()+45_000:Infinity;\n    const checkSubmission=()=>{\n     checkDeadline();\n     if(performance.now()>=submissionEnd)throw Error('Graphics preparation took too long during tablet shader submission');\n    };\n",
           "previousText": ""
         },
         {
-          "offset": 23994,
+          "offset": 24592,
           "length": 172,
           "currentText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime,checkSubmission,!!queued),cancel.signal);\n",
           "previousText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime),cancel.signal);\n"
         },
         {
-          "offset": 25874,
+          "offset": 26472,
           "length": 71,
           "currentText": "    if(queued===this.queuedIsland&&!model)this.queuedIsland=undefined;\n",
           "previousText": ""

@@ -1,4 +1,917 @@
 {
+  "bridgeContact20261228": {
+    "model": "GPT-6 Codex",
+    "parent": "93368952621463ad65eacb200ef9b0f08936f7cc",
+    "sourceTree": "213ee6e0674e97db26386d3c58b5fa65530cb5d1",
+    "localBuildBase": "174e20ff91e76896a105b8c3cecc9a7cf4936651",
+    "runtimeAndTestsPatchSHA256": "77caa359996746e28daab36ea0f4881ce244ee1b01ae9dd8da758b1872bc87a6",
+    "entrySHA256": "7c2cf05bb5d01dc0622019f825c35d07ebfd12b8e829fe11b48b047878dbf1ab",
+    "assetsAndEntryFiles": 335,
+    "changedRuntime": [
+      "contactVertices.ts",
+      "main.ts",
+      "sceneWarmup.ts"
+    ],
+    "scope": "Local production-mode build with the parent test-merge build marker. Same entry for desktop and iPad. The source and tests are pinned independently of this log. No hosted or release claim.",
+    "thresholds": {
+      "durationSeconds": 90,
+      "welcomeWithinSeconds": 180,
+      "p95Ms": 50,
+      "allowedGapsOver250Ms": 0
+    },
+    "device": "M1 iPad13,4 Safari",
+    "native": {
+      "high": {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 160.488,
+        "preparationMs": 41076,
+        "station399PrelinkMs": 15029,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.013,
+        "seconds": 91.012,
+        "frames": 1105,
+        "distanceM": 1019.21,
+        "motionSeconds": 90.718,
+        "p50Ms": 79,
+        "p95Ms": 109,
+        "maxMs": 246,
+        "over50Ms": 1105,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 49,
+        "drawCallsP95": 474,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      },
+      "ultra": {
+        "quality": "ultra",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": true,
+        "resident4K": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "welcomeSeconds": 164.548,
+        "preparationMs": 42741,
+        "station399PrelinkMs": 17930,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.011,
+        "seconds": 91.205,
+        "frames": 1258,
+        "distanceM": 1164.94,
+        "motionSeconds": 90.778,
+        "p50Ms": 67,
+        "p95Ms": 100,
+        "maxMs": 231,
+        "over50Ms": 1257,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 42,
+        "drawCallsP95": 479,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      }
+    },
+    "priorHeadHighSameSession": {
+      "quality": "high",
+      "os": "27.0.1",
+      "width": 2388,
+      "height": 1480,
+      "nativeScale": 1,
+      "fpsCap": 60,
+      "ultraActive": false,
+      "resident4K": [],
+      "welcomeSeconds": 208.41,
+      "preparationMs": 56096,
+      "station399PrelinkMs": 24548,
+      "station399Inputs": 372,
+      "station399NewPrograms": 101,
+      "inputSeconds": 91.07,
+      "seconds": 91.025,
+      "frames": 1134,
+      "distanceM": 1046.87,
+      "motionSeconds": 90.637,
+      "p50Ms": 75,
+      "p95Ms": 108,
+      "maxMs": 233,
+      "over50Ms": 1134,
+      "over250Ms": 0,
+      "renderSubmitP95Ms": 46,
+      "drawCallsP95": 474,
+      "failedChecks": [
+        "frameBudget",
+        "welcomeWithin180s"
+      ]
+    },
+    "otherPhysicalTrials": {
+      "originalHighWithObservers": {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 173.529,
+        "preparationMs": 45154,
+        "station399PrelinkMs": 12624,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.053,
+        "seconds": 91.176,
+        "frames": 1611,
+        "distanceM": 1243.02,
+        "motionSeconds": 76.922,
+        "p50Ms": 53,
+        "p95Ms": 82,
+        "maxMs": 190,
+        "over50Ms": 1015,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 28,
+        "drawCallsP95": 482,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      },
+      "plantHigh": {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 167.203,
+        "preparationMs": 38863,
+        "station399PrelinkMs": 14597,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.064,
+        "seconds": 91.242,
+        "frames": 1431,
+        "distanceM": 1243.02,
+        "motionSeconds": 86.075,
+        "p50Ms": 59,
+        "p95Ms": 91,
+        "maxMs": 220,
+        "over50Ms": 1331,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 36,
+        "drawCallsP95": 481,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      },
+      "plantUltra": {
+        "quality": "ultra",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": true,
+        "resident4K": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "welcomeSeconds": 202.895,
+        "preparationMs": 47943,
+        "station399PrelinkMs": 20145,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.027,
+        "seconds": 91.361,
+        "frames": 1298,
+        "distanceM": 1201.07,
+        "motionSeconds": 90.775,
+        "p50Ms": 65,
+        "p95Ms": 96,
+        "maxMs": 221,
+        "over50Ms": 1293,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 41,
+        "drawCallsP95": 479,
+        "failedChecks": [
+          "frameBudget",
+          "welcomeWithin180s"
+        ]
+      },
+      "batchedArchitectureHigh": {
+        "quality": "high",
+        "os": "27.0.1",
+        "width": 2388,
+        "height": 1480,
+        "nativeScale": 1,
+        "fpsCap": 60,
+        "ultraActive": false,
+        "resident4K": [],
+        "welcomeSeconds": 175.283,
+        "preparationMs": 45280,
+        "station399PrelinkMs": 19477,
+        "station399Inputs": 372,
+        "station399NewPrograms": 101,
+        "inputSeconds": 91.004,
+        "seconds": 90.959,
+        "frames": 1132,
+        "distanceM": 1044.96,
+        "motionSeconds": 90.638,
+        "p50Ms": 75,
+        "p95Ms": 109,
+        "maxMs": 239,
+        "over50Ms": 1132,
+        "over250Ms": 0,
+        "renderSubmitP95Ms": 47,
+        "drawCallsP95": 444,
+        "failedChecks": [
+          "frameBudget"
+        ]
+      }
+    },
+    "windowsRTX3080": {
+      "backend": "D3D11",
+      "width": 1440,
+      "height": 900,
+      "highDriver": "original",
+      "ultraDriver": "explicit tier selector and separate output directory",
+      "trials": {
+        "high": {
+          "quality": "high",
+          "seconds": 90.101,
+          "frames": 5387,
+          "p95Ms": 16.8,
+          "maxMs": 66.6,
+          "over250Ms": 0,
+          "passed": true,
+          "gps": true,
+          "failedRequests": 0,
+          "gpsFailedRequests": 0
+        },
+        "ultra": {
+          "quality": "ultra",
+          "seconds": 90.234,
+          "frames": 5398,
+          "p95Ms": 16.8,
+          "maxMs": 66.7,
+          "over250Ms": 0,
+          "passed": true,
+          "gps": true,
+          "failedRequests": 0,
+          "gpsFailedRequests": 0
+        }
+      }
+    },
+    "packedContactReplay": {
+      "probes": 2096,
+      "poseComparisons": 124,
+      "pairedTrials": 10,
+      "callsPerTrial": 122,
+      "unit": "median ms per call on Windows Node",
+      "settled": [
+        1.982124,
+        1.851041
+      ],
+      "mixed": [
+        1.755569,
+        1.642143
+      ]
+    },
+    "isolatedExperiments": {
+      "plantViewsChangedPixels": 0,
+      "plantPixels": 10321920,
+      "plantTypes": 14,
+      "monumentModels": 52,
+      "monumentViews": 5,
+      "monumentChangedPixels": 331,
+      "monumentChangedPixelsAfterPrecision": 194,
+      "monumentChangedPixelsAfterPrecisionAndOrder": 0,
+      "shipped": false
+    },
+    "checks": {
+      "typeScript": true,
+      "focusedPassed": 434,
+      "focusedSkipped": 3,
+      "focusedFailed": 0,
+      "confirmedOnRestoredCandidate": 214
+    },
+    "parentHostedMetal": {
+      "riverJob": 161505567877,
+      "riverConclusion": "cancelled before a runner started",
+      "sustainedJob": 161506083838,
+      "sustainedP95Ms": 116.7,
+      "maxMs": 483.9,
+      "over250Ms": 1
+    },
+    "releaseVerified": false,
+    "notes": [
+      "The earlier control attempt stopped at startup during a host disconnect. The completed retry is listed.",
+      "All reported iPad frame intervals are from the game. Traced and rejected candidates are listed separately.",
+      "The first covered station and X399 are part of the same rider preparation interval. The compiler time cannot be compared across device, shader cache and load conditions as an isolated A/B."
+    ],
+    "excludedBufferTrial": {
+      "entrySHA256": "965e2e863480d17013f0f1afa73bb262bbda3e4c59133ae0ab8ed4d77fc8eb1e",
+      "native": {
+        "high": {
+          "quality": "high",
+          "os": "27.0.1",
+          "width": 2388,
+          "height": 1480,
+          "nativeScale": 1,
+          "fpsCap": 60,
+          "ultraActive": false,
+          "resident4K": [],
+          "welcomeSeconds": 161.501,
+          "preparationMs": 41116,
+          "station399PrelinkMs": 17352,
+          "station399Inputs": 372,
+          "station399NewPrograms": 101,
+          "inputSeconds": 91.047,
+          "seconds": 91.981,
+          "frames": 1031,
+          "distanceM": 938.36,
+          "motionSeconds": 90.887,
+          "p50Ms": 86,
+          "p95Ms": 120,
+          "maxMs": 240,
+          "over50Ms": 1031,
+          "over250Ms": 0,
+          "renderSubmitP95Ms": 51,
+          "drawCallsP95": 471,
+          "failedChecks": [
+            "frameBudget"
+          ]
+        },
+        "ultra": {
+          "quality": "ultra",
+          "os": "27.0.1",
+          "width": 2388,
+          "height": 1480,
+          "nativeScale": 1,
+          "fpsCap": 60,
+          "ultraActive": true,
+          "resident4K": [
+            "concrete",
+            "limestone",
+            "brick"
+          ],
+          "welcomeSeconds": 161.283,
+          "preparationMs": 39918,
+          "station399PrelinkMs": 19277,
+          "station399Inputs": 372,
+          "station399NewPrograms": 101,
+          "inputSeconds": 91.031,
+          "seconds": 91.16,
+          "frames": 974,
+          "distanceM": 893.15,
+          "motionSeconds": 90.59,
+          "p50Ms": 91,
+          "p95Ms": 122,
+          "maxMs": 278,
+          "over50Ms": 974,
+          "over250Ms": 1,
+          "renderSubmitP95Ms": 54,
+          "drawCallsP95": 476,
+          "failedChecks": [
+            "frameBudget",
+            "noLongStalls"
+          ]
+        }
+      },
+      "windowsRTX3080": {
+        "backend": "D3D11",
+        "width": 1440,
+        "height": 900,
+        "highDriver": "original",
+        "ultraDriver": "explicit tier selector and separate output directory",
+        "trials": {
+          "high": {
+            "quality": "high",
+            "seconds": 90.151,
+            "frames": 5404,
+            "p95Ms": 16.8,
+            "maxMs": 50,
+            "over250Ms": 0,
+            "passed": true,
+            "gps": true,
+            "failedRequests": 0,
+            "gpsFailedRequests": 0
+          },
+          "ultra": {
+            "quality": "ultra",
+            "seconds": 90.217,
+            "frames": 5404,
+            "p95Ms": 16.8,
+            "maxMs": 100,
+            "over250Ms": 0,
+            "passed": true,
+            "gps": true,
+            "failedRequests": 0,
+            "gpsFailedRequests": 0
+          }
+        }
+      },
+      "bufferUploadDiagnostics": {
+        "scope": "Instrumented RTX 3080 browser at 2388 by 1480. Count each interleaved buffer once. First allocation relative to active ride input. Independent of iPad and Metal timing.",
+        "before": {
+          "tracedFrames": 2199,
+          "endZ": 573.2,
+          "meshes": [
+            {
+              "mesh": "gullBody",
+              "firstDrawZ": 409.32,
+              "uniqueAttributeBuffers": 4,
+              "attributeBytes": 95040,
+              "uploadDuringRide": true,
+              "indexBytes": 0,
+              "indexDuringRide": false
+            },
+            {
+              "mesh": "gullWing",
+              "firstDrawZ": 409.32,
+              "uniqueAttributeBuffers": 3,
+              "attributeBytes": 324,
+              "uploadDuringRide": true,
+              "indexBytes": 0,
+              "indexDuringRide": false
+            },
+            {
+              "mesh": "chrysler",
+              "firstDrawZ": 463.67,
+              "uniqueAttributeBuffers": 1,
+              "attributeBytes": 134604,
+              "uploadDuringRide": true,
+              "indexBytes": 53772,
+              "indexDuringRide": true
+            }
+          ],
+          "geometryCountChangesZ385to462": [
+            {
+              "x": 226.6,
+              "z": 409.3,
+              "delta": 2
+            }
+          ],
+          "totalAttributeBytes": 229968
+        },
+        "after": {
+          "tracedFrames": 2188,
+          "endZ": 572.78,
+          "meshes": [
+            {
+              "mesh": "gullBody",
+              "firstDrawZ": 408.91,
+              "uniqueAttributeBuffers": 4,
+              "attributeBytes": 95040,
+              "uploadDuringRide": false,
+              "indexBytes": 0,
+              "indexDuringRide": false
+            },
+            {
+              "mesh": "gullWing",
+              "firstDrawZ": 408.91,
+              "uniqueAttributeBuffers": 3,
+              "attributeBytes": 324,
+              "uploadDuringRide": false,
+              "indexBytes": 0,
+              "indexDuringRide": false
+            },
+            {
+              "mesh": "chrysler",
+              "firstDrawZ": 466.86,
+              "uniqueAttributeBuffers": 1,
+              "attributeBytes": 134604,
+              "uploadDuringRide": false,
+              "indexBytes": 53772,
+              "indexDuringRide": true
+            }
+          ],
+          "geometryCountChangesZ385to462": [],
+          "totalAttributeBytes": 229968
+        }
+      },
+      "ultraHttpCounts": {
+        "http-200": 185,
+        "http-304": 3
+      },
+      "checks": {
+        "typeScript": true,
+        "focusedPassed": 161,
+        "diagnosticsLampAndPatrolPassed": 61,
+        "focusedSkipped": 0,
+        "focusedFailed": 0
+      },
+      "reason": "High and Ultra missed the frame budget. Ultra also had a 278 ms interval on Jefferson Avenue at X52 Z94. Exclude this trial and its associated observer edits."
+    },
+    "qualityChecks": {
+      "bothEndpoints": true,
+      "pixelRatio": 2,
+      "diagnosticReduction": false,
+      "shadowMappingSupported": true,
+      "droppedSamples": 0,
+      "invalidSamples": 0,
+      "hiddenSeconds": 0,
+      "fullPixelEquivalenceVerified": false
+    }
+  },
+  "ipadAndSoftwareTitle20261228": {
+    "model": "GPT-6 Codex",
+    "head": "93368952621463ad65eacb200ef9b0f08936f7cc",
+    "baseTree": "213ee6e0674e97db26386d3c58b5fa65530cb5d1",
+    "scope": "The rides use the submitted source. Startup trials are separate local work and require new verification.",
+    "submittedEntry": "57e205b069f39ec410b1755774a7dc86f72ed5fc4beee5b51424ebd6a1ceea4e",
+    "physicalM1": {
+      "ultra": {
+        "model": "iPad13,4",
+        "browser": "Safari",
+        "os": "27.0.1",
+        "inputSeconds": 91.029,
+        "display": {
+          "renderer": "Apple GPU",
+          "width": 2388,
+          "height": 1480,
+          "devicePixelRatio": 2,
+          "viewportWidth": 1194,
+          "viewportHeight": 740,
+          "scale": "native"
+        },
+        "seconds": 91.266,
+        "frames": 1617,
+        "distanceM": 1243.021,
+        "motionSeconds": 76.646,
+        "settings": {
+          "tier": "ultra",
+          "frameCap": 60,
+          "ultraActive": true,
+          "scale": 1
+        },
+        "pageRestarts": 1,
+        "welcomeSeconds": 169.4,
+        "riderPreparationMs": 16788,
+        "views": [
+          {
+            "x": 223,
+            "z": 406,
+            "totalMs": 1471,
+            "prelinkMs": 21,
+            "fenceMs": 16
+          },
+          {
+            "x": 399,
+            "z": 708,
+            "totalMs": 2941,
+            "prelinkMs": 2019,
+            "fenceMs": 697
+          },
+          {
+            "x": 472,
+            "z": 871,
+            "totalMs": 3146,
+            "prelinkMs": 1239,
+            "fenceMs": 16
+          },
+          {
+            "x": 483,
+            "z": 879,
+            "totalMs": 151,
+            "prelinkMs": 7,
+            "fenceMs": 108
+          },
+          {
+            "x": 483,
+            "z": 879,
+            "totalMs": 472,
+            "prelinkMs": 0,
+            "fenceMs": 17
+          },
+          {
+            "x": 0,
+            "z": 0,
+            "totalMs": 344,
+            "prelinkMs": 0,
+            "fenceMs": 17
+          },
+          {
+            "x": 0,
+            "z": 0,
+            "totalMs": 64,
+            "prelinkMs": 0,
+            "fenceMs": 23
+          }
+        ],
+        "p95Ms": 83,
+        "maxMs": 216,
+        "over250Ms": 0,
+        "over50Ms": 1013,
+        "p95Details": {
+          "frameMs": 83,
+          "simulationCpuMs": 5,
+          "presentationCpuMs": 17,
+          "worldAndActivityCpuMs": 8,
+          "renderSubmitCpuMs": 27,
+          "hudCpuMs": 1,
+          "drawCalls": 485,
+          "triangles": 2096409,
+          "textures": 300,
+          "geometries": 825
+        },
+        "checks": {
+          "sameCandidateBuild": true,
+          "trustedForwardInput": true,
+          "nativeAtStartAndFinish": true,
+          "ultra60": true,
+          "foreground": true,
+          "duration": true,
+          "complete": true,
+          "motion": true,
+          "bridgeObserved": true,
+          "frameBudget": false,
+          "noLongStalls": true,
+          "welcomeWithin180s": true
+        },
+        "reportSha256": "440da606a76c77a5c3300583d715e51f9804f1f026050297f5b7b1900fd96476",
+        "secondLongest": {
+          "x": 252.547,
+          "z": 456.16,
+          "frameMs": 156,
+          "renderSubmissionMs": 22
+        }
+      },
+      "high": {
+        "model": "iPad13,4",
+        "browser": "Safari",
+        "os": "27.0.1",
+        "inputSeconds": 91.025,
+        "display": {
+          "renderer": "Apple GPU",
+          "width": 2388,
+          "height": 1480,
+          "devicePixelRatio": 2,
+          "viewportWidth": 1194,
+          "viewportHeight": 740,
+          "scale": "native"
+        },
+        "seconds": 91.195,
+        "frames": 1624,
+        "distanceM": 1243.021,
+        "motionSeconds": 76.13,
+        "settings": {
+          "tier": "high",
+          "frameCap": 60,
+          "ultraActive": false,
+          "scale": 1
+        },
+        "pageRestarts": 0,
+        "welcomeSeconds": 95.711,
+        "riderPreparationMs": 17356,
+        "views": [
+          {
+            "x": 223,
+            "z": 406,
+            "totalMs": 1494,
+            "prelinkMs": 22,
+            "fenceMs": 17
+          },
+          {
+            "x": 399,
+            "z": 708,
+            "totalMs": 2929,
+            "prelinkMs": 1988,
+            "fenceMs": 683
+          },
+          {
+            "x": 472,
+            "z": 871,
+            "totalMs": 3085,
+            "prelinkMs": 1198,
+            "fenceMs": 16
+          },
+          {
+            "x": 483,
+            "z": 879,
+            "totalMs": 152,
+            "prelinkMs": 7,
+            "fenceMs": 109
+          },
+          {
+            "x": 483,
+            "z": 879,
+            "totalMs": 467,
+            "prelinkMs": 0,
+            "fenceMs": 16
+          },
+          {
+            "x": 0,
+            "z": 0,
+            "totalMs": 334,
+            "prelinkMs": 0,
+            "fenceMs": 16
+          },
+          {
+            "x": 0,
+            "z": 0,
+            "totalMs": 78,
+            "prelinkMs": 0,
+            "fenceMs": 40
+          }
+        ],
+        "p95Ms": 81,
+        "maxMs": 181,
+        "over250Ms": 0,
+        "over50Ms": 988,
+        "p95Details": {
+          "frameMs": 81,
+          "simulationCpuMs": 5,
+          "presentationCpuMs": 17,
+          "worldAndActivityCpuMs": 8,
+          "renderSubmitCpuMs": 27,
+          "hudCpuMs": 1,
+          "drawCalls": 482,
+          "triangles": 2088207,
+          "textures": 297,
+          "geometries": 825
+        },
+        "checks": {
+          "sameCandidateBuild": true,
+          "trustedForwardInput": true,
+          "nativeAtStartAndFinish": true,
+          "high60": true,
+          "foreground": true,
+          "duration": true,
+          "complete": true,
+          "motion": true,
+          "bridgeObserved": true,
+          "frameBudget": false,
+          "noLongStalls": true,
+          "welcomeWithin180s": true
+        },
+        "reportSha256": "c681de89facfeb56eee7e06b20bd06fb59bd1d13d0ebab98255e45fd23e081f1",
+        "secondLongest": {
+          "x": 252.642,
+          "z": 456.332,
+          "frameMs": 161,
+          "renderSubmissionMs": 24
+        }
+      }
+    },
+    "desktopRTX3080": {
+      "high": {
+        "seconds": 90.2012,
+        "frames": 5408,
+        "p95Ms": 16.8,
+        "maxMs": 49.9,
+        "stalls": 0,
+        "gpsPassed": true,
+        "reportSha256": "f3c56957b3a6458e723f1f973d8874f603f9af5ab4e0aa05f205a3cc81e65f77"
+      },
+      "ultra": {
+        "seconds": 90.034,
+        "frames": 5398,
+        "p95Ms": 16.9,
+        "maxMs": 50,
+        "stalls": 0,
+        "gpsPassed": true,
+        "reportSha256": "ec563dafa955ebd890e573c1a12d243fdb5c88b8105f4e6e9bc7cd5d6eca9a38"
+      }
+    },
+    "hosted": {
+      "timingJob": 161502625659,
+      "timingPassed": true,
+      "goldenReferenceJob": 161502625370,
+      "goldenReferencePassed": true,
+      "sustainedDesktopJob": 161506083838,
+      "sustainedDesktopP95Ms": 116.7,
+      "sustainedDesktopPassed": false,
+      "desktopHigh": {
+        "job": 161502625374,
+        "timeout": "before-depth",
+        "polls": 174,
+        "programs": 188,
+        "passes": 0
+      },
+      "phoneEnvironment": {
+        "job": 161502625169,
+        "timeout": "before-depth",
+        "polls": 185,
+        "programs": 188,
+        "passes": 0
+      },
+      "beforeCapture": {
+        "job": 161502625806,
+        "failure": "waitForFunction exceeded 90000 ms",
+        "afterCaptured": true
+      }
+    },
+    "followup": {
+      "parallelStation": {
+        "scope": "Windows diagnostic with forced tablet startup, Chrome RTX 3080 D3D11. Two baseline runs surround two candidate runs.",
+        "order": [
+          "a3",
+          "c1",
+          "c2",
+          "a4"
+        ],
+        "medians": {
+          "queries": [
+            4557.5,
+            2633.0
+          ],
+          "queryMs": [
+            8.55,
+            7.35
+          ],
+          "prelinkMs": [
+            7237.9,
+            6503.1
+          ],
+          "viewsMs": [
+            15583.1,
+            14888.65
+          ],
+          "shadowsMs": [
+            15584.05,
+            14889.7
+          ]
+        },
+        "drawInputs": 371,
+        "programDelta": 100,
+        "identicalStationProgramCounts": true,
+        "sourceBlob": "1808e0a41e21859fd5c242a08082a17bd8f2fc48",
+        "evidenceSha256": "c3c557f05bbea3b469559780c536addeea2f4da4785fee214cc59adda867cff4"
+      },
+      "softwareDiagnostic": [
+        {
+          "trial": "stock",
+          "entry": "2d054596db5df799e25ce38ffefe9142e09d0dba499e5f46754cddc7411964cc",
+          "titleSubmitMs": 29860,
+          "titleDoneMs": 36087,
+          "menuSeenMs": 30079,
+          "startClickMs": 33078,
+          "beforeDepthWaitMs": 2798,
+          "programs": 188,
+          "passes": 52
+        },
+        {
+          "trial": "staged",
+          "entry": "4f862ea881f0c127a01cdd366d276fa38c94adab584881d9ca0c0e39e3424ce5",
+          "titleSubmitMs": 33471,
+          "titleDoneMs": 38740,
+          "menuSeenMs": 39160,
+          "startClickMs": 40596,
+          "beforeDepthWaitMs": 161,
+          "programs": 188,
+          "passes": 52
+        }
+      ],
+      "localHighGuide": {
+        "entry": "36ee005669348f14ad528ed311596e1483e916ccaf994d8fd3cc20abd1dd93e6",
+        "guide": "Lagoon · submerged stone bed",
+        "proof": {
+          "first": 1,
+          "after": 5,
+          "gpuFence": true,
+          "paintOpportunities": 2,
+          "elapsedMs": 4939.699999988079
+        },
+        "requestFailures": 0,
+        "passed": true,
+        "screenshotSha256": "a25b13c8a99a935d4e7d98bb460e1047f1e8345f9e73ed9e72bbf75c4588001c",
+        "sourceBlob": "6b636cf7ff80c1f55d649cdcbb7a42e3fa161597"
+      },
+      "typecheck": true,
+      "targetedPass": 263,
+      "fullSuite": {
+        "tests": 2552,
+        "pass": 2547,
+        "fail": 2,
+        "skipped": 3
+      },
+      "fullSuiteFailures": [
+        "scripts/preview-media-server.test.mjs",
+        "scripts/staged-landmark-walk-contact-identity.test.mjs"
+      ],
+      "recheck": {
+        "stagedLandmarkIdentity": "15 passed with Git long paths enabled for the test process only",
+        "previewMediaServer": "Unverified Windows junction fixture. Creation failed with EPERM."
+      }
+    },
+    "releaseEligible": false
+  },
   "bridgeStartup20261227": {
     "model": "GPT-6 Codex",
     "head": "2ffb3ad8ea4c3e644e69cd5fdba453e6737b3042",

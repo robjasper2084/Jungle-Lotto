@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BoxGeometry,DataTexture,DirectionalLight,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,PerspectiveCamera,PointLight,Scene,SpotLight,type Texture,type Object3D} from 'three';
-import {prepareColoredDetailPool,SceneWarmup} from './sceneWarmup.ts';
+import {prepareColoredDetailPool,SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {warmLandmarkPrograms,verifyWarmDrawPrograms} from './landmarkPrograms.ts';
 import {WorldAtmosphere} from './worldAtmosphere.ts';
 
@@ -594,4 +594,69 @@ for(const failure of ['link','reflect','identity'] as const)test('parallel table
  await warm.primeIsland(true,true);
  await assert.rejects(warm.prepare(),failure==='link'?/rejected deferred shader/:failure==='reflect'?/rejected deferred reflection/:/changed|replaced|identity/i);
  assert.equal(batches,failure==='link'?1:2);
+});
+
+for(const mode of ['rotating','no-extension','slow','link','lost','timeout'] as const)test('station prelink checks all programs while polling bounded subsets, '+mode,async t=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),objects=Array.from({length:97},()=>new Group());
+ const programs:{program:number;getUniforms:()=>void}[]=[],selected:unknown[]=[],poll:number[]=[],link:number[]=[],reflection:number[]=[];
+ let lost=false,now=0,flushes=0;
+ const cycles=new Map<number,number>(),byTurn:number[][]=[[]];
+ const originalTimer=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',((fn:()=>void,delay:number)=>{
+  if(delay>0)byTurn.push([]);
+  return originalTimer(fn,0);
+ }) as typeof setTimeout);
+ t.mock.method(performance,'now',()=>now);
+ const gl={getExtension:()=>mode==='no-extension'?null:{COMPLETION_STATUS_KHR:1},LINK_STATUS:2,isContextLost:()=>lost,
+  flush(){flushes++;},
+  getProgramParameter(handle:number,key:number){
+   if(key===2){link.push(handle);return mode!=='link'||handle!==3;}
+   poll.push(handle);const attempt=1+(cycles.get(handle)??0);cycles.set(handle,attempt);
+   if(mode==='lost')lost=true;
+   if(mode==='timeout')now=45001;
+   const done=mode==='slow'&&handle===1?attempt>10:attempt>1;
+   if(!done)byTurn.at(-1)!.push(handle);
+   return done;
+  },getProgramInfoLog:()=> 'failed shader'};
+ const renderer={getContext:()=>gl,info:{programs},compile(root:Group,view:unknown,world:unknown){
+  assert.equal(view,camera);assert.equal(world,scene);
+  root.traverse(x=>selected.push(x));
+  if(!programs.length)for(let i=0;i<14;i++)programs.push({program:i+1,getUniforms:()=>{reflection.push(i+1);}});
+ }};
+ const run=()=>warmTrafficPrograms(renderer as unknown as import('three').WebGLRenderer,objects,camera,scene,true);
+ if(mode==='timeout'){await assert.rejects(run(),/tablet shader submission/);assert.deepEqual(reflection,[]);return;}
+ if(mode==='lost'){await assert.rejects(run(),/context lost/i);assert.deepEqual(reflection,[]);return;}
+ if(mode==='link'){await assert.rejects(run(),/failed to link/);assert(!reflection.includes(3));return;}
+ await run();
+ const expected=programs.map(x=>x.program);
+ assert.deepEqual(selected,objects);assert(flushes>=3);
+ assert.deepEqual([...new Set(link)].sort((a,b)=>a-b),expected);
+ assert.deepEqual([...reflection].sort((a,b)=>a-b),expected);
+ if(mode==='no-extension')assert.deepEqual(poll,[]);
+ else{
+  assert.deepEqual(poll.slice(0,14),expected);
+  assert(byTurn.every(xs=>xs.length<=8));
+  if(mode==='slow')assert((cycles.get(1)??0)>10);
+ }
+});
+
+for(const parallel of [true,false])for(const perBatch of [10,21])test('station exact inventory, parallel '+parallel+' and batch links '+perBatch,async()=>{
+ const inputs=Array.from({length:145},()=>new Group());
+ const programs:{program:number;getUniforms:()=>void}[]=[],calls:number[]=[],reflection:number[]=[],links:number[]=[],seen:unknown[]=[];
+ let groups=0,flushes=0;
+ const gl={getExtension:()=>parallel?{COMPLETION_STATUS_KHR:19}:null,LINK_STATUS:20,isContextLost:()=>false,
+  flush(){flushes++;},getProgramParameter(id:number,key:number){
+   calls.push(groups);if(key===20)links.push(id);return true;
+  }};
+ const renderer={info:{programs},getContext:()=>gl,compile(root:Group){
+  groups++;root.traverse(o=>seen.push(o));
+  if(groups<=3)for(let i=0;i<perBatch;i++){
+   const id=programs.length+1;programs.push({program:id,getUniforms(){reflection.push(id);}});
+  }
+ }};
+ await warmTrafficPrograms(renderer as unknown as import('three').WebGLRenderer,inputs,new PerspectiveCamera(),new Scene(),true);
+ assert.deepEqual(seen,inputs);assert.equal(groups,4);assert.equal(flushes,5);
+ assert.equal(calls[0],!parallel?1:perBatch===10?4:2);
+ const all=programs.map(x=>x.program);
+ assert.deepEqual(reflection,all);assert.deepEqual([...new Set(links)].sort((a,b)=>a-b),all);
 });
