@@ -111,10 +111,25 @@ test('river optics share bank and range inputs and keep both bridge rays',()=>{
    assert(range<once('smoothstep(380.,970.,rangeBI)'));
    const outward=once('if(p.y<=1.&&((y>13.&&dy>=0.)||(y< -13.&&dy<=0.)))return 0.;');
    assert(outward<once('if(abs(dy)>.0001)'));
+    const gap=once('vec2 gap=vec2(abs(x-350.)-351.,abs(y)-14.);');
+    const reject=once('if(any(greaterThan(gap*v.y,abs(vec2(dx,dy))*(11.-p.y))))return 0.;');
+    assert(outward<gap&&gap<reject&&reject<f.indexOf('if(abs(dy)>.0001)'));
    once('float reflection=covered(biP,reflect(toPixel,nBridge));');
    once('float shadow=covered(biP,biSun);');
    once('texture2D(biMirror,clamp(st,.001,.999))');
   }
+ }
+});
+
+test('the padded span test retains all rays into a face or the iterated underside',()=>{
+ // Aim from both banks and beyond both ends. Include the exact footprint
+ // edges, parallel lanes and grazing hits on the highest part of a rail.
+ for(const h of [-2,0,1])for(const x of [-650,-1,0,350,699.831,701,1350])
+ for(const y of [-650,-14,-12.2,0,12.2,14,650])for(const u of [0,350,699.831])
+ for(const v of [-12.7,-12.2,0,12.2,12.7])for(const top of [1.66,7.9,9.66,10.58]){
+  const dx=u-x,dy=v-y,rise=top-h;
+  assert((Math.abs(x-350)-351)*rise<=Math.abs(dx)*(11-h));
+  assert((Math.abs(y)-14)*rise<=Math.abs(dy)*(11-h));
  }
 });
 

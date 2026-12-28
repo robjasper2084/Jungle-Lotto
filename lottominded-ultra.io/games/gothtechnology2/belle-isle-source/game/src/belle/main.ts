@@ -32,7 +32,7 @@ import {primeMetalIsland} from './metalIslandPrime.ts';
 import {primeTabletSky} from './tabletSky.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
-import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeGameplayDraws,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
@@ -533,7 +533,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   resolutionStatus.textContent=w+' × '+h+' · '+percent+'% of display resolution.'+
    (limited?' Limited by the device or frame budget.':'');
  };
- const updateScale=()=>world.quality.setDisplayScale(resolutionScale(resolution.value),nativePixelLimit(innerWidth,innerHeight,maxDimension));
+ const updateScale=()=>world.quality.setDisplayScale(resolutionScale(resolution.value),nativePixelLimit(innerWidth,innerHeight,maxDimension),appleTablet);
  let renderedPausedRevision:number|undefined;
  const refreshDisplay=()=>{
   if(renderer.xr.isPresenting||vr?.active)return;
@@ -619,11 +619,19 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        stagedJetson=jetson;
        trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
       }
-      // The fitted traffic Cadillac can be hidden when the covered views
-      // collect visible draws. Compile its live materials with each view's lights.
+      // Moving traffic can be outside the covered camera even when its
+      // materials will be needed a few frames into the same lighting zone.
       if(desktopMetal&&primeGameplay&&fullLaunchDraw){
-       const car=await preloadBridgeCadillac(scene);
-       if(car)await warmTrafficPrograms(renderer,bridgeTrafficDraws(undefined,car),view,scene);
+       const [car,aircraft]=await Promise.all([preloadBridgeCadillac(scene),preloadBridgePatrol(scene,clock)]);
+       await warmTrafficPrograms(renderer,bridgeGameplayDraws(scene,aircraft,car),view,scene);
+      }
+      if(primeGameplay&&ipad&&appleTouchGpu&&rider===hero.root&&!fullLaunchDraw){
+       // The welcome preview may run on Automatic. After the player picks
+       // High or Ultra, compile the live Chrysler and Mach-E exteriors with
+       // the launch lights even when neither is in the camera frustum.
+       const traffic=bridgeGameplayDraws(scene);
+       for(const mesh of traffic)await warmObjectTextures(renderer,mesh);
+       if(traffic.length)await warmTrafficPrograms(renderer,traffic,view,scene,true);
       }
       // Preserve the current patrol and tablet coverage under the same GPU owner.
       if(primeMetalStation||(warmCrossing&&ipad&&appleTouchGpu&&((x===223&&z===406)||touchBerth))){

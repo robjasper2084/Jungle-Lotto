@@ -72,3 +72,11 @@ export function bridgePatrolPrograms(scene:Scene):Mesh[]{
  }
  return [...draws];
 }
+
+/** The title camera can see a different light layout. Retain the real
+ * off-camera bindings for the covered gameplay view, once per object even
+ * when a police exterior also belongs to the road fleet. */
+export function bridgeGameplayDraws(scene:Scene,aircraft?:Object3D,cadillac?:Object3D){
+ return [...new Set([...bridgeTrafficDraws(aircraft,cadillac),
+  ...bridgeChryslerExteriors(scene),...bridgePatrolPrograms(scene)])];
+}

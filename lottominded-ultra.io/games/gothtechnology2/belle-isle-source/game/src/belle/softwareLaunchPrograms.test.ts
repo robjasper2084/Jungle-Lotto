@@ -58,3 +58,33 @@ test('tablet covered draws restore offscreen hull culling even on failure',async
  await assert.rejects(prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,actor,view,true,[hull,hidden,detached]),/test abort/);
  assert.equal(hull.frustumCulled,true);assert.equal(hidden.frustumCulled,false);
 });
+
+for(const fail of [false,true])test('tablet primes one triangle per hidden binding and restores the exact group range, fail='+fail,async()=>{
+ const scene=new Scene(),actor=new Group(),view=new PerspectiveCamera(),secondary=new PerspectiveCamera();
+ const mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial()),geo=mesh.geometry;
+ const group={start:6,count:9,materialIndex:1};
+ geo.setDrawRange(3,24);
+ const ranges:number[][]=[];
+ let clipped=false;
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}};
+ const draw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,geometry,material,object,part)=>{
+  assert.equal(geometry,geo);assert.equal(material,mesh.material);assert.equal(object,mesh);assert.equal(part,group);
+  ranges.push([geometry.drawRange.start,geometry.drawRange.count]);
+  if(fail&&ranges.length===2)throw Error('draw failed');
+ };
+ const renderer={getContext:()=>gl,shadowMap:{autoUpdate:true,needsUpdate:true},getRenderTarget:()=>null,
+  getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,getScissor:(v:Vector4)=>v,getScissorTest:()=>clipped,
+  setScissorTest(v:boolean){clipped=v;},setScissor(){},setRenderTarget(){},renderBufferDirect:draw,
+  render(){
+   this.renderBufferDirect(secondary,scene,geo,mesh.material,mesh,group);
+   this.renderBufferDirect(view,scene,geo,mesh.material,mesh,group);
+  }};
+ const work=prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,actor,view,true);
+ if(fail)await assert.rejects(work,/draw failed/);else await work;
+ assert.deepEqual(geo.drawRange,{start:3,count:24});
+ assert.deepEqual(ranges,[[3,24],[6,3]]);
+ assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
+ renderer.renderBufferDirect(view,scene,geo,mesh.material,mesh,group);
+ assert.deepEqual(ranges.at(-1),[3,24]);
+ geo.dispose();mesh.material.dispose();
+});

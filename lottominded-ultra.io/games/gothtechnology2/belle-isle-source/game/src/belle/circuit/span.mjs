@@ -58,6 +58,13 @@ export const spanGL=`
   if(abs(y)>650.||x< -650.||x>1350.||v.y<=.0001)return 0.;
   // Below the underside, an outward ray beyond both rails cannot hit either face.
   if(p.y<=1.&&((y>13.&&dy>=0.)||(y< -13.&&dy<=0.)))return 0.;
+  // Faces end at height 10.58 and the underside iteration never exceeds
+  // 9.66. Below the deck, reject only rays that cannot enter its padded
+  // footprint by height 11. Cross multiplication also covers parallel rays.
+  if(p.y>=-2.&&p.y<=1.){
+   vec2 gap=vec2(abs(x-350.)-351.,abs(y)-14.);
+   if(any(greaterThan(gap*v.y,abs(vec2(dx,dy))*(11.-p.y))))return 0.;
+  }
   float best=0.;
   if(abs(dy)>.0001)for(int i=0;i<2;i++){
    float d=((float(i)*2.-1.)*12.2-y)/dy;

@@ -1,4 +1,158 @@
 {
+  "bridgeTrafficAndNativeTablet20261227": {
+    "model": "GPT-6 Codex",
+    "parent": "e521b880e379e9fab3b7e257d8ad8929669c445a",
+    "baselineMerge": "9fe91b4dc2e115d221845892d68b74178bb6fb30",
+    "priorMetal": {
+      "run": 52166507240,
+      "job": 161314980426,
+      "passed": false,
+      "p95Ms": 133.4,
+      "maxMs": 333.6,
+      "over250ms": 2
+    },
+    "priorPhysicalM1": {
+      "model": "iPad13,4",
+      "version": "27.0.1",
+      "firstWelcomeTimedOut": true,
+      "repeat": [
+        {
+          "quality": "high",
+          "welcomeSeconds": 101.527,
+          "display": {
+            "renderer": "Apple GPU",
+            "width": 1791,
+            "height": 1110,
+            "devicePixelRatio": 2,
+            "viewportWidth": 1194,
+            "viewportHeight": 740,
+            "scale": "native"
+          },
+          "p95Ms": 93,
+          "stalls": 2,
+          "maxMs": 714,
+          "failedChecks": [
+            "nativeAtStartAndFinish",
+            "frameBudget",
+            "noLongStalls"
+          ],
+          "failure": null,
+          "slowIntervals": [
+            {
+              "x": 245.9,
+              "z": 444.1,
+              "frameMs": 714,
+              "previousDraw": "Chrysler 2010 300S \u00b7 Onyx Black exterior",
+              "drawMs": 554,
+              "shaderQueryMaxMs": 548
+            },
+            {
+              "x": 145.2,
+              "z": 262.3,
+              "frameMs": 679,
+              "previousDraw": "dpd-mach-e body",
+              "drawMs": 586,
+              "shaderQueryMaxMs": 523
+            }
+          ]
+        },
+        {
+          "quality": "ultra",
+          "welcomeSeconds": 139.227,
+          "display": {
+            "renderer": "Apple GPU",
+            "width": 1791,
+            "height": 1110,
+            "devicePixelRatio": 2,
+            "viewportWidth": 1194,
+            "viewportHeight": 740,
+            "scale": "native"
+          },
+          "p95Ms": 115,
+          "stalls": 2,
+          "maxMs": 1221,
+          "failedChecks": [
+            "nativeAtStartAndFinish",
+            "frameBudget",
+            "noLongStalls"
+          ],
+          "failure": null,
+          "slowIntervals": [
+            {
+              "x": 305.2,
+              "z": 551.2,
+              "frameMs": 1221,
+              "previousDraw": "Chrysler 2010 300S \u00b7 Onyx Black exterior",
+              "drawMs": 955,
+              "shaderQueryMaxMs": 944
+            },
+            {
+              "x": 138.1,
+              "z": 249.5,
+              "frameMs": 1114,
+              "previousDraw": "dpd-mach-e body",
+              "drawMs": 949,
+              "shaderQueryMaxMs": 870
+            }
+          ]
+        }
+      ],
+      "reportSha256": "a861b37f1bf9c3710fbeb30c3d10e23d5cc863793a3f412bad29280c56dfa372"
+    },
+    "candidate": {
+      "focusedTestsPassed": 274,
+      "strictTypes": true,
+      "buildFiles": 331,
+      "localAssetRef": "9fe91b4dc2e115d221845892d68b74178bb6fb30",
+      "flags": {
+        "BELLE_PAGES_DISTRICT_ASSETS": "1",
+        "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+        "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+        "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+        "VITE_BELLE_RIVER_REALISM": "1"
+      },
+      "bridgeFunctionGpuTest": {
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "changed": 0,
+        "hits": 1263452,
+        "rejected": 7107046,
+        "pixels": 10485760,
+        "rays": 41943040
+      }
+    },
+    "desktopD3D11": {
+      "control": {
+        "passed": true,
+        "seconds": 90.0,
+        "frames": 5359,
+        "distanceMetres": 1243.02,
+        "p95Ms": 16.8,
+        "maxMs": 83.3,
+        "over250ms": 0,
+        "gps": true,
+        "errors": 0,
+        "failedRequests": 0
+      },
+      "beforeTabletResolutionAndTrafficFix": {
+        "passed": true,
+        "seconds": 90.15,
+        "frames": 5389,
+        "distanceMetres": 1243.02,
+        "p95Ms": 16.8,
+        "maxMs": 50.1,
+        "over250ms": 0,
+        "gps": true,
+        "errors": 0,
+        "failedRequests": 0
+      }
+    },
+    "newMetal": null,
+    "newPhysicalM1": null,
+    "releaseAccepted": false
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

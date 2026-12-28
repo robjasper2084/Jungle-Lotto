@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {DoubleSide,Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
-import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeGameplayDraws,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
+
+test('gameplay warmup includes hidden road and air traffic exactly once per light layout',async()=>{
+ const scene=new Scene(),jet=new Group(),car=new Group(),police=new Group();
+ const canopy=new Mesh(),tire=new Mesh(undefined,new MeshStandardMaterial({name:'Whitewall and tread'}));
+ const exterior=new Mesh(),light=new Mesh(),contact=new Mesh(),other=new Mesh();
+ canopy.name='JetsonCanopyGlass';contact.name='Road contact';
+ light.material.vertexColors=true;light.material.toneMapped=false;
+ jet.add(canopy);car.add(tire);police.add(exterior,light,contact);
+ scene.add(jet,car,police);jet.visible=car.visible=police.visible=false;
+ scene.userData.roadFleetEnabled=true;
+ scene.userData.roadFleetVehicles=[{patrol:true,model:{root:police,exterior}},{model:{exterior:other}}];
+ const expected=[canopy,tire,exterior,other,light,contact],camera=new PerspectiveCamera();
+ const captured=[];
+ const renderer={getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),info:{programs:[]},
+  compile(batch,view,target){assert.equal(view,camera);assert.equal(target,scene);batch.traverse(o=>captured.push(o));}};
+ for(let i=0;i<2;i++)await warmTrafficPrograms(renderer,bridgeGameplayDraws(scene,jet,car),camera,scene);
+ assert.deepEqual(captured,[...expected,...expected]);
+ assert.deepEqual(scene.children,[jet,car,police]);assert(scene.children.every(o=>!o.visible));
+ scene.userData.roadFleetEnabled=false;
+ assert.deepEqual(bridgeGameplayDraws(scene,undefined,car),[tire]);
+ assert.deepEqual(bridgeGameplayDraws(scene),[]);
+});
 
 test('only the measured actor drawables compile in their live lighting scene',async()=>{
  const scene=new Scene(),jetson=new Group(),cadillac=new Group(),rider=new Group(),camera=new PerspectiveCamera();

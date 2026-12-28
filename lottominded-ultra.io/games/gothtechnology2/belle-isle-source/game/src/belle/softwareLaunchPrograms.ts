@@ -48,6 +48,21 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     if(camera===view&&world===scene&&renderer.getRenderTarget()===null){
      const slot=index++;
      if(slot<offset||slot>=offset+size)return;
+     // Only the tablet's covered 1x1 preflight needs a binding here. A
+     // scissor limits fragments, but the entire vertex range still runs.
+     // Exercise this group's real pipeline with its first triangle, then
+     // restore the shared geometry before any later hook or full draw.
+     if(tablet&&geometry&&object&&'isMesh' in object&&!('isBatchedMesh' in object)&&
+        !('wireframe' in material&&material.wireframe)){
+      const {start,count}=geometry.drawRange;
+      const first=Math.max(start,group?.start??start);
+      const end=Math.min(start+count,group?group.start+group.count:Infinity);
+      if(end-first>3){
+       geometry.setDrawRange(first,3);
+       try{return draw.call(this,camera,world,geometry,material,object,group);}
+       finally{geometry.setDrawRange(start,count);}
+      }
+     }
     }
     draw.call(this,camera,world,geometry,material,object,group);
    };

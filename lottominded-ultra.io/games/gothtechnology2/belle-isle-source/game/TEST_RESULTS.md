@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## MacArthur traffic shaders and Native iPad resolution · December 27, 2026
+
+GPT-6 Codex investigated #466 at e521b880 on the GitHub test merge 9fe91b4d. Desktop Metal job 161314980426 failed at 133.4 ms p95 with two intervals over 250 ms. The first physical M1 attempt missed the 180-second welcome deadline. A second run of the same game reached the welcome screen in 101.527 seconds. High recorded 93 ms p95. The 714 and 679 ms stalls followed draws of the Chrysler 300S and police Mach-E. The preceding frames spent up to 548 and 523 ms in shader queries. Ultra took 139.227 seconds to start and measured 115 ms p95 with 2 intervals over 250 ms. Both Ultra stalls also followed the Chrysler and Mach-E exteriors. Their preceding draws reached 955 and 949 ms, including 944 and 870 ms of shader queries. The three Ultra architecture textures were resident.
+
+The iPad requested Native but High drew at 1791 × 1110 instead of 2388 × 1480. Keep the full-resolution requirement. The new code lets explicit High and Ultra Native use 2× on Apple tablets within hardware and 4K limits. It preserves preset, software, automatic and flight limits. The covered tablet binding pass uses one triangle for eligible meshes before the complete original view. The selected ride now prepares the off-camera traffic materials before the existing fence.
+
+The river shader rejects rays that cannot reach the bridge before rising above it. A separate RTX 3080 WebGL2 comparison of the original and revised intersection functions found zero differing channels for 41,943,040 rays over 10,485,760 pixels. This checks the intersection function only. Strict TypeScript and 274 focused checks passed. The eight-flag build retained 331 files. The original 90-second Windows High control and the intermediate build before the tablet changes both measured 16.8 ms p95 with zero stalls over 250 ms.
+
+The candidate still needs physical M1 and native Metal verification, full High and Ultra visual and collision checks, and all release gates. No production release.
+
 ## M1 Ultra verification of #467 | 2026-12-20
 
 GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.

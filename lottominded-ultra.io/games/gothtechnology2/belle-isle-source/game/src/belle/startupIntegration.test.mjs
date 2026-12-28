@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayDraws} from './bridgeTrafficDraws.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
 import * as T from 'three';
 import {Group,Vector3} from 'three';
@@ -230,6 +231,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   update(_clock,_x,_z,camera,running,allowDeferred){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(running,false);assert.equal(allowDeferred,false);events.push('world');},
   async preloadUnicyclist(){assert.equal(owner,'view');events.push('hoodie');return unicyclist;}};
  const context={T,view,renderer,scene,rider,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
+  async warmObjectTextures(r,object){assert.equal(owner,'view');assert.equal(r,renderer);events.push('upload:'+object.name);},
   primeGameplay,appleMetal,desktopMetal:appleMetal&&!ipad,warmCrossing,ipad,appleTouchGpu,active,primeMetalStation,forceFlightRoot:false,softwareStartup,startup:{choice:{camera:'tpp'}},clock:7,
   boatClubWarmup,trafficDraws:undefined,stagedJetson:undefined,berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
   stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,
@@ -238,9 +240,12 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   sceneWarmup:{primeIsland(){assert.equal(owner,'view');events.push('prime');}},
   async preloadBridgePatrol(){assert.equal(owner,'view');events.push('patrol');return aircraft;},
   async preloadBridgeCadillac(){assert.equal(owner,'view');events.push('cadillac');},
-  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},
+  bridgeGameplayDraws,bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},
   bridgePatrolPrograms(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('road-patrol');return [actor];},
-  async warmTrafficPrograms(){assert.equal(owner,'view');events.push('traffic-programs');},
+  async warmTrafficPrograms(r,meshes,camera,target,tablet){
+   assert.equal(owner,'view');events.push('traffic-programs');
+   if(tablet){assert.equal(camera,view);assert.equal(target,scene);events.push('tablet:'+meshes.map(m=>m.name).join(','));}
+  },
   queuePatrolDraw(camera,root){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
   async prepareCoveredLaunchPrograms(r,s,root,camera){assert.equal(owner,'view');assert.equal(r,renderer);assert.equal(s,scene);assert.equal(root,rider);assert.equal(camera,view);events.push('covered-software');},
   waterfowlWarmupBody(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('waterfowl');return plumage;},
@@ -249,8 +254,24 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
    events.push('warmup');enteredWarmup.resolve(args);await warmup(args);events.push('fence-complete');
   }};
  const prepare=new Function(...Object.keys(context),source+'\nreturn prepareView;')(...Object.values(context));
- return {prepare,owned,events,enteredWarmup,rider,carried,unicyclist,view,setWarmup:fn=>warmup=fn,assertRestored:()=>assert.deepEqual(snapshot(),original)};
+ return {prepare,owned,events,enteredWarmup,rider,carried,unicyclist,view,scene,setWarmup:fn=>warmup=fn,assertRestored:()=>assert.deepEqual(snapshot(),original)};
 }
+
+for(const quality of ['high','ultra'])test('iPad '+quality+' prepares the actual off-camera bridge traffic before submission',async()=>{
+ const f=preparationViewFixture({quality,ipad:true,appleTouchGpu:true,appleMetal:false});
+ const sedan=new T.Mesh(),police=new T.Mesh(),root=new Group();
+ sedan.name='Chrysler 2010 300S exterior';police.name='dpd-mach-e body';
+ root.add(sedan,police);root.visible=false;f.scene.add(root);
+ f.scene.userData.roadFleetEnabled=true;
+ f.scene.userData.roadFleetVehicles=[{model:{exterior:sedan}},{patrol:true,model:{exterior:police,root}}];
+ await f.prepare(0,2,0,.51,true,false);
+ const a=f.events.indexOf('world'),b=f.events.indexOf('warmup');
+ assert.deepEqual(f.events.slice(a+1,b),['upload:'+sedan.name,'upload:'+police.name,'traffic-programs','tablet:'+sedan.name+','+police.name]);
+ assert.equal(root.visible,false);f.assertRestored();
+ f.scene.userData.roadFleetEnabled=false;
+ await f.prepare(0,2,0,.51,true,false);
+ assert.equal(f.events.filter(e=>e.startsWith('upload:')).length,2);
+});
 
 test('actual prepareView awaits prerequisites before staging and owns the lane through fence completion and restoration',async()=>{
  const f=preparationViewFixture(),previous=deferred(),previousStarted=deferred(),fence=deferred();
@@ -281,6 +302,9 @@ test('only desktop Metal gameplay views request the traffic Cadillac under cover
  await f.prepare(312,12,563,.51,true,true);
  assert(f.events.indexOf('cadillac')>f.events.indexOf('world'));
  assert(f.events.indexOf('cadillac')<f.events.indexOf('warmup'));
+ assert(f.events.indexOf('patrol')>f.events.indexOf('world'));
+ assert(f.events.indexOf('traffic-programs')>f.events.indexOf('patrol'));
+ assert(f.events.indexOf('traffic-programs')<f.events.indexOf('warmup'));
  f.assertRestored();
  for(const options of [{ipad:true},{appleMetal:false},{primeGameplay:false,warmCrossing:true}]){
   const other=preparationViewFixture(options);
