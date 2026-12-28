@@ -1,4 +1,23 @@
-# Seabreacher Z Deep Explorer — isolated game prototype
+# Seabreacher Z Deep Explorer
+
+## Playing in the main river
+
+Choose **Sea Creature** (Seabreacher) or **Detroit Rise** (submarine) in the water vehicle menu. Both use the existing Boat Club launch, five camera views and river physics. The optional Explorer panel works on both craft. No lab URL is required.
+
+1. Open **Explorer** with the button or **H**. It shows range, bearing, depth, both ballast tanks, power, hull and breathing reserves.
+2. Choose **Guide to dock** within 80 m of the Boat Club Observatory. It steers, dives and brakes through the normal pilot controls. Steer manually or select **Cancel guide** to take over. An obstruction stops assistance. The standoff is 3.25 m deep in authored game water. The final move checks 3D distance, alignment, speed and clearance.
+3. When **Docked** appears, reopen Explorer on small screens. Choose **Enter habitat**. Use the stick or **W/S** and **A/D** to walk and turn. **Return aboard** restores the piloting view. Select **Undock** to depart. Dock service restores charge and breathing reserves. It does not repair hull damage.
+4. **Lights** illuminate nearby underwater surfaces and dim near visible fish. **Hold depth** locks the current depth. Use **Dive/Rise** or **Q/E** to change the target. Adjust the bow in quarter steps, then use **Reset** to level it. Disable acrobatic mode for those assists. The existing roll, lateral, leap and camera keys stay assigned to their original functions.
+5. **Surface** or **G** overrides guidance, docking, walking and depth hold. An obstructed ascent waits for clearance. Leaving the ride normally requires a surface return. **Main menu** ends the session.
+
+For a normal-input review, build with the Pages settings and run these commands from the game directory with the parent Playwright dependency and Chrome installed. Each saves a report and screenshots under `output/river-explorer/`. Run one at a time.
+
+```sh
+node scripts/seabreacher-river-review.mjs red desktop
+node scripts/seabreacher-river-review.mjs silver phone
+```
+
+The observation post is a fictional solo game location. The NOAA survey viewer remains read-only. No survey cell, real-world habitat position or multiplayer transfer is approved by this change. The following notes describe the earlier standalone prototypes and their original review criteria.
 
 ## Scope and release hold
 This is an original fictional electric submarine for Belle Isle Explorer, inspired by the manufacturer's [Seabreacher Z](https://seabreacher.com/seabreacher-z/). The real craft is intended for brief shallow dives, not sustained submersion. Nothing in this prototype is a real pressure-hull design, certified life support, battery specification or operational safety guidance.

@@ -141,7 +141,7 @@ export function createHeroWaterOptics(scene:T.Scene,{riverRealism=DETROIT_RIVER_
    catch(error){try{restore();}finally{release();}throw error;}
    return restore;
   },
-  render(renderer:T.WebGLRenderer,camera:T.Camera,drawWorld:()=>void){
+  render(renderer:T.WebGLRenderer,camera:T.Camera,drawWorld:()=>void,survey?:{left:T.Object3D,right:T.Object3D,body:T.Object3D,power:number}){
    if(disposed)throw Error('Water optics have been disposed');
    // getWorldPosition() would update the same camera/parent hierarchy again.
    // Keep Camera.updateWorldMatrix (including its inverse), then read the
@@ -158,7 +158,7 @@ export function createHeroWaterOptics(scene:T.Scene,{riverRealism=DETROIT_RIVER_
    const frame=surface.snapshot();if(!frame.reducedMotion)uniforms.waterTime.value=frame.time;
    if(underwater&&riverMaterial){
     quad.material=contact!.inland?material:riverMaterial;
-    if(quad.material===riverMaterial)underwater.update();
+    if(quad.material===riverMaterial)underwater.update(survey);
    }
    const originalTarget=renderer.getRenderTarget(),viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,autoReset=renderer.info.autoReset;
    try{

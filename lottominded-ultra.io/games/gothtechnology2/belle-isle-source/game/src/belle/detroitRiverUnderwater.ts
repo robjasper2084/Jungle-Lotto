@@ -6,12 +6,19 @@ import {DETROIT_RIVER_IOR,getDetroitRiverEnvironment} from './detroitRiverEnviro
 export function createDetroitRiverUnderwater(scene:T.Scene){
  const environment=getDetroitRiverEnvironment(scene),{profile,current}=environment;
  const uniforms={riverSky:skyRadiance.texture,riverSkyReady:skyRadiance.ready,
+  surveyLeft:{value:new T.Vector3()},surveyRight:{value:new T.Vector3()},surveyAxis:{value:new T.Vector3()},surveyPower:{value:0},
   riverRippleMap:{value:environment.normalMap??null},riverRippleStrength:{value:0},riverSunDirection:{value:environment.sunDirection},
   riverAbsorption:{value:profile.absorption},riverScattering:{value:profile.scattering},
   riverScatterColor:{value:profile.scatterColor},riverDeepColor:{value:profile.deepColor},
   riverTurbidity:{value:profile.turbidity},riverAmbient:{value:1},riverSunlight:{value:0},
   riverSunInWater:{value:new T.Vector3(0,1,0)},riverCurrent:{value:current}};
- return {uniforms,update(){
+ return {uniforms,update(survey?:{left:T.Object3D,right:T.Object3D,body:T.Object3D,power:number}){
+  uniforms.surveyPower.value=survey?.power??0;
+  if(survey&&survey.power>0){
+   survey.left.getWorldPosition(uniforms.surveyLeft.value);
+   survey.right.getWorldPosition(uniforms.surveyRight.value);
+   uniforms.surveyAxis.value.set(0,-2,7).transformDirection(survey.body.matrixWorld);
+  }
   uniforms.riverRippleMap.value=environment.normalMap??null;
   uniforms.riverRippleStrength.value=environment.normalMap ? .52 : 0;
   const {x,z}=environment.sunDirection;
@@ -147,8 +154,22 @@ vec3 riverCeiling(vec3 ray,float reach){
  return mix(mirror*riverAmbient,sky,through);
 }
 
+// The lamp cones use the refracted, depth-tested point. A constant light
+// count keeps all island shader programs valid when a lamp dims or toggles.
+uniform vec3 surveyLeft,surveyRight,surveyAxis;
+uniform float surveyPower;
+float surveyCone(vec3 delta){
+ float d2=max(.001,dot(delta,delta));
+ float cone=smoothstep(.936,.994,dot(delta,surveyAxis)*inversesqrt(d2));
+ return cone*(1.-smoothstep(81.,169.,d2))/(1.+.11*d2);
+}
 vec3 detroitRiverUnderwater(vec3 color,vec3 delta,float path,float wet){
  if(path<=.005)return color;
+ if(surveyPower>0.){
+  vec3 hit=cameraWorld+delta;
+  float beam=surveyCone(hit-surveyLeft)+surveyCone(hit-surveyRight);
+  color+=(color+.055)*vec3(.74,1.,1.08)*beam*surveyPower;
+ }
  vec3 ray=delta/max(.0001,length(delta));
  float slope=dot(waterNormal,ray);
  // Do not tilt the distant horizon with a single wave under the eye.

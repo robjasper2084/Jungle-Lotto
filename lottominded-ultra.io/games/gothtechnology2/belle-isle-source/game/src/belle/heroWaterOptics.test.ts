@@ -56,6 +56,25 @@ test('waterline crossings reuse one target and failed captures restore target, s
  assert.equal(f.target,null);assert.equal(f.renderer.info.autoReset,true);assert.equal(f.renderer.autoClear,false);assert.equal(f.renderer.getScissorTest(),true);
  effect.dispose();effect.dispose();assert.equal(disposed,1);
 });
+test('submarine survey lamps follow both mounts without another draw or leaking into the next view',()=>{
+ const f=fixture(),effect=createHeroWaterOptics(f.scene,{riverRealism:true});
+ const rig=new T.Group(),left=new T.Object3D(),right=new T.Object3D();
+ rig.add(left,right);rig.position.set(-5,-2,0);rig.rotation.y=Math.PI/2;
+ left.position.set(-.3,0,2);right.position.set(.3,0,2);
+ const renderer=f.renderer as unknown as T.WebGLRenderer;
+ effect.render(renderer,f.camera,()=>{},{body:rig,left,right,power:3});
+ const quad=f.renders[0].children[0] as T.Mesh<T.PlaneGeometry,T.ShaderMaterial>;
+ const m=quad.material,u=m.uniforms;
+ assert.equal(u.surveyPower.value,3);
+ assert(u.surveyLeft.value.distanceTo(new T.Vector3(-3,-2,.3))<1e-6);
+ assert(u.surveyRight.value.distanceTo(new T.Vector3(-3,-2,-.3))<1e-6);
+ assert(u.surveyAxis.value.x>.95);assert.equal(f.renders.length,1);
+ effect.render(renderer,f.camera,()=>{},{body:rig,left,right,power:.66});
+ assert.equal(u.surveyPower.value,.66);
+ effect.render(renderer,f.camera,()=>{});
+ assert.equal(u.surveyPower.value,0);assert.equal(quad.material,m);assert.equal(f.renders.length,3);
+ effect.dispose();
+});
 test('high-DPI water capture fills the physical target without scaling the viewport twice',()=>{
  for(const ratio of [1.25,2]){
   const f=fixture(ratio),effect=createHeroWaterOptics(f.scene),original=f.viewport.clone(),physical=f.physicalViewport.clone();
