@@ -1,4 +1,148 @@
 {
+  "macArthurTerrain20261227": {
+    "model": "GPT-6 Codex",
+    "baseHead": "17fb86e5077da0af601c28af305b8322d4993637",
+    "desktopBuildEntry": "7cfbcf49363e3f7d1d7993799ea36fe8ebf9a8829104b4a9bc7c7f7790aa7b3a",
+    "programBlobs": {
+      "src/belle/shoreDetail.ts": "bfff0e9e6ccb832d6896e342170896e981c2faa4",
+      "src/belle/shoreEmptyTiles.test.ts": "9669e9501d9f44f4759be6c3010f77b5b4f026fe",
+      "scripts/trial-browser-smoke.mjs": "ce0b94b5d4cbf53916963a594c9db0915ceacf7f",
+      "src/belle/main.ts": "5b12fe184cbaba6495781fa3bca0573bf2190faf",
+      "src/belle/activitiesPlan.ts": "dfe62715b35fbeab9a74c89d1c550816549811f2",
+      "src/belle/aquarium.ts": "3e82c233bac49c4c3412e92c34075067231f43f7",
+      "src/belle/boatClubPlan.ts": "6a925e441338eac93e2b9d8a03ede65623d63582",
+      "src/belle/yachtClub.ts": "b1ee99f6e412471f3857f519bd85cb27b2ce0b9a",
+      "src/belle/terrainBounds.test.mjs": "e0e4ad43dcba6cce87648acf493c4e7a235bd57b",
+      "src/belle/sceneWarmup.ts": "5796d58225cdea771951f503e6543fd62d712904",
+      "src/belle/tabletCompileQueue.test.ts": "e2b3412685e903d1c70b3705ae962a2f9c889926"
+    },
+    "targetedTestsPassed": 437,
+    "targetedTestsSkipped": 2,
+    "strictTypes": true,
+    "previousTerrainDesktopEntry": "1fd79ef8ea47daf82dc220d5d5d82354771d13935fcb85f5223b00eeee68e7ed",
+    "previousTerrainWindowsHigh": {
+      "p95Ms": 16.8,
+      "maximumMs": 50,
+      "over250ms": 0,
+      "gps": true
+    },
+    "sameMotionFrames": 2950,
+    "sameTerrainPoints": 100000,
+    "previousMetalJob": {
+      "id": 161397383841,
+      "outcome": "cancelled",
+      "runnerAssigned": false
+    },
+    "rejectedSpotLoop": {
+      "changedPixels": 13,
+      "comparedPixels": 13107200,
+      "repeatChangedPixels": 0,
+      "diagnosticUltraP95Ms": 110,
+      "maximumMs": 285,
+      "over250ms": 2,
+      "accepted": false
+    },
+    "candidatePhysicalM1": null,
+    "releaseAccepted": false
+  },
+  "macArthurDeckAndShore20261227": {
+    "model": "GPT-6 Codex",
+    "baseHead": "17fb86e5077da0af601c28af305b8322d4993637",
+    "testedSourceBlobs": {
+      "src/belle/shoreDetail.ts": "bfff0e9e6ccb832d6896e342170896e981c2faa4",
+      "src/belle/shoreEmptyTiles.test.ts": "9669e9501d9f44f4759be6c3010f77b5b4f026fe",
+      "scripts/trial-browser-smoke.mjs": "ce0b94b5d4cbf53916963a594c9db0915ceacf7f",
+      "src/belle/main.ts": "5b12fe184cbaba6495781fa3bca0573bf2190faf"
+    },
+    "desktopBuildEntry": "c67e84de4b9c880cfe567e75b65fc2f68107b747578f6a5646846b185af2804e",
+    "targetedTestsPassed": 308,
+    "strictTypes": true,
+    "windowsD3D11": {
+      "passed": true,
+      "activeSeconds": 90.001,
+      "fps": 59.83,
+      "p95Ms": 16.8,
+      "maxMs": 50,
+      "over250ms": 0,
+      "gps": true,
+      "errors": 0,
+      "failedRequests": 0
+    },
+    "deckGpuComparison": {
+      "device": "RTX 3080 D3D11",
+      "viewport": [
+        2388,
+        1480
+      ],
+      "scope": "Park lawn, concrete and asphalt draw prefix only",
+      "pixels": 84821760,
+      "views": 24,
+      "changedPixels": 0,
+      "pairedTimers": 93,
+      "medianNs": [
+        455680,
+        244736
+      ]
+    },
+    "shoreVisibility": [
+      {
+        "rotating": false,
+        "cameras": 1170,
+        "checkedBefore": 2469808,
+        "checkedAfter": 936655,
+        "streamSha256": "ea89b07656b27a53a0e2f57fd7183db112b24d2caafa39995548f1c084555e5e"
+      },
+      {
+        "rotating": true,
+        "cameras": 1170,
+        "checkedBefore": 1343974,
+        "checkedAfter": 908108,
+        "streamSha256": "0d0fa857c27fd39f88bf9db550dbf3a61e7dc08dfe673d07bc7120042bd2cd02"
+      }
+    ],
+    "candidateNativeMetal": null,
+    "candidatePhysicalM1": {
+      "reportSha256": "9bd31b66f3929d7a46733fbdfb63e7aea2c082646a9308419026695cb1152002",
+      "model": "iPad13,4",
+      "renderTrace": false,
+      "high": {
+        "welcomeSeconds": 198.046,
+        "p95Ms": 104,
+        "maxMs": 277,
+        "over250ms": 2,
+        "checks": {
+          "sameCandidateBuild": true,
+          "trustedForwardInput": true,
+          "nativeAtStartAndFinish": true,
+          "high60": true,
+          "foreground": true,
+          "duration": true,
+          "complete": true,
+          "motion": true,
+          "bridgeObserved": true,
+          "frameBudget": false,
+          "noLongStalls": false,
+          "welcomeWithin180s": false
+        },
+        "display": {
+          "renderer": "Apple GPU",
+          "width": 2388,
+          "height": 1480,
+          "devicePixelRatio": 2,
+          "viewportWidth": 1194,
+          "viewportHeight": 740,
+          "scale": "native"
+        },
+        "activeSeconds": 91.30899999999954
+      },
+      "ultra": {
+        "error": "Game startup failed. Island could not load. Graphics preparation took too long during tablet shader submission",
+        "p95Ms": null
+      },
+      "accepted": false
+    },
+    "releaseAccepted": false
+  },
   "bridgeTrafficAndNativeTablet20261227": {
     "model": "GPT-6 Codex",
     "parent": "e521b880e379e9fab3b7e257d8ad8929669c445a",
@@ -150,7 +294,59 @@
       }
     },
     "newMetal": null,
-    "newPhysicalM1": null,
+    "newPhysicalM1": {
+      "model": "iPad13,4",
+      "iPadOS": "27.0.1",
+      "reportSha256": "16fa429facd44703bc56c4fc0f9af4bf5e4d68516ad405f0f02652d11ba75968",
+      "head": "17fb86e5077da0af601c28af305b8322d4993637",
+      "testedMerge": "31a1b9adab848ad2a4c6c61729f8db8b17bc9924",
+      "display": {
+        "renderer": "Apple GPU",
+        "width": 2388,
+        "height": 1480,
+        "devicePixelRatio": 2,
+        "viewportWidth": 1194,
+        "viewportHeight": 740,
+        "scale": "native"
+      },
+      "verifiedFiles": 331,
+      "rides": [
+        {
+          "quality": "high",
+          "welcomeSeconds": 100.097,
+          "activeSeconds": 91.715,
+          "fps": 13.78,
+          "metres": 1168.65,
+          "p95Ms": 109,
+          "maxMs": 247,
+          "over250ms": 0,
+          "directDrawMaxCpuMs": 6,
+          "programStatusMaxCpuMs": 2,
+          "submitP95Ms": 51,
+          "failedChecks": [
+            "frameBudget"
+          ]
+        },
+        {
+          "quality": "ultra",
+          "welcomeSeconds": 141.559,
+          "activeSeconds": 91.253,
+          "fps": 9.62,
+          "metres": 801.19,
+          "p95Ms": 136,
+          "maxMs": 309,
+          "over250ms": 4,
+          "directDrawMaxCpuMs": 7,
+          "programStatusMaxCpuMs": 3,
+          "submitP95Ms": 60,
+          "failedChecks": [
+            "frameBudget",
+            "noLongStalls"
+          ]
+        }
+      ],
+      "accepted": false
+    },
     "releaseAccepted": false
   },
   "m1SafariVerification20261220": {

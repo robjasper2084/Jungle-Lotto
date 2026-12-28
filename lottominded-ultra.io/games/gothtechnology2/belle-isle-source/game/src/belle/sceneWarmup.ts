@@ -55,8 +55,10 @@ function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,chec
   }
   if(pending.size<8)return;
   if(!flushed)gl.flush();
+  let delay=4;
   while(pending.size>3){
    check();
+   const waiting=pending.size;
    for(const handle of pending){
     if(parallel){
      if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR))continue;
@@ -68,7 +70,13 @@ function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,chec
     if(pending.size<=3)break;
    }
    check();
-   if(pending.size>3)await new Promise(resolve=>setTimeout(resolve,4));
+   if(pending.size>3){
+    // Each WebKit status query crosses into the GPU process. Back off only
+    // while the entire queue is unchanged. Keep checking the original timer.
+    if(pending.size<waiting)delay=4;
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    if(pending.size===waiting)delay=Math.min(24,delay*2);
+   }
   }
  };
 }
@@ -118,11 +126,10 @@ async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Ca
   }
   gl.flush();
   if(throttle&&renderer.info?.programs&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start,true);
-  // WebKit reflects each active uniform through the GPU process. Fill Three's
-  // lazy caches for one completed program per rider-loading batch. Never wait
-  // for an unfinished link here or issue a verification receipt: prepare()
-  // still checks the full inventory under the island/river deadlines.
-  prime?.prefetch?.();
+  // Leave synchronous reflection for the rider-fit yields. Even a completed
+  // program can need many IPC calls for its active uniforms. Do not put
+  // those calls ahead of the next shader submission. prepare() still
+  // checks every handle, link and reflection under its original deadlines.
  }
  assertPreparationEpoch(renderer,epoch);
 }

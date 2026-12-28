@@ -387,7 +387,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
  syncAaStatus();
  renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
- const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
+ // Limit obstacle candidates to this simulation advance. Long casts still
+ // consult the full terrain and the next advance sees newly loaded objects.
+ const probes=desktopMetal||(ipad&&appleTouchGpu)?riderQueries(terrain):undefined;
  const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
  // The ordinary build never imports its model/placement modules.
@@ -418,7 +420,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  }
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  natureAudio.setRiverExploration(world.riverExploration);
- if(desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge);
+ if(desktopMetal||desktopD3D11||appleTablet)bindMacArthurDeckDepth(renderer,scene,data.bridge);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  if(overlapOpening)startup.islandAssembled();
  await filmReady;

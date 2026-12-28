@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## M1 terrain query follow-up | 2026-12-27
+
+GPT-6 Codex tested the previous deck and shoreline changes on the M1 iPad with the in-game frame recorder and no supplemental graphics observers. High started after 198.046 seconds and missed the 180-second deadline. Its diagnostic ride measured 104 ms p95 with two intervals over 250 ms. The Ultra attempt timed out in tablet shader submission before quality selection. No Ultra result was recorded for that build.
+
+The next candidate bounds terrain queries around the Boat Club, Yacht Club, Floral Clock and Aquarium before computing local positions. The original and revised queries matched across 100,000 terrain samples and 2,950 simulated movement frames. Strict types and 437 focused tests passed. Two tests were skipped. The terrain-only follow-up ran for 90 seconds on the RTX 3080 at 16.8 ms p95 with no frames over 250 ms and passed GPS.
+
+On iPad the new candidate spaces out unchanged shader status polls and moves speculative reflection to rider fitting. An experimental spotlight loop was rejected after 13 of 13,107,200 pixels changed by one channel step across 20 WebGL frames. The unmodified repeat frames matched. The rejected experiment recorded a late Ultra ride at 110 ms p95, maximum 285 ms and two intervals over 250 ms. The original spotlight shaders, culling and final verification are intact. GitHub job 161397383841 on 17fb86e5 was cancelled without a macOS runner or ride. The 331-file build preserves the graphics settings and timing limits. These checks do not establish an iPad frame-time improvement. Hold release.
+
+## MacArthur Bridge and shoreline follow-up | 2026-12-27
+
+The physical M1 iPad checked #466 at 17fb86e5, test merge 31a1b9ad. All 331 files verified. Both 90-second rides measured 2388 x 1480 with native 2x pixels. High recorded 109 ms p95 and 247 ms maximum with no intervals over 250 ms. Ultra recorded 136 ms p95 and 309 ms maximum with four intervals over 250 ms and all three 4K finishes resident. Both missed the 50 ms requirement. Peak program query time fell to 2 ms on High and 3 ms on Ultra. The older 1791 x 1110 measurements used fewer pixels, so they cannot establish an equal-resolution speed change.
+
+GPT-6 Codex wired the existing road depth pass for iPad and the existing scoped obstacle query for desktop Metal. The main view now reuses complete, fully visible rock tiles. The unmodified collision test compared 2,400 simulation steps and exercised long rays and new walls. Across 2,340 straight and rotating views the rock counts, matrix and color prefixes and buffer versions matched. Forward-view individual stone checks fell from 2,469,808 to 936,655.
+
+A separate RTX 3080 D3D11 diagnostic compared the actual bridge draw prefix with and without asphalt depth. All 24 frames at 2388 x 1480 matched, including a repeat draw. The median time for the deck pair across 93 observations fell from 455,680 to 244,736 ns. This covers the bridge draw prefix only. Strict types and 308 focused tests passed. The five-field time-trial assertion matched the production save function and rejected missing, changed or extra keys. The full time-trial browser checks still need a rerun.
+
+The local eight-flag build retained 331 files. The locked 90-second Windows High ride measured 16.8 ms p95 and 50 ms maximum with 0 intervals over 250 ms. The GPS check passed. Windows exercises the shared shoreline code and the existing deck path. It cannot validate Apple hardware. Require a new native Metal and M1 run, full High and Ultra pixel and collision comparisons and the remaining release checks. Hold release.
+
 ## MacArthur traffic shaders and Native iPad resolution · December 27, 2026
 
 GPT-6 Codex investigated #466 at e521b880 on the GitHub test merge 9fe91b4d. Desktop Metal job 161314980426 failed at 133.4 ms p95 with two intervals over 250 ms. The first physical M1 attempt missed the 180-second welcome deadline. A second run of the same game reached the welcome screen in 101.527 seconds. High recorded 93 ms p95. The 714 and 679 ms stalls followed draws of the Chrysler 300S and police Mach-E. The preceding frames spent up to 548 and 523 ms in shader queries. Ultra took 139.227 seconds to start and measured 115 ms p95 with 2 intervals over 250 ms. Both Ultra stalls also followed the Chrysler and Mach-E exteriors. Their preceding draws reached 955 and 949 ms, including 944 and 870 ms of shader queries. The three Ultra architecture textures were resident.

@@ -84,3 +84,42 @@ for(const mode of ['abort','loss'] as const)test('tablet preparation stops durin
  assert.equal(f.reflected.length,0);
  assert.deepEqual(f.busy,[true,false]);
 });
+
+test('tablet submits every batch before reflecting during fit, then verifies the full inventory',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(...Array.from({length:97},()=>new Mesh()));
+ const programs:{program:Handle;getUniforms():void}[]=[],reflected:number[]=[],linked:number[]=[];
+ let batches=0;
+ const gl={LINK_STATUS:2,getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,flush(){},
+  getProgramParameter(handle:Handle,key:number){if(key===2)linked.push(handle.id);return true;}};
+ const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>gl,
+  compile(){
+   if(batches++>=3)return;
+   assert.equal(reflected.length,0);
+   for(let i=0;i<9;i++){
+    const program={id:programs.length};
+    programs.push({program,getUniforms(){assert.ok(linked.includes(program.id));reflected.push(program.id);}});
+   }
+  }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warm.primeIsland(true);
+ assert.equal(batches,3);assert.equal(linked.length,0);
+ await warm.yieldForRiderFit();assert.deepEqual(reflected,[0]);
+ await warm.prepare();
+ assert.deepEqual(reflected,[0,...programs.map(p=>p.program.id)]);
+ assert.deepEqual(linked,reflected);
+});
+
+test('stalled WebKit compilation still stops at the original tablet submission deadline',async t=>{
+ let clock=0,polls=0;
+ t.mock.method(performance,'now',()=>clock);
+ const scene=new Scene();scene.add(new Mesh());
+ const programs:{program:Handle;getUniforms():void}[]=[];
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,flush(){},
+  getProgramParameter(){polls++;clock=45000;return false;}};
+ const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>gl,
+  compile(){for(let id=0;id<8;id++)programs.push({program:{id},getUniforms(){assert.fail('premature reflection');}});}};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,new PerspectiveCamera(),()=>{});
+ await assert.rejects(warm.primeIsland(true)!,/too long during tablet shader submission/);
+ assert.ok(polls>0);
+});

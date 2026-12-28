@@ -15,8 +15,23 @@ export function yachtWorld(u:number,v:number){return {x:layout.center[0]+c*u-s*v
 export function yachtLocal(x:number,z:number){const dx=x-layout.center[0],dz=z-layout.center[1];return {u:c*dx+s*dz,v:-s*dx+c*dz};}
 function polygon(u:number,v:number){let hit=false;const p=layout.polygon;for(let i=0,j=p.length-1;i<p.length;j=i++)if((p[i][1]>v)!==(p[j][1]>v)&&u<(p[j][0]-p[i][0])*(v-p[i][1])/(p[j][1]-p[i][1])+p[i][0])hit=!hit;return hit;}
 export function yachtInside(x:number,z:number){const {u,v}=yachtLocal(x,z);return u>-55&&u<67&&v>-21&&v<26&&polygon(u,v);}
-export function yachtDeck(x:number,z:number,margin=0){const a=finger(x,z);if(a&&Math.abs(a.x)<.89+margin&&a.v>=-3.28-margin&&a.v<=4.82+margin)return true;const {u,v}=yachtLocal(x,z);return layout.piers.some(p=>Math.abs(u-p.u)<p.width/2+margin&&v>=p.end-margin&&v<=p.start+margin);}
-export function yachtFloor(x:number,z:number){const a=finger(x,z);if(a&&Math.abs(a.x)<.89&&a.v>=-3.28&&a.v<=4.82)return .45+Math.min(1,Math.max(0,(a.v-2.36)/2.27))*(a.deck-.45);if(yachtDeck(x,z))return 2;const {u,v}=yachtLocal(x,z);if(u< -55||u>67||v< -21||v>26||!polygon(u,v))return null;const t=layout.stairs;if(u<=t.u1)return t.high;if(u<t.u0&&Math.abs(v-t.v)<t.width/2)return t.low+(t.high-t.low)*(t.u0-u)/(t.u0-t.u1);return 2;}
+// Enclose the hall and every pier. Check finger() first since it also covers the distant Boat Club.
+const yachtReach=Math.max(Math.hypot(67,26),...layout.piers.map(p=>
+ Math.hypot(Math.abs(p.u)+p.width/2,Math.max(Math.abs(p.end),Math.abs(p.start)))))+1;
+function outsideYacht(x:number,z:number){return Math.abs(x-layout.center[0])>yachtReach||Math.abs(z-layout.center[1])>yachtReach;}
+export function yachtDeck(x:number,z:number,margin=0){
+ const a=finger(x,z);if(a&&Math.abs(a.x)<.89+margin&&a.v>=-3.28-margin&&a.v<=4.82+margin)return true;
+ if(margin===0&&outsideYacht(x,z))return false;
+ const {u,v}=yachtLocal(x,z);
+ return layout.piers.some(p=>Math.abs(u-p.u)<p.width/2+margin&&v>=p.end-margin&&v<=p.start+margin);
+}
+export function yachtFloor(x:number,z:number){
+ const a=finger(x,z);if(a&&Math.abs(a.x)<.89&&a.v>=-3.28&&a.v<=4.82)return .45+Math.min(1,Math.max(0,(a.v-2.36)/2.27))*(a.deck-.45);
+ if(outsideYacht(x,z))return null;
+ if(yachtDeck(x,z))return 2;
+ const {u,v}=yachtLocal(x,z);if(u< -55||u>67||v< -21||v>26||!polygon(u,v))return null;
+ const t=layout.stairs;if(u<=t.u1)return t.high;if(u<t.u0&&Math.abs(v-t.v)<t.width/2)return t.low+(t.high-t.low)*(t.u0-u)/(t.u0-t.u1);return 2;
+}
 export function yachtRoom(x:number,z:number){const a=finger(x,z);if(a&&yachtDeck(x,z)&&a.deck<1)return 'Boat Club · Pier 2';if(yachtDeck(x,z))return 'Yacht Club · Marina piers';if(!yachtInside(x,z))return null;const {u,v}=yachtLocal(x,z);return 'Yacht Club · '+(u< -27?'Timber hall':u< -17?'Grand staircase':Math.abs(u+7)<4?'Commodores passage':u>16?'East lounge':'Main lobby');}
 export function yachtBlocked(x:number,z:number,margin=0,y=3){const a=finger(x,z);if(a&&y<3.1&&Math.abs(Math.abs(a.x)-2.49)<1.3+margin&&Math.abs(a.v)<2.62+margin)return true;const {u,v}=yachtLocal(x,z);if(u< -55-margin||u>67+margin||v< -21-margin||v>26+margin)return false;
  if(layout.walls.some(w=>{if(y>2+w.height)return false;const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],t=Math.max(0,Math.min(1,((u-w.a[0])*dx+(v-w.a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(u-w.a[0]-t*dx,v-w.a[1]-t*dz)<.23+margin;}))return true;
