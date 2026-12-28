@@ -1,4 +1,4 @@
-import {reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -510,8 +510,42 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('the Safari release restores five exact parent files and rejects every changed edit',async()=>{
+ const parents={
+  'src/belle/flightCollision.ts':'6fbfbe5d86d92702f633183eb22c0dab09e63498',
+  'src/belle/sceneWarmup.ts':'9e21de15712ed280b67aa436900509fbd46fec22',
+  'src/belle/startupWork.ts':'76d41c8066146d25e615c83783512ab95dcdf669',
+  'src/belle/sunsetGarden.ts':'abb131a970be630de30d4b4c562c3ce9bdce2eeb',
+  'src/belle/world.ts':'3a8c066950f3bdf02fece89a0542f10cd9abc146',
+ };
+ assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
+ for(const [file,parent] of Object.entries(parents)){
+  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
+  const original=reviewedSafariSource(file,raw);
+  assert.equal(collisionSourceBlob(original),parent,file);
+  assert.deepEqual(raw,saved);
+  assert.deepEqual(reviewedSafariSource(file,original),original);
+  assert.deepEqual(reviewedProductionSource(file,raw),reviewedProductionSource(file,original));
+  const changed=[Buffer.concat([raw,Buffer.from('\n')])];
+  for(const edit of pin.edits){
+   const mutation=Buffer.from(raw);
+   mutation[edit.offset]^=1;
+   changed.push(mutation);
+  }
+  for(const mutation of changed){
+   assert.deepEqual(reviewedSafariSource(file,mutation),mutation);
+   assert.deepEqual(reviewedProductionSource(file,mutation),mutation);
+   if(file.endsWith('/sunsetGarden.ts'))assert.throws(()=>historicalCollisionSource(file,mutation),/Exact reviewed integrated collision source/);
+   if(file.endsWith('/world.ts')||file.endsWith('/flightCollision.ts')){
+    assert.throws(()=>historicalCollisionSource(file,mutation),/Exact reviewed (world wildlife integration|wildlife source)/);
+   }
+  }
+ }
+});
+
 test('eight Ultra additions reconstruct the exact production world and reject unknown changes before historical replay',async()=>{
- const file='src/belle/world.ts',raw=await readFile(new URL('./world.ts',import.meta.url)),saved=Buffer.from(raw);
+ const file='src/belle/world.ts',raw=reviewedSafariSource(file,await readFile(new URL('./world.ts',import.meta.url))),saved=Buffer.from(raw);
  assert.equal(collisionSourceBlob(raw),ultraWorldProjectionInput.integratedBlob);
  const production=reviewedUltraWorldSource(file,raw);
  assert.equal(collisionSourceBlob(production),ultraWorldProjectionInput.previousBlob);

@@ -1,4 +1,4 @@
-import {prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
+import {prepareCoveredLaunchPrograms,takeCoveredLaunch} from './softwareLaunchPrograms.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
@@ -136,6 +136,17 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     const size=8;
     let end=Infinity;
     try{
+     // On the first software launch, allocate the shadow target and upload
+     // caster buffers before compiling the first eight cold depth pipelines.
+     // The regular groups and complete depth pass below still run in order.
+     if(takeCoveredLaunch(launchView,epoch)&&light?.shadow.map===null){
+      try{
+       renderer.renderBufferDirect=()=>{};
+       renderer.shadowMap.needsUpdate=true;
+       renderer.render(scene,depthCamera);
+      }finally{renderer.renderBufferDirect=submit;}
+      await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-depth'});
+     }
      for(let first=0;first<end;first+=size){
       let index=0;
       renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
@@ -281,7 +292,7 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
  }
 }
 
-type SoftwareBatch={phase:'before-color'}|{phase:'depth'|'color';first:number;draws:number;total:number};
+type SoftwareBatch={phase:'before-depth'|'before-color'}|{phase:'depth'|'color';first:number;draws:number;total:number};
 async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch,receipt?:WarmupReceipt){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the

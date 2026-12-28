@@ -5,6 +5,7 @@ import {
  PointLight,SpotLight,type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
+import {prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows,rideShadowWarmupReceipts} from './rideShadowWarmup.ts';
 import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
@@ -501,4 +502,29 @@ test('cold tablet station primes bounded batches once before the unchanged full 
  const all=Array.from({length:78},(_,i)=>i);
  assert.deepEqual(frames,[all.slice(0,32),all.slice(32,64),all.slice(64),all,all]);
  assert.equal(fences,5);assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
+});
+
+test('covered software launch creates cold shadow storage before the unchanged depth groups',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
+ lamp.castShadow=true;scene.add(lamp,lamp.target,rider);
+ const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),passes:number[]=[];
+ let target:WebGLRenderTarget|null=null,retired=0;
+ const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),ALREADY_SIGNALED:1,clientWaitSync:()=>1,deleteSync(){retired++;}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{passes[passes.length-1]++;};
+ const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   if(!target)return;
+   assert.equal(retired,passes.length);
+   passes.push(0);
+   for(let i=0;i<17;i++)this.renderBufferDirect(view,null!,mesh.geometry,mesh.material,mesh,null!);
+  }};
+ try{
+  await prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,rider,view);
+  assert.equal(retired,1);retired=0;
+  await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
+  assert.deepEqual(passes,[0,8,8,1,17]);assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
+  assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();}
 });

@@ -60,7 +60,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   crown.castShadow=true;crown.receiveShadow=true;crown.count=0;
   crownTiles.set(key,crown);root.add(crown);
  }
- const tones=[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441];let leafCount=0;
+ const tones=[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441].map(hex=>new T.Color().setHex(hex));let leafCount=0;
  for(const [index,p] of sites.entries()){
   if(index%4===0)await yieldStartupTask();
   const leafBatch=leafTiles.get(leafTileKey(p))!,crown=crownTiles.get(tileKey(p))!;
@@ -69,11 +69,11 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   const lobes:T.Vector3[]=[];
   for(let j=0;j<9;j++){const a=j/9*Math.PI*2+index*.8,c=base.clone().add(new T.Vector3(Math.cos(a)*p.r*.54,p.h*.67+rand()*p.h*.24,Math.sin(a)*p.r*.54));lobes.push(c);rod(base.clone().lerp(tip,.42+j*.035),c,.12,.025);}
   lobes.push(base.clone().add(new T.Vector3(0,p.h*.94,0)));
-  for(const c of lobes){dummy.position.copy(c);dummy.rotation.set(rand(),rand()*6,rand());dummy.scale.set(p.r*.33,p.r*.29,p.r*.33);dummy.updateMatrix();crown.setMatrixAt(crown.count,dummy.matrix);crown.setColorAt(crown.count++,color.setHex(tones[index%tones.length]).multiplyScalar(.50));}
+  for(const c of lobes){dummy.position.copy(c);dummy.rotation.set(rand(),rand()*6,rand());dummy.scale.set(p.r*.33,p.r*.29,p.r*.33);dummy.updateMatrix();crown.setMatrixAt(crown.count,dummy.matrix);crown.setColorAt(crown.count++,color.copy(tones[index%tones.length]).multiplyScalar(.50));}
   for(let j=0;j<perTree;j++){
    const c=lobes[j%lobes.length],a=rand()*Math.PI*2,vy=rand()*2-1,s=Math.sqrt(1-vy*vy),r=Math.pow(rand(),.48)*p.r*.65;
    dummy.position.set(c.x+Math.cos(a)*s*r,c.y+vy*r*.76,c.z+Math.sin(a)*s*r);dummy.rotation.set((rand()-.5)*1.5,rand()*Math.PI*2,(rand()-.5)*1.3);const size=1.0+rand()*1.2;dummy.scale.set(size,size,size);dummy.updateMatrix();leafBatch.setMatrixAt(leafBatch.count,dummy.matrix);
-   color.setHex(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;
+   color.copy(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;
   }
  }
  for(const batch of leafTiles.values())batch.computeBoundingSphere();
@@ -116,7 +116,14 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
     rod(new T.Vector3(0,0,0),new T.Vector3(0,3.3,0),.065,.045,metal,group);mesh(group,new T.CylinderGeometry(.13,.22,.18,8),metal,new T.Vector3(0,.09,0));mesh(group,new T.BoxGeometry(.25,.40,.25),glow,new T.Vector3(0,3.4,0));mesh(group,new T.ConeGeometry(.27,.2,4),metal,new T.Vector3(0,3.7,0)).rotation.y=Math.PI/4;
     for(const dx of[-.14,.14])for(const dz of[-.14,.14])rod(new T.Vector3(dx,3.18,dz),new T.Vector3(dx,3.63,dz),.014,.014,metal,group);
     if(decor.length%2===0&&clear(x+Math.cos(group.rotation.y)*2,z-Math.sin(group.rotation.y)*2,1.2)){terrain.flightSolids.add({x:x+Math.cos(group.rotation.y)*2,z:z-Math.sin(group.rotation.y)*2,bottom:y,top:y+1.15,radius:.95,kind:'rock'});for(let k=0;k<5;k++){mesh(group,new T.BoxGeometry(1.8,.07,.075),wood,new T.Vector3(2,.48,k*.09-.18));mesh(group,new T.BoxGeometry(1.8,.085,.05),wood,new T.Vector3(2,.69+k*.1,-.24));}for(const dx of[1.28,2.72]){rod(new T.Vector3(dx,0,-.16),new T.Vector3(dx,1.08,-.26),.027,.027,metal,group);rod(new T.Vector3(dx,0,.16),new T.Vector3(dx,.48,.16),.027,.027,metal,group);}}
-    for(let n=0;n<22;n++){const fx=x+(rand()-.5)*5,fz=z+(rand()-.5)*5;if(clear(fx,fz,.7))flowers.push({x:fx,y:terrain.height(fx,fz),z:fz});}
+    // One footprint covers the 2.5 m scatter and 1.6 m clearance. Infinity
+    // selects the deck just as land(x,z) does without a reference altitude.
+    const nearby=terrain.footprintClearance?.(x,z,4.2);
+    for(let n=0;n<22;n++){
+     const fx=x+(rand()-.5)*5,fz=z+(rand()-.5)*5;
+     if(nearby?!occupied(fx,fz,null,.7)&&nearby(fx,fz,Infinity,1.6):clear(fx,fz,.7))
+      flowers.push({x:fx,y:terrain.height(fx,fz),z:fz});
+    }
    }
   }
  }
@@ -128,8 +135,8 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  // Small fallen leaves create a readable path edge without expensive particles.
  const litter=new T.InstancedMesh(leafGeo,new T.MeshStandardMaterial({color:0xffb54a,roughness:1,side:T.DoubleSide}),sites.length*12);
  let count=0;sites.forEach(p=>{for(let i=0;i<12;i++){const x=p.x+(rand()-.5)*p.r*2,z=p.z+(rand()-.5)*p.r*2;if(!terrain.land(x,z))continue;dummy.position.set(x,terrain.height(x,z)+.045,z);dummy.rotation.set(0,rand()*6,0);dummy.scale.setScalar(.32+rand()*.22);dummy.updateMatrix();litter.setMatrixAt(count++,dummy.matrix);}});litter.count=count;root.add(litter);
- // Flatten the small architectural parts into one mesh per material.
- staticParts.updateMatrixWorld(true);const batches=new Map<T.Material,T.BufferGeometry[]>();staticParts.traverse(o=>{if(!(o instanceof T.Mesh))return;const g=o.geometry.clone().applyMatrix4(o.matrixWorld),m=o.material as T.Material;const list=batches.get(m)||[];list.push(g);batches.set(m,list);});staticParts.clear();for(const [m,parts]of batches){const g=mergeGeometries(parts);if(g)mesh(staticParts,g,m,new T.Vector3());for(const p of parts)p.dispose();}
+ // Each temporary fitting owns its geometry. Transform it in place before merging.
+ staticParts.updateMatrixWorld(true);const batches=new Map<T.Material,T.BufferGeometry[]>();staticParts.traverse(o=>{if(!(o instanceof T.Mesh))return;const g=o.geometry.applyMatrix4(o.matrixWorld),m=o.material as T.Material;const list=batches.get(m)||[];list.push(g);batches.set(m,list);});staticParts.clear();for(const [m,parts]of batches){const g=mergeGeometries(parts);if(g)mesh(staticParts,g,m,new T.Vector3());for(const p of parts)p.dispose();}
  // All garden motion is selection between prepared instance buffers.
  // Cache local transforms while retaining the normal parent-world updates.
  root.traverse(cacheStaticLocalTransform);

@@ -35,6 +35,22 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
  }
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost()});
  canvas.addEventListener('webglcontextcreationerror',()=>lost(true));
+ // Safari can return a WebGL2 context before precision queries are usable.
+ // Match Three's canvas attributes and let Three reuse this same context.
+ // Never drop MSAA or select a lower precision while the GPU is starting.
+ async function checkTabletPrecision(antialias:boolean){
+  const gl=canvas.getContext('webgl2',{alpha:true,antialias,powerPreference:'high-performance'});
+  if(!gl){lost(true);throw Error('Unable to create the iPad graphics context.');}
+  for(let attempt=0;attempt<5;attempt++){
+   if(failed||retired||gl.isContextLost())break;
+   const vertex=gl.getShaderPrecisionFormat(gl.VERTEX_SHADER,gl.HIGH_FLOAT);
+   const fragment=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT);
+   if(vertex&&fragment&&vertex.precision>0&&fragment.precision>0&&!gl.isContextLost())return;
+   if(attempt<4)await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  lost();
+  throw Error('The iPad graphics device could not initialize high precision shaders.');
+ }
  // Limit concurrent cold GPU allocations. Hidden/frozen tabs must not
  // retain the lock and prevent other tabs from opening the island.
  async function acquire(){
@@ -83,7 +99,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
   reopening=true;
   reload();
  }
- return {acquire,ready,releaseOnExit,pageHidden,pageShown,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ return {acquire,checkTabletPrecision,ready,releaseOnExit,pageHidden,pageShown,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(failed||gl.isContextLost())return;
   try{sessionStorage.removeItem(pendingKey)}catch{}
  },check(gl:WebGLRenderingContext|WebGL2RenderingContext){

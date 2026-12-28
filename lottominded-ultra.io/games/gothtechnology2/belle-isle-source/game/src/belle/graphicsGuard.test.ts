@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {guardGraphics} from './graphicsGuard.ts';
 
+test('iPad waits for both high precision reports on one MSAA context',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const canvas=new EventTarget() as HTMLCanvasElement;
+ let requests=0,queries=0;
+ const gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,HIGH_FLOAT:3,isContextLost:()=>false,
+  getShaderPrecisionFormat(stage:number,kind:number){
+   assert.equal(stage,queries%2+1);assert.equal(kind,3);
+   return ++queries===2?null:{precision:23};
+  }};
+ Object.assign(canvas,{getContext:(name:string,attrs:WebGLContextAttributes)=>{
+  requests++;assert.equal(name,'webgl2');
+  assert.deepEqual(attrs,{alpha:true,antialias:true,powerPreference:'high-performance'});
+  return gl;
+ }});
+ const task=guardGraphics(canvas,()=>{}).checkTabletPrecision(true);
+ assert.equal(queries,2);t.mock.timers.tick(100);await task;
+ assert.equal(requests,1);assert.equal(queries,4);
+});
+
 test('page cache preserves the renderer, permanent exit releases it once without retry',t=>{
  const browser=new EventTarget();
  Object.defineProperty(globalThis,'window',{value:browser,configurable:true});

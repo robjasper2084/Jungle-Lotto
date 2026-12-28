@@ -3,7 +3,8 @@ import './settingsPanel.css';
 const sections=[
  {name:'Display',title:'Graphics & motion',icon:'M3 4h18v13H3zM8 21h8m-4-4v4',notes:[
   ['Frame rate','Try Smooth and 30 FPS if the island stutters or your phone feels hot. For sharper scenery, choose High detail.'],
-  ['Edges','Automatic anti-aliasing balances smooth edges with performance. If Apply appears, use it to activate the new setting.'],
+  ['Clarity','Native aims for one rendered pixel per screen pixel. Automatic can still lower resolution to keep the ride smooth.'],
+  ['Textures and edges','Try 16× for roads seen at an angle. Anti-aliasing smooths outlines. Apply reloads the ride when needed.'],
   ['Comfort','Turn on Reduced camera motion for steadier movement. Use Pause in the header to stop the background lights.']]},
  {name:'Controls',title:'Touch & camera',icon:'M7 6h10c2 0 3 2 4 7l1 5-2 1-4-4H8l-4 4-2-1 1-5c1-5 2-7 4-7ZM6 11h4m-2-2v4m7-1h.5m2-2h.5',notes:[
   ['Two thumbs','Move with your left thumb. Drag open space on the right to look around. Keep buttons clear of both areas.'],
@@ -31,6 +32,7 @@ function icon(path:string){
 // Preserve the actual native inputs, listeners, form state and existing parent.
 // Some tools are added by the island, audio and co-op modules after boot.
 function position(node:HTMLElement){
+ if(node.id==='resolution-status')return 1.5;
  if(node.id==='aa-status')return 4;
  if(node.id==='aa-apply')return 5;
  if(node.id==='cinematic-settings')return 7;
@@ -44,7 +46,7 @@ function position(node:HTMLElement){
  if(node.querySelector('#touch'))return 11;
  if(node.matches('.art-direction-settings'))return 24;
  if(node.matches('.belle-audio'))return 33;
- const order:Record<string,number>={quality:1,fps:2,'anti-aliasing':3,motion:6,touch:11,'camera-preset':12,'live-mirrors':13,
+ const order:Record<string,number>={quality:1,'resolution-scale':1.25,'texture-filtering':1.75,fps:2,'anti-aliasing':3,motion:6,touch:11,'camera-preset':12,'live-mirrors':13,
   'season-month':23,'nature-sound':32,'car-traffic':41,'patrol-partner':41.5,opacity:42,'boerboel-enabled':43,'settings-vr':51};
  const control=node.querySelector('select[id],input[id],button[id]');
  return order[control?.id??'']??55;

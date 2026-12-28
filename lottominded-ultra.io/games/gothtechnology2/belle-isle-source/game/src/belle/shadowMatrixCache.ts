@@ -34,7 +34,7 @@ const bufferResizable=Object.getOwnPropertyDescriptor(ArrayBuffer.prototype,'res
 
 /** Inspect only ordinary fixed Float32 storage. Do not replay user metadata
  * getters, convert ordinary arrays again, or cache shared/non-finite inputs. */
-function finitePayload(value:unknown,length:number):Float32Array|null {
+function fixedPayload(value:unknown,length:number):Float32Array|null {
  if(!ArrayBuffer.isView(value)||Object.getPrototypeOf(value)!==floatPrototype)return null;
  try{
   if(Reflect.apply(typedLength,value,[])!==length)return null;
@@ -42,9 +42,19 @@ function finitePayload(value:unknown,length:number):Float32Array|null {
   Reflect.apply(bufferLength,backing,[]); // Rejects SharedArrayBuffer by brand.
   if(bufferResizable&&Reflect.apply(bufferResizable,backing,[]))return null;
  }catch{return null;}
- const data=value as Float32Array;
- for(let i=0;i<length;i++)if(!Number.isFinite(data[i]))return null;
- return data;
+ return value as Float32Array;
+}
+// A cache hit against a known finite snapshot already proves every value is
+// finite. Only a real upload needs a new finite snapshot. Validate while
+// copying so neither path scans the payload twice before the native call.
+function snapshot(data:Float32Array,previous:Float32Array|null,length:number){
+ const copy=previous??new Float32Array(length);
+ for(let i=0;i<length;i++){
+  const value=data[i];
+  if(!Number.isFinite(value))return null;
+  copy[i]=value;
+ }
+ return copy;
 }
 function sameValues(a:Float32Array,b:Float32Array,length:number){
  for(let i=0;i<length;i++)if(!Object.is(a[i],b[i]))return false;
@@ -118,12 +128,11 @@ export function installShadowMatrixCache(target:object):()=>void {
   const state:State={own,wrapper:noop,cache:null,method:null,location:null,serial:0,epoch};
   function forward(method:Call,args:unknown[]){
    try{
-    const data=args.length===argumentCount&&args[0]===location&&(!matrix||args[1]===false)?finitePayload(args[dataIndex],length):null;
+    const data=args.length===argumentCount&&args[0]===location&&(!matrix||args[1]===false)?fixedPayload(args[dataIndex],length):null;
     if(data&&state.cache&&state.method===method&&state.location===args[0]&&sameValues(state.cache,data,length))return;
     const serial=++state.serial;
-    const next=data?(state.cache??new Float32Array(length)):null;
+    const next=data?snapshot(data,state.cache,length):null;
     state.cache=null;
-    if(next)for(let i=0;i<length;i++)next[i]=data![i];
     const result=Reflect.apply(method,gl,args);
     // A nested call, context transition, or instrumented-method mutation must
     // not commit a stale payload after the original invocation returns.
@@ -153,8 +162,8 @@ export function installShadowMatrixCache(target:object):()=>void {
    if(stopped||state.epoch!==epoch||this!==node||args[0]!==gl){
     state.cache=null;state.serial++;return Reflect.apply(original,this,args);
    }
-   const forwarded=args.slice();forwarded[0]=forwarding;
-   try{return Reflect.apply(original,this,forwarded);}
+   args[0]=forwarding; // The rest parameter already owns a fresh array.
+   try{return Reflect.apply(original,this,args);}
    catch(error){state.cache=null;state.serial++;throw error;}
   };
   state.wrapper=wrapper;

@@ -24,11 +24,16 @@ type Selection={near:{index:number;weight:number}[];far:{index:number;weight:num
 export function selectJeffersonFlora(plants:readonly EcologyPlant[],quality:string,x:number,z:number):Selection{
  const result:Selection={near:[],far:[]};if(![x,z].every(Number.isFinite))return result;
  const limits=JEFFERSON_FLORA_LIMITS[qualityName(quality)];
+ const groups:Record<Kind,{index:number;distance:number}[]>={tree:[],shrub:[],flower:[]};
+ for(let index=0;index<plants.length;index++){
+  const p=plants[index],kind=JEFFERSON_FLORA_SPECS[p.species].kind,range=limits[kind].range;
+  const dx=p.x-x,dz=p.z-z;
+  if(Math.abs(dx)>=range||Math.abs(dz)>=range)continue;
+  const distance=Math.hypot(dx,dz);
+  if(distance<range)groups[kind].push({index,distance});
+ }
  for(const kind of ['tree','shrub','flower'] as const){
-  const b=limits[kind],candidates=plants.flatMap((p,index)=>{
-   if(JEFFERSON_FLORA_SPECS[p.species].kind!==kind)return[];
-   const distance=Math.hypot(p.x-x,p.z-z);return distance<b.range?[{index,distance}]:[];
-  }).sort((a,b)=>a.distance-b.distance||a.index-b.index);
+  const b=limits[kind],candidates=groups[kind].sort((a,b)=>a.distance-b.distance||a.index-b.index);
   const nearby=candidates.filter(p=>p.distance<b.nearRange).slice(0,b.near);
   const boundary=nearby.length===b.near?Math.min(b.nearRange,nearby[nearby.length-1].distance+2):b.nearRange;
   const weights=new Map(nearby.map(p=>[p.index,Math.max(0,Math.min(1,(boundary-p.distance)/6))]));
@@ -88,7 +93,7 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
   mesh.customDistanceMaterial=new T.MeshDistanceMaterial({side:T.DoubleSide});
   installPlantShader(mesh.customDepthMaterial,near,uniforms,true);installPlantShader(mesh.customDistanceMaterial,near,uniforms,true);
-  const visibility=new TreeInstanceVisibility([mesh],undefined,near?'near':'far');
+  const visibility=new TreeInstanceVisibility([mesh],undefined,near?'near':'far',undefined,true);
   const alternateCanopy=!near&&kind==='tree';
   pools.push({species,near,enabled:flight=>!alternateCanopy||flight===compact,mesh,visibility,uniforms,triangles:model.triangleCount,indices:[],weights:[]});
   stats.modelTriangles[species+'/'+detail]=model.triangleCount;scene.add(mesh);
@@ -126,7 +131,10 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   const flight=args[2].userData.tabletFlightView===true;
   if(flight!==tabletFlight){tabletFlight=flight;lastX=Infinity;}
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
-  const shadowView=shadows.forRender(scene,args[0],args[2]);stats.visibleInstances=stats.draws=stats.triangles=0;
+  // Compaction may hide a source from the colour camera only. Skip the
+  // shadow-camera scene walk only if no enabled pool has a source caster.
+  const casts=pools.some(p=>p.mesh.castShadow&&p.visibility.sourceCount>0&&p.enabled(tabletFlight));
+  const shadowView=casts&&shadows.forRender(scene,args[0],args[2]);stats.visibleInstances=stats.draws=stats.triangles=0;
   for(const p of pools){
    if(!p.enabled(tabletFlight))continue;
    p.visibility.render(args[2],p.mesh.castShadow?shadowView:false);

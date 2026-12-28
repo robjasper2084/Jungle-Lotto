@@ -121,14 +121,23 @@ export function createHeroWaterOptics(scene:T.Scene,{riverRealism=DETROIT_RIVER_
  }
  return {
   preparationRoot,preparationCamera:postCamera,
-  prepareCapture(renderer:T.WebGLRenderer){
+  prepareCapture(renderer:T.WebGLRenderer,transient=false){
    if(disposed)throw Error('Water optics have been disposed');
    if(renderer.getRenderTarget()!==null)throw Error('River optics preparation requires the gameplay display target.');
    const viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4()),scissorTest=renderer.getScissorTest();
+   const previous=target;
+   let prepared:T.WebGLRenderTarget|null=null;
    const restore=()=>{
-    renderer.setRenderTarget(null);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+    try{
+     renderer.setRenderTarget(null);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+    }finally{
+     // A tablet starting on land needs the full linear shader variants, but
+     // not an idle multisampled underwater buffer throughout shadow warmup.
+     // Never discard a live water view or a subsequent replacement target.
+     if(transient&&prepared!==previous&&target===prepared)release();
+    }
    };
-   try{renderer.setRenderTarget(captureTarget(renderer));}
+   try{prepared=captureTarget(renderer);renderer.setRenderTarget(prepared);}
    catch(error){try{restore();}finally{release();}throw error;}
    return restore;
   },

@@ -40,13 +40,89 @@ class IslandWarmupRoot extends Group {
 }
 // Avoid putting the entire island's cold shader queue into one WebKit task.
 // Preserve submission order and keep the live scene as the sole light source.
-async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scene){
+// WebKit translates GLSL in its GPU process. A task yield alone does not
+// drain that queue. Apply backpressure only to newly submitted handles.
+// This is scheduling only: the full link/identity/reflection sweep still runs.
+function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void){
+ const parallel=gl.getExtension('KHR_parallel_shader_compile');
+ const pending=new Set<WebGLProgram>();
+ return async(programs:NonNullable<WebGLRenderer['info']['programs']>,start:number,flushed=false)=>{
+  // Three appends new programs synchronously during compile. Take the start
+  // index immediately before each compile, never across an asynchronous yield.
+  for(let j=start;j<programs.length;j++){
+   const handle=(programs[j] as unknown as LandmarkProgram).program;
+   if(handle)pending.add(handle);
+  }
+  if(pending.size<8)return;
+  if(!flushed)gl.flush();
+  while(pending.size>3){
+   check();
+   for(const handle of pending){
+    if(parallel){
+     if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR))continue;
+    }else if(!gl.getProgramParameter(handle,gl.LINK_STATUS)){
+     check();
+     throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
+    }
+    pending.delete(handle);
+    if(pending.size<=3)break;
+   }
+   check();
+   if(pending.size>3)await new Promise(resolve=>setTimeout(resolve,4));
+  }
+ };
+}
+type TabletPrime={epoch:AbortSignal;handles:Set<unknown>;prefetch?:()=>void};
+async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scene,prime?:TabletPrime){
  const epoch=preparationEpoch(renderer);
+ const gl=renderer.getContext!(),parallel=prime&&gl.getExtension('KHR_parallel_shader_compile');
+ const candidates=new Map<LandmarkProgram,WebGLProgram>();
+ // Share a single bounded prefetch window across submission and the
+ // fitting loop. Never block on a shader that is still compiling.
+ const stopPrefetch=performance.now()+35_000;
+ const throttle=renderer.info?.programs&&typeof gl.getProgramParameter==='function'?tabletCompileQueue(gl,()=>{
+  assertPreparationEpoch(renderer,epoch);
+  if(performance.now()>=stopPrefetch+10_000)throw Error('Graphics preparation took too long during tablet shader submission');
+ }):undefined;
+ if(prime&&parallel)prime.prefetch=()=>{
+  if(performance.now()>=stopPrefetch||epoch.aborted||!candidates.size)return;
+  assertPreparationEpoch(renderer,epoch);
+  const [entry,handle]=candidates.entries().next().value!;
+  candidates.delete(entry);
+  const reflect=entry.getUniforms;
+  assertWarmProgramIdentity(entry,handle,reflect);
+  if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR)){
+   candidates.set(entry,handle);
+   return;
+  }
+  assertPreparationEpoch(renderer,epoch);
+  if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
+  assertPreparationEpoch(renderer,epoch);
+  assertWarmProgramIdentity(entry,handle,reflect);
+  reflect.call(entry);
+  assertPreparationEpoch(renderer,epoch);
+  assertWarmProgramIdentity(entry,handle,reflect);
+ };
  for(let i=0;i<meshes.length;i+=48){
   if(i)await yieldStartupTask();
   assertPreparationEpoch(renderer,epoch);
+  // Only credit links submitted by this batch. Other work can run during a yield.
+  const before=prime&&new Set(renderer.info?.programs?.map(p=>p.program));
+  const start=renderer.info?.programs?.length??0;
   renderer.compile!(new IslandWarmupRoot(meshes.slice(i,i+48)),camera,scene);
-  renderer.getContext!().flush();
+  if(prime&&before)for(const entry of renderer.info?.programs??[]){
+   if(before.has(entry.program))continue;
+   prime.handles.add(entry.program);
+   const wrapper=entry as unknown as LandmarkProgram;
+   if(wrapper.program&&typeof wrapper.getUniforms==='function')candidates.set(wrapper,wrapper.program);
+  }
+  gl.flush();
+  if(throttle&&renderer.info?.programs&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start,true);
+  // WebKit reflects each active uniform through the GPU process. Fill Three's
+  // lazy caches for one completed program per rider-loading batch. Never wait
+  // for an unfinished link here or issue a verification receipt: prepare()
+  // still checks the full inventory under the island/river deadlines.
+  prime?.prefetch?.();
  }
  assertPreparationEpoch(renderer,epoch);
 }
@@ -65,10 +141,10 @@ export async function warmTrafficPrograms(renderer:WebGLRenderer,meshes:Object3D
  await verifyWarmDrawPrograms(renderer);
 }
 const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reason:new DOMException('Ride preparation cancelled','AbortError');
-/** Submit every required light topology before polling. Keep each distinct GL
+/** Submit every required light topology before final verification. Keep each distinct GL
  * handle so a later submission cannot replace the material pointer we verify. */
 async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Scene,camera:Camera,policies:boolean[],
- setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false){
+ setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime){
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
  if(!gl||!renderer.compile||!renderer.info?.programs||typeof gl.getProgramParameter!=='function'||typeof gl.isContextLost!=='function')return false;
  // Preserve strict link/reflection verification on WebKit too: lack of the
@@ -76,7 +152,11 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
  // inside the original loading deadline; never substitute a shorter draw.
  const checkCurrent=()=>{checkDeadline();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);if(gl.isContextLost())throw Error('WebGL context lost during island preparation');};
  checkCurrent();
+ const throttle=tablet?tabletCompileQueue(gl,checkCurrent):undefined;
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
+ // Tablet priming starts the same island build while rider assets load.
+ // Its new GL handles are still pending until link and reflection succeed.
+ if(prime?.epoch===epoch)for(const handle of prime.handles)existing.delete(handle);
  const inventory=new Map<LandmarkProgram,{handle:WebGLProgram;reflect:LandmarkProgram['getUniforms']}>();
  const newLinks=new Set<WebGLProgram>();
  for(const enabled of policies){
@@ -87,9 +167,11 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
    onStage('submitting island shader batch '+(i+1)+'/'+roots.length+(enabled?' with shadows':' without shadows'));
    const visible=model?.visible;
    if(model)model.visible=true;
+   const start=renderer.info.programs.length;
    try{renderer.compile(root,camera,scene);}
    finally{if(model)model.visible=visible!;}
    checkCurrent();
+   if(throttle&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start);
   }
   for(const candidate of renderer.info.programs){
    // Three's public declarations do not describe the native wrapper's
@@ -166,6 +248,7 @@ function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
  */
 export class SceneWarmup {
  private tablet=false;
+ private prime?:TabletPrime;
  private completed=new Set<string>();
  private epoch?:AbortSignal;
  private pending=new Map<string,Pending>();
@@ -182,12 +265,18 @@ export class SceneWarmup {
   if(tablet){
    const meshes:Object3D[]=[];
    this.scene.traverse(object=>{if('material' in object)meshes.push(object);});
-   return submitTabletBatches(this.renderer,meshes,this.camera,this.scene);
+   const prime:TabletPrime={epoch:preparationEpoch(this.renderer),handles:new Set()};
+   this.prime=prime;
+   return submitTabletBatches(this.renderer,meshes,this.camera,this.scene,prime);
   }
   this.renderer.compile(this.scene,this.camera,this.scene);
   gl.flush();
  }
- prepare(model?:Object3D,signal?:AbortSignal){
+ async yieldForRiderFit(){
+  this.prime?.prefetch?.();
+  await yieldStartupTask();
+ }
+ prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet){
   if(signal?.aborted)return Promise.reject(cancelled(signal));
   const epoch=preparationEpoch(this.renderer);
   if(epoch.aborted)return Promise.reject(epoch.reason);
@@ -204,6 +293,8 @@ export class SceneWarmup {
    if(cancel.signal.aborted)throw cancelled(cancel.signal);
    if(this.completed.has(key))return;
    this.busy(true);
+   const prime=model?undefined:this.prime;
+   if(!model)this.prime=undefined;
    let stage='painting the preparation screen';
    const started=performance.now(),hardDeadline=started+Math.min(90_000,2*this.timeoutMs);
    let deadline=Math.min(started+this.timeoutMs,hardDeadline);
@@ -241,7 +332,7 @@ export class SceneWarmup {
     // A Guide trip can immediately expose a previously hidden island sector.
     // Upload its textures here while still compiling only the active shader set.
     stage='uploading scene textures';
-    await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal),cancel.signal);
+    await readyOrCancelled(warmObjectTextures(this.renderer,model??this.scene,cancel.signal,model?undefined:deferEmpty,model?undefined:submerged),cancel.signal);
     checkDeadline();
     // Smooth has no shadow-map pass. A later prepare in a mapped mode
     // gets a distinct cache entry and still warms both lighting variants.
@@ -249,7 +340,7 @@ export class SceneWarmup {
     const policies=mappedShadows&&varyingShadow?[false,true]:[mappedShadows];
     const setShadows=(enabled:boolean)=>{for(const {light} of shadows)light.castShadow=light.userData.fixedShadowLayout?mappedShadows:enabled;};
     const islandReady=await readyOrCancelled(prepareIslandPrograms(this.renderer,compileRoots,this.scene,this.camera,
-     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,this.tablet),cancel.signal);
+     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime),cancel.signal);
     for(const enabled of islandReady?[]:policies){
      if(cancel.signal.aborted)throw cancelled(cancel.signal);
      setShadows(enabled);

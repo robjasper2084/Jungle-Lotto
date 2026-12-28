@@ -35,7 +35,7 @@ test('software OneWheel camera preparation holds the painted title and releases 
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
  const start=main.indexOf('const holdWheelPreview='),end=main.indexOf('setWheelProfile(core,choice.wheelModel)',start);
  assert(start>0&&end>start);
- const run=new Function('softwareStartup','choice','active','vr','scenePreparing','fail',`
+ const run=new Function('softwareStartup','choice','active','vr','scenePreparing','fail','appleTablet',`
   return (async()=>{
    let resetFrameClock=false,held,called=0,error;
    const renderer={},camera={},photo={async prepareCarriedCamera(){
@@ -46,6 +46,8 @@ test('software OneWheel camera preparation holds the painted title and releases 
   })();
  `);
  for(const fail of [false,true])for(const busy of [false,true]){
+  assert.deepEqual(await run(false,{vehicle:'onewheel'},false,undefined,busy,fail,true),
+   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
   assert.deepEqual(await run(true,{vehicle:'onewheel'},false,undefined,busy,fail),
    {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
  }

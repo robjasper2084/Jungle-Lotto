@@ -15,7 +15,13 @@ export function raceDayOpening(movie:HTMLVideoElement,ending:()=>boolean,continu
   closed=true;
   source.removeEventListener('sourceopen',open);
   movie.removeEventListener('timeupdate',fill);
-  if(buffer){buffer.onupdateend=null;buffer.onerror=null;buffer=undefined;}
+  if(buffer){
+   buffer.onupdateend=null;buffer.onerror=null;
+   // Detach the buffered MP4 before releasing the video. A closed or
+   // already-detached stream still gets normal object URL cleanup.
+   if(source.readyState==='open')try{source.removeSourceBuffer(buffer);}catch{/* Already detached. */}
+   buffer=undefined;
+  }
   URL.revokeObjectURL(url);
  }
  function fallback(){

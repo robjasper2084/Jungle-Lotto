@@ -34,7 +34,7 @@ test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
 });
 const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 async function compileClient(production){
- const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
+ const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl,stageStartupModel} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
  return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 }
 const [client,authoring]=await Promise.all([compileClient(true),compileClient(false)]);
@@ -173,6 +173,27 @@ test('failed packed transfers and decoding reject without a raw fallback, then a
  assert.deepEqual(await client.loadStartupModel(loader,path),original);
  assert.equal(parses,1);assert.equal(requests.length,3);
  assert.ok(requests.every(url=>url===path+'.gz'));
+});
+
+test('staged landmark transfer reuses bytes once and retries a failed fetch using the original URL',async t=>{
+ const client=await compileClient(true);
+ const path='./belle/landmarks.glb?v=walkthrough-20261103',requests=[];
+ const original=globalThis.fetch;
+ t.after(()=>{globalThis.fetch=original;});
+ globalThis.fetch=async url=>{
+  requests.push(url);
+  return requests.length===2?new Response(null,{status:503}):new Response(gzipSync(Buffer.from('actual bytes')));
+ };
+ let parsed=0;
+ const loader={parseAsync(bytes,base){assert.equal(base,'./belle/');parsed++;return new TextDecoder().decode(bytes);}};
+ const first=client.stageStartupModel(path,true);
+ assert.equal(requests.length,1);assert.equal(parsed,0);
+ assert.equal(await first(loader),'actual bytes');assert.equal(requests.length,1);
+ assert.equal(await client.stageStartupModel(path,true)(loader),'actual bytes');
+ assert.equal(parsed,2);
+ assert.deepEqual(requests,Array(3).fill('./belle/landmarks.glb.gz?v=walkthrough-20261103'));
+ const lazy=client.stageStartupModel(path,false);assert.equal(requests.length,3);
+ assert.equal(await lazy(loader),'actual bytes');assert.equal(requests.length,4);
 });
 
 test('a packed model parser failure is reported to the caller',async t=>{

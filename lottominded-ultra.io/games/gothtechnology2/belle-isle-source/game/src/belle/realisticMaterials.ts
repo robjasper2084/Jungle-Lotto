@@ -1,3 +1,4 @@
+import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {ultraArchitecturalColorUniform} from './ultraArchitectureTextures.ts';
@@ -6,7 +7,7 @@ import {retrySurfaceTexture} from './surfaceRetry.ts';
 import {surfaceKind,type Surface} from './realisticMaterialRules.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
-type Maps={color:T.Texture;detail:T.Texture};
+type Maps={color:T.Texture;detail:T.Texture;deferredPigment:boolean};
 const maps=new Map<Surface,Maps>();
 let waterNormal:T.Texture|undefined;
 export const realisticWaterNormal=()=>waterNormal;
@@ -26,7 +27,7 @@ const waterUrl='./belle/skins/water-normal.webp';
 export const surfaceImageUrls=()=>[...Object.keys(profiles).flatMap(surfacePair),waterUrl];
 
 let ready:Promise<void>|undefined;
-export function loadRealisticMaterials(renderer:T.WebGLRenderer){
+export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=false){
  if(ready)return ready;
  const task=(async()=>{
   const loader=new T.TextureLoader(),controller=new AbortController(),owned=new Set<T.Texture>(),staged=new Map<Surface,Maps>();
@@ -40,9 +41,14 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer){
    await startupPool(Object.keys(profiles) as Surface[],3,async name=>{
     try{
      const [color,detail]=await Promise.all(surfacePair(name).map(load));
-     for(const texture of [color,detail]){texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
+     for(const texture of [color,detail]){texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=surfaceAnisotropy(renderer);}
      color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;
-     await warmTextureList(renderer,[color,detail],controller.signal);staged.set(name,{color,detail});
+     // The shader samples pigment only for positive blends. Avoid allocating
+     // unused mip chains on the tablet. Retain the authored image for any
+     // material override that opts back into pigment (e.g. the ballfield).
+     const deferredPigment=tabletUltra&&profiles[name][1]===0;
+     await warmTextureList(renderer,deferredPigment?[detail]:[color,detail],controller.signal);
+     staged.set(name,{color,detail,deferredPigment});
     }catch(error){controller.abort(error);throw error;}
    },controller.signal);
    const water=await load(waterUrl);water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;
@@ -87,7 +93,7 @@ export function applyRealisticMaterials(root:T.Object3D,context='',prepareBase?:
     oldCompile(shader,renderer);
     // The scale, pigment and relief belong to the material. A roof and a
     // limestone wall can use one linked shader with their own texture inputs.
-    Object.assign(shader.uniforms,{skinColor:ultraArchitecturalColorUniform(renderer,kind,textures.color),skinDetail:{value:textures.detail},
+    Object.assign(shader.uniforms,{skinColor:ultraArchitecturalColorUniform(renderer,kind,textures.deferredPigment&&blend===0?textures.detail:textures.color),skinDetail:{value:textures.detail},
      skinProfile:{value:new T.Vector3(scale,blend,relief)},skinPlanar:{value:planar},belleUltraSurface:ultraSurfaceUniform(renderer),skinPolish:{value:kind==='paint'||kind==='metal'||kind==='graphite'?1:0}});
     shader.vertexShader=`varying vec3 skinPosition;varying vec3 skinNormal;
 #ifdef BELLE_ORIGINAL_SURFACE_COORDS

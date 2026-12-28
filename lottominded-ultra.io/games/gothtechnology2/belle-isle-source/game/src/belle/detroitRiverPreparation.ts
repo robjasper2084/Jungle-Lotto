@@ -10,9 +10,10 @@ export function riverPreparationBudget(islandStarted:number,now:number){
  // SceneWarmup permits at most twice its inactivity budget, capped at 90 s.
  return Math.min(45_000,remaining/2);
 }
-type RiverOpticsPreparation={preparationRoot:T.Scene|null;preparationCamera:T.Camera;prepareCapture:(renderer:T.WebGLRenderer)=>()=>void};
+type RiverOpticsPreparation={preparationRoot:T.Scene|null;preparationCamera:T.Camera;prepareCapture:(renderer:T.WebGLRenderer,transient?:boolean)=>()=>void};
 
-export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:RiverOpticsPreparation,scene:T.Scene,camera:T.Camera,busy:(value:boolean)=>void,islandStarted:number){
+export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:RiverOpticsPreparation,scene:T.Scene,camera:T.Camera,busy:(value:boolean)=>void,islandStarted:number,
+ tablet?:{releaseLandCapture?:boolean;deferEmpty?:ReadonlySet<T.Object3D>;submerged?:ReadonlySet<object>}){
  if(!optics.preparationRoot)return;
  const deadline=islandStarted+90_000,cancel=new AbortController();
  const remaining=riverPreparationBudget(islandStarted,performance.now())*2;
@@ -22,13 +23,13 @@ export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:Ri
  try{
   // Three selects linear, untone-mapped world programs on the capture target.
   // Warm them with the island camera and lights before switching back to display.
-  const restore=optics.prepareCapture(renderer);
+  const restore=optics.prepareCapture(renderer,tablet?.releaseLandCapture);
   try{
    checkDeadline();
-   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal);
+   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal,tablet?.deferEmpty,tablet?.submerged,!!tablet);
   }finally{restore();}
   checkDeadline();
-  await new SceneWarmup(renderer,optics.preparationRoot,optics.preparationCamera,busy).prepare(undefined,cancel.signal);
+  await new SceneWarmup(renderer,optics.preparationRoot,optics.preparationCamera,busy).prepare(undefined,cancel.signal,undefined,undefined,!!tablet);
   checkDeadline();
  }finally{clearTimeout(timeout);}
 }

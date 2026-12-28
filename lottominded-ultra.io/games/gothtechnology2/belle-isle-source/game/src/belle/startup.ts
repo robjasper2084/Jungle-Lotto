@@ -139,7 +139,13 @@ export function createStartup(){
   bindVehicles(wheel:Object3D,bike:()=>Promise<Object3D>,create:typeof createRidePreview){sources={wheel,bike,create};refreshPreview();},
   setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();},
   setCamera:setup.setCamera,
-  preparing(){previewEnabled=false;refreshPreview();sceneryMode(false);friendsDisabled=friends.disabled;friends.disabled=true;setup.disable(true);start.disabled=true;label.textContent='Preparing '+setup.name.toLowerCase()+'…';loading.textContent='Getting your selected ride ready.';},
+  preparing(retirePreview=false){
+   previewEnabled=false;refreshPreview();
+   // Once a ride is selected the cards are covered. Release the optional
+   // WebGL context before the tablet allocates its gameplay pipelines.
+   // A retry can create the same 3D cards again via refreshPreview.
+   if(retirePreview){preview?.dispose();preview=undefined;}
+   sceneryMode(false);friendsDisabled=friends.disabled;friends.disabled=true;setup.disable(true);start.disabled=true;label.textContent='Preparing '+setup.name.toLowerCase()+'…';loading.textContent='Getting your selected ride ready.';},
   retryRide(message:string){friends.disabled=friendsDisabled;setup.disable(false);start.disabled=false;label.textContent='Try starting again';loading.textContent=message;previewEnabled=true;refreshPreview();},
   status(message:string){
    loading.textContent=message;

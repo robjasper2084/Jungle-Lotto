@@ -32,16 +32,24 @@ export function addStreetLighting(scene:T.Scene,map:ParkMap){
   shades.setMatrixAt(i,m.compose(pos.set(hx,hy+(l.kind==='path'?.26:0),hz),q,scale.set(l.kind==='path'?.7:1,1,l.kind==='path'?.5:1)));
   bulbs.setMatrixAt(i,m.compose(pos.set(hx,hy-.1,hz),q,scale.set(l.kind==='path'?.22:.20,l.kind==='path'?.27:.04,l.kind==='path'?.22:.35)));
   heads.push({p:[hx,hy-.1,hz],ground:[hx,l.y,hz]});
-  const radius=l.kind==='road'?17:8,steps=4;
+  // Adjacent quads share the same height and shoreline test. Sample the
+  // 5x5 lattice once, retaining the original triangle order and UVs.
+  const radius=l.kind==='road'?17:8,steps=4,stride=steps+1;
+  const corners=[];
+  for(let a=0;a<=steps;a++)for(let b=0;b<=steps;b++){
+   const u=a/steps,v=b/steps,x=hx+(u*2-1)*radius,z=hz+(v*2-1)*radius;
+   const land=terrain.land(x,z),y=land?terrain.height(x,z):0;
+   corners.push({x,y:y+.115,z,u,v,valid:land&&Math.abs(y-l.y)<=1});
+  }
   for(let u=0;u<steps;u++)for(let v=0;v<steps;v++){
-   const corners=[[u,v],[u+1,v],[u+1,v+1],[u,v+1]].map(([a,b])=>({x:hx+(a/steps*2-1)*radius,z:hz+(b/steps*2-1)*radius,u:a/steps,v:b/steps}));
-   if(corners.some(c=>!terrain.land(c.x,c.z)||Math.abs(terrain.height(c.x,c.z)-l.y)>1))continue;
-   for(const index of[0,1,2,0,2,3]){const c=corners[index];p.push(c.x,terrain.height(c.x,c.z)+.115,c.z);uv.push(c.u,c.v);}
+   const a=u*stride+v,b=a+stride;
+   if(!corners[a].valid||!corners[b].valid||!corners[b+1].valid||!corners[a+1].valid)continue;
+   for(const i of [a,b,b+1,a,b+1,a+1]){const c=corners[i];p.push(c.x,c.y,c.z);uv.push(c.u,c.v);}
   }
  });
  // One rigid metal mesh per cell avoids five submissions per visible lamp cell.
  const pieces:T.BufferGeometry[]=[];const instance=new T.Matrix4();
- for(const mesh of[posts,feet,arms,shades])for(let i=0;i<lamps.length;i++){mesh.getMatrixAt(i,instance);pieces.push(mesh.geometry.clone().applyMatrix4(instance));}
+ for(const mesh of[posts,feet,arms,shades])for(let i=0;i<lamps.length;i++){mesh.getMatrixAt(i,instance);pieces.push(new T.BufferGeometry().copy(mesh.geometry).applyMatrix4(instance));}
  const metalGeometry=mergeGeometries(pieces,false)!;for(const piece of pieces)piece.dispose();
  metalGeometry.computeBoundingSphere();const fixtures=new T.Mesh(metalGeometry,metal);fixtures.name='Streetlight fixtures '+key;cell.add(fixtures);
  bulbs.computeBoundingSphere();cell.add(bulbs);
