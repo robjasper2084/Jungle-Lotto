@@ -252,7 +252,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    ?cloudLightFactor(cloudClock,shape.coverage,shape.overcast,day,reduceMotion)
    :cloudLightFactor(visualCloudClock,shape.coverage,shape.overcast,day,reduceMotion);
   key.intensity*=cloudLighting*(1+photoLook.warmth*.48);
-  const photoDay=dayProbe.islandDayHDR.value&&(look||artStyle==='authentic')
+  const photoDay=dayProbe.islandDayHDR.value&&(look||artStyle==='authentic'||artStyle==='cinematic')
     ? smooth(.10,.30,direction[1])*(1-smooth(.15,.68,shape.overcast))*(look?1:settings.clouds==='clear'?.20:.84)*(1-(weather?.getSnapshot().rain??0)) : 0;
   dayProbe.islandPhoto.value=photoDay;
   hemi.intensity*=1-.23*photoDay;

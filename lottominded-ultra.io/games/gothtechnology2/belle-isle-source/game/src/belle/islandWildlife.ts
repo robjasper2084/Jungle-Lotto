@@ -1,3 +1,4 @@
+import {wildlifeCoat} from './wildlifeCoat.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,type ParkTerrain} from './terrain.ts';
@@ -166,6 +167,7 @@ export function addIslandWildlife(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,
  const root=new T.Group();root.name='Native island wildlife · bounded and instanced';scene.add(root);
  const fence=preserve?createPreserveFence(preserve,(x,z)=>terrain.height(x,z)):undefined;if(fence)root.add(fence);
  const birdMaterial=faunaMaterial('Native bird feather surfaces'),deerMaterial=faunaMaterial('White-tailed deer fur coat');
+ wildlifeCoat(deerMaterial,'deer');
  const birdPools=NATIVE_BIRD_SPECIES.map(species=>[false,true].map(low=>createPool(createNativeBirdGeometry(species,low),birdMaterial,12,`${species} · ${low?'distant':'near'} LOD`)));
  const deerPools=[false,true].map(low=>createPool(createWhiteTailedDeerGeometry(low),deerMaterial,6,`White-tailed deer · ${low?'distant':'near'} LOD`));
  for(const pools of [...birdPools,deerPools])for(const p of pools)root.add(p.mesh);

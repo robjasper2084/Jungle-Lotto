@@ -18,10 +18,27 @@ export function addGulls(scene:T.Scene){
   if(j===0&&i===0){root.userData.warmIslandShaders=true;scene.add(root);}
   return{root,wings,x,z,phase:j*1.17+i*2.4,height:18+i*7,radius:30+i*14};}));
  const far=createBirdImpostor(scene,'gull',12);let maxNear=4,maxFar=10,lastUpdate=-Infinity;
+ // Keep spatial selection at 8 Hz, but advance only the visible close
+ // birds every presented frame so their wings never skip a power stroke.
+ const visible:typeof birds=[];
+ function pose(b:typeof birds[number],time:number){
+  const t=time*.09+b.phase,course=Math.atan2(Math.cos(t),-.72*Math.sin(t));
+  const power=T.MathUtils.smoothstep(Math.sin(time*.78+b.phase),-.14,.63);
+  const cycle=time*12.5+b.phase,bank=-.16-.055*Math.cos(t*2);
+  b.root.position.set(b.x+Math.sin(t)*b.radius,b.height+Math.sin(t*1.7)*1.4+.047*power*Math.cos(cycle),b.z+Math.cos(t)*b.radius*.72);
+  b.root.rotation.set(-.064*Math.cos(t*1.7),course,bank,'YXZ');
+  for(let i=0;i<2;i++){
+   const sign=i===0?-1:1;
+   b.wings[i].rotation.z=sign*(.13+power*(.46*Math.sin(cycle)+.06*Math.sin(2*cycle)))+.16*bank;
+   b.wings[i].rotation.y=sign*power*.105*Math.cos(cycle-.62);
+  }
+ }
  const stats={instances:birds.length,maxDraws:13,visible:0,billboards:0,updateIntervalMs:125};
  return{stats,setQuality(q:string){maxNear=q==='smooth'?2:q==='high'?4:3;maxFar=q==='smooth'?6:q==='high'?10:8;lastUpdate=-Infinity;},
   update(time:number,x:number,z:number){
-   if(!Number.isFinite(time)||time-lastUpdate<.125)return;lastUpdate=time;
+   if(!Number.isFinite(time))return;
+   if(time>=lastUpdate&&time-lastUpdate<.125){for(const b of visible)pose(b,time);return;}
+   lastUpdate=time;visible.length=0;
    const sorted=birds.map(b=>({b,d:Math.hypot(x-b.x,z-b.z)})).sort((a,b)=>a.d-b.d);
    let close=0,distant=0;
    for(const {b,d}of sorted){
@@ -32,9 +49,7 @@ export function addGulls(scene:T.Scene){
     const t=time*.09+b.phase,px=b.x+Math.sin(t)*b.radius,py=b.height+Math.sin(t*1.7)*1.4,pz=b.z+Math.cos(t)*b.radius*.72;
     if(near){
      if(!b.root.parent)scene.add(b.root);
-     close++;const flap=Math.max(0,Math.sin(time*.45+b.phase));
-     b.root.position.set(px,py,pz);b.root.rotation.set(0,Math.atan2(Math.cos(t),-.72*Math.sin(t)),.12);
-     b.wings.forEach((wing,i)=>{wing.rotation.z=(i===0?-1:1)*(.12+Math.sin(time*5.8+b.phase)*.38*flap);});
+     close++;visible.push(b);pose(b,time);
     }else if(d>=100&&distant<maxFar){far.place(distant++,px,py,pz,2.25,1.35,x,z);}
    }
    far.finish(distant);stats.visible=close;stats.billboards=distant;

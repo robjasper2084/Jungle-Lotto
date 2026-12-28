@@ -26,5 +26,6 @@ export async function addBirds(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
   }
   if(!b.root.parent)scene.add(b.root);
   visible++;
-  if(b.flight){const a=time*.22+b.phase,dx=Math.cos(a)*18,dz=-Math.sin(a)*12;b.root.position.set(b.anchor[0]+Math.sin(a)*18,2+b.height+Math.sin(a*2)*.6,b.anchor[1]+Math.cos(a)*12);b.root.rotation.set(0,Math.atan2(dx,dz),Math.sin(a)*.12);b.mixer.setTime(time*1.4+b.phase);}else{b.root.position.set(b.anchor[0],terrain.height(...b.anchor)+.015,b.anchor[1]);b.root.rotation.y=b.phase;b.mixer.setTime(time*.55+b.phase);}}}};
+  if(b.flight){const a=time*.22+b.phase,dx=Math.cos(a)*18,dz=-Math.sin(a)*12;b.root.position.set(b.anchor[0]+Math.sin(a)*18,2+b.height+Math.sin(a*2)*.6,b.anchor[1]+Math.cos(a)*12);b.root.rotation.set(-.055*Math.cos(a*2),Math.atan2(dx,dz),-.13-.047*Math.cos(2*a),'YXZ');
+   b.mixer.setTime(time*1.4+b.phase+.13*Math.sin(time*2.8+b.phase));}else{b.root.position.set(b.anchor[0],terrain.height(...b.anchor)+.015,b.anchor[1]);b.root.rotation.y=b.phase;b.mixer.setTime(time*.55+b.phase);}}}};
 }

@@ -1,3 +1,4 @@
+import {fitBoerboelCoat} from './wildlifeCoat.ts';
 import {DogFetch} from './dogFetch.ts';
 import {installDogVoice} from './dogVoice.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
@@ -25,7 +26,7 @@ let sharedBoerboel:Promise<Awaited<ReturnType<GLTFLoader['loadAsync']>>>|undefin
 /** The cabin and ground companion share asset data, while each owns its skeleton. */
 export function boerboelModel(){
  return sharedBoerboel??=new GLTFLoader().loadAsync('./exports/glb/DS_Boerboel_01/DS_Boerboel_Elmwood.glb').then(asset=>{
-  applyRealisticMaterials(asset.scene,'Boerboel');return asset;
+  applyRealisticMaterials(asset.scene,'Boerboel');fitBoerboelCoat(asset.scene);return asset;
  }).catch(error=>{sharedBoerboel=undefined;throw error;});
 }
 export class ParkCompanion {
@@ -34,6 +35,7 @@ export class ParkCompanion {
  private live?:LiveParkCompanion;
  private fetch?:DogFetch;
  private removeVoice?:()=>void;
+ get paddleState():'follow'|'hold'|'off'{if(this.live)return this.live.paddleState;return !this.enabled?'off':this.canBoardBoat?'follow':'hold';}
  get canBoardBoat(){return this.live?this.live.canBoardBoat:this.enabled&&!this.behavior?.locked;}
  private swim?:DogSwimming;private swimNavigation?:ReturnType<typeof createDogSwimmingNavigation>;private coat?:ReturnType<typeof installDogWetCoat>;
  private swimButton?:HTMLButtonElement;private shoreButton?:HTMLButtonElement;private entryAge=0;private entryAvailable=false;
@@ -106,7 +108,7 @@ export class ParkCompanion {
   const held=b?.locked?(b.mode==='lay'?'Lying down':b.mode==='sit'?'Sitting':'Staying')+' · Come or Chase to release':undefined;
   const swimming=this.swim?.active?(this.swim.blocked?'Waiting for a clear water route':this.swim.trip==='approach'?'Walking to shallow water':this.swim.trip==='returning'?'Returning to shore':this.swim.trip==='treading'?'Paddling in place':this.swim.mode==='wading'?'Wading into the river':'Swimming'):undefined;
   const pursuit=b?.mode==='chase'?(this.chasePlanner?.status==='unavailable'?'Chase unavailable · choose Come':b.targetId?'Chasing nearby wildlife':this.chaseNavigation?.preparing?'Finding a clear chase route':this.chasePlanner?.latest?.status==='no-target'?'No nearby wildlife to chase':'Planning a chase'):undefined;
-  const ride=this.inVehicle?(document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac'):undefined;
+  const ride=this.inVehicle?(document.body.classList?.contains('is-paddling')?'Paddling with you':document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac'):undefined;
   const text=ride??held??(this.fetch?.label||undefined)??pursuit??swimming??(b?.mode==='come'?'Returning to you':waiting?'Waiting on shore':b?'Following':this.dog.note.replace('say come','choose Come'));
   this.tray.dataset.command=this.fetch?.active?'fetch':b?.mode??this.dog.command;if(text===this.current)return;this.current=text;this.summary.textContent='Boerboel · '+text;this.status.textContent=text;
  }
@@ -160,7 +162,7 @@ export class ParkCompanion {
   this.fetch?.advance(this.dog,this.anchor,elapsed);
   if(this.behavior){
    if(this.behavior.tick(running?wallElapsed:0))this.decide();
-   this.behavior.enforce(this.dog,elapsed);this.dog.lookYaw=0;
+   this.behavior.enforce(this.dog,elapsed);this.dog.watchHandler(this.behavior.chasing||this.fetch?.active?undefined:rider);
    if(!this.behavior.locked&&!this.swim?.controlsHorizontal){
     if(this.behavior.mode==='chase'){this.behavior.advanceWaypoint(this.dog);this.steering=this.chasePlanner?.status==='unavailable'?null:this.behavior.waypoint;}
     moveDogNavigation(this.dog,this.fetch?.goal??this.steering,elapsed,this.swimNavigation!.environment,this.fetch?.active||this.behavior.mode==='chase'?6.2:4.4);

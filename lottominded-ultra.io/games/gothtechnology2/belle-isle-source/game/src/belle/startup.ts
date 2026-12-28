@@ -83,8 +83,11 @@ export function createStartup(){
  count.after(scenery);
  function sceneryMode(on:boolean){
   if(on){picker.open=false;const menu=screen.querySelector<HTMLDetailsElement>('#river-events');if(menu)menu.open=false;}
+  // ready() runs immediately after the first island draw. Reapplying the
+  // current menu state must not queue the same paused view ahead of Start.
+  if(screen.classList.contains('scenic')!==on)sceneRevision++;
   screen.classList.toggle('scenic',on);
-  scenery.textContent=on?'Show menu · H':'Hide menu · H';sceneRevision++;
+  scenery.textContent=on?'Show menu · H':'Hide menu · H';
  }
  scenery.onclick=()=>sceneryMode(!screen.classList.contains('scenic'));
  window.addEventListener('resize',()=>{sceneRevision++;});
@@ -139,6 +142,7 @@ export function createStartup(){
   bindVehicles(wheel:Object3D,bike:()=>Promise<Object3D>,create:typeof createRidePreview){sources={wheel,bike,create};refreshPreview();},
   setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();},
   setCamera:setup.setCamera,
+  setPaddleLaunches:setup.setPaddleLaunches,
   preparing(retirePreview=false){
    previewEnabled=false;refreshPreview();
    // Once a ride is selected the cards are covered. Release the optional

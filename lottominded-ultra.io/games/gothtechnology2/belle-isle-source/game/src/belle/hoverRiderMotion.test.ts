@@ -586,3 +586,14 @@ test('the jacket, elbow hinge and wrist stay aligned with and without cockpit ge
   rig.dispose();controls.dispose();
  }
 });
+
+test('both handlebar ends seat inside the rubber grips, clear of the fingers',async()=>{
+ const {model}=await actualRider(true);
+ const bar=model.getObjectByName('Flight handlebar') as T.Mesh<T.TubeGeometry>;
+ for(const side of [-1,1]){
+  const grip=model.getObjectByName(side===1?'Grip_R':'Grip_L')!;
+  const end=grip.worldToLocal(bar.localToWorld(bar.geometry.parameters.path.getPoint(side===1?1:0)));
+  assert(Math.abs(end.x)<.106&&Math.abs(end.x)>.075);
+  assert(Math.hypot(end.y,end.z)+bar.geometry.parameters.radius<=.022);
+ }
+});

@@ -3,7 +3,7 @@ import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {fitBoerboelClip} from '../detroit/dog-motion.ts';
+import {fitBoerboelBelly,fitBoerboelClip} from '../detroit/dog-motion.ts';
 import {invalidateAnimatedShadow} from '../../runtime/ride-core/src/shadowBudget.ts';
 import type {BoatKind} from './boatProfiles.ts';
 import type {BoatController} from './boatController.ts';
@@ -39,6 +39,7 @@ function seatedBoerboel(asset:GLTF){
  const dog=clone(asset.scene),neck=dog.getObjectByName('neck'),head=dog.getObjectByName('head');
  if(!neck?.parent||!head)throw Error('Missing seated dog neck or head');
  const jaw=dog.getObjectByName('jaw'),tail=dog.getObjectByName('tail');
+ fitBoerboelBelly(dog);
  dog.name='Boat_Boerboel';dog.scale.setScalar(.82);dog.position.set(0,.004,0);
  const skins=new Set<T.Skeleton>();
  dog.traverse(node=>{

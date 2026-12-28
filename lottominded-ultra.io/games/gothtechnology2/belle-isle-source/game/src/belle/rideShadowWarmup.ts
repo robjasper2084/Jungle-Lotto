@@ -1,3 +1,4 @@
+import {prepareActorBounds} from './actorBounds.ts';
 import {prepareCoveredLaunchPrograms,takeCoveredLaunch} from './softwareLaunchPrograms.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
@@ -12,9 +13,9 @@ import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts'
 import {verifyWarmDrawPrograms,newWarmProgramDiagnostics} from './landmarkPrograms.ts';
 
 type WarmupPass={stage:'depth'|'screen';nested:boolean;target:string;wallMs:number;calls:number|null;triangles:number|null};
-type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string};
+type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';failedBatch?:SoftwareBatch;error?:string};
 const warmupReceipts=new WeakMap<WebGLRenderer,WarmupReceipt[]>();
-export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},passes:receipt.passes.map(pass=>({...pass}))}));}
+export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,...(receipt.failedBatch?{failedBatch:{...receipt.failedBatch}}:{}),view:receipt.view?.slice()??null,programs:{...receipt.programs},passes:receipt.passes.map(pass=>({...pass}))}));}
 function retainWarmupReceipt(renderer:WebGLRenderer,receipt:WarmupReceipt){const rows=warmupReceipts.get(renderer)??[];rows.push(receipt);if(rows.length>32)rows.shift();warmupReceipts.set(renderer,rows);}
 // CPU wall times include synchronous driver work, not GPU execution times.
 // The original fence remains the sole readiness proof.
@@ -82,6 +83,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  if(!light&&!launchView)return;
  const receipt:WarmupReceipt={x,z,view:launchView?.position.toArray()??null,fullLaunchDraw,forceAuthoredRoot,depthWallMs:0,screenWallMs:0,programWallMs:0,programs:newWarmProgramDiagnostics(),programsBefore:renderer.info?.programs?.length??0,programsAfter:0,fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0,passCount:0,passes:[],status:'preparing'};
  try{
+ // Slice the posed actor before changing visibility, lights or render hooks.
+ // The full depth and screen passes still run with their original budgets.
+ if(launchView&&rider.isObject3D){
+  await prepareActorBounds(rider,yieldStartupTask,epoch);
+  assertPreparationEpoch(renderer,epoch);
+ }
  const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const queued=launchView&&prelinkViews.get(launchView);
  const prelink=queued&&new Set(queued.extra);
@@ -133,21 +140,27 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    let depthComplete=false;
    if(softwareStartup&&launchView&&!fullLaunchDraw&&!prelink){
     const submit=renderer.renderBufferDirect,depthCamera=launchView;
-    const size=8;
+    const waitDepth=async(batch:SoftwareBatch)=>{
+     try{await waitForWarmupGpu(renderer,epoch,x,z,false,true,batch);}
+     catch(error){receipt.failedBatch=batch;throw error;}
+    };
     let end=Infinity;
     try{
-     // On the first software launch, allocate the shadow target and upload
-     // caster buffers before compiling the first eight cold depth pipelines.
-     // The regular groups and complete depth pass below still run in order.
-     if(takeCoveredLaunch(launchView,epoch)&&light?.shadow.map===null){
+     // An ordinary launch can reach this view without the covered color
+     // preflight. Drain its caster uploads before submitting any pipelines.
+     // An already covered view only needs this if shadow storage is cold.
+     if(!takeCoveredLaunch(launchView,epoch)||light?.shadow.map===null){
       try{
        renderer.renderBufferDirect=()=>{};
        renderer.shadowMap.needsUpdate=true;
        renderer.render(scene,depthCamera);
       }finally{renderer.renderBufferDirect=submit;}
-      await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-depth'});
+      await waitDepth({phase:'before-depth'});
      }
-     for(let first=0;first<end;first+=size){
+     // The first eight cold draws can exceed one three-second fence. Start
+     // with one binding and double the group after each successful fence.
+     for(let first=0;first<end;){
+      const size=Math.min(8,Math.max(1,first));
       let index=0;
       renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
        if(world!==null)return;
@@ -159,7 +172,8 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       renderer.renderBufferDirect=submit;
       if(first===0&&index<=size){depthComplete=true;break;}
       end=Math.min(end,index);
-      await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'depth',first,draws:Math.max(0,Math.min(size,end-first)),total:end});
+      await waitDepth({phase:'depth',first,draws:Math.max(0,Math.min(size,end-first)),total:end});
+      first+=size;
      }
     }finally{
      renderer.renderBufferDirect=submit;

@@ -5,8 +5,10 @@ import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 import {TreeCameraVisibility,TreeInstanceVisibility} from './farTreeVisibility.ts';
+import type {WaterSample} from './displayedWater.ts';
+import {shoreStoneTint} from './shoreStone.ts';
 
-export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
+export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number;waterDatum?:WaterSample['datum']};
 type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibility};
 type RockDrawSource={mesh:T.InstancedMesh;count:number;matrixVersion:number;colorVersion:number};
 type RockDraw={mesh?:T.InstancedMesh;previous:RockDrawSource[];sources:RockDrawSource[]};
@@ -117,7 +119,8 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  }
  function place(target:T.InstancedMesh,item:ShoreInstance,slot:number){
   dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
-  target.setMatrixAt(slot,dummy.matrix);target.setColorAt(slot,tint.setHex(item.color));
+  target.setMatrixAt(slot,dummy.matrix);
+  target.setColorAt(slot,material.userData.shoreRockSkins?shoreStoneTint(tint,item.color,item.waterDatum):tint.setHex(item.color));
  }
  const tiles:{whole:RockTile;parts:RockTile[];detailRoot?:T.Group}[]=[];
  const tileRoot=new T.Group();

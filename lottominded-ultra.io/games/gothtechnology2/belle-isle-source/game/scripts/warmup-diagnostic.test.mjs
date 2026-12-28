@@ -16,6 +16,20 @@ const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
  readFile(resolve(game,'src/belle/startupWork.ts'),'utf8'),
  readFile(resolve(game,'src/belle/detroitAssets.ts'),'utf8'),
 ]);
+test('texture probes preserve the filtered and baseline upload paths and reject ambiguous definitions',()=>{
+ const filters=',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>';
+ const baseline=startupWork.replace(filters,'');
+ assert.notEqual(baseline,startupWork);
+ for(const input of [baseline,startupWork]){
+  const output=instrumentStartupWork(input);
+  assert.equal(output.split('warmupDiagnostic.registerTextureOwners(renderer,root);').length,2);
+  assert.equal(output.slice(output.indexOf('\n')+1).replace('\n warmupDiagnostic.registerTextureOwners(renderer,root);',''),input);
+  assert.throws(()=>instrumentStartupWork(input+input),/anchor/);
+ }
+ assert.throws(()=>instrumentStartupWork(startupWork+baseline),/anchor/);
+ assert.throws(()=>instrumentStartupWork(startupWork.replace(filters,',unknown?:boolean')),/anchor/);
+});
+
 const executable=source=>stripTypeScriptTypes(source,{mode:'transform'}).replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,'');
 const colorCalls={legacy:'renderer.render(scene,launchView)',scoped:'renderCoveredScreenWarmup(renderer,scene,launchView)'};
 const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,warmup
@@ -128,6 +142,9 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // No launch programs were queued for this synthetic view. Verify ownership
+  // at lookup and exercise the full unprimed software path in both copies.
+  takeCoveredLaunch:(camera,owner)=>{assert.equal(camera,view);assert.equal(owner,epoch);return false;},
   // No berth policy is installed in this dependency-free fixture. Its real
   // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
   renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},
@@ -212,7 +229,11 @@ test('legacy and scoped software preparation retain every original GL call and c
   const baseline=fixture(false,'success',source),observed=fixture(true,'success',source);
   await baseline.run(true);await observed.run(true);
   assert.deepEqual(observed.log,baseline.log,'software observation must not insert, omit or reorder native operations');
-  assert.equal(observed.log.filter(([name])=>name==='fenceSync').length,2,'keep the existing software pre-color and final fences');
+  const drawsAndFences=observed.log.filter(([name])=>name==='fenceSync'||name==='drawElements');
+  assert.deepEqual(drawsAndFences,[
+   ['fenceSync',4,0],['drawElements',4,3,1,0],
+   ['fenceSync',4,0],['drawElements',4,12,1,0],['fenceSync',4,0]
+  ],'isolate storage, retain depth and color draws and both original completion checks');
   for(const f of [baseline,observed]){
    assert.equal(f.coveredScreenCalls.length,shape==='scoped'?1:0);
    for(const args of f.coveredScreenCalls)assert.deepEqual(args,[f.renderer,f.scene,f.view]);
@@ -220,6 +241,7 @@ test('legacy and scoped software preparation retain every original GL call and c
   }
   const snapshot=observed.context.__belleWarmupProbe.snapshot();
   assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.records.length,1);
+  assert.equal(snapshot.records[0].fences.length,3);
   for(const fence of snapshot.records[0].fences)assert.equal(fence.deadlineMs-fence.startedMs,3000);
  }
 });

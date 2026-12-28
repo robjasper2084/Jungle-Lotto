@@ -21,6 +21,7 @@ export class CameraCapture {
  private finderButton=document.createElement('button');
  private lcd=document.createElement('div');private lcdInfo=document.createElement('span');
  private layoutAt=0;
+ get shutterPressed(){return this.pendingPhoto||this.shutterHeld;}
  get finder(){return this.active&&this.viewfinder;}
  active=false;private available=false;private pendingPhoto=false;private pendingRecord=false;private shutterHeld=false;
  private recorder?:MediaRecorder;private stream?:MediaStream;private audioRelease?:()=>void;

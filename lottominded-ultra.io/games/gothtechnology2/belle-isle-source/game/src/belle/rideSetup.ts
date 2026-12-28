@@ -59,20 +59,30 @@ export function createRideSetup(screen:HTMLElement){
  setup.querySelector('.ride-options')!.append(bikeCard);
  const civilianCard=setup.querySelector('[value="hoverbike"]')!.closest('label')!;
  const riders=riderPicker();
- const marine:Record<string,string>={race:'Hydrofest race boat',red:'Sea Creature',silver:'Detroit Rise'};
+ const marine:Record<string,string>={kayak:'Fishing kayak',canoe:'Touring canoe',race:'Hydrofest race boat',red:'Sea Creature',silver:'Detroit Rise'};
  if(DETROIT_RIVER_REALISM_ENABLED)Object.assign(marine,{jetski:'Belle Isle 325 · Jet ski',speed:'Offshore speedboat'});
  let water=requested&&Object.hasOwn(marine,requested)?requested:'';
  if(water)choice={vehicle:'onewheel',camera:choice.camera};
  else if(choice.vehicle==='hoverbike'||choice.vehicle==='patrol-hover')choice.bikeRider=bikeRiders[choice.vehicle];
  for(const [id,title] of Object.entries(marine)){
   const card=document.createElement('label');card.style.order='-1';card.dataset.marine=id;
+  if(id==='kayak'||id==='canoe'){
+   const art=id==='kayak'?new URL('./assets/paddle-kayak.webp',import.meta.url):new URL('./assets/paddle-canoe.webp',import.meta.url);
+   const detail=id==='kayak'?'Paddle, motor & fish':'Paddle & fish';
+   card.style.order='-2';
+   card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="paddle-card-art" aria-hidden="true"><img alt="" draggable="false" loading="lazy"></span><strong>'+title+'</strong><small>'+detail+'</small></span>';
+   card.querySelector('img')!.src=art.href;
+   setup.querySelector('.ride-options')!.append(card);
+   continue;
+  }
   const detail=id==='race'?'Six Hydrofest teams':id==='speed'?'Offshore · 8.2 m':'Explore the river';
   card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+detail+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
  const crew=document.createElement('fieldset');crew.className='fitted-ride-choice boat-crew';
- crew.innerHTML='<legend>Boat Club</legend><label>Hydrofest team<select name="startup-team"></select></label><label class="boat-passenger"><input type="checkbox" name="startup-dog">Bring your Boerboel</label>';
+ crew.innerHTML='<legend>Boat Club</legend><label>Hydrofest team<select name="startup-team"></select></label><label hidden>Launch at<select name="startup-launch"><option>Blue Heron Lagoon</option></select></label><label class="boat-passenger"><input type="checkbox" name="startup-dog">Bring your Boerboel</label>';
  const teams=crew.querySelector('select')!,passenger=crew.querySelector('input')!;
+ const launch=crew.querySelector<HTMLSelectElement>('[name=startup-launch]')!;
  for(const team of roster)teams.add(new Option('U-'+team.number+' · '+team.name,team.id));
  teams.value=raceTeam(query.get('team')).id;
  // Respect an explicit opt-out and re-read the in-game preference on each return.
@@ -92,8 +102,12 @@ export function createRideSetup(screen:HTMLElement){
    if(card.nextElementSibling!==riders)card.after(riders);
    riders.querySelectorAll('input').forEach(input=>input.checked=input.value===choice.bikeRider);
   }else riders.remove();
-  crew.hidden=water!=='race'&&water!=='speed';
-  passenger.parentElement!.hidden=water!=='speed';
+  const paddling=water==='kayak'||water==='canoe';
+  crew.style.order=paddling?'-2':'-1';
+  crew.querySelector('legend')!.textContent=paddling?'Paddling':'Boat Club';
+  crew.hidden=!paddling&&water!=='race'&&water!=='speed';
+  launch.parentElement!.hidden=!paddling;
+  passenger.parentElement!.hidden=!paddling&&water!=='speed';
   teams.parentElement!.hidden=water!=='race';
   const team=raceTeam(teams.value);
   const racer=setup.querySelector<HTMLElement>('[data-marine="race"]')!;
@@ -107,5 +121,11 @@ export function createRideSetup(screen:HTMLElement){
  const bike=selected==='hoverbike'||selected==='patrol-hover'?selected:undefined;
  if(bike&&event.target instanceof HTMLInputElement&&event.target.name==='startup-bike-rider')bikeRiders[bike]=bikeRider(bike,event.target.value);
  choice=normalizeRideChoice({bikeRider:bike?bikeRiders[bike]:undefined,wheelModel:water?undefined:model.value,vehicle:water?'onewheel':selected,camera:setup.querySelector<HTMLInputElement>('input[name="startup-camera"]:checked')?.value,pilot:setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')?.value,livery:setup.querySelector<HTMLSelectElement>('[name=startup-livery]')?.value});persist();sync();});sync();
- return {get choice(){return {...choice,water,station:false,team:teams.value,boatDog:water==='speed'&&passenger.checked};},get name(){return water==='race'?'Hydrofest U-'+teams.value:marine[water]||rideName(choice);},setCamera(camera:RideChoice['camera']){choice={...choice,camera};persist();sync();},disable(disabled:boolean){if(!disabled)syncPassenger();setup.querySelectorAll('fieldset').forEach(field=>field.disabled=disabled);}};
+ return {
+  get choice(){return {...choice,water,station:false,team:teams.value,boatDog:(water==='speed'||water==='kayak'||water==='canoe')&&passenger.checked,launchIndex:launch.selectedIndex};},
+  get name(){return water==='race'?'Hydrofest U-'+teams.value:marine[water]||rideName(choice);},
+  setPaddleLaunches(names:readonly string[]){launch.replaceChildren(...names.map(name=>new Option(name)));},
+  setCamera(camera:RideChoice['camera']){choice={...choice,camera};persist();sync();},
+  disable(disabled:boolean){if(!disabled)syncPassenger();setup.querySelectorAll('fieldset').forEach(field=>field.disabled=disabled);}
+ };
 }

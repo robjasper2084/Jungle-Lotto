@@ -3,6 +3,7 @@ import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {startupResource,warmTextureList} from './startupWork.ts';
+import {INLAND_WATER_DATUM,type WaterSample} from './displayedWater.ts';
 
 export type ShoreRockSkins={dry:T.Texture;wet:T.Texture;scree:T.Texture};
 export type ShoreSurfaces={soil:T.Texture;sediment:T.Texture;limestone:T.Texture;beach:T.Texture};
@@ -85,13 +86,23 @@ export function shoreStoneBound(geometry:T.BufferGeometry){
  return new T.Sphere(new T.Vector3(),Math.sqrt(radiusSquared));
 }
 
+/** Tiles swap shared LOD geometry and compact only their matrices and RGB.
+ * Store the inland bit in the sign of linear red. Zero uses -2 because a
+ * comparison cannot distinguish -0 from 0. Hex tints always lie in [0,1]. */
+export function shoreStoneTint(target:T.Color,color:number,waterDatum:WaterSample['datum']=0){
+ target.setHex(color);
+ if(waterDatum===INLAND_WATER_DATUM)target.r=target.r===0?-2:-target.r;
+ return target;
+}
+
 export function shoreStoneMaterial(skins:ShoreRockSkins){
  const material=new T.MeshStandardMaterial({name:'Weathered shoreline limestone',roughness:.89});
  material.userData.shoreRockSkins=true;
  material.onBeforeCompile=(shader,renderer)=>{
   shader.uniforms.belleUltraShore=ultraSurfaceUniform(renderer);
   shader.uniforms.dryShoreSkin={value:skins.dry};shader.uniforms.wetShoreSkin={value:skins.wet};
-  shader.vertexShader='varying vec3 rockWorld; varying float rockFaceHeight;\n'+shader.vertexShader
+  const varyings='varying vec3 rockWorld; varying float rockFaceHeight; varying float rockHeightAboveWater;\n';
+  shader.vertexShader=varyings+shader.vertexShader
    .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
     float rockRise=1., rockLean=0.;
     #ifdef USE_INSTANCING
@@ -107,8 +118,15 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
      rockPosition=instanceMatrix*rockPosition;
     #endif
     rockWorld=(modelMatrix*rockPosition).xyz;
+    rockHeightAboveWater=rockWorld.y;
+    #ifdef USE_INSTANCING_COLOR
+     if(instanceColor.r<0.){
+      vColor.r=instanceColor.r < -1. ? 0. : -vColor.r;
+      rockHeightAboveWater-=${INLAND_WATER_DATUM};
+     }
+    #endif
    `);
-  shader.fragmentShader='varying vec3 rockWorld; varying float rockFaceHeight; uniform sampler2D dryShoreSkin; uniform sampler2D wetShoreSkin; uniform float belleUltraShore;\n'+`
+  shader.fragmentShader=varyings+'uniform sampler2D dryShoreSkin; uniform sampler2D wetShoreSkin; uniform float belleUltraShore;\n'+`
    vec3 shoreSkin(sampler2D skin,vec3 point,vec3 weights,vec3 dx,vec3 dy){
     return textureGrad(skin,point.zy,dx.zy,dy.zy).rgb*weights.x+
            textureGrad(skin,point.xz,dx.xz,dy.xz).rgb*weights.y+
@@ -130,10 +148,10 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     vec3 skin=vec3(0.);
     float wet=1.;
     // Even the brightest limestone grain is fully wet below this height.
-    if(rockWorld.y>.11-(1.-.35)*.24){
+    if(rockHeightAboveWater>.11-(1.-.35)*.24){
      skin=shoreSkin(dryShoreSkin,point,weights,dx,dy);
      float grain=dot(skin,vec3(.2126,.7152,.0722));
-     wet=1.-smoothstep(.11,.84,rockWorld.y+(grain-.35)*.24);
+     wet=1.-smoothstep(.11,.84,rockHeightAboveWater+(grain-.35)*.24);
     }
     if(wet>0.){
      vec3 damp=shoreSkin(wetShoreSkin,point*1.14+vec3(.37,.19,.63),weights,dx*1.14,dy*1.14);
@@ -154,6 +172,6 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     float det=dot(sx,tx);
     if(abs(det)>1.e-9)normal=normalize(abs(det)*normal-sign(det)*(dFdx(mineralHeight)*tx+dFdy(mineralHeight)*ty));
    `);
- };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v3';
+ };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v4';
  return material;
 }

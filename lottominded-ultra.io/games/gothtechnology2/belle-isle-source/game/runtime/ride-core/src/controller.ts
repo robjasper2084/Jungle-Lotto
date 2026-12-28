@@ -89,11 +89,16 @@ export class RideController {
     // is derived only from trusted snapshots, never from player commands.
     if(fields.walking)this.walking.legacyLocomotion=fields.walking.legacyLocomotion??!Object.hasOwn(fields.walking,'msjVelocityX');
   }
-  reset(spawn:Spawn=this.spawn){
+  reset(spawn:Spawn=this.spawn,onFoot=false){
     this.walking=footState();
     this.spawn={position:{...spawn.position},headingY:spawn.headingY};this.safe=this.spawn;
     this.pose=createPose();Object.assign(this.pose,this.spawn.position,{headingY:spawn.headingY});
     this.pose.y=this.terrain.sampleGround(this.pose.x,this.pose.z,this.ground,this.pose.y).height;
+    if(onFoot){
+      this.walking.mode=2;
+      const p=this.pose;
+      Object.assign(p,{footMode:2,footBlend:1,parkX:p.x,parkY:p.y,parkZ:p.z,parkHeading:p.headingY});
+    }
     this.velocityY=this.vx=this.vz=this.acceleration=this.charge=this.motor=this.crashAge=this.distance=this.idlePhase=0;
     this.driveResponse=spring();
     this.balance=new BalanceEngine(this.tuning);this.pitch=spring();this.suspension=spring();this.hip=spring();this.arms=spring();
@@ -129,6 +134,13 @@ export class RideController {
     if(age>=down+.9){for(const key of Object.keys(p) as (keyof RidePose)[])if(key.startsWith('crash')||key.startsWith('wheelCrash'))p[key]=0;this.walking.stagger=p.footStagger=0;this.combatFallAge=-1;this.fallMotion=undefined;this.recoveryRest=undefined;}
   }
   /** Host-validated clear ground for the next recovery; ordinary reset keeps its original spawn. */
+  placeWheel(spawn:Spawn){
+    const p=this.pose,{x,y,z}=spawn.position;
+    if(this.walking.mode!==2||this.crashed||p.airHeight>.04||![x,y,z,spawn.headingY].every(Number.isFinite)
+      ||Math.hypot(p.x-x,p.z-z)>1.3||Math.abs(p.y-y)>.3)return false;
+    Object.assign(p,{parkX:x,parkY:y,parkZ:z,parkHeading:spawn.headingY,parkLean:0,parkSpin:0});
+    return true;
+  }
   setRecoveryPoint(spawn:Spawn){this.safe={position:{...spawn.position},headingY:spawn.headingY};}
   /** Additive water/terrain locomotion handoff. The parked wheel, saved recovery
    * point, progression counters and mounted controller remain authoritative. */

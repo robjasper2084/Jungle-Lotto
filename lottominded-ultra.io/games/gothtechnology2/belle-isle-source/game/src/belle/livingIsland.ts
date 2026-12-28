@@ -1,3 +1,4 @@
+import {wildlifeCoat} from './wildlifeCoat.ts';
 import * as T from 'three';
 import {featherMotion} from './flightFeathers.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,7 +11,7 @@ import type {BiomeEmitter} from './spatialAudioPolicy.ts';
 const livingAudioFields=new WeakMap<T.Scene,()=>SpatialField>();
 /** Lazily reuse this exact fauna instance; do not create another scene or fauna pool. */
 export function getLivingIslandSoundField(scene:T.Scene){return livingAudioFields.get(scene)?.();}
-import {LIVING_SPECIES,planLivingFauna,livingPose,perchPose,planUtilityAccess,type LivingSpecies,type UtilitySite} from './livingIslandPlan.ts';
+import {LIVING_SPECIES,planLivingFauna,livingPose,perchPose,planUtilityAccess,type LivingSpecies,type LivingSite,type UtilitySite} from './livingIslandPlan.ts';
 import habitat from './interiorHabitat.json' with {type:'json'};
 
 function colored(g:T.BufferGeometry,color:number,wing=0){
@@ -26,7 +27,8 @@ function colored(g:T.BufferGeometry,color:number,wing=0){
 export function createLivingGeometry(kind:LivingSpecies){
  const parts:T.BufferGeometry[]=[];
  const ell=(c:number,x:number,y:number,z:number,sx:number,sy:number,sz:number,wing=0,roll=0)=>{
-  const g=new T.SphereGeometry(1,8,6);g.scale(sx,sy,sz);g.rotateZ(roll);g.translate(x,y,z);parts.push(colored(g,c,wing));
+  const detail=(kind==='cottontail'||kind==='squirrel')&&(sy>.075||sz>.085);
+  const g=new T.SphereGeometry(1,detail?12:8,detail?9:6);g.scale(sx,sy,sz);g.rotateZ(roll);g.translate(x,y,z);parts.push(colored(g,c,wing));
  };
  const bird=kind==='cardinal'||kind==='chickadee';
  if(bird){
@@ -43,22 +45,92 @@ export function createLivingGeometry(kind:LivingSpecies){
    ell(back,s*.048,.111,-.023,.024,.038,.087,s);
   }
  }else{
-  const squirrel=kind==='squirrel',body=squirrel?0x947453:0x8e8170,belly=squirrel?0xc7ae89:0xbdb1a0;
-  ell(body,0,.19,-.055,.115,.135,.215);ell(belly,0,.13,.045,.100,.074,.123);
-  ell(body,0,.28,.153,.092,.102,.104);
+  const squirrel=kind==='squirrel',body=squirrel?0x88694f:0x96816d,belly=squirrel?0xdcccb2:0xe2d6c1;
+  // Continuous profiles along the back and face keep the muzzle tapered
+  // and blend the pale throat into the cheek instead of a separate cap.
+  const profile=(rings:[number,number,number,number][],base:number)=>{
+   const g=new T.BufferGeometry(),pos=[],indices=[],uv=[],sides=16;
+   for(let i=0;i<rings.length;i++){
+    const [z,y,w,h]=rings[i];
+    for(let j=0;j<sides;j++){
+     const theta=j*Math.PI*2/sides;
+     pos.push(w*Math.cos(theta),y+h*Math.sin(theta),z);uv.push(j/sides,i/rings.length);
+     const a=i*sides+j,b=i*sides+(j+1)%sides;
+     if(i)indices.push(a-sides,b-sides,a,b-sides,b,a);
+    }
+   }
+   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+   g.setIndex(indices);g.computeVertexNormals();
+   const surface=colored(g,base),n=surface.attributes.normal,color=surface.attributes.color;
+   const patch=new T.Color(),pale=new T.Color(belly);
+   for(let i=0;i<n.count;i++){
+    patch.set(base).lerp(pale,T.MathUtils.smoothstep(-n.getY(i),.40,.95));
+    color.setXYZ(i,patch.r,patch.g,patch.b);
+   }
+   parts.push(surface);
+  };
+  profile([[-.252,.16,.002,.002],[-.226,.17,.082,.096],[-.165,.17,.123,.144],
+   [-.084,.174,.127,.153],[.012,.182,.108,.122],[.078,.196,.089,.106],[.127,.207,.065,.082],[.157,.21,.01,.01]],body);
+  profile([[.051,.267,.004,.004],[.083,.27,.069,.082],[.129,.273,.087,.098],[.17,.267,.084,.091],
+   [.205,.257,.067,.074],[.24,.242,.049,.047],[.269,.237,.03,.028],[.281,.242,.006,.009]],body);
   for(const s of [-1,1]){
-   ell(0x252522,s*.075,.302,.198,.014,.015,.018);
-   ell(body,s*.061,.34,.124,squirrel?.030:.027,squirrel?.049:.125,squirrel?.022:.031,0,s*.12);
-   ell(squirrel?0xba9476:0xb7978e,s*.060,squirrel?.355:.39,.141,.017,squirrel?.030:.075,.011);
-   ell(body,s*.076,.045,.15,.034,.039,.060);
-   ell(body,s*.102,.070,-.13,.056,.064,.12);
+   ell(0x57402c,s*.064,.286,.193,.010,.014,.018);
+   ell(0x241b16,s*.067,.287,.197,.012,.013,.015);
+   ell(0xf6ede4,s*.076,.292,.205,.0028,.0028,.0028);
+   const earHeight=squirrel?.354:.40,angle=-s*(squirrel?.16:.22);
+   ell(0x544639,s*.053,earHeight,.10,squirrel?.028:.031,squirrel?.047:.117,squirrel?.017:.022,4,angle);
+   ell(body,s*.053,earHeight-.007,.105,squirrel?.027:.029,squirrel?.046:.112,.021,4,angle);
+   ell(squirrel?0xbb9180:0xd0a698,s*.055,earHeight+.01,.119,.018,squirrel?.028:.089,.011,4,angle);
+   ell(body,s*.06,.109,.108,.029,.093,.036,2);
+   ell(0xbfa98d,s*.059,.022,.138,.027,.021,.06,2);
+   ell(body,s*.076,.119,-.133,.062,.109,.111,3);
+   ell(0xbfa98d,s*.084,.026,-.055,.038,.024,.093,3);
   }
-  ell(0x3c3330,0,.262,.250,.022,.017,.020);
-  if(squirrel){ell(body,0,.23,-.27,.10,.13,.17);ell(0xa88869,0,.35,-.37,.115,.20,.12,0,-.23);}
-  else ell(0xe1dacc,0,.16,-.27,.06,.06,.06);
+  ell(squirrel?0x3a2a25:0x715048,0,.249,.274,.014,.011,.011,6);
+  if(squirrel){
+   const spine=new T.CatmullRomCurve3([new T.Vector3(0,.15,-.19),new T.Vector3(0,.197,-.318),
+    new T.Vector3(0,.339,-.355),new T.Vector3(0,.45,-.309),new T.Vector3(0,.462,-.163),new T.Vector3(0,.405,-.095)]);
+   const tail=new T.TubeGeometry(spine,22,1,12),p=tail.attributes.position;
+   for(let i=0;i<p.count;i++){
+    const u=Math.floor(i/13)/22,at=spine.getPointAt(u),radius=.019*(1-u)+.078*Math.sin(u*Math.PI)**.76;
+    p.setXYZ(i,p.getX(i)*radius*.84,at.y+(p.getY(i)-at.y)*radius,at.z+(p.getZ(i)-at.z)*radius);
+   }
+   tail.computeVertexNormals();parts.push(colored(tail,0x917356,5));
+  }else ell(0xe1dacc,0,.16,-.256,.053,.053,.055,5);
  }
  const geometry=mergeGeometries(parts)!;parts.forEach(g=>g.dispose());
  geometry.computeBoundingSphere();return geometry;
+}
+
+// Both species use the existing instance phase and joint channels.
+// A single rotation per articulated vertex deforms both normals and skin.
+export function smallMammalMaterial(clock:{value:number}){
+ const m=new T.MeshLambertMaterial({vertexColors:true});
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.foragingTime=clock;
+  shader.vertexShader=`attribute float lifeWing;attribute vec2 lifeFlap;uniform float foragingTime;
+   vec3 foragePivot;mat2 forageRotation;
+   void foragePose(){
+    float t=foragingTime+lifeFlap.y;
+    float hop=lifeFlap.x;
+    float angle=0.;foragePivot=vec3(0.);
+    if(lifeWing==2.){foragePivot=vec3(0.,.148,.12);angle=-.83*hop;}
+    if(lifeWing==3.){foragePivot=vec3(0.,.18,-.13);angle=1.04*hop;}
+    if(lifeWing==4.){
+     foragePivot=vec3(0.,.32,.117);
+     angle=-.24*hop+.26*pow(max(0.,sin(t*2.31+sign(position.x))),24.);
+    }
+    if(lifeWing==5.){foragePivot=vec3(0.,.17,-.19);angle=.14*sin(t*3.25)-.31*hop;}
+    if(lifeWing==6.){foragePivot=vec3(0.,.24,.22);angle=.065*sin(18.*t);}
+    forageRotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+   }
+  `+shader.vertexShader.replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+    foragePose();objectNormal.yz=forageRotation*objectNormal.yz;`).replace('#include <begin_vertex>',`#include <begin_vertex>
+    transformed.yz=foragePivot.yz+forageRotation*(position.yz-foragePivot.yz);`);
+ };
+ m.customProgramCacheKey=()=> 'small-mammal-bound-v1';
+ wildlifeCoat(m,'small');
+ return m;
 }
 
 export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,trees:readonly {x:number;z:number;y?:number;scale?:number}[]){
@@ -69,7 +141,7 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
   !restricted.some(a=>inside(x,z,a.points)&&!a.holes?.some(h=>inside(x,z,h)));
  const sites=planLivingFauna(habitat.birds,clear),index=new NatureSpatialIndex(sites);
  const material=new T.MeshLambertMaterial({vertexColors:true});
- const beat={value:0};
+ const beat={value:0},clock={value:0},fur=smallMammalMaterial(clock);
  // Perching pairs share the same instanced meshes as the foraging birds.
  const visitors=[
   {species:'cardinal' as const,phase:0,x:3076.8,z:10.65,endX:3084.5,endZ:19},
@@ -82,34 +154,45 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
  const pools=LIVING_SPECIES.map(kind=>{
   const geo=createLivingGeometry(kind),flap=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('lifeFlap',flap);
-  const mesh=new T.InstancedMesh(geo,material,capacity);mesh.name='Living Island preview '+kind;
+  const mesh=new T.InstancedMesh(geo,kind==='squirrel'||kind==='cottontail'?fur:material,capacity);mesh.name='Living Island preview '+kind;
   mesh.visible=false;mesh.count=0;mesh.frustumCulled=true;mesh.castShadow=false;mesh.receiveShadow=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return {kind,mesh,flap};
  });
  const stats={total:sites.length,visible:0,draws:0,bySpecies:Object.fromEntries(LIVING_SPECIES.map(k=>[k,sites.filter(s=>s.species===k).length])),maxDraws:4,intervalMs:125};
  let audioBirds:BiomeEmitter[]|undefined,field:SpatialField|undefined;
  livingAudioFields.set(scene,()=>{audioBirds??=[];return field??=createIslandSoundField(map,terrain,trees.map(t=>({x:t.x,z:t.z,y:t.y??terrain.height(t.x,t.z),scale:t.scale??1})),()=>audioBirds??[]);});
+ const close:{pool:typeof pools[number];slot:number;site:LivingSite}[]=[];
  let gateVisible=false;
  let last=-Infinity,lastX=Infinity,lastZ=Infinity,limit=6,range=110;
  return {stats,setQuality(q:string){limit=q==='smooth'?3:q==='high'?8:6;range=q==='smooth'?75:q==='high'?135:110;last=-Infinity;},
   update(time:number,x:number,z:number){
    if(![time,x,z].every(Number.isFinite))return;
-   beat.value=(time*38)%(Math.PI*2);
+   clock.value=time;beat.value=(time*38)%(Math.PI*2);
    const skip=time>=last&&time-last<.125&&Math.hypot(x-lastX,z-lastZ)<10;
-   if(skip&&!gateVisible)return;
-   // On intermediate frames move only the two close perching birds.
+   // Keep the site search at 8 Hz. Only close animals need the
+   // intermediate poses to show all the beats of a short bound.
    if(skip){
+    for(const {pool,slot,site} of close){
+     const pose=livingPose(site,time);
+     if(!clear(pose.x,pose.z))continue;
+     const y=terrain.height(pose.x,pose.z);if(!Number.isFinite(y))continue;
+     dummy.position.set(pose.x,y+pose.up+.005,pose.z);dummy.rotation.set(-.28*pose.flap,pose.yaw,0,'YXZ');
+     dummy.scale.setScalar(1);dummy.updateMatrix();pool.mesh.setMatrixAt(slot,dummy.matrix);
+     pool.flap.setXY(slot,pose.up/(site.species==='squirrel'?.063:.12),site.phase);
+     pool.mesh.instanceMatrix.needsUpdate=pool.flap.needsUpdate=true;
+    }
+    if(!gateVisible)return;
     for(let i=0;i<visitors.length;i++){
      const site=visitors[i],p=pools[i],pose=perchPose(site,time);
      dummy.position.set(pose.x,terrain.height(site.x,site.z)+pose.up+.005,pose.z);
-     dummy.rotation.set(0,pose.yaw,pose.flight*.12);dummy.scale.setScalar(i===1?.78:1);
+     dummy.rotation.set(0,pose.yaw,pose.flight*.12,'XYZ');dummy.scale.setScalar(i===1?.78:1);
      dummy.updateMatrix();p.mesh.setMatrixAt(0,dummy.matrix);
      p.flap.setXY(0,Math.min(1,pose.flight*3),site.phase);
      p.mesh.instanceMatrix.needsUpdate=p.flap.needsUpdate=true;
     }
     return;
    }
-   last=time;lastX=x;lastZ=z;
+   last=time;lastX=x;lastZ=z;close.length=0;
    if(audioBirds)audioBirds.length=0;
    targets.length=0;targets.push(...(scene.userData.coastalTargets||[]));
    for(const p of pools)p.mesh.count=0;
@@ -136,9 +219,12 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
      targets.push({id:site.species+':'+site.x+':'+site.z,x:pose.x,z:pose.z});
     }
     const y=terrain.height(pose.x,pose.z);if(!Number.isFinite(y))continue;
-    dummy.position.set(pose.x,y+pose.up+.005,pose.z);dummy.rotation.set(0,pose.yaw,pose.flight*.12);
+    const pitch=!bird&&'flap' in pose?-.28*Number(pose.flap):0;
+    dummy.position.set(pose.x,y+pose.up+.005,pose.z);
+    dummy.rotation.set(pitch,pose.yaw,pose.flight*.12,bird?'XYZ':'YXZ');
+    if(!bird&&!visitsGate&&Math.hypot(pose.x-x,pose.z-z)<24)close.push({pool:p,slot:p.mesh.count,site});
     dummy.scale.setScalar(site.species==='chickadee'?.78:1);dummy.updateMatrix();
-    p.flap.setXY(p.mesh.count,Math.min(1,pose.flight*3),site.phase);p.mesh.setMatrixAt(p.mesh.count++,dummy.matrix);
+    p.flap.setXY(p.mesh.count,bird?Math.min(1,pose.flight*3):pose.up/(site.species==='squirrel'?.063:.12),site.phase);p.mesh.setMatrixAt(p.mesh.count++,dummy.matrix);
     if(audioBirds&&(site.species==='cardinal'||site.species==='chickadee'))audioBirds.push({id:site.species+':'+site.x+':'+site.z,kind:'birds',x:pose.x,y:y+pose.up+.18,z:pose.z});
    }
    stats.visible=stats.draws=0;

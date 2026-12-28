@@ -26,8 +26,14 @@ export class RideCore {
     this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
   }
   private capture(){this.controller.writePose(this.current);if(!this.profile.footDownStop)this.current.stopFoot=0;}
-  reset(spawn?:RideSpawn){
-    this.controller.reset(spawn);this.accumulator=0;this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};
+  /** Keep interpolation and collision state together when unloading equipment. */
+  placeWheel(spawn:RideSpawn){
+    if(!this.controller.placeWheel(spawn))return false;
+    this.clearPendingActions();this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
+    return true;
+  }
+  reset(spawn?:RideSpawn,onFoot=false){
+    this.controller.reset(spawn,onFoot);this.accumulator=0;this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};
     this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
   }
   /** Input focus/session loss must not replay a queued edge or stored drive command. */

@@ -1,3 +1,4 @@
+import {fitArmoredGloves} from '../../runtime/ride-core/src/armoredGloves.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -122,7 +123,7 @@ test('both exploration pilots sit on the cushion and keep their palms on the hel
  let worst=0;
  for(const file of ['speedboat','hydroplane']){
   const hull=(await load('../../public/belle/vehicles/'+file+'.glb')).scene;
-  const rider=clone(hero.scene);rider.scale.setScalar(.82);hull.add(rider);hull.updateMatrixWorld(true);
+  const rider=clone(hero.scene);fitArmoredGloves(rider);rider.scale.setScalar(.82);hull.add(rider);hull.updateMatrixWorld(true);
   const wheel=hull.getObjectByName('Helm_Wheel')!,hip=hull.getObjectByName('Driver_Hip')!;
   const pilot=fitBoatPilot(rider,hip,wheel,hero.animations)!;
   hull.updateMatrixWorld(true);
@@ -146,7 +147,7 @@ test('both exploration pilots sit on the cushion and keep their palms on the hel
    wheel.rotation.z=.85*i/30;
    pilot.grip();
    for(const side of ['Left','Right']){
-    const palm=rider.getObjectByName(side+'HandMiddle1')!.position.clone().multiplyScalar(.75);
+    const palm=new T.Vector3(0,.075,.032);
     rider.getObjectByName(side+'Hand')!.localToWorld(palm);
     wheel.worldToLocal(palm);
     worst=Math.max(worst,Math.abs(Math.hypot(palm.x,palm.y)-(file==='speedboat'?.18:.165)),Math.abs(palm.z));

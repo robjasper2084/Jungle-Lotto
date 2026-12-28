@@ -26,7 +26,7 @@ export function fishingReel(){
  const axle=mesh(new T.CylinderGeometry(.008,.008,.027,10),metal,[.026,.057,0],crank);axle.rotation.z=Math.PI/2;
  const knob=mesh(new T.SphereGeometry(1,14,10),rubber,[.043,.057,0],crank);knob.scale.set(.018,.025,.014);
  applyRealisticMaterials(group);let turn=0;
- return {group,update(dt:number,reeling:boolean){if(reeling)turn+=dt*7;crank.rotation.x=turn;rotor.rotation.z=-turn*4.7;spool.position.z=-.09+Math.sin(turn*1.8)*.007;}};
+ return {group,knob,update(dt:number,reeling:boolean){if(reeling)turn+=dt*7;crank.rotation.x=turn;rotor.rotation.z=-turn*4.7;spool.position.z=-.09+Math.sin(turn*1.8)*.007;}};
 }
 
 /** Species-shaped fish with coloured flank markings, translucent rayed fins and scale relief. */

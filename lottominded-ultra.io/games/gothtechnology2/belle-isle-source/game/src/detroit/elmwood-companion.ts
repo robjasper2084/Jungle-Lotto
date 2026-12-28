@@ -1,3 +1,4 @@
+import {dogAttention} from './boerboelExpression.ts';
 import {DogCompanion,type CompanionRider} from './companion.ts';
 import type {TerrainSampler} from '../simulation/world.ts';
 import {createGroundSample} from '../simulation/world.ts';
@@ -46,10 +47,12 @@ export class ElmwoodCompanion extends DogCompanion {
     if(this.waypoint){this.note='Finding a way around';return {x:this.waypoint.x-1.35*this.side,z:this.waypoint.z-.15,headingY:0,speed:Math.min(3,Math.abs(r.speed))};}
     return r;
   }
+  watchHandler(rider?:{x:number;z:number}){this.lookYaw=rider?dogAttention(this,rider):0;}
   override update(r:CompanionRider,dt:number,targets:readonly DogTarget[]=[],waypoint?:{x:number;z:number}){
     dt=Math.min(Math.max(dt,0),1/15);if(!dt)return;
     this.barking=Math.max(0,this.barking-dt);this.excitement+=((this.barking>0||this.command==='chase'||Math.abs(r.speed)>1?.9:.16)-this.excitement)*(1-Math.exp(-dt*3));
-    const watch=targets.find(t=>t.id===this.lookTarget),headAngle=watch&&this.barking>0?Math.atan2(watch.x-this.x,watch.z-this.z)-this.heading:0;this.lookYaw+=(Math.max(-.65,Math.min(.65,Math.atan2(Math.sin(headAngle),Math.cos(headAngle))))-this.lookYaw)*(1-Math.exp(-dt*6));
+    const watch=this.barking>0?targets.find(t=>t.id===this.lookTarget):undefined;
+    this.lookYaw=watch?dogAttention(this,watch,true):waypoint||this.command==='chase'?0:dogAttention(this,r);
     const last=this.trail.at(-1);if(!last||Math.hypot(r.x-last.x,r.z-last.z)>1.5){this.trail.push({x:r.x,z:r.z});if(this.trail.length>60)this.trail.shift();}
     const x=this.x,z=this.z;let goal=r;
     this.idleTime=this.command==='follow'&&Math.abs(r.speed)<.15?this.idleTime+dt:0;

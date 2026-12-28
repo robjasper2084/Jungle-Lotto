@@ -45,7 +45,9 @@ export function seatedHindPose(sit:number,sign:number){
  const height=.58-.39*sit+hip.clone().applyQuaternion(pelvis).y;
  const hockY=.16+.014*Math.sin(Math.PI*sit);
  const spread=sign*.208*sit,lean=-sign*.118*sit;
- const shinPitch=T.MathUtils.lerp(3.60524,2.958,sit);
+ // Fold each hock slightly farther forward to support the lower flank.
+ // The equations below keep the pads level as the stifles move.
+ const shinPitch=T.MathUtils.lerp(3.60524,2.856,sit);
  const kneeY=hockY-.223607*Math.cos(shinPitch)*Math.cos(lean);
  const thighPitch=Math.acos(T.MathUtils.clamp((kneeY-height)/(.291548*Math.cos(spread)),-1,1));
  const thigh=turn(thighPitch,spread),shin=turn(shinPitch,lean);
@@ -99,4 +101,61 @@ export function fitBoerboelClip(source:T.AnimationClip){
   track.setInterpolation(T.InterpolateLinear);
  }
  return clip;
+}
+
+const fittedBodies=new WeakMap<T.BufferGeometry,T.BufferGeometry>();
+/** The exported abdomen follows both hind shins. When those rotate into
+ * a sit, the skin is pulled up into the pelvis. Return medial belly weight
+ * to the trunk, feathered at the flanks and hips in the original bind pose. */
+export function fitBoerboelBelly(root:T.Object3D){
+ const body=root.getObjectByName('Boerboel_Body');
+ if(!(body instanceof T.SkinnedMesh))return;
+ const source:T.BufferGeometry=body.geometry;
+ const cached=fittedBodies.get(source);
+ if(cached){body.geometry=cached;return;}
+ const {position,skinIndex,skinWeight}=source.attributes;
+ const pelvis=body.skeleton.bones.findIndex(b=>b.name==='pelvis');
+ if(pelvis<0||!position||!skinIndex||!skinWeight)return;
+ const hind=body.skeleton.bones.map(b=>/^hind_upper_[LR]$/.test(b.name)?1:/^hind_lower_[LR]$/.test(b.name)?2:0);
+ const weights=skinWeight.clone(),smooth=T.MathUtils.smoothstep;
+ for(let i=0;i<position.count;i++){
+  const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i);
+  if(x>=.147||y<=.315||y>=.59||z<=-.565||z>=-.10)continue;
+  const front=.405+.43*smooth(y,.35,.418),rear=.55-.22*smooth(y,.36,.45);
+  const mix=(1-smooth(x,.08,.147))*smooth(y,.315,.358)*(1-smooth(y,.438,.59))
+   *T.MathUtils.lerp(rear,front,smooth(z,-.46,-.31))*smooth(z,-.565,-.465)*(1-smooth(z,-.18,-.10));
+  let slot=-1;
+  for(let k=0;k<4;k++)if(skinIndex.getComponent(i,k)===pelvis)slot=k;
+  if(slot<0)continue;
+  let shift=0;
+  for(let k=0;k<4;k++)if(hind[skinIndex.getComponent(i,k)]){
+   const w=skinWeight.getComponent(i,k);
+   weights.setComponent(i,k,w*(1-mix));shift+=w*mix;
+  }
+  // The UV seam on each thigh duplicates vertices with different joint
+  // weights. Fade both sides to one continuous pelvis/leg blend.
+  const seam=smooth(x,.063,.092)*(1-smooth(x,.114,.15))*smooth(y,.36,.41)
+   *(1-smooth(y,.49,.55))*(1-smooth(z,-.51,-.47));
+  if(seam>0){
+   const leg=.46+2*(x-.10)-1.8*(y-.47);
+   for(let k=0;k<4;k++)if(hind[skinIndex.getComponent(i,k)]){
+    const w=weights.getComponent(i,k);
+    const target=hind[skinIndex.getComponent(i,k)]===1?leg:0;
+    const delta=(target-w)*seam;
+    weights.setComponent(i,k,w+delta);shift-=delta;
+   }
+  }
+  weights.setComponent(i,slot,skinWeight.getComponent(i,slot)+shift);
+ }
+ // Match the gallop ear fitter. The skeleton and mixer stay per dog, and
+ // only the corrected skin weights need a new immutable vertex buffer.
+ const geometry=new T.BufferGeometry();
+ for(const [name,attribute] of Object.entries(source.attributes))geometry.setAttribute(name,attribute);
+ geometry.setIndex(source.index);
+ geometry.groups=source.groups.slice();
+ geometry.morphAttributes={...source.morphAttributes};
+ geometry.morphTargetsRelative=source.morphTargetsRelative;
+ geometry.setAttribute('skinWeight',weights);
+ fittedBodies.set(source,geometry);fittedBodies.set(geometry,geometry);
+ body.geometry=geometry;
 }

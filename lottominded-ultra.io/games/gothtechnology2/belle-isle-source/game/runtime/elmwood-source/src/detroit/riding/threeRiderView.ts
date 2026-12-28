@@ -79,15 +79,13 @@ export class ThreeRiderView {
     this.root.name='Digital Static RideCore • '+profile.id;
     if(this.hips)this.fallPivot.copy(this.rider.worldToLocal(this.hips.getWorldPosition(v())));
     this.detail=new HeroDetail(this.rider);this.wardrobe=new RiderWardrobe(this.rider,profile.id);
-    // Size the glove after binding its knuckle plates. Scale around the wrist
-    // so the forearm, the handle target and the source GLB all stay unchanged.
+    // HeroDetail fits the same articulated gloves as the seated paddler.
     this.armored=!!this.rider.getObjectByName('Armored_Rider_Surface');
     if(this.armored){
       for(const l of this.legs){
         const knee=l.knee.getWorldPosition(v());
         this.legReach.push((l.upper.getWorldPosition(v()).distanceTo(knee)+l.foot.getWorldPosition(v()).distanceTo(knee))*.997);
       }
-      for(const arm of this.arms)arm.foot.scale.multiplyScalar(1.22);
       this.rider.updateWorldMatrix(true,true);
     }
     this.riderContact=new CrashContact(this.rider);this.wheelContact=new CrashContact(this.vehicle);
@@ -330,6 +328,14 @@ export class ThreeRiderView {
       // frame completely, then add a small passive flex about its own lateral axis.
       // A world-down blend was still pulling against the elbow's balance movement.
       const rotation=l.foot.getWorldQuaternion(q());
+      if(riding){
+        // The authored palms face back. Roll them inward for relaxed
+        // balance, opening them out as the arms rise for a one-foot glide.
+        const axis=l.foot.getWorldPosition(v()).sub(l.knee.getWorldPosition(v())).normalize();
+        const roll=(i===0?-1:1)*1.16*(1-.68*p.trickFoot);
+        rotateWorld(l.knee,axis,roll*.62);
+        rotation.premultiply(q().setFromAxisAngle(axis,roll));
+      }
       const wristAxis=right.clone().addScaledVector(up,-(i===0?1:-1)*.22).normalize();
       rotation.premultiply(q().setFromAxisAngle(wristAxis,p.crashMotion?-.18*p.crashAbsorb+.12*p.crashCurl:offset.wrist));
       l.foot.quaternion.copy(l.foot.parent!.getWorldQuaternion(q()).invert().multiply(rotation));
@@ -356,7 +362,10 @@ export class ThreeRiderView {
     }
     if(p.footMode===3)this.fingers.holdHandle(false,wheelPickupTiming(p.footMountTime||0).grip);
     else if(p.crashRecovery>0&&!p.footMode)this.fingers.holdHandle(p.crashSide<0,recoveryWheel(p.crashRecovery).grip);
-    if(p.footMode===2)this.fingers.softenRun(p.speed);
+    if(p.footMode===2){
+      if(this.armored&&!p.footProne&&!p.crashMotion)this.fingers.ride(.11,.11);
+      this.fingers.softenRun(p.speed);
+    }
     if(p.crashMotion&&p.crashBlend>0&&p.footMode===2&&p.crashRecovery>.55)this.fallenSupport.alignLegs(this,1-T.MathUtils.smoothstep(p.crashRecovery,.80,1));
   }
 }

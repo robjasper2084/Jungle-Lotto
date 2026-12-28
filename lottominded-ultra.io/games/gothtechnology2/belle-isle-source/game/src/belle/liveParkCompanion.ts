@@ -20,6 +20,7 @@ export class LiveParkCompanion {
  private fetch?:DogFetch;
  private goSwim?:GoSwim;
  private removeVoice?:()=>void;
+ get paddleState():'follow'|'hold'|'off'{return !this.enabled?'off':this.canBoardBoat?'follow':'hold';}
  get canBoardBoat(){return this.enabled&&!['sit','stay','down'].includes(this.dog.command);}
  private reduced=document.querySelector<HTMLInputElement>('#motion');
  private wet=0;
@@ -127,7 +128,7 @@ export class LiveParkCompanion {
  private report(waiting=false){
   const d=this.dog;
   const held=d.command==='sit'||d.command==='down'||d.command==='stay';
-  const ride=document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac';
+  const ride=document.body.classList?.contains('is-paddling')?'Paddling with you':document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac';
   const text=this.feedbackTime>0?this.feedback:this.outing?.kind==='rocks'?(this.rock?'Running on rocks':'Heading to the rocks'):
    this.outing?.kind==='shore'?'Returning to shore':this.outing?.kind==='swim'?(this.swimming?'Swimming':'Going for a swim'):
    this.inVehicle?ride:this.fetch?.label||this.goSwim?.label||(this.swimming?

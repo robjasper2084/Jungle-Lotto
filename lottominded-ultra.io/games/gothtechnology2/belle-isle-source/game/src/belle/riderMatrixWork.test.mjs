@@ -14,7 +14,6 @@ const game=fileURLToPath(new URL('../../',import.meta.url));
 // rest of apply() is shared so the comparison exercises its real IK, contacts,
 // animation transitions and public world queries, not a simplified pose model.
 const eagerRotation=`function rotateWorld(bone:T.Object3D|undefined,axis:T.Vector3,angle:number){if(!bone)return;const w=bone.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(axis,angle));bone.quaternion.copy(bone.parent!.getWorldQuaternion(q()).invert().multiply(w));bone.updateWorldMatrix(false,true);}\n`;
-const eagerCamera="  if(this.carried.visible){hero.updateWorldMatrix(true,true);const hand=hero.getObjectByName('RightHand')??hero.getObjectByName('Hand_R');if(hand){this.carried.position.copy(hand.getWorldPosition(new T.Vector3()));this.carried.quaternion.copy(hero.getWorldQuaternion(new T.Quaternion()));this.carried.position.y-=.08;}else this.carried.visible=false;}";
 async function implementation(eager){
  const outfile=path.join(game,'.test',`rider-matrix-${eager?'eager':'current'}.mjs`);
  await build({absWorkingDir:game,stdin:{contents:`export {installRiderPresentation} from './runtime/elmwood-source/src/detroit/riding/riderPresentation.ts';export {articulateEuc} from './src/belle/presentationPolicy.ts';export {UnicycleLook,unicycleLookWeight} from './src/belle/unicycleLook.ts';export {wheelPickupTiming,WHEEL_PICKUP_TOTAL} from './runtime/ride-core/src/wheelPickupTiming.ts';export {RideCore} from './runtime/ride-core/src/ridecore.ts';export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareLoadingRider,prepareOnFootRider,shoeMeasurements} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
@@ -29,7 +28,11 @@ async function implementation(eager){
    else if(args.path.endsWith('onFootRider.ts')){
     const scan='m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld).applyMatrix4(worldToRig);';assert(source.includes(scan));source+=measurements;
     source=source.replace(' h.root.updateWorldMatrix(true,false);\n','').replace(scan,'h.root.worldToLocal(m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld));');
-   }else{const expression=/^  if\(this\.carried\.visible\)\{.*\}$/m;assert(expression.test(source));source=source.replace(expression,eagerCamera);}
+   }else{
+    const refresh='hand.updateWorldMatrix(true,false);';
+    assert(source.includes(refresh));
+    source=source.replace(refresh,'hero.updateWorldMatrix(true,true);');
+   }
    return{contents:source,loader:'ts'};
   });
  }}]});
@@ -167,7 +170,13 @@ test('sliced tablet fit skins once and matches the original contact points and p
   }
  }finally{a?.dispose();b?.dispose();browser.restore();}
 });
-function photo(api){const value=Object.create(api.Photography.prototype);Object.assign(value,{capture:{active:false,finder:false,update(){}},rig:new T.Group(),carried:new T.Group()});return value;}
+function photo(api){
+ const value=Object.create(api.Photography.prototype);
+ const carried=new T.Group();carried.add(new T.Group());
+ Object.assign(value,{capture:{active:false,finder:false,update(){}},rig:new T.Group(),carried,
+  carryAxis:new T.Vector3(),carryFrame:new T.Quaternion(),carryFrameAxis:new T.Vector3(0,0,1)});
+ return value;
+}
 test('carried camera reads current hand/hero transforms without visiting unrelated descendants',()=>{
  const browser=browserFixture();let a,b;
  try{
@@ -176,7 +185,12 @@ test('carried camera reads current hand/hero transforms without visiting unrelat
    browser.step();a.apply({...p});b.apply({...p});
    // Simulate edits since the last renderer traversal, including an ancestor.
    for(const view of [a,b]){view.root.parent.position.set(3,.1,-4);view.root.parent.rotation.y=.2;view.rider.getObjectByName('RightHand').rotation.x+=.03;}
-   const x=audit(()=>pa.update(camera,true,a.rider,1000)),y=audit(()=>pb.update(camera,true,b.rider,1000));before+=y.visits;after+=x.visits;compareQueries(x.queries,y.queries,label+' camera');near(pa.carried.position.toArray(),pb.carried.position.toArray(),label+' camera position');near(pa.carried.quaternion.toArray(),pb.carried.quaternion.toArray(),label+' camera rotation');assert.equal(pa.carried.visible,pb.carried.visible);
+   const x=audit(()=>pa.update(camera,true,a.rider,1000,a.fingers)),y=audit(()=>pb.update(camera,true,b.rider,1000,b.fingers));before+=y.visits;after+=x.visits;compareQueries(x.queries,y.queries,label+' camera');near(pa.carried.position.toArray(),pb.carried.position.toArray(),label+' camera position');near(pa.carried.quaternion.toArray(),pb.carried.quaternion.toArray(),label+' camera rotation');assert.equal(pa.carried.visible,pb.carried.visible);
+   const hand=a.rider.getObjectByName('RightHand');
+   const centre=new T.Vector3(0,.076,.024).applyMatrix4(hand.matrixWorld);
+   assert(centre.distanceTo(pa.carried.position)<1e-5,'handle passes through the palm');
+   const tangent=new T.Vector3(1,0,0).transformDirection(hand.matrixWorld);
+   assert(tangent.dot(new T.Vector3(0,0,1).applyQuaternion(pa.carried.quaternion))>.999,'handle follows the knuckles');
    // Camera attachment only promises its queried transforms immediately. The
    // normal scene traversal publishes the other descendants before rendering.
    a.root.parent.updateMatrixWorld(true);b.root.parent.updateMatrixWorld(true);compareActors(a,b,label+' after render traversal');

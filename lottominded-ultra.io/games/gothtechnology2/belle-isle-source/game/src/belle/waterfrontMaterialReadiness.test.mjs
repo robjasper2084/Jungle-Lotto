@@ -1,4 +1,4 @@
-import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedWaterfowlWorldSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -510,6 +510,26 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('only the exact waterfowl terrain argument restores the Safari world',async()=>{
+ const file='src/belle/world.ts',world=await readFile(new URL('./world.ts',import.meta.url)),saved=Buffer.from(world);
+ assert.equal(collisionSourceBlob(world),'309bb1c0e4c5caf86a34e49bbef799f81799a470');
+ const prior=reviewedWaterfowlWorldSource(file,world);
+ assert.equal(collisionSourceBlob(prior),safariProjectionInputs[file].integratedBlob);
+ assert.deepEqual(prior,Buffer.from(world.toString().replace('addWaterfowl(scene,terrain)','addWaterfowl(scene)')));
+ assert.deepEqual(world,saved);
+ assert.equal(reviewedWaterfowlWorldSource(file,prior),prior);
+ assert.equal(reviewedWaterfowlWorldSource('src/belle/waterfowl.ts',world),world);
+ const call='addWaterfowl(scene,terrain)',start=world.indexOf(call);
+ assert(start>0);
+ for(const offset of [0,...Array.from({length:call.length+2},(_,i)=>start-1+i),world.length-1]){
+  const changed=Buffer.from(world);changed[offset]^=1;
+  assert.equal(reviewedWaterfowlWorldSource(file,changed),changed);
+  assert.equal(reviewedProductionSource(file,changed),changed);
+  assert.throws(()=>wildlifeOriginalIntegratedSource(file,changed),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed world wildlife integration/);
+ }
+});
+
 test('the Safari release restores five exact parent files and rejects every changed edit',async()=>{
  const parents={
   'src/belle/flightCollision.ts':'6fbfbe5d86d92702f633183eb22c0dab09e63498',
@@ -520,7 +540,7 @@ test('the Safari release restores five exact parent files and rejects every chan
  };
  assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){
-  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const pin=safariProjectionInputs[file],raw=reviewedWaterfowlWorldSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const original=reviewedSafariSource(file,raw);
   assert.equal(collisionSourceBlob(original),parent,file);

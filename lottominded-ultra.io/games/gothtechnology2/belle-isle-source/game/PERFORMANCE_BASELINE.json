@@ -1,4 +1,211 @@
 {
+  "paddleFishing20261227": {
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "04a3bdce504f49a932f74fef9cb640f747c30e47",
+    "scope": "Solo fishing kayak, touring canoe, shore tackle and catch journal",
+    "targetedTests": {
+      "passed": 58,
+      "failed": 0,
+      "skipped": 0
+    },
+    "strictEntryAndFeatureTypecheck": "passed",
+    "localViteBundle": {
+      "modules": 914,
+      "cachedAssets": true,
+      "pagesPackageMeasured": false
+    },
+    "waterSimulation": {
+      "secondsPerRoute": 90,
+      "stepsPerRoute": 5400,
+      "highUltraPoseAndContactMatch": true,
+      "boats": [
+        "kayak",
+        "canoe"
+      ],
+      "launchLocations": 4,
+      "electricDrive": "kayak only"
+    },
+    "inputIntegration": {
+      "browser": "Chromium",
+      "viewports": [
+        "1280x768",
+        "1194x740",
+        "844x390",
+        "740x360",
+        "390x844",
+        "360x640",
+        "320x568"
+      ],
+      "passed": 7,
+      "reducedMotionIncluded": true
+    },
+    "webglReview": {
+      "renderer": "Chromium SwiftShader",
+      "initialStartupTimeout": "Covered pipeline batch timed out at draw 0 of 347",
+      "laterOpeningToBothLaunchAndReturn": "passed on High before the final kayak refit",
+      "driveAndCastReview": "passed in the island scene",
+      "nativePerformanceMeasured": false
+    },
+    "release": {
+      "status": "development only",
+      "desktopP95Ms": null,
+      "metalP95Ms": null,
+      "framesOver250Ms": null,
+      "physicalM1iPad": false,
+      "pixelParityVerified": false,
+      "deployed": false
+    }
+  },
+  "companionWildlife20261225": {
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "ae3e3a9a50b61f551478be34b05d7238ee8f93b4",
+    "targetedTests": {
+      "passed": 214,
+      "failed": 0,
+      "skipped": 0,
+      "shoreAndIntegration": 110,
+      "animals": 104
+    },
+    "typecheck": "passed",
+    "coatAtlasBytes": 369658,
+    "coatAtlasSHA256": "e399524716a41e8b10e27af4c6ede4467f5c80d5cc3c47312e722e24b21f6d5a",
+    "animatedDog": {
+      "maxToeSlideMm": 0.52,
+      "peakStanceClearanceMm": 14.77,
+      "rockRouteWorstPenetrationM": 0
+    },
+    "highLagoonPreview": {
+      "renderer": "Chromium SwiftShader",
+      "cachedScenery": true,
+      "staged": true,
+      "frames": 3,
+      "webglErrors": 0
+    },
+    "materialCheck": {
+      "nativePools": 20,
+      "webglErrors": 0
+    },
+    "nativeTiming": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "duckLanding20261225": {
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "f3bf8aec6600268f1e848317f546dedfd6e3b3ce",
+    "targetedTests": {"passed": 109, "failed": 0, "skipped": 0},
+    "typecheck": "passed",
+    "swimmingTriangles": {"drake": 4232, "hen": 4160},
+    "maxWingspanM": 1.155,
+    "flightPoses": 480,
+    "groundContactSamples": 2160,
+    "worldRender": {"renderer": "Chromium SwiftShader", "tier": "High", "cachedScenery": true, "frames": 5, "webglErrors": 0},
+    "physicalM1iPadVerified": false,
+    "nativeTiming": null,
+    "releaseQualified": false
+  },
+  "duckFamily20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "181e955b4164a05d00fb465e5c1a05f74f423e28",
+    "scope": "Selected source, WebGL staging, ground and flight checks only",
+    "targetedTests": {
+      "passed": 105,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "passed",
+    "swimmingTriangles": {
+      "drake": 3912,
+      "hen": 3840
+    },
+    "sharedDucklingTriangles": 6617,
+    "terrainSamples": 14400,
+    "groundContactSamples": 2160,
+    "maximumPlantedFootGapMm": 0.83,
+    "flightPoseSamples": 480,
+    "verifiedForRelease": false
+  },
+  "wildlifeTacklePreview20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "a8497b35313bd0e706dabe74a9abbf7c7dc70a94",
+    "scope": "Staged development checks only. No change to release gates.",
+    "focusedTests": {
+      "passed": 102,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "passed",
+    "atlasBytes": 259280,
+    "photoMeshTriangles": {
+      "white": 4400,
+      "drake": 4632,
+      "hen": 4408
+    },
+    "rigFrames": 6615,
+    "missedGripFrames": 0,
+    "nonfiniteTransforms": 0,
+    "stagedFrames": 192,
+    "physicalIPadVerified": false,
+    "nativeGpuVerified": false,
+    "releaseVerified": false
+  },
+  "bankMotionPreview20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "b70d217ff5c9aaff267dcf476234032e27cb7cd1",
+    "scope": "Development only. Existing release baseline retained.",
+    "targetedTests": { "passed": 97, "failed": 0, "skipped": 0 },
+    "rig": {
+      "simulatedFrames": 6615,
+      "sampleRateHz": 60,
+      "phases": 7,
+      "maxTransitionHandStepMm": 10.49,
+      "failedGrips": 0,
+      "nonfiniteTransforms": 0,
+      "flatGroundOnly": true
+    },
+    "swiftShaderProbe": {
+      "matchedWaterLevelMaxChannelDifference": { "high": 0, "ultra": 0 },
+      "probeDrawCalls": 1,
+      "isolatedPreviewFrames": 156
+    },
+    "nativeDesktopP95Ms": null,
+    "metalP95Ms": null,
+    "physicalIPadVerified": false,
+    "releaseVerified": false
+  },
+  "parkAndExplorePreview20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "issue": 469,
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Development checkpoint on isolated branch. No replacement performance baseline.",
+    "targetedTests": {
+      "passed": 60,
+      "failed": 0,
+      "skipped": 0
+    },
+    "browserHarness": {
+      "scene": "Textured silver Cadillac on flat ground, Chromium SwiftShader",
+      "keyboardDesktop": 1,
+      "reducedMotionTouch": 2,
+      "hardwareVerified": false
+    },
+    "nativeDesktopP95Ms": null,
+    "metalP95Ms": null,
+    "stallsOver250Ms": null,
+    "physicalM1iPad": null,
+    "highUltraEquivalence": null,
+    "pagesMiB": null,
+    "releaseVerified": false
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

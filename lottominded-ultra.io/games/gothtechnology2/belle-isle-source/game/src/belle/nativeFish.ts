@@ -160,7 +160,11 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
    skinCoordinates(species,geometry,geometry.userData.bodyVertices);
    material.map=detail.scales;material.normalMap=detail.relief;material.normalScale.setScalar(.55);
   }
-  material.onBeforeCompile=shader=>{shader.uniforms.fishTime=time;shader.vertexShader='uniform float fishTime;attribute float fishPhase;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\nfloat tailWeight=smoothstep(.10,.55,-position.z);transformed.x+=sin(fishTime*${NATIVE_FISH[species].beat.toFixed(2)}+fishPhase-position.z*6.)*.068*tailWeight;`);};
+  material.onBeforeCompile=shader=>{shader.uniforms.fishTime=time;shader.vertexShader='uniform float fishTime;attribute float fishPhase;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\nfloat tailWeight=smoothstep(-.16,.55,-position.z);
+   float pulse=fishTime*1.67+fishPhase;
+   float phase=fishTime*${NATIVE_FISH[species].beat.toFixed(2)}+fishPhase+.48*sin(pulse);
+   transformed.x+=sin(phase+position.z*6.)*(.048+.02*smoothstep(-.9,.18,cos(pulse)))*tailWeight;
+   transformed.y+=cos(phase+position.z*6.)*.006*tailWeight;`);};
   if(detail&&lod===0){
    const tail=material.onBeforeCompile;
    material.onBeforeCompile=(shader,renderer)=>{
@@ -171,7 +175,7 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
      vNormalMapUv.x+=atlasOffset;`);
    };
   }
-  material.customProgramCacheKey=()=>'native-fish-tail-v2-'+species+(material.map?'-scales':'');
+  material.customProgramCacheKey=()=>'native-fish-tail-v3-'+species+(material.map?'-scales':'');
   const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.name=NATIVE_FISH[species].name+' · LOD '+lod;mesh.count=0;mesh.visible=false;mesh.frustumCulled=true;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.boundingSphere=new T.Sphere(new T.Vector3(),0);scene.add(mesh);
   return {species,lod,mesh,phase};
  }));

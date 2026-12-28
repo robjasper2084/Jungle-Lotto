@@ -83,8 +83,13 @@ export function instrumentPrograms(source){
 
 export function instrumentStartupWork(source){
  source=fresh(source);
- const begin='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){\n if(!renderer.initTexture)return 0;';
- source=once(source,begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);');
+ // The comparison checkout predates the aquatic pool and material filters.
+ // Only instrument one exact signature and retain the upload guard and filters.
+ const optional=',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>';
+ source=observeOne(source,['',optional].map(filters=>{
+  const begin='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal'+filters+'){\n if(!renderer.initTexture)return 0;';
+  return [begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);'];
+ }));
  return prefix+source;
 }
 

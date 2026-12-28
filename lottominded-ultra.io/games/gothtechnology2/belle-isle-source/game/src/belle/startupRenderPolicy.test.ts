@@ -58,6 +58,37 @@ test('software OneWheel camera preparation holds the painted title and releases 
   {held:false,scenePreparing:false,resetFrameClock:false,called:1,error:undefined});
 });
 
+test('marking the default island ready preserves the painted revision until the view changes',()=>{
+ const source=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');
+ const a=source.indexOf('function sceneryMode('),b=source.indexOf('scenery.onclick=',a);
+ assert.ok(a>0&&b>a);
+ const make=new Function('screen','picker','scenery',`
+  let sceneRevision=0;
+  ${source.slice(a,b).replace('on:boolean','on').replace('<HTMLDetailsElement>','')}
+  return (value)=>{sceneryMode(value);return sceneRevision;};
+ `);
+ const picker={open:true},events={open:true},button={textContent:''};
+ const classes=new Set<string>();
+ const mode=make({classList:{
+  contains:(name:string)=>classes.has(name),
+  toggle:(name:string,on:boolean)=>{if(on)classes.add(name);else classes.delete(name);}
+ },querySelector:()=>events},picker,button);
+ assert.equal(mode(false),0);
+ assert.equal(mode(false),0);
+ assert.equal(picker.open,true);
+ assert.equal(mode(true),1);
+ assert.equal(picker.open,false);
+ assert.equal(events.open,false);
+ assert.ok(classes.has('scenic'));
+ assert.match(button.textContent,/Show menu/);
+ picker.open=true;
+ assert.equal(mode(true),1);
+ assert.equal(picker.open,false);
+ assert.equal(mode(false),2);
+ assert.match(button.textContent,/Hide menu/);
+ assert.equal(mode(false),2);
+});
+
 test('the frame policy reads the cached picker without searching the DOM',()=>{
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
  const startup=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');

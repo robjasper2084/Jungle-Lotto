@@ -42,7 +42,7 @@ function* buildHerd(w,atlas){
  const pigment=new T.Color(),creamPigment=new T.Color();
  // The blended body and rigid attachments share one draw per deer.
  function mergeModel(root,skinned=false,material=coat){
-  const parts=[],bones=[],matrices=[];
+  const parts=[],bones=[],matrices=[],pinnae=[];
   root.updateMatrix();
   function visit(node,parent,index=0){
    node.updateMatrix();
@@ -98,9 +98,14 @@ function* buildHerd(w,atlas){
      g.setAttribute('skinIndex',new T.BufferAttribute(ids,4));
     }
     node.removeFromParent();parts.push(g);
-   }else for(const c of [...node.children])visit(c,m,index);
+   }else for(const c of [...node.children]){
+    // Keep the body and leg palette stable for the hoof solver (0..10).
+    if(c.userData.pinna)pinnae.push({node:c,parent:m});
+    else visit(c,m,index);
+   }
   }
   visit(root,new T.Matrix4());
+  for(const ear of pinnae)visit(ear.node,ear.parent);
   const geo=w.mergeGeometries(parts);parts.forEach(g=>g.dispose());
   if(!skinned)return mesh(G,geo,material);
   const skin=new T.SkinnedMesh(geo,material);
@@ -153,6 +158,7 @@ function* buildHerd(w,atlas){
   const body=new T.Bone(),neck=new T.Bone(),head=new T.Bone(),legs=[];G.add(body);body.add(neck);neck.add(head);
   body.name=buck?(albino?"Albino buck":"Buck"):albino?"Albino fawn":s<.89?"Spotted fawn":"Doe";
 
+  const ears=[];
   const torso=region(mesh(body,makeDeerBody(T),fur),'surface');torso.userData.deerBlendedSkin=true;
   torso.userData.deerSpots=s<.89&&!albino;
   ell(body,cream,-.624,.853,0,.055,.123,.13);ell(body,fur,-.674,.86,0,.048,.153,.043,-.29);
@@ -168,7 +174,11 @@ function* buildHerd(w,atlas){
    rim.rotation.y=d*.535;
    const cornea=region(ell(head,eye,.110,.018,d*.066,.024,.014,.0065,-.16),'eye');
    cornea.rotation.y=d*.535;
-   mesh(head,deerEar(T,d,albino),fur);
+   // Pin the ear at the skull. Append these bones below the head so
+   // that the blended torso's body, neck and skull indices stay intact.
+   const ear=new T.Bone();ear.position.set(-.006,.052,.052*d);ear.name=d>0?'earR':'earL';
+   ear.userData.pinna=true;head.add(ear);ears.push(ear);
+   mesh(ear,deerEar(T,d,albino).translate(.006,-.052,-.052*d),fur);
    if(buck){
     const branch=pts=>mesh(head,deerAntler(T,d,pts),ant);
     branch([[.018,.065,.045,.019],[.003,.147,.075,.017],[-.022,.205,.142,.014],[.004,.258,.229,.012],[.101,.271,.263,.009],[.201,.282,.245,.006],[.277,.323,.193,0]]);
@@ -211,7 +221,7 @@ function* buildHerd(w,atlas){
   }}
   const distant=mergeModel(far,false,deerCoat);distant.scale.setScalar(s);distant.visible=false;
   const target={id:(clearing?.id??'deer')+'-'+animals.length,x:X+x,z:Z+z};
-  animals.push({root,poseHooves:prepareHooves(root,legs),distant,neck,head,legs,shadow,s,target,x,z,theta,homeX:x,homeZ:z,
+  animals.push({root,poseHooves:prepareHooves(root,legs),distant,neck,head,ears,legs,shadow,s,target,x,z,theta,homeX:x,homeZ:z,
    goalX:x,goalZ:z,state:'graze',speed:0,stride:0,lastStride:0,gait:0,wait:0});
  }
  const range=clearing&&{x:X,z:Z,left:-6,right:6,front:-6,back:6};
@@ -312,7 +322,22 @@ function* buildHerd(w,atlas){
    const blend=1-Math.exp(-6*dt);
    neck.rotation.z+=(-.08-2.0*graze-.35*run+.045*Math.sin(phase*3)-neck.rotation.z)*blend;
    head.rotation.z+=(.8*graze+.18*run+.06*Math.sin(phase*7)-head.rotation.z)*blend;
-   head.rotation.y=.28*Math.sin(phase)*(1-graze);
+   // The closest disturbance gets a short look before the animal flees.
+   // A grazing deer works its muzzle and flicks one ear at a time.
+   const threat=scene.userData.chasingDog??visitor;
+   const alert=state==='alert',chew=graze*Math.sin(phase*19);
+   let glance=.28*Math.sin(phase)*(1-graze)+.034*chew;
+   if(alert&&threat){
+    const bearing=Math.atan2(a.target.z-threat.z,threat.x-a.target.x)-theta;
+    glance=T.MathUtils.clamp(Math.atan2(Math.sin(bearing),Math.cos(bearing)),-.56,.56);
+   }
+   head.rotation.y+=(glance-head.rotation.y)*(1-Math.exp(-(alert?12:5)*dt));
+   for(let i=0;i<2;i++){
+    const ear=a.ears[i],side=i===0?-1:1;
+    const flick=Math.max(0,Math.sin(phase*(i?3.42:2.84)+i*1.4))**38;
+    ear.rotation.x+=(side*((alert?-.22:.04)+.36*flick+.15*run)-ear.rotation.x)*(1-Math.exp(-17*dt));
+    ear.rotation.y+=((alert?.35*glance:side*.29*flick)-ear.rotation.y)*blend;
+   }
   }
  }};
 }

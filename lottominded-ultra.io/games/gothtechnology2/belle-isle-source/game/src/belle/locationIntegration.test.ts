@@ -358,8 +358,37 @@ test('road presentation preserves GPS walking height while aligning only the par
  const aligned=roadContactPresentation(gps,{height:(x,_z,groundY)=>x===12?groundY+.06:groundY+100});
  assert.equal(aligned.x,gps.x);assert.equal(aligned.y,3);assert.equal(aligned.z,gps.z);assert.equal(aligned.parkY,2.06);
  assert.equal(gps.parkY,2);assert.equal(gps.y,3);assert.notEqual(aligned,gps);
- assert.match(source,/hero\.apply\(!hover\?\.riding&&!boat\?\.riding&&!slide\?\.active&&!race\?\.active\?roadContactPresentation\(pose,terrain\.roadContact\):pose\)/,
-  'Ordinary rendering uses the same helper and keeps specialized vehicle modes on their own presentation');
+ // Exercise the actual presentation branch. A seated driver and a paddler
+ // now own their own rig, while fishing on foot layers over road contact.
+ const blocks:ts.IfStatement[]=[];
+ function collect(node:ts.Node){
+  if(ts.isIfStatement(node)&&ts.isBlock(node.thenStatement)&&node.thenStatement.statements.some(s=>
+    ts.isExpressionStatement(s)&&ts.isCallExpression(s.expression)&&s.expression.expression.getText(ast)==='hero.apply'
+    &&s.expression.arguments[0]?.getText(ast).includes('fishing.pose')))blocks.push(node);
+  ts.forEachChild(node,collect);
+ }
+ collect(ast);assert.equal(blocks.length,1);
+ const branch=new vm.Script(blocks[0].getText(ast));
+ const present=(mode:Record<string,unknown>)=>{
+  const calls:string[]=[];
+  branch.runInNewContext({
+   pose:gps,swimmingView:false,cadillac:null,paddling:null,hover:null,boat:null,slide:null,race:null,
+   terrain:{roadContact:'street'},fishing:null,...mode,
+   roadContactPresentation:(pose:unknown,contact:unknown)=>{
+    assert.equal(pose,gps);assert.equal(contact,'street');calls.push('align');return aligned;
+   },
+   hero:{apply:(pose:unknown)=>calls.push(pose===gps?'original':pose===aligned?'aligned':'unexpected')},
+  });
+  return calls;
+ };
+ assert.deepEqual(present({}),['align','aligned']);
+ for(const mode of [{hover:{riding:true}},{boat:{riding:true}},{slide:{active:true}},{race:{active:true}},{swimmingView:true}])
+  assert.deepEqual(present(mode),['original']);
+ assert.deepEqual(present({cadillac:{riding:true}}),[]);
+ assert.deepEqual(present({paddling:{}}),[]);
+ let applied=false;
+ assert.deepEqual(present({fishing:{active:true,pose:(p:unknown)=>{applied=true;assert.equal(p,aligned);return p;}}}),['align','aligned']);
+ assert.ok(applied);
 });
 
 test('GPS extent changes invalidate the existing minimap cache while ordinary jitter reuses it',()=>{

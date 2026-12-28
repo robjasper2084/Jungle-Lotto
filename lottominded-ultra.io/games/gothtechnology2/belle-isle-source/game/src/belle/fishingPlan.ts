@@ -8,16 +8,17 @@ export function fishingSpots(map:ParkMap){const terrain=new ParkTerrain(map),res
     const score=Math.hypot(stand[0]-lm.x,stand[1]-lm.z);if(!best||score<best.score)best={spot:{id:'fish-'+id,name,stand,cast,level:river?0:1.05},score};}
   }}if(best)result.push(best.spot);
  }return result;}
+export const CAST_SECONDS=.9;
 export type FishingPhase='ready'|'casting'|'waiting'|'bite'|'reeling'|'caught'|'lost';
 export class FishingSession{
  phase:FishingPhase='ready';age=0;elapsed=0;tension=.25;progress=0;wait=4;reason='';catchIndex=0;
  cast(random=Math.random()){if(!['ready','caught','lost'].includes(this.phase))return;this.phase='casting';this.age=0;this.elapsed=0;this.tension=.25;this.progress=0;this.wait=3+Math.max(0,Math.min(1,random))*4;this.catchIndex=Math.floor(Math.max(0,Math.min(.99999,random))*4);this.reason='';}
  hook(){if(this.phase==='bite'){this.phase='reeling';this.age=0;return true;}return false;}
  tick(seconds:number,reel:boolean){const dt=Number.isFinite(seconds)?Math.max(0,Math.min(.05,seconds)):0;this.age+=dt;this.elapsed+=dt;
-  if(this.phase==='casting'&&this.age>.9){this.phase='waiting';this.age=0;}
+  if(this.phase==='casting'&&this.age>CAST_SECONDS){this.phase='waiting';this.age=0;}
   else if(this.phase==='waiting'&&this.age>this.wait){this.phase='bite';this.age=0;}
-  else if(this.phase==='bite'&&this.age>4.5){this.phase='lost';this.reason='The fish let go. Try another cast.';}
-  else if(this.phase==='reeling'){const pull=.5+.5*Math.sin(this.age*1.8);this.tension=Math.max(.05,Math.min(1.01,this.tension+dt*(reel?.14+pull*.20:-.40)));this.progress=Math.max(0,this.progress+dt*(reel?.105:-.012));if(this.tension>=1){this.phase='lost';this.reason='Too much tension—the fish got away.';}else if(this.progress>=1){this.phase='caught';this.progress=1;}}
+  else if(this.phase==='bite'&&this.age>4.5){this.phase='lost';this.age=0;this.reason='The fish let go. Try another cast.';}
+  else if(this.phase==='reeling'){const pull=.5+.5*Math.sin(this.age*1.8);this.tension=Math.max(.05,Math.min(1.01,this.tension+dt*(reel?.14+pull*.20:-.40)));this.progress=Math.max(0,this.progress+dt*(reel?.105:-.012));if(this.tension>=1){this.phase='lost';this.age=0;this.reason='Too much tension—the fish got away.';}else if(this.progress>=1){this.phase='caught';this.age=0;this.progress=1;}}
  }
 }
 export const FISH=[{name:'Yellow perch',cm:24,color:0x9ba04d},{name:'Smallmouth bass',cm:36,color:0x657443},{name:'Bluegill',cm:18,color:0x718e76},{name:'Largemouth bass',cm:41,color:0x687852}] as const;

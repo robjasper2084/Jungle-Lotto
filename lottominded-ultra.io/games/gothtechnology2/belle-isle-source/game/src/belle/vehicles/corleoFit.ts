@@ -1,3 +1,4 @@
+import {pilotGrip} from './pilotGloves.ts';
 import {MathUtils,Object3D,Quaternion,Vector3} from 'three';
 import {calibrateLimb,solveAnatomicalLimb,type LimbChain} from '../../../runtime/ride-core/src/limbIK.ts';
 
@@ -28,11 +29,12 @@ export function fitCorleoRider(model:Object3D){
  ]).map(({chain,socket})=>{
   const a=chain.upper.getWorldPosition(new Vector3()),b=chain.knee.getWorldPosition(new Vector3()),c=chain.foot.getWorldPosition(new Vector3());
   const inverse=socket.getWorldQuaternion(new Quaternion()).invert();
+  const arm=socket.name.includes('Grip'),side=chain.foot.name.endsWith('_L')?'L':'R';
   return {chain:chain as LimbChain,socket,
    // Keep the original wrist/ankle-to-contact offset in adult-sized metres.
-   offset:c.clone().sub(socket.getWorldPosition(new Vector3())).applyQuaternion(inverse),
+   offset:arm?pilotGrip(mount,chain.foot,socket,side,false):c.clone().sub(socket.getWorldPosition(new Vector3())).applyQuaternion(inverse),
    rotation:inverse.clone().multiply(chain.foot.getWorldQuaternion(new Quaternion())),
-   hint:b.clone().sub(a).applyQuaternion(body.getWorldQuaternion(new Quaternion()).invert()).normalize(),
+   hint:arm?new Vector3(side==='L'?.25:-.25,-1,.51).normalize():b.clone().sub(a).applyQuaternion(body.getWorldQuaternion(new Quaternion()).invert()).normalize(),
    anatomy:calibrateLimb(chain,new Vector3(1,0,0).applyQuaternion(body.getWorldQuaternion(new Quaternion()))),
    target:new Vector3(),worldRotation:new Quaternion(),worldHint:new Vector3(),
   };
