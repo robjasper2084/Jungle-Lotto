@@ -6,6 +6,7 @@ import {ParkTerrain} from '../game/src/belle/terrain.ts';
 import {orderPavementIndices} from '../game/src/belle/groundDrawRange.ts';
 import {aquariumFloor} from '../game/src/belle/aquarium.ts';
 import {makePavementPlan} from './pavement-plan.mjs';
+import {repairIslandLandingPavement,repairMainlandLandingPavement} from './island-landing-repair.mjs';
 const root=path.resolve(import.meta.dirname,'..'),map=JSON.parse(await fs.readFile(root+'/game/public/belle/map.json','utf8')),terrain=new ParkTerrain(map),plan=makePavementPlan(map,terrain);
 const materials=['asphalt','concrete','gravel','wood','pavers'],groups=[],chunks=[];let offset=0,triangles=0;
 for(const kind of materials){
@@ -32,4 +33,6 @@ for(const kind of materials){
  const ranges=orderPavementIndices(indices,p);
  chunks.push(Buffer.from(packed.buffer));groups.push({kind,offset,vertices:p.count,indices,ranges});offset+=packed.byteLength;triangles+=indices.length/3;g.dispose();source.dispose();
 }
-await fs.writeFile(root+'/game/public/belle/pavement.bin',Buffer.concat(chunks));await fs.writeFile(root+'/game/public/belle/pavement.json',JSON.stringify({version:1,stride:8,groups,triangles,bytes:offset}));console.log('Joined pavement:',triangles,'triangles,',offset,'bytes,',groups.length,'materials');
+const island=repairIslandLandingPavement(map,{version:1,stride:8,groups,triangles,bytes:offset},Buffer.concat(chunks));
+const repaired=repairMainlandLandingPavement(map,island.meta,island.bytes);
+await fs.writeFile(root+'/game/public/belle/pavement.bin',repaired.bytes);await fs.writeFile(root+'/game/public/belle/pavement.json',JSON.stringify(repaired.meta));console.log('Joined pavement:',repaired.meta.triangles,'triangles,',repaired.meta.bytes,'bytes,',groups.length,'materials; island landing:',island.repairs,'Jefferson landing:',repaired.repairs);

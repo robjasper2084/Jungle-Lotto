@@ -74,3 +74,24 @@ test('camera capture and rear LCD consume the completed water pass before the ha
  lcd.render(renderer as unknown as T.WebGLRenderer,scene,camera,rig,10,false,()=>order.push('photo-capture'),camera,()=>{assert.equal(rig.visible,false);order.push('world-and-refraction');});
  assert.deepEqual(order,['world-and-refraction','photo-capture','lcd-copy','clear-overlay-depth','hands']);assert.equal(rig.visible,true);assert.equal(renderer.autoClear,true);assert.equal(renderer.shadowMap.autoUpdate,true);lcd.dispose();
 });
+
+test('water optics reads the same current parented camera matrices with one world update',()=>{
+ const f=fixture(),effect=createHeroWaterOptics(f.scene),parent=new T.Group();
+ parent.position.set(-11,-3,2);parent.rotation.set(.11,.2,.03);parent.add(f.camera);
+ f.camera.position.set(-5,-1,0);f.camera.rotation.set(.03,.2,.1);
+ f.camera.updateWorldMatrix(true,false);
+ const expectedPosition=f.camera.getWorldPosition(new T.Vector3());
+ const expectedWorld=f.camera.matrixWorld.clone(),expectedView=f.camera.matrixWorldInverse.clone();
+ let updates=0,draws=0;const update=f.camera.updateWorldMatrix;
+ f.camera.updateWorldMatrix=function(updateParents,updateChildren){updates++;return update.call(this,updateParents,updateChildren);};
+ effect.render(f.renderer as unknown as T.WebGLRenderer,f.camera,()=>{draws++;assert(f.target);});
+ assert.equal(updates,1);assert.equal(draws,1);assert.equal(effect.snapshot().passes,2);
+ const quad=f.renders[0].children[0] as T.Mesh<T.PlaneGeometry,T.ShaderMaterial>;
+ assert.deepEqual(quad.material.uniforms.cameraWorld.value.toArray(),expectedPosition.toArray());
+ assert.deepEqual(quad.material.uniforms.sourceWorld.value.elements,expectedWorld.elements);
+ assert.deepEqual(quad.material.uniforms.sourceView.value.elements,expectedView.elements);
+ parent.position.y=8;updates=0;
+ effect.render(f.renderer as unknown as T.WebGLRenderer,f.camera,()=>{draws++;assert.equal(f.target,null);});
+ assert.equal(updates,1);assert.equal(draws,2);assert.equal(effect.snapshot().passes,0);
+ effect.dispose();
+});

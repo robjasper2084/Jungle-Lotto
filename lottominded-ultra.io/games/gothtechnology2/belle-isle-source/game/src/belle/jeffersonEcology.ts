@@ -21,7 +21,7 @@ export async function addJeffersonEcology(scene:T.Scene,terrain:ParkTerrain){
  const fishVisible=(p:typeof plan.fauna[number])=>p.species!=='bass'&&p.species!=='perch'||shallows.stats.sites.some(s=>Math.hypot(p.x-s.x,p.z-s.z)+p.radius+.55<s.radius);
  const fauna=addJeffersonFauna(scene,terrain,plan.fauna.filter(fishVisible));
  const canalPlan=canalPlacementData as unknown as CanalEcologyPlan;
- const canal=await addCanalEcology(scene,terrain,canalPlan);
+ const canal=await addCanalEcology(scene,terrain,canalPlan,{realism:import.meta.env.VITE_BELLE_CANAL_REALISM==='1'});
  const snapshot=()=>({enabled:true,islandGroves:structuredClone(plan.islandGroves),flora:structuredClone(flora.stats),fauna:structuredClone(fauna.stats),shallows:structuredClone(shallows.stats),canal:structuredClone(canal.stats),animation:fauna.animationSnapshot()});
  const observe=typeof location!=='undefined'&&new URLSearchParams(location.search).has('gds-capture');
  if(observe)Object.defineProperty(window,'__jeffersonEcology',{value:snapshot,writable:false,configurable:true});

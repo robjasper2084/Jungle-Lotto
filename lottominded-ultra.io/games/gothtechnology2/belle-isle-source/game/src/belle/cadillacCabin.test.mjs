@@ -11,7 +11,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 const game=fileURLToPath(new URL('../../',import.meta.url));
 const outfile=path.join(game,'.test/cadillac-cabin-runtime.mjs');
 await build({absWorkingDir:game,entryPoints:['src/belle/cadillacCabin.ts'],outfile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
-const {CadillacCabin,CADILLAC_CABIN_FIT}=await import(pathToFileURL(outfile).href);
+const {CadillacCabin,CADILLAC_CABIN_FIT,chryslerPassenger}=await import(pathToFileURL(outfile).href);
 const decoratedFile=path.join(game,'.test/cadillac-cabin-decorated.mjs');
 await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';`,resolveDir:game,loader:'ts'},outfile:decoratedFile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'fixture-images',setup(builder){builder.onResolve({filter:/\.webp(?:\?.*)?$/},args=>({path:args.path,namespace:'fixture-images'}));builder.onLoad({filter:/.*/,namespace:'fixture-images'},()=>({contents:'export default "";',loader:'js'}));}}]});
 const {ThreeRiderView,createPose,HUMAN_PROFILE}=await import(pathToFileURL(decoratedFile).href);
@@ -32,6 +32,19 @@ const [car,hero,dog,wheel,armored]=await Promise.all([
  asset('exports/glb/DS_Boerboel_01/DS_Boerboel_Elmwood.glb'),
  asset('exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb'),
 ]);
+test('Chrysler rear passenger sits on the bench, looks about and respects reduced motion',()=>{
+ const body=new T.Group(),actor=chryslerPassenger(body,dog),head=actor.dog.getObjectByName('head');
+ const original=dog.scene.getObjectByName('head'),before=original.quaternion.clone();
+ assert.notEqual(original,head);
+ actor.update(0,0,true);const rest=head.quaternion.clone();
+ for(let i=0;i<40;i++)actor.update(.1,.32,false);
+ assert(rest.angleTo(head.quaternion)>.08);
+ assert(original.quaternion.equals(before));
+ const {min,max}=actor.bounds();
+ assert(min[0]>-.695&&max[0]<.05&&min[1]>.59&&min[1]<.64&&max[1]<1.39&&min[2]>-1.05&&max[2]<-.59,JSON.stringify({min,max}));
+ actor.update(.1,0,true);assert.deepEqual(head.quaternion.toArray(),rest.toArray());
+ actor.dispose();assert.equal(body.children.length,0);
+});
 function fixture(source=hero.scene,transformed=false,clips=hero.animations,mascot=false){
  const model=car.scene.clone(true);
  if(transformed){model.position.set(184,4.2,-210);model.rotation.set(.08,1.9,-.06,'YXZ');}

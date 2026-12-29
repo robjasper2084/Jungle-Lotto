@@ -14,7 +14,7 @@ export class ArmorKeychain{
   const gold=new T.MeshStandardMaterial({color:0xd5b46c,metalness:.85,roughness:.25});
   const ring=new T.Mesh(new T.TorusGeometry(.0105,.0023,6,16),gold);ring.name='Split ring / armor fastener';this.anchor.add(ring,this.swing);
   for(let i=0;i<3;i++){const link=new T.Mesh(new T.TorusGeometry(.006,.0016,5,12),gold);link.scale.y=1.4;link.position.set(0,-.014-i*.010,-.005);if(i%2)link.rotation.y=Math.PI/2;this.swing.add(link);}
-  const material=new T.MeshStandardMaterial({transparent:true,alphaTest:.25,roughness:.65,metalness:.15,side:T.DoubleSide,depthWrite:true});
+  const material=new T.MeshStandardMaterial({transparent:true,alphaTest:.25,roughness:.65,metalness:.15,side:T.DoubleSide,depthWrite:true,forceSinglePass:true});
   // Thin, back-to-back printed charm faces, with the original silhouette alpha.
   for(const z of [-.006,-.009]){const face=new T.Mesh(new T.PlaneGeometry(.10,.15),material);face.name='Suited LottoMind mascot charm';face.position.set(0,-.111,z);face.rotation.y=z===-.009?Math.PI:0;face.castShadow=true;this.swing.add(face);}
   void charmTexture().then(map=>{if(!this.disposed){material.map=map;material.needsUpdate=true;}}).catch(()=>{this.swing.visible=false;});

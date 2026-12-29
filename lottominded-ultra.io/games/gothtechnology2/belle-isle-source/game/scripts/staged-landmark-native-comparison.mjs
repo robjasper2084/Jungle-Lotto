@@ -8,7 +8,7 @@ import {resolve,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {installLandmarkComparisonObserver} from './landmark-comparison-observer.mjs';
 import {selectNativeByLabel} from './native-select-typeahead.mjs';
-import {sites,views,viewportFor,sha256,assertSourceAssets,assertCapture,assertNativeRoute,assertModeReport,compareReports,verifyCapturePng,cameraContract,assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
+import {sites,views,viewportFor,sha256,assertSourceAssets,assertObservedCamera,assertCapture,assertNativeRoute,assertModeReport,compareReports,verifyCapturePng,cameraContract,assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
 
 const MODE_BUDGET=32*60_000;
 const exists=async file=>access(file).then(()=>true,()=>false);
@@ -112,12 +112,15 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
  async function settle(){
   // Poll the cheap pass number first. Read the bounded full receipt only after
   // a new observed pass; never traverse the island once per browser RAF.
-  const deadline=Date.now()+180_000;let last=-1;
+  // Native input updates the public view state before its next rendered pass.
+  // Keep this local floor fixed; the global capture boundary remains one-shot.
+  const deadline=Date.now()+180_000,afterSequence=await page.evaluate(()=>window.__landmarkComparisonObserver.frame());let last=afterSequence;
+  assert(Number.isSafeInteger(afterSequence)&&afterSequence>=0,'Missing the current observed pass number');
   while(Date.now()<deadline){
    await nextFrame(last);const observed=await snapshot();last=observed.latest?.sequence??last;
    const tail=observed.history.slice(-6);
-   if(observed.ready&&tail.length===6&&tail.every((row,index)=>row.valid&&row.sequence>observed.captureWindow.afterSequence&&row.sequence===tail[0].sequence+index&&row.scene.uuid===tail[0].scene.uuid&&row.camera?.uuid===tail[0].camera?.uuid&&
-    JSON.stringify(row.camera?.gpu)===JSON.stringify(tail[0].camera?.gpu)))return observed;
+   if(observed.ready&&tail.length===6&&tail.every((row,index)=>row.valid&&row.sequence>afterSequence&&row.sequence>observed.captureWindow.afterSequence&&row.sequence===tail[0].sequence+index&&row.scene.uuid===tail[0].scene.uuid&&row.camera?.uuid===tail[0].camera?.uuid&&
+    JSON.stringify(row.camera?.gpu)===JSON.stringify(tail[0].camera?.gpu))){assertObservedCamera(observed);return observed;}
   }
   throw Error('The real camera did not settle to six identical submitted GPU inputs within 180 seconds');
  }
@@ -175,6 +178,9 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
  async function capture(id){
   await phase('capture-'+id);const expected=views.find(v=>v.id===id);assert(expected);await settle();
   const gpu=await painted(),before=await snapshot(),file=id+'.png',observedSettings=await settings();
+  // Painting may advance to a different camera. Validate this exact receipt
+  // before starting the PNG; the earlier settled snapshot cannot certify it.
+  assertObservedCamera(before);
   const bytes=await bounded(captureCadillacViewportPng({client,viewport,path:resolve(out,file)}),150_000,'Native compositor PNG');
   await nextFrame(before.latest.sequence);const after=await snapshot();
   const afterSettings=await settings();assert.deepEqual(afterSettings,observedSettings,'The real view settings changed during capture');

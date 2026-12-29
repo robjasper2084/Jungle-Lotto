@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {linkBatchColorState} from './batchedIndirectUpdates.ts';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 
 const identity=new T.Matrix4();
@@ -44,6 +45,9 @@ function preserveIdentityVertexPath(batch:T.BatchedMesh,sources:T.Mesh[]):boolea
 export function preserveStreetBatchOrder(batch:T.BatchedMesh,sources:T.Mesh[]):false|void{
  if(!preserveIdentityVertexPath(batch,sources))return false;
  const projection=new T.Matrix4(),center=new T.Vector3();
+ // Custom sorting precludes indirect-texture coalescing. Its color
+ // state still uses the ordinary native r185 program selection path.
+ linkBatchColorState(batch);
  batch.sortObjects=true;
  batch.setCustomSort((list,camera)=>{
   projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);

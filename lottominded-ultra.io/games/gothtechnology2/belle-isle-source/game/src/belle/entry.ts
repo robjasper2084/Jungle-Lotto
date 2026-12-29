@@ -2,6 +2,11 @@
 // simulation, mesh, WebGL, weather and UI modules. No additional GPU context.
 import './style.css';
 import './startup.css';
+import {prepareRideThumbnails} from './rideThumbnails.ts';
+
+// One asynchronous decode supplies the whole chooser while the larger runtime
+// downloads. It never delays the first paint or the native readiness checks.
+void prepareRideThumbnails();
 
 const startRuntime=()=>{
  void import('./main.ts').catch(error=>{

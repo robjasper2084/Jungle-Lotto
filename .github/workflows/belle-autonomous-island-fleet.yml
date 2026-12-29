@@ -1,0 +1,140 @@
+name: Belle Isle autonomous island fleet
+
+on:
+  pull_request:
+    paths:
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/autonomous*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/unicycleWayfinding*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadFlow.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadTraffic.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/coastlinePatrolRoute*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - 'scripts/belle-autonomous-desktop-smoke.mjs'
+      - 'scripts/belle-autonomous-mobile-smoke.mjs'
+      - '.github/workflows/belle-autonomous-island-fleet.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-autonomous-fleet-${{ github.ref }}
+  # Retain complete scheduled mobile/desktop evidence for each exact SHA.
+  # A later PR push queues separately instead of aborting the active run.
+  cancel-in-progress: false
+
+env:
+  # This is the actual checked-out source SHA, not the PR synthetic merge SHA.
+  BELLE_AUTONOMOUS_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  fleet-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Confirm exact PR source checkout
+        run: test "$(git rev-parse HEAD)" = "$BELLE_AUTONOMOUS_SOURCE_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+      - name: Restore game dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Typecheck all gameplay integrations
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm run check
+      - name: Verify ten road cars, aerial patrol and hybrid unicycle wayfinding
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm run test:autonomous-fleet
+
+  desktop-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+            lottominded-ultra.io/games/gothtechnology2/package-lock.json
+      - name: Install candidate game and compile the actual High-quality scene
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - name: Install real desktop Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install --with-deps chrome
+      - name: Exercise actual game and record 10-car desktop evidence
+        timeout-minutes: 25
+        env:
+          BELLE_AUTONOMOUS_DESKTOP_HEADED: '1'
+          BELLE_AUTONOMOUS_DESKTOP_OUTPUT: ${{ runner.temp }}/belle-autonomous-desktop
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/belle-autonomous-desktop-smoke.mjs
+      - name: Preserve Chrome screenshots, traffic samples and browser errors
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-autonomous-desktop-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/belle-autonomous-desktop
+          if-no-files-found: warn
+          retention-days: 14
+
+  mobile-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+            lottominded-ultra.io/games/gothtechnology2/package-lock.json
+      - name: Install candidate game, typecheck and run 160s mobile traffic regression
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          mkdir -p "$RUNNER_TEMP/belle-autonomous-mobile"
+          npm run test:autonomous-mobile 2>&1 | tee "$RUNNER_TEMP/belle-autonomous-mobile/traffic-160s.log"
+      - name: Build the genuine Belle Isle game without reducing High geometry or textures
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm run build
+      - name: Install headless mobile Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install --with-deps chrome
+      - name: Test mobile touch, throttled traffic, Cadillac trunk, Jetson camera and JS heap
+        timeout-minutes: 30
+        env:
+          BELLE_AUTONOMOUS_MOBILE_OUTPUT: ${{ runner.temp }}/belle-autonomous-mobile
+        run: node scripts/belle-autonomous-mobile-smoke.mjs
+      - name: Preserve mobile viewport screenshots and measured runtime report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-autonomous-mobile-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/belle-autonomous-mobile
+          if-no-files-found: warn
+          retention-days: 14

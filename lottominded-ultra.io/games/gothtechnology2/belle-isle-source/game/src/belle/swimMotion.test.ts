@@ -60,3 +60,15 @@ test('Lagoon wading stays above the sediment and cannot dive',()=>{
  for(let i=0;i<240;i++)swim.advance(core,1/60,{throttle:1,hop:i===230},true);
  assert(core.current.z>0);assert(Math.abs(core.current.y-.22)<.001);assert(!swim.diving);
 });
+
+test('held depth commands accumulate at 120 Hz and surface without toggling',()=>{
+ const bank=Object.create(t) as ParkTerrain;
+ bank.land=(_x,z)=>z<=0;bank.height=()=>2;bank.raycastCamera=()=>null;
+ const core=new RideCore(bank,{spawn:{position:{x:50,y:2,z:-2},headingY:0}});
+ const swim=new SwimMotion(bank);
+ core.advance(1/60,{dismount:true,instantDismount:true});
+ const move=(seconds:number,throttle=0,swimVertical=0)=>{for(let i=0;i<seconds*120;i++)swim.advance(core,1/120,{throttle,swimVertical},true);};
+ move(3,1);move(2);const surface=core.current.y;
+ move(2,0,1);assert(swim.diving);assert(core.current.y<surface-.5);
+ move(4,0,-1);assert(!swim.diving);assert(Math.abs(core.current.y+treadDepth)<.08);
+});

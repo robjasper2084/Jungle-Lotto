@@ -46,14 +46,14 @@ export class ElmwoodCompanion extends DogCompanion {
     if(this.waypoint){this.note='Finding a way around';return {x:this.waypoint.x-1.35*this.side,z:this.waypoint.z-.15,headingY:0,speed:Math.min(3,Math.abs(r.speed))};}
     return r;
   }
-  override update(r:CompanionRider,dt:number,targets:readonly DogTarget[]=[]){
+  override update(r:CompanionRider,dt:number,targets:readonly DogTarget[]=[],waypoint?:{x:number;z:number}){
     dt=Math.min(Math.max(dt,0),1/15);if(!dt)return;
     this.barking=Math.max(0,this.barking-dt);this.excitement+=((this.barking>0||this.command==='chase'||Math.abs(r.speed)>1?.9:.16)-this.excitement)*(1-Math.exp(-dt*3));
     const watch=targets.find(t=>t.id===this.lookTarget),headAngle=watch&&this.barking>0?Math.atan2(watch.x-this.x,watch.z-this.z)-this.heading:0;this.lookYaw+=(Math.max(-.65,Math.min(.65,Math.atan2(Math.sin(headAngle),Math.cos(headAngle))))-this.lookYaw)*(1-Math.exp(-dt*6));
     const last=this.trail.at(-1);if(!last||Math.hypot(r.x-last.x,r.z-last.z)>1.5){this.trail.push({x:r.x,z:r.z});if(this.trail.length>60)this.trail.shift();}
     const x=this.x,z=this.z;let goal=r;
     this.idleTime=this.command==='follow'&&Math.abs(r.speed)<.15?this.idleTime+dt:0;
-    const wandering=this.idleTime>=11&&this.maxSpeed>3;this.speedLimit=wandering?1.05:Infinity;
+    const wandering=!waypoint&&this.idleTime>=11&&this.maxSpeed>3;this.speedLimit=wandering?1.05:Infinity;
     if(!wandering){this.wanderTarget=undefined;this.wanderClock=0;}
     else{
       this.wanderClock-=dt;
@@ -69,8 +69,10 @@ export class ElmwoodCompanion extends DogCompanion {
       if(this.wanderTarget)goal={x:this.wanderTarget.x-1.35*this.side,z:this.wanderTarget.z-.15,headingY:0,speed:0};
       this.note='Exploring nearby';
     }
-    this.intercept=undefined;
-    if(this.command==='chase'){
+    // A guided gate crossing owns the immediate goal, while the ordinary
+    // movement, terrain sweeps and separation checks still apply.
+    this.intercept=waypoint;
+    if(!waypoint&&this.command==='chase'){
       this.chaseTime+=dt;const target=targets.find(t=>t.id===this.selected);
       if(!target||target.water||this.chaseTime>15||Math.hypot(this.x-r.x,this.z-r.z)>35){this.command='follow';this.note='Returning to rider';}
       else{
@@ -94,7 +96,7 @@ export class ElmwoodCompanion extends DogCompanion {
     const seated=this.command==='sit'||this.command==='stay'&&!this.holdDown||this.command==='follow'&&!wandering&&this.stopped>=1;
     this.sit+=(Number(seated)-this.sit)*(1-Math.exp(-dt*7));this.lie+=(Number(this.command==='down'||this.command==='stay'&&this.holdDown)-this.lie)*(1-Math.exp(-dt*7));
     if(this.command==='follow'&&!wandering&&this.stopped>=1)this.note='Sitting beside rider';else if(this.command==='follow'&&Math.abs(r.speed)>.3)this.note='Following';
-    this.stalled=this.command==='follow'&&distance>3&&Math.hypot(this.x-x,this.z-z)<.012?this.stalled+dt:Math.max(0,this.stalled-dt*2);
-    if(this.command==='follow'&&(this.stalled>.85||distance>24)){super.reset(r);this.stalled=0;this.waypoint=undefined;this.recoveries++;this.note='Regrouped beside rider';}
+    this.stalled=!waypoint&&this.command==='follow'&&distance>3&&Math.hypot(this.x-x,this.z-z)<.012?this.stalled+dt:Math.max(0,this.stalled-dt*2);
+    if(!waypoint&&this.command==='follow'&&(this.stalled>.85||distance>24)){super.reset(r);this.stalled=0;this.waypoint=undefined;this.recoveries++;this.note='Regrouped beside rider';}
   }
 }

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {detroitMoonAt,DetroitMoonClock} from './detroitMoon.ts';
+import {detroitSkyAt,DetroitLiveClock} from './detroitLiveEarth.ts';
+const detroitMoonAt=(timestamp:number)=>detroitSkyAt(timestamp).moon;
 const at=(iso:string)=>detroitMoonAt(Date.parse(iso));
 // US Naval Observatory, Dates of Primary Phases of the Moon, 2026 (UTC).
 // https://aa.usno.navy.mil/calculated/moon/phases?year=2026
@@ -13,5 +14,5 @@ test('moon is a normalized continuous geographic vector and rises and sets',()=>
  assert.ok(min<0&&max>0);
 });
 test('lunar clock caches and resumes from UTC time rather than simulation time',()=>{
- const clock=new DetroitMoonClock(),t=Date.parse('2026-12-05T12:31:00Z');assert.equal(clock.sample(t),clock.sample(t+999));assert.notEqual(clock.sample(t),clock.sample(t+1000));assert.deepEqual(clock.sample(t+86400000),detroitMoonAt(t+86400000));assert.throws(()=>detroitMoonAt(NaN),RangeError);
+ const clock=new DetroitLiveClock(),t=Date.parse('2026-12-05T12:31:00Z');assert.equal(clock.sample(t),clock.sample(t+999));assert.notEqual(clock.sample(t),clock.sample(t+1000));assert.deepEqual(clock.sample(t+86400000).moon,detroitMoonAt(t+86400000));assert.throws(()=>detroitMoonAt(NaN),RangeError);
 });

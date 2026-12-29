@@ -128,10 +128,11 @@ function beachFrameFixture(options={}){
  const sandbox={canvas,innerWidth:1440,innerHeight:960,performance:{now:()=>clock},
   setTimeout:(fn,ms)=>{const id=++next;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id),
   requestAnimationFrame:fn=>{const id=++next;paints.set(id,fn);return id;},cancelAnimationFrame:id=>paints.delete(id),
-  document:{get visibilityState(){return state.visible?'visible':'hidden';},body:{classList:{contains:name=>state[name]===true}},
+  document:{querySelectorAll:selector=>selector==='#game'?Array(options.canvasCount??1).fill(canvas):[],
+   get visibilityState(){return state.visible?'visible':'hidden';},body:{classList:{contains:name=>state[name]===true}},
    querySelector:selector=>selector==='dialog[open]'?(state.modal?{}:null):selector==='#place'?{textContent:state.place}:
     selector==='#ride-mode'?{textContent:state.mode}:{getAttribute:()=>String(state.firstPerson)}}};
- const start=()=>runInNewContext(`(${waitForBeachFrame.toString()})(canvas)`,sandbox);
+ const start=()=>runInNewContext(`(${waitForBeachFrame.toString()})()`,sandbox);
  const timer=()=>{const [id,item]=[...timers].sort((a,b)=>a[1].at-b[1].at)[0]||[];assert.ok(item);timers.delete(id);clock=item.at;item.fn();};
  const paint=()=>{const [id,fn]=[...paints][0]||[];assert.ok(fn);paints.delete(id);clock+=16;fn();};
  return {state,start,timer,paint,timers,paints,waits,get deletes(){return deletes;},get flushes(){return flushes;}};
@@ -151,6 +152,14 @@ test('wrong destination, riding, hidden page or open dialog cannot become beach 
  for(const options of [{place:'Park service shed'},{mode:'RIDE'},{firstPerson:false},{visible:false},{modal:true},
   {'on-hoverbike':true},{'royale-camera-mode':true},{noContext:true}]){
   assert.throws(()=>beachFrameFixture(options).start(),/Beach|beach/);
+ }
+});
+
+test('a missing or ambiguous game canvas cannot submit a Beach fence',()=>{
+ for(const canvasCount of [0,2]){
+  const f=beachFrameFixture({canvasCount});
+  assert.throws(()=>f.start(),/exactly one game canvas/);
+  assert.equal(f.flushes,0);
  }
 });
 
@@ -187,13 +196,14 @@ function beachUiFixture(initialFrame='10'){
  const calls=[],frames=[initialFrame,'20','21','21'];let first=false;
  const locate=label=>({label,filter(){return this;},getByRole:(_role,{name})=>locate(name),
   fill:async value=>calls.push(['fill',value]),focus:async()=>calls.push(['focus',label]),
-  getAttribute:async()=>label==='#profile'?frames.shift():String(first),
-  evaluate:async fn=>{assert.equal(fn,waitForBeachFrame);calls.push(['GPU evidence']);return {place:'Belle Isle Beach'};}});
- const page={locator:locate,getByRole:(_role,{name})=>locate(name)};
+  getAttribute:async()=>label==='#profile'?frames.shift():String(first)});
+ const page={locator:locate,getByRole:(_role,{name})=>locate(name),url:()=> 'http://127.0.0.1/',
+  evaluate:async fn=>{assert.equal(fn,waitForBeachFrame);calls.push(['GPU evidence']);return {place:'Belle Isle Beach'};}};
  const expect=locator=>({not:{toBeVisible:async()=>calls.push(['closed',locator.label]),toHaveClass:async()=>{}},
+  toBeVisible:async()=>calls.push(['visible',locator.label]),
   toHaveText:async value=>calls.push(['text',locator.label,value]),toHaveAttribute:async()=>assert.equal(first,true)});
  expect.poll=fn=>({toBeGreaterThan:async before=>{assert.equal(before,20);assert.ok(await fn()>before);calls.push(['fresh frame']);}});
- const tap=async locator=>{calls.push(['tap',locator.label]);if(locator.label==='#view')first=true;};
+ const tap=async (locator,options)=>{calls.push(['tap',locator.label,options]);if(locator.label==='#view')first=true;};
  const bounded=async(promise,ms)=>{assert.equal(ms,50_000);return promise;};
  return {calls,page,tap,expect,bounded};
 }
@@ -201,6 +211,7 @@ function beachUiFixture(initialFrame='10'){
 test('beach framing uses the actual shoreline action and a post-FPP game frame',async()=>{
  const f=beachUiFixture(),result=await prepareBeachWaterline(f);
  assert.deepEqual(f.calls.filter(c=>c[0]==='tap').map(c=>c[1]),['#tools-toggle','#map-open','Walk onto the beach','#view']);
+ assert.deepEqual(f.calls.slice(1,3),[['tap','#map-open',{noWaitAfter:true}],['visible','#guide']]);
  assert.ok(f.calls.find(c=>c[0]==='text'&&c[1]==='#ride-mode'&&c[2]==='ON FOOT'));
  assert.ok(f.calls.find(c=>c[0]==='text'&&c[1]==='#place'&&c[2]==='Belle Isle Beach'));
  assert.equal(result.previousActiveFrames,10);assert.equal(result.arrivalActiveFrames,20);assert.equal(result.currentActiveFrames,21);

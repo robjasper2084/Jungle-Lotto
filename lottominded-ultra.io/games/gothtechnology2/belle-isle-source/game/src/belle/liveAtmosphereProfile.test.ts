@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sampleLiveAtmosphere,type LiveAtmosphereProfile} from './liveAtmosphereProfile.ts';
-import {detroitSkyAt} from './detroitLiveSky.ts';
+import {detroitSkyAt} from './detroitLiveEarth.ts';
 const state=():LiveAtmosphereProfile=>({daylight:0,night:0,solarIntensity:0,lunarIntensity:0,hazeDensity:0});
 const profile=(sun:number,moon=.5,cloud=0)=>sampleLiveAtmosphere(sun,moon,cloud,state());
 const direct=(p:LiveAtmosphereProfile)=>p.solarIntensity+p.lunarIntensity;

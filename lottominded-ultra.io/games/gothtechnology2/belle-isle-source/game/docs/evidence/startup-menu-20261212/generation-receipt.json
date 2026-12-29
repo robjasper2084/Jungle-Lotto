@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "scope": "Seven static snapshots of actual production vehicle preview models. The unchanged preview factory supplies camera, scale, lighting, materials, stage and reduced-motion pose. No full-game or hardware-speed certification.",
+  "model": "GPT-6 Astra Pro",
+  "generatorSha256": "fd18aa80899bf3a12070ecab9e6f44715c72a20136433943add610034267063d",
+  "sourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+  "sourceHashes": {
+    "src/belle/ridePreview.ts": "8049166aca641987d95624d79302dbc769c75e6783203890efd735d28fc06ec1",
+    "src/belle/rideSetup.ts": "61a48539d54cd45706fe259b2c533ca3df1dc99558993f6cb165eec8c6f6a45b",
+    "src/belle/rideSetup.css": "490b33134ba41901e46309d4a0d3ef16ab9c6732b3898c0b9a88044892bb033e",
+    "src/belle/cadillacRide.ts": "e79bf3d7bb6b803108d1675b0626393db072b206909aa2866c2aff6a63a3ad88",
+    "src/belle/roadCars.mjs": "d1116524f1636d9725d8845952a41c3a2c29ab69ef364e9bdd77ef3dc0335756",
+    "src/belle/loadingShots/chrysler.json": "c8417b1bda36238d7d0c94649d5aec34fa9a8722e432cb57885519667f5fe88c",
+    "src/belle/vehicles/models.ts": "66596049ab49019b461cd3f405a6a97dffd14a85d303e5841928c16ffc8c7572",
+    "src/belle/wheelProfile.ts": "de956a55b6fb1d0d7bde870a8b6532c9ae462d155ec3b0eda665f66a5565a83a",
+    "../../swoop-source/src/detroit/electricVehicles.ts": "8951f91dece46f135b8564f2fd88a7d546a09a2ab6e603d1688425855edc5f8c",
+    "package-lock.json": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2"
+  },
+  "manifest": {
+    "width": 1840,
+    "height": 664,
+    "tileWidth": 460,
+    "tileHeight": 332,
+    "columns": 4,
+    "rows": 2,
+    "vehicles": [
+      "onewheel",
+      "hoverbike",
+      "jetson",
+      "corleo",
+      "cadillac",
+      "hydraulic-cadillac",
+      "chrysler-black"
+    ]
+  },
+  "startedAt": "2026-12-12T21:51:18.882Z",
+  "passed": true,
+  "tiles": [
+    {
+      "vehicle": "onewheel",
+      "index": 0,
+      "filename": "onewheel.png",
+      "bytes": 34642,
+      "sha256": "b4b137e254cea11f254933579c752bb0b036e5399212285f9f1760dd59eb57f2",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 1016.1999999999825,
+        "completedAt": 1032.5999999999767,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "hoverbike",
+      "index": 1,
+      "filename": "hoverbike.png",
+      "bytes": 33048,
+      "sha256": "b765d5a73b6fed3b17a17714c4e476131705a55e28383d9cb035d0cf25d46a8b",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 1710.1999999999825,
+        "completedAt": 1726.2999999999884,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "jetson",
+      "index": 2,
+      "filename": "jetson.png",
+      "bytes": 28028,
+      "sha256": "91534a2ba5d79cbbf2f77a3fe9f28c4039766c58dbe8b4cf6ba153cccbd90606",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 2787.2999999999884,
+        "completedAt": 2803.5,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "corleo",
+      "index": 3,
+      "filename": "corleo.png",
+      "bytes": 35504,
+      "sha256": "3eb70de3e45662c1d30018b87f7b4e1350c2beded8319bd34a7ab6bc4ce6e715",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 3118.2999999999884,
+        "completedAt": 3134.5,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "cadillac",
+      "index": 4,
+      "filename": "cadillac.png",
+      "bytes": 20342,
+      "sha256": "c131a88c964d795ee709d5b4eb46ae2d30264b477d4ef38e886b16c5c9e4456a",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 3606.0999999999767,
+        "completedAt": 3622.1999999999825,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "hydraulic-cadillac",
+      "index": 5,
+      "filename": "hydraulic-cadillac.png",
+      "bytes": 21158,
+      "sha256": "305d8847d220e7a0b2a6dd5042aab0a957f0d5065dcb1ab1dc57a09d8417fff8",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 4082.0999999999767,
+        "completedAt": 4098.299999999988,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "chrysler-black",
+      "index": 6,
+      "filename": "chrysler-black.png",
+      "bytes": 60040,
+      "sha256": "3d5ac57435d5606e4eb98f03e4c5f9ab51cb981c6265c73b3bc9ed509940ebf0",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 4512.099999999977,
+        "completedAt": 4528.299999999988,
+        "paintOpportunities": 2
+      }
+    }
+  ],
+  "modelInputs": {
+    "/belle/vehicles/corleo-professional.glb": {
+      "bytes": 3924176,
+      "sha256": "eb403561533a708ae203d3d4b668519b7dd4eec6c9adbc4e347613b87de52dd7"
+    },
+    "/belle/vehicles/hero-hoverbike.glb": {
+      "bytes": 8754060,
+      "sha256": "b32cd287c12410163d528f606c668a8fd3e4ba779194b8c74d90228886ba4ba7"
+    },
+    "/belle/vehicles/hydraulics-cadillac.glb": {
+      "bytes": 7608916,
+      "sha256": "ebc82ba962113502819af92761545b6bc88f3622814c4c04133ac0761eaa345d"
+    },
+    "/belle/vehicles/jetson-one.glb": {
+      "bytes": 3959972,
+      "sha256": "ff1430525309ce62224c765d755bd77907df78bb9ea2207501ace7d17f7063af"
+    },
+    "/belle/vehicles/pilot-professional.glb": {
+      "bytes": 1059404,
+      "sha256": "679c53bacd02a366dcd011eb634bbb13fac97535eca455a1762c94e4465bfd37"
+    },
+    "/belle/vehicles/silver-cadillac.glb": {
+      "bytes": 1593100,
+      "sha256": "a43f27c55c91c0960dc9281ea25f1c52012c73176a89903358c9367f02b796f1"
+    },
+    "/exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb": {
+      "bytes": 887520,
+      "sha256": "ee06f55dcb5e1f5fab19851bafd0921434c258710461dced371ed3cc0ed5be9b"
+    },
+    "/public/belle/vehicles/corleo/manifest.json": {
+      "bytes": 4421,
+      "sha256": "3d554461098394f0838eb0f84cfa20753add7b2410cfb64e471bef7b3b6d1e29"
+    },
+    "/src/belle/activitiesLayout.json": {
+      "bytes": 39483,
+      "sha256": "db35c1d992b47838150cb064bcfccaf9c5de9bbc682814b9312bbf81e4578cd9"
+    },
+    "/src/belle/cadillacAccessParts.json": {
+      "bytes": 2663,
+      "sha256": "7df96c123c35040bc485078907c770c1828a545610b99a53d6cec83bbb91c1ae"
+    },
+    "/src/belle/cadillacTrunkLettering.json": {
+      "bytes": 9201,
+      "sha256": "b0151eb73229be093f021d4cbb64e23fda44b7040a0d28a2fdfad6a6f2f8efb4"
+    },
+    "/src/belle/detroitDistricts.json": {
+      "bytes": 450362,
+      "sha256": "4006a1c523b08a5403f7101a45bd9f739c4aa4632d55a1be5c3676148cde0bdf"
+    },
+    "/src/belle/jeffersonExtension.json": {
+      "bytes": 61051,
+      "sha256": "9505ff4954b30b6932356bb0634cf30e4f98af274feeeed5e788b1843ac87612"
+    },
+    "/src/belle/loadingShots/chrysler.json": {
+      "bytes": 690968,
+      "sha256": "c8417b1bda36238d7d0c94649d5aec34fa9a8722e432cb57885519667f5fe88c"
+    },
+    "/src/belle/playgroundSolids.json": {
+      "bytes": 99695,
+      "sha256": "d33a373970dfe9765f2cbc32d8035c12641da14ae527317f19682f0f2c8045ee"
+    },
+    "/src/belle/playgrounds.json": {
+      "bytes": 4658,
+      "sha256": "429698a21769cb1965875def9b6f3126e9bd5d82becf1dd796e5f4daa6edaf91"
+    },
+    "/src/belle/startupAssets.json": {
+      "bytes": 442,
+      "sha256": "13a220d621e9f4add40235378ecb407c9b643c34b13b1a8709d325e90002bcac"
+    },
+    "/src/belle/waterfrontLayout.json": {
+      "bytes": 2139,
+      "sha256": "0ea07934cf77ba869f4b2b848a8dec52d1635fb37847e989844873f443e961a0"
+    },
+    "/src/belle/yachtClubLayout.json": {
+      "bytes": 14659,
+      "sha256": "e678eb4e0381826e19d95a28719c0059de93c519a8cc2ed997a08afb5d0f348c"
+    }
+  },
+  "errors": [],
+  "browser": "159.0.8154.58",
+  "requestedModelInputs": [
+    "/belle/vehicles/corleo-professional.glb",
+    "/belle/vehicles/hero-hoverbike.glb",
+    "/belle/vehicles/hydraulics-cadillac.glb",
+    "/belle/vehicles/jetson-one.glb",
+    "/belle/vehicles/pilot-professional.glb",
+    "/belle/vehicles/silver-cadillac.glb",
+    "/exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb",
+    "/public/belle/vehicles/corleo/manifest.json",
+    "/src/belle/activitiesLayout.json",
+    "/src/belle/cadillacAccessParts.json",
+    "/src/belle/cadillacTrunkLettering.json",
+    "/src/belle/detroitDistricts.json",
+    "/src/belle/jeffersonExtension.json",
+    "/src/belle/loadingShots/chrysler.json",
+    "/src/belle/playgroundSolids.json",
+    "/src/belle/playgrounds.json",
+    "/src/belle/startupAssets.json",
+    "/src/belle/waterfrontLayout.json",
+    "/src/belle/yachtClubLayout.json"
+  ],
+  "atlas": {
+    "bytes": 134572,
+    "sha256": "db1d52b25de88849203535dab953b643f60492b52460a0bebf71ff2ace346529",
+    "width": 1840,
+    "height": 664,
+    "decodedRgbaBytes": 4887040,
+    "pixelExact": true,
+    "tiles": [
+      {
+        "vehicle": "onewheel",
+        "alphaBounds": [
+          96,
+          47,
+          364,
+          299
+        ],
+        "nontransparentPixels": 34939
+      },
+      {
+        "vehicle": "hoverbike",
+        "alphaBounds": [
+          96,
+          166,
+          364,
+          299
+        ],
+        "nontransparentPixels": 22178
+      },
+      {
+        "vehicle": "jetson",
+        "alphaBounds": [
+          96,
+          154,
+          364,
+          299
+        ],
+        "nontransparentPixels": 22682
+      },
+      {
+        "vehicle": "corleo",
+        "alphaBounds": [
+          96,
+          53,
+          364,
+          299
+        ],
+        "nontransparentPixels": 29281
+      },
+      {
+        "vehicle": "cadillac",
+        "alphaBounds": [
+          96,
+          185,
+          364,
+          299
+        ],
+        "nontransparentPixels": 20485
+      },
+      {
+        "vehicle": "hydraulic-cadillac",
+        "alphaBounds": [
+          96,
+          187,
+          364,
+          299
+        ],
+        "nontransparentPixels": 20336
+      },
+      {
+        "vehicle": "chrysler-black",
+        "alphaBounds": [
+          0,
+          115,
+          460,
+          332
+        ],
+        "nontransparentPixels": 76955
+      }
+    ]
+  },
+  "finishedAt": "2026-12-12T21:51:26.548Z"
+}

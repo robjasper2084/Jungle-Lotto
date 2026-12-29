@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-12",
+  "actualModel": "GPT-6 Astra Pro",
+  "sourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+  "sourceTree": "8aac787efe15ab13f63fd9b3bb7d8eb20055d18d",
+  "workflowRun": 49030258345,
+  "workflowConclusion": "success",
+  "workflowUrl": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49030258345",
+  "artifact": {
+    "id": 16640613369,
+    "sha256": "cbb45c04ee89154038af4a0edad46b3f16f3748b76b88a448cad76c8ffb3da2d",
+    "url": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49030258345/artifacts/16640613369"
+  },
+  "browserReportSha256": "d58c281ae9382ad094c6ea3f57fcda2b02d2b253cccfe044b415d6173940b298",
+  "generationReceiptSha256": "3438d857cebe68184428f76e46102a7bb8bd6a62fb85dbf69017a0f84036bf59",
+  "screenshotsHashVerified": 9,
+  "screenshotsVisuallyReviewed": [
+    "desktop-selected-cadillac.png",
+    "phone-selected-cadillac.png",
+    "phone-landscape-selected-cadillac.png"
+  ],
+  "cases": [
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1100,
+        "height": 800
+      },
+      "passed": true,
+      "imageDecodes": 1,
+      "coldImageBodyBytes": 134684,
+      "reopenAdditionalImageTransfer": false,
+      "reopenAdditionalDecode": false,
+      "modelsFetched": 0,
+      "webglContextsCreated": 0
+    },
+    {
+      "name": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "passed": true,
+      "imageDecodes": 1,
+      "coldImageBodyBytes": 134684,
+      "reopenAdditionalImageTransfer": false,
+      "reopenAdditionalDecode": false,
+      "modelsFetched": 0,
+      "webglContextsCreated": 0
+    },
+    {
+      "name": "phone-landscape",
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "passed": true,
+      "imageDecodes": 1,
+      "coldImageBodyBytes": 134684,
+      "reopenAdditionalImageTransfer": false,
+      "reopenAdditionalDecode": false,
+      "modelsFetched": 0,
+      "webglContextsCreated": 0
+    }
+  ],
+  "focusedTests": {
+    "pass": 99,
+    "fail": 0,
+    "skip": 0
+  },
+  "recoveryTests": {
+    "nodeResultsPass": 12,
+    "scenariosPass": 11,
+    "fail": 0
+  },
+  "testedAtlas": {
+    "bytes": 134684,
+    "sha256": "74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299"
+  },
+  "regeneratedAtlas": {
+    "bytes": 134572,
+    "sha256": "db1d52b25de88849203535dab953b643f60492b52460a0bebf71ff2ace346529"
+  },
+  "freshGenerationModelInputs": 19,
+  "allSevenPngHashesReproduced": true,
+  "testedAndRegeneratedRgbaIdentical": true,
+  "rgbaSha256": "3dfa03d741f0dd09f94c6491629467277610772cbadfa9af06732577e50e4cfb",
+  "desktopWarmReload": {
+    "server": "local Vite fixture",
+    "imageStatus": 304,
+    "imageBodyTransferredBytes": 0,
+    "recordedResponseTransferBytes": 300,
+    "productionCacheHeadersVerified": false
+  },
+  "scope": "Startup/menu component with actual assets and native keyboard/touch browser input. Phone viewports are emulated. No main world, native performance, physical device, full-world pixels or final Pages acceptance.",
+  "publishedGameBuild": {
+    "sourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+    "passed": true,
+    "graphicsFlags": 6,
+    "files": 306,
+    "bytes": 326993427,
+    "finalPagesAssembly": false,
+    "logSHA256": "2ee97e3b0ea7c52e36c3d4220e09d330e2da84d9c4b997dcfc0ab5764dd7956c",
+    "indexHtmlSha256": "bb36168aa9ae1d06e916de7ccc8da8ced69630bad6f55d30b119a3721cf4a686",
+    "atlasByteIdentity": true
+  }
+}

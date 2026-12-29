@@ -26,6 +26,7 @@ const online={self,get online(){return connected;},get isHost(){return self===id
 room.onmessage=({data:message})=>{if(message.sender===self)return;if(message.disconnect){members=members.filter(p=>p.id!==message.sender);return;}if(message.signal)transport.receiveSignal(message.sender,message.signal);else if(message.data)trials.receiveCircuit(message.sender,message.data);};
 const environment=createSkyEnvironment(2084,{hour:16.7,cycle:true,dayMinutes:20,clouds:'changing'});
 trials=new IslandTrials(scene,data,terrain,canvas,{
+ renderer,
  ready:()=>true,available:()=>true,running:()=>!paused&&!document.querySelector('dialog[open]'),reducedMotion:()=>matchMedia('(prefers-reduced-motion:reduce)').matches,
  clear:()=>{held.clear();simulation.stop();trials?.suspend();},
  prepare:async(course,signal,room)=>!signal.aborted&&simulation.startFlight(room?.spawn??course.start),

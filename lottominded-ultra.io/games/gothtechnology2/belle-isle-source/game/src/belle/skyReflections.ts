@@ -1,19 +1,34 @@
 import * as T from 'three';
 import {presentationBudget,reflectionRequired} from './presentationPolicy.ts';
 import {ReflectionStartupGate} from './startupWork.ts';
+import {STAR_PROBE_ZERO_MAG_ENERGY} from './catalogStarField.ts';
 /** A small, sky-only probe. Never captures the player, world or UI recursively. */
 export class SkyReflections {
  private scene:T.Scene;private renderer:T.WebGLRenderer;private generator:T.PMREMGenerator;
  private probeScene=new T.Scene();private probe:T.Mesh<T.SphereGeometry,T.ShaderMaterial>;
  private target:T.WebGLRenderTarget|undefined;private fallback:T.Texture|null;
+ private probeStars:T.Points<T.BufferGeometry,T.ShaderMaterial>|undefined;
  private last=-Infinity;private lastHour=0;private lastCoverage=0;private disabled=false;private disposed=false;
  private lastCost=0;private captures=0;private startupGate=new ReflectionStartupGate();
- constructor(scene:T.Scene,renderer:T.WebGLRenderer,source:T.ShaderMaterial){
+ constructor(scene:T.Scene,renderer:T.WebGLRenderer,source:T.ShaderMaterial,stars?:T.Points<T.BufferGeometry,T.ShaderMaterial>){
   this.scene=scene;this.renderer=renderer;this.fallback=scene.environment;this.generator=new T.PMREMGenerator(renderer);
   const material=source.clone();material.uniforms=source.uniforms;material.toneMapped=false;material.fog=false;material.depthTest=false;
   // Keep a dark ground hemisphere instead of reflecting a bright horizon below.
   material.fragmentShader=material.fragmentShader.replace('gl_FragColor=vec4(max(color,vec3(0.)),1.);','color=mix(vec3(.045,.055,.042)*(.18+.82*daylight),color,smoothstep(-.20,.015,d.y));\n gl_FragColor=vec4(max(color,vec3(0.)),1.);');
   this.probe=new T.Mesh(new T.SphereGeometry(10,16,12),material);this.probe.frustumCulled=false;this.probeScene.add(this.probe);
+  if(stars){
+   // The existing sky-only capture also sees the catalog. Reuse its immutable
+   // vertex buffers and clock/cloud uniforms; add no capture or world pass.
+   const starMaterial=stars.material.clone();
+   // Only astronomy/cloud/time handles are shared. Probe sizing and angular
+   // energy belong to this material and never mutate the main view's uniforms.
+   starMaterial.uniforms={...stars.material.uniforms,starProbe:{value:1},starProbeEnergy:{value:STAR_PROBE_ZERO_MAG_ENERGY},
+    starProbeViewport:{value:new T.Vector4()},starPixelRatio:{value:1},maxStarPointSize:{value:1}};
+   starMaterial.toneMapped=false;
+   this.probeStars=new T.Points(stars.geometry,starMaterial);this.probeStars.frustumCulled=false;this.probeStars.renderOrder=stars.renderOrder;
+   this.probeStars.onBeforeRender=()=>{renderer.getCurrentViewport(starMaterial.uniforms.starProbeViewport.value);starMaterial.uniformsNeedUpdate=true;};
+   this.probeScene.add(this.probeStars);
+  }
   renderer.domElement.addEventListener('webglcontextrestored',this.restored);
  }
  private restored=()=>{this.disabled=false;this.last=-Infinity;this.startupGate.protect(performance.now());};
@@ -54,5 +69,5 @@ export class SkyReflections {
   }
  }
  get stats(){return{captures:this.captures,captureCpuMs:this.lastCost,usingFallback:!this.target,disabled:this.disabled,startup:this.startupGate.stats};}
- dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextrestored',this.restored);if(this.scene.environment===this.target?.texture)this.scene.environment=this.fallback;this.target?.dispose();this.generator.dispose();this.probe.geometry.dispose();this.probe.material.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextrestored',this.restored);if(this.scene.environment===this.target?.texture)this.scene.environment=this.fallback;this.target?.dispose();this.generator.dispose();this.probe.geometry.dispose();this.probe.material.dispose();this.probeStars?.material.dispose();}
 }

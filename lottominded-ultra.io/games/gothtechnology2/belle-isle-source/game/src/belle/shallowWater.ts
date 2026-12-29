@@ -2,6 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,type ParkMap,type Point} from './terrain.ts';
 import {KOI_POND_ID} from './waterFeatures.ts';
+import {uploadChangedPlacements} from './instanceUpload.ts';
 
 export const SHALLOW_LIMITS={smooth:{stones:0,range:0},automatic:{stones:32,range:190},high:{stones:80,range:320}} as const;
 export type ShoalStone={x:number;y:number;z:number;size:number;yaw:number};
@@ -63,7 +64,7 @@ export function addShallowWater(scene:T.Scene,map:ParkMap,polygon:(points:Point[
  const rock=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),
   new T.MeshStandardMaterial({name:'Submerged limestone stones',color:0x7b7d74,roughness:.78,flatShading:true}),Math.max(1,plan.stones.length));
  rock.name='Visible submerged lagoon stones';rock.count=0;rock.visible=false;rock.castShadow=false;scene.add(rock);
- const dummy=new T.Object3D();let quality:keyof typeof SHALLOW_LIMITS='automatic',lastX=Infinity,lastZ=Infinity;
+ const dummy=new T.Object3D(),stoneSlots:ShoalStone[]=[];let quality:keyof typeof SHALLOW_LIMITS='automatic',lastX=Infinity,lastZ=Infinity;
  const stats={edges:plan.edges,stones:plan.stones.length,visibleStones:0,maxDraws:3};
  return{stats,
   setQuality(q:string){quality=q==='smooth'||q==='high'?q:'automatic';bed.visible=edge.visible=quality!=='smooth';lastX=Infinity;},
@@ -73,9 +74,15 @@ export function addShallowWater(scene:T.Scene,map:ParkMap,polygon:(points:Point[
    const near=plan.stones.filter(p=>(p.x-x)**2+(p.z-z)**2<maxD).sort((a,b)=>
     (a.x-x)**2+(a.z-z)**2-(b.x-x)**2-(b.z-z)**2).slice(0,budget.stones);
    rock.count=near.length;rock.visible=near.length>0;stats.visibleStones=near.length;
-   near.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.yaw,0);
+   let firstChanged=near.length,endChanged=0;
+   near.forEach((p,i)=>{
+    // Plans are immutable. Retain filled slots when a quality/range change
+    // temporarily hides them so returning views need no identical upload.
+    if(stoneSlots[i]===p)return;
+    stoneSlots[i]=p;firstChanged=Math.min(firstChanged,i);endChanged=i+1;
+    dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.yaw,0);
     dummy.scale.set(p.size,p.size*.73,p.size);dummy.updateMatrix();rock.setMatrixAt(i,dummy.matrix);});
-   if(near.length)rock.instanceMatrix.needsUpdate=true;
+   uploadChangedPlacements(rock,firstChanged,endChanged);
   }
  };
 }

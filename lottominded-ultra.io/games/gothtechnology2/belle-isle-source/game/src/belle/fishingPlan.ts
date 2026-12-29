@@ -1,4 +1,5 @@
 import {inside,ParkTerrain,type ParkMap,type Point} from './terrain.ts';
+import {FishingPhysics,fishingEnvironment,chooseFishingSpecies,fishingActivity,FISHING_SPECIES,FISHING_STEP,FISHING_MAX_FRAME,FISHING_MAX_STEPS,type FishingEnvironment} from './fishingPhysics.ts';
 export type FishingSpot={id:string;name:string;stand:Point;cast:Point;level:number};
 /** Shoreline candidates must be dry, unobstructed and face open water all the way to the float. */
 export function fishingSpots(map:ParkMap){const terrain=new ParkTerrain(map),result:FishingSpot[]=[];
@@ -11,13 +12,44 @@ export function fishingSpots(map:ParkMap){const terrain=new ParkTerrain(map),res
 export type FishingPhase='ready'|'casting'|'waiting'|'bite'|'reeling'|'caught'|'lost';
 export class FishingSession{
  phase:FishingPhase='ready';age=0;elapsed=0;tension=.25;progress=0;wait=4;reason='';catchIndex=0;
- cast(random=Math.random()){if(!['ready','caught','lost'].includes(this.phase))return;this.phase='casting';this.age=0;this.elapsed=0;this.tension=.25;this.progress=0;this.wait=3+Math.max(0,Math.min(1,random))*4;this.catchIndex=Math.floor(Math.max(0,Math.min(.99999,random))*4);this.reason='';}
+ readonly physics=new FishingPhysics();
+ environment:FishingEnvironment;stepsLastTick=0;
+ private accumulator=0;private slackTime=0;
+ constructor(environment:Partial<FishingEnvironment>={}){this.environment=fishingEnvironment(environment);this.physics.reset(this.environment.waterLevel);}
+ cast(random=Math.random(),environment?:Partial<FishingEnvironment>){
+  if(!['ready','caught','lost'].includes(this.phase))return;
+  if(environment)this.environment=fishingEnvironment({...this.environment,...environment});
+  const chance=Number.isFinite(random)?Math.max(0,Math.min(1-Number.EPSILON,random)):.5;
+  this.phase='casting';this.age=this.elapsed=this.accumulator=this.slackTime=0;this.tension=.25;this.progress=0;
+  this.catchIndex=chooseFishingSpecies(chance,this.environment);
+  this.wait=Math.max(2.4,Math.min(10,(3+chance*4)/fishingActivity(this.catchIndex,this.environment)));
+  this.reason='';this.physics.reset(this.environment.waterLevel);
+ }
  hook(){if(this.phase==='bite'){this.phase='reeling';this.age=0;return true;}return false;}
- tick(seconds:number,reel:boolean){const dt=Number.isFinite(seconds)?Math.max(0,Math.min(.05,seconds)):0;this.age+=dt;this.elapsed+=dt;
+ tick(seconds:number,reel:boolean,environment?:Partial<FishingEnvironment>){
+  this.stepsLastTick=0;
+  if(!Number.isFinite(seconds)||seconds<=0)return;
+  if(environment)this.environment=fishingEnvironment({...this.environment,...environment});
+  this.accumulator+=Math.min(FISHING_MAX_FRAME,seconds);
+  while(this.accumulator+1e-12>=FISHING_STEP&&this.stepsLastTick<FISHING_MAX_STEPS){
+   this.accumulator=Math.max(0,this.accumulator-FISHING_STEP);this.stepsLastTick++;this.advance(FISHING_STEP,reel);
+  }
+ }
+ private advance(dt:number,reel:boolean){
+  this.age+=dt;this.elapsed+=dt;
+  this.physics.step(dt,this.elapsed,this.age,this.phase,reel,this.catchIndex,this.environment);this.tension=this.physics.tension;
+  const species=FISHING_SPECIES[this.catchIndex];
   if(this.phase==='casting'&&this.age>.9){this.phase='waiting';this.age=0;}
   else if(this.phase==='waiting'&&this.age>this.wait){this.phase='bite';this.age=0;}
-  else if(this.phase==='bite'&&this.age>4.5){this.phase='lost';this.reason='The fish let go. Try another cast.';}
-  else if(this.phase==='reeling'){const pull=.5+.5*Math.sin(this.age*1.8);this.tension=Math.max(.05,Math.min(1.01,this.tension+dt*(reel?.14+pull*.20:-.40)));this.progress=Math.max(0,this.progress+dt*(reel?.105:-.012));if(this.tension>=1){this.phase='lost';this.reason='Too much tension—the fish got away.';}else if(this.progress>=1){this.phase='caught';this.progress=1;}}
+  else if(this.phase==='bite'&&this.age>species.biteWindow){this.phase='lost';this.reason='The fish let go. Try another cast.';}
+  else if(this.phase==='reeling'){
+   this.slackTime=this.tension<.075?this.slackTime+dt:0;
+   const gain=reel?species.reelRate*(1-this.physics.slack)*Math.max(.65,1-this.physics.pull*.16):-.012*this.physics.pull;
+   this.progress=Math.max(0,Math.min(1,this.progress+dt*gain));
+   if(this.tension>=1){this.phase='lost';this.reason='Too much tension—the fish got away.';}
+   else if(this.slackTime>species.slackLimit){this.phase='lost';this.reason='The line went slack—the fish got away.';}
+   else if(this.progress>=1){this.phase='caught';this.progress=1;}
+  }
  }
 }
 export const FISH=[{name:'Yellow perch',cm:24,color:0x9ba04d},{name:'Smallmouth bass',cm:36,color:0x657443},{name:'Bluegill',cm:18,color:0x718e76},{name:'Largemouth bass',cm:41,color:0x687852}] as const;

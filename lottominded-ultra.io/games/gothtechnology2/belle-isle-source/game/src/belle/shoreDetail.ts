@@ -11,6 +11,18 @@ type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibi
 type RockDrawSource={mesh:T.InstancedMesh;count:number;matrixVersion:number;colorVersion:number};
 type RockDraw={mesh?:T.InstancedMesh;previous:RockDrawSource[];sources:RockDrawSource[]};
 
+function markChangedRockRun(attribute:T.BufferAttribute,start:number,end:number){
+ if(end<=start)return;
+ // Preserve writes queued by another view before a context has uploaded them.
+ for(const pending of attribute.updateRanges){
+  start=Math.min(start,pending.start);
+  end=Math.max(end,pending.start+pending.count);
+ }
+ attribute.clearUpdateRanges();
+ attribute.addUpdateRange(start,end-start);
+ attribute.needsUpdate=true;
+}
+
 function updateRockDraw(root:T.Group,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,name:string,draw:RockDraw){
  const {sources,previous}=draw;
  const count=sources.reduce((sum,source)=>sum+source.count,0);
@@ -33,14 +45,28 @@ function updateRockDraw(root:T.Group,geometry:T.BufferGeometry,material:T.MeshSt
   const old=previous[i];
   return source.mesh!==old.mesh||source.count!==old.count||source.matrixVersion!==old.matrixVersion||source.colorVersion!==old.colorVersion;
  })){
-  let offset=0;
-  for(const source of sources){
-   mesh.instanceMatrix.array.set(source.mesh.instanceMatrix.array.subarray(0,source.count*16),offset*16);
-   mesh.instanceColor!.array.set(source.mesh.instanceColor!.array.subarray(0,source.count*3),offset*3);
-   offset+=source.count;
+  // Three only uploads the live prefix. Preserve each source's existing slot
+  // order and leave the destination data untouched when a run is unchanged.
+  const matrices=mesh.instanceMatrix,colors=mesh.instanceColor!;
+  let offset=0,previousOffset=0;
+  let matrixFirst=Infinity,matrixEnd=0,colorFirst=Infinity,colorEnd=0;
+  for(let i=0;i<sources.length;i++){
+   const source=sources[i],old=previous[i];
+   const end=offset+source.count;
+   const sameSlots=offset===previousOffset&&source.mesh===old?.mesh;
+   if(!sameSlots||source.count>old.count||source.matrixVersion!==old.matrixVersion){
+    matrices.array.set(source.mesh.instanceMatrix.array.subarray(0,source.count*16),offset*16);
+    matrixFirst=Math.min(matrixFirst,offset*16);matrixEnd=end*16;
+   }
+   if(!sameSlots||source.count>old.count||source.colorVersion!==old.colorVersion){
+    colors.array.set(source.mesh.instanceColor!.array.subarray(0,source.count*3),offset*3);
+    colorFirst=Math.min(colorFirst,offset*3);colorEnd=end*3;
+   }
+   offset=end;
+   previousOffset+=old?.count??0;
   }
-  uploadInstancePrefix(mesh.instanceMatrix,count);
-  uploadInstancePrefix(mesh.instanceColor,count);
+  markChangedRockRun(matrices,matrixFirst,matrixEnd);
+  markChangedRockRun(colors,colorFirst,colorEnd);
   draw.previous=sources.slice();
  }
  mesh.count=count;
@@ -128,8 +154,16 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     tileWorldBound.copy(source.boundingSphere!).applyMatrix4(source.matrixWorld);
     if(!multipleViews&&!tileFrustum.intersectsSphere(tileWorldBound))continue;
     tile.visibility?.render(camera,multipleViews,cameraView);
-    if(!combine||!source.count||!source.visible||source.material!==material||source.layers.mask!==1||
+    if(!combine||!source.visible||source.material!==material||source.layers.mask!==1||
        source.castShadow||!source.matrixWorld.equals(identity)||!source.instanceColor)continue;
+    // Camera compaction can leave a visible node with zero instances. Three
+    // prepares its buffers and vertex array before the zero-count color draw.
+    // Keep it out of this view and restore the original picking state afterward.
+    if(source.count===0){
+     source.visible=false;
+     hiddenTiles.push(source);
+     continue;
+    }
     let group=rockDraws.get(source.geometry);
     if(!group){group={previous:[],sources:[]};rockDraws.set(source.geometry,group);}
     group.sources.push({mesh:source,count:source.count,matrixVersion:source.instanceMatrix.version,colorVersion:source.instanceColor.version});

@@ -12,7 +12,7 @@ async function fixture(run){
  const git=args=>execFileSync('git',args,{cwd:root,stdio:['ignore','pipe','pipe']});
  try{
   await mkdir(resolve(game,'scripts'),{recursive:true});await mkdir(resolve(root,'app/research'));
-  for(const name of ['wintergarden-browser.mjs','sustained-ride-profile.mjs'])await writeFile(resolve(game,'scripts',name),await readFile(new URL(name,import.meta.url)));
+  for(const name of ['wintergarden-browser.mjs','sustained-ride-profile.mjs','sustained-flight-v3-profile.mjs'])await writeFile(resolve(game,'scripts',name),await readFile(new URL(name,import.meta.url)));
   await writeFile(resolve(root,'.gitignore'),'app/game/dist/\napp/game/output/\n');
   await writeFile(resolve(root,'app/research/street-detail-stats.json'),JSON.stringify({buildMs:10,boxes:46034}));
   await writeFile(resolve(game,'source.txt'),'unchanged source');
@@ -40,7 +40,11 @@ test('fresh default build verifies source, original scripts, every served file, 
  const receipt=await writeFrameTargetBuildReceipt(game);
  assert.equal(receipt.head,input.head);assert.equal(receipt.tree,input.tree);
  assert.equal(receipt.buildWorkflowSha,process.env.GITHUB_SHA);
- assert.equal(receipt.originalHarnesses.sustained.gitBlob,'98b3746fbee0366667bc25499fbb77503eccb33f');
+ assert.equal(receipt.originalHarnesses.sustained.path,'scripts/sustained-ride-profile.mjs');
+ assert.equal(receipt.originalHarnesses.sustained.gitBlob,'c722b5810a7693e5ece72ed00b4401e7cde7267a');
+ assert.equal(receipt.originalHarnesses.sustainedV3.path,'scripts/sustained-flight-v3-profile.mjs');
+ assert.equal(receipt.originalHarnesses.sustainedV3.gitBlob,'98b3746fbee0366667bc25499fbb77503eccb33f');
+ assert.deepEqual(receipt.originalHarnesses,input.originalHarnesses);
  assert.equal(receipt.originalHarnesses.wintergarden.gitBlob,'119ac85ab3ab947add07d5fc13e632aa127466ff');
  assert.equal(receipt.files.length,3);
  assert.deepEqual(JSON.parse(await readFile(resolve(game,FRAME_TARGET_RECEIPT),'utf8')),receipt);
@@ -147,4 +151,48 @@ test('changed original harnesses, staged assets, missing build files, and symlin
  await symlink('assets/main.js',resolve(game,'dist/copied.js'));
  await assert.rejects(writeFrameTargetBuildReceipt(game),/symlink/);
  restore();
+}));
+
+for(const name of ['sustained-ride-profile.mjs','sustained-flight-v3-profile.mjs']){
+ test('committed mutation of '+name+' cannot acquire input provenance',async()=>fixture(async({game,git})=>{
+  const file=resolve(game,'scripts',name);
+  await writeFile(file,Buffer.concat([await readFile(file),Buffer.from('\n// negative control\n')]));
+  git(['add','.']);git(['-c','user.name=Frame target fixture','-c','user.email=frame-target@example.invalid','commit','-qm','Mutated driver','--no-gpg-sign']);
+  process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+  await assert.rejects(writeFrameTargetBuildInputs(game),error=>error.message.includes('Original integration/acceptance script changed: scripts/'+name));
+ }));
+ test('committed omission of '+name+' cannot acquire input provenance',async()=>fixture(async({game,git})=>{
+  const file=resolve(game,'scripts',name);
+  await rm(file);git(['add','-A']);git(['-c','user.name=Frame target fixture','-c','user.email=frame-target@example.invalid','commit','-qm','Omitted driver','--no-gpg-sign']);
+  process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+  await assert.rejects(writeFrameTargetBuildInputs(game),error=>error.code==='ENOENT'&&error.path===file);
+ }));
+}
+
+test('swapping the byte-identical classic and V3 drivers is rejected',async()=>fixture(async({game,git})=>{
+ const classic=resolve(game,'scripts/sustained-ride-profile.mjs'),v3=resolve(game,'scripts/sustained-flight-v3-profile.mjs');
+ const [a,b]=await Promise.all([readFile(classic),readFile(v3)]);
+ await writeFile(classic,b);await writeFile(v3,a);
+ git(['add','.']);git(['-c','user.name=Frame target fixture','-c','user.email=frame-target@example.invalid','commit','-qm','Swapped driver paths','--no-gpg-sign']);
+ process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+ await assert.rejects(writeFrameTargetBuildInputs(game),/Original integration\/acceptance script changed: scripts\/sustained-ride-profile\.mjs/);
+}));
+
+test('missing or forged classic and V3 receipts are rejected at sealing and verification',async()=>fixture(async({game,build,restore})=>{
+ const input=await writeFrameTargetBuildInputs(game);await build();
+ const inputFile=resolve(game,'output/frame-targets/build-inputs.json');
+ for(const key of ['sustained','sustainedV3']){
+  const incomplete=structuredClone(input);delete incomplete.originalHarnesses[key];
+  await writeFile(inputFile,JSON.stringify(incomplete));
+  await assert.rejects(writeFrameTargetBuildReceipt(game),/Original script identity changed during build/);
+ }
+ await writeFile(inputFile,JSON.stringify(input));
+ const receipt=await writeFrameTargetBuildReceipt(game);restore();
+ for(const key of ['sustained','sustainedV3']){
+  const incomplete=structuredClone(receipt);delete incomplete.originalHarnesses[key];
+  await assert.rejects(verifyFrameTargetBuildReceipt(game,incomplete),/Original script receipt mismatch/);
+  const forged=structuredClone(receipt);forged.buildInputs.originalHarnesses[key].sha256='0'.repeat(64);
+  await assert.rejects(verifyFrameTargetBuildReceipt(game,forged),/Original script input provenance mismatch/);
+ }
+ assert.equal(await verifyFrameTargetBuildReceipt(game,receipt),receipt);
 }));

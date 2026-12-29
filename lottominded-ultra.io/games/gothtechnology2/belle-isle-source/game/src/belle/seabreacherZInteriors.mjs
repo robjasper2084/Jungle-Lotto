@@ -25,7 +25,7 @@ export function createZCockpit(camera){
   part(grip,'Column',new T.CylinderGeometry(.015,.016,.25,16),frame,0,-.21,0);
  }
  const nose=part(root,'Silver foredeck',new T.SphereGeometry(1,32,18),standard(0x65808a),0,-.53,-1.4);
- nose.scale.set(.6,.28,.96);nose.rotation.x=-.18;
+ nose.scale.set(.6,.21,.63);nose.rotation.x=-.12;
  const hood=part(root,'Instrument cowl',new T.SphereGeometry(1,32,18),lining,0,-.324,-.85);
  hood.scale.set(.54,.19,.10);
  const panel=part(root,'JARVS instrument panel',new T.BoxGeometry(.60,.19,.025),screen,0,-.29,-.714);panel.rotation.x=-.12;

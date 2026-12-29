@@ -1,0 +1,19 @@
+.ride-preview-slot > svg.ride-thumbnail {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  overflow: hidden;
+  pointer-events: none;
+  stroke: none;
+}
+
+.ride-preview-slot[data-thumbnail-ready="true"] > svg:not(.ride-thumbnail) {
+  visibility: hidden;
+}
+
+.preview-ready .ride-preview-slot > svg.ride-thumbnail {
+  visibility: hidden;
+}

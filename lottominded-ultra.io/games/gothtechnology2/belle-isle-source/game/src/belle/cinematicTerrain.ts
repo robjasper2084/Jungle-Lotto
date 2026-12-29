@@ -33,7 +33,7 @@ export class CinematicTerrain {
             if (shader.fragmentShader.includes('varying vec2 terrainXZ;') && !shader.fragmentShader.includes(LAWN_DETAIL)) {
               shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + LAWN_DETAIL);
             }
-            if(this.snow&&shader.fragmentShader.includes(LAWN_DETAIL)){
+            if(this.snow&&shader.fragmentShader.includes(LAWN_DETAIL)&&!shader.fragmentShader.includes('uniform float belleLiveSnowCover;')){
               if(!shader.fragmentShader.includes('uniform float belleLiveSnowCoverage;'))shader.fragmentShader='uniform float belleLiveSnowCoverage;\n'+shader.fragmentShader.replace(LAWN_DETAIL,LAWN_DETAIL+LAWN_SNOW);
               shader.uniforms.belleLiveSnowCoverage=this.snow;
             }

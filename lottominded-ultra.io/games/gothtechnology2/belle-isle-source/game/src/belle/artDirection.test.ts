@@ -36,6 +36,11 @@ test('actual style control selects local palette and preserves host sky when dis
  const controls=Object.fromEntries(names.map(id=>[id,{id,value:'',checked:false,disabled:false,onchange:null as null|(()=>void),oninput:null as null|(()=>void)}])) as Record<string,any>;
  const options:{value:string;textContent:string}[]=[];
  Object.assign(controls['sky-preset'],{querySelector:()=>options.find(x=>x.value==='17.55')??null,append:(x:{value:string;textContent:string})=>options.push(x)});
+ const inserted:any[]=[];
+ const hourLabel={before:(element:unknown)=>inserted.push(element)};
+ Object.assign(controls['sky-hour'],{closest:(selector:string)=>selector==='label'?hourLabel:null});
+ const createElement=(tag:string)=>({tagName:tag.toUpperCase(),value:'',textContent:'',attributes:{} as Record<string,string>,children:[] as unknown[],
+  setAttribute(name:string,value:string){this.attributes[name]=String(value);},append(child:unknown){this.children.push(child);}});
  let state:SkySettings={hour:12,cycle:true,dayMinutes:60,clouds:'overcast'};
  let style:'authentic'|'golden'|'noir'|'detroit2084'='authentic',changes=0;
  const fake={
@@ -46,9 +51,12 @@ test('actual style control selects local palette and preserves host sky when dis
  };
  const prev=Object.getOwnPropertyDescriptor(globalThis,'document');
  const body={dataset:{} as Record<string,string>};
- Object.defineProperty(globalThis,'document',{configurable:true,value:{body,activeElement:null,getElementById:(id:string)=>controls[id],createElement:()=>({value:'',textContent:''})}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{body,activeElement:null,getElementById:(id:string)=>controls[id]??null,createElement}});
  try{
   connectSkySettings(fake);
+  assert.equal(inserted.length,1);assert.equal(inserted[0].tagName,'LABEL');
+  const date=inserted[0].children[0];assert.equal(date.id,'sky-date');assert.equal(date.type,'date');
+  assert.equal(date.attributes['aria-label'],'Star chart date in Detroit');
   assert.equal(changes,0);assert.equal(body.dataset.artStyle,'authentic');
   controls['art-style'].value='golden';controls['art-style'].onchange();
   assert.equal(body.dataset.artStyle,'golden');assert.equal(state.hour,17.55);assert.equal(state.clouds,'wispy');assert.equal(state.cycle,false);
@@ -78,4 +86,49 @@ test('cinematic rider retains existing authored PBR materials and mesh geometry'
  assert.equal(mesh.geometry,g);assert.equal(mesh.material,m);
  assert.equal(m.roughness,.61);assert.equal(m.metalness,.25);
  assert.deepEqual(root.children,[mesh]);g.dispose();m.dispose();
+});
+
+test('Live Earth controls keep the Detroit clock independent of station weather and respect host priority',async()=>{
+ const {connectSkySettings}=await import('./skySettings.ts');
+ class Control{
+  id='';style={cssText:''};checked=false;disabled=false;textContent='';href='';onchange?:()=>void;
+  attributes=new Map<string,string>();contents:(Control|string)[]=[];
+  setAttribute(k:string,v:string){this.attributes.set(k,v);}
+  append(...items:(Control|string)[]){this.contents.push(...items);}
+  closest(){return {before(){}};}
+  querySelector(){return {};}
+ }
+ const nodes=new Map<string,Control>(),panel=new Control();
+ for(const id of ['sky-hour','sky-clock','sky-cycle','sky-speed','sky-clouds','sky-preset'])nodes.set(id,new Control());
+ const props=['document','location'].map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)] as const);
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{
+  getElementById:(id:string)=>nodes.get(id),createElement:()=>new Control(),
+  querySelector:(name:string)=>name==='.sky-settings'?panel:null
+ }});
+ Object.defineProperty(globalThis,'location',{configurable:true,value:{href:'https://example.invalid/'}});
+ try{
+  const sky={
+   settings:{hour:12,cycle:true,dayMinutes:60,clouds:'overcast'} as SkySettings,hour:12,configure(){},
+   liveEarthSelected:false,liveTimeBlocked:false,liveWeatherRequested:true,liveEarthStatus:'Waiting',
+   setLiveEarth(enabled:boolean){this.liveEarthSelected=enabled;},
+   setLiveWeather(enabled:boolean){this.liveWeatherRequested=enabled;}
+  };
+  const refresh=connectSkySettings(sky);
+  const [timeLabel,timeNote,weatherLabel,weatherNote,source]=(panel.contents[0] as Control).contents as Control[];
+  const time=timeLabel.contents[0] as Control,weather=weatherLabel.contents[0] as Control;
+  assert.equal(time.attributes.get('aria-describedby'),timeNote.id);
+  assert.equal(weather.attributes.get('aria-describedby'),weatherNote.id);
+  assert.equal(weatherNote.attributes.get('role'),'status');
+  assert.equal(source.href,'https://www.weather.gov/');
+  assert.equal(weather.disabled,true);
+  time.checked=true;time.onchange!();
+  assert.equal(sky.liveEarthSelected,true);assert.equal(weather.disabled,false);assert.equal(weather.checked,true);
+  weather.checked=false;weather.onchange!();assert.equal(sky.liveWeatherRequested,false);
+  assert.equal(sky.liveEarthSelected,true);assert.equal(weatherNote.textContent,'Using manual weather.');
+  weather.checked=true;weather.onchange!();assert.equal(sky.liveWeatherRequested,true);
+  sky.liveTimeBlocked=true;refresh();
+  assert.equal(time.disabled,true);assert.equal(weather.disabled,true);
+  assert.equal(timeNote.textContent,'Room sky takes priority.');
+  weather.checked=false;weather.onchange!();assert.equal(sky.liveWeatherRequested,true);
+ }finally{for(const [name,prior] of props){if(prior)Object.defineProperty(globalThis,name,prior);else Reflect.deleteProperty(globalThis,name);}}
 });

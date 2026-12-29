@@ -124,5 +124,5 @@ export function openSeabreacherReview(hooks){
    if(status.textContent!==message)status.textContent=message;
   }
  }
- return {get active(){return !disposed&&dialog.open;},frame,dispose,evidenceSnapshot(){const snapshot=sim.snapshot();return {snapshot,effects:breachEffects.snapshot(),surface:env.surface(snapshot.pose.x,snapshot.pose.z),camera:{x:camera.position.x,y:camera.position.y,z:camera.position.z},cinematic:cinematic.mode};}};
+ return {get active(){return !disposed&&dialog.open;},frame,dispose,suspendInput:signal,evidenceSnapshot(){const snapshot=sim.snapshot();return {snapshot,effects:breachEffects.snapshot(),surface:env.surface(snapshot.pose.x,snapshot.pose.z),camera:{x:camera.position.x,y:camera.position.y,z:camera.position.z},cinematic:cinematic.mode};}};
 }

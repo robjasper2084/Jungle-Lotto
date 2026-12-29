@@ -60,6 +60,28 @@ const config={
  elmwood:{canvas:'#view',ready:"document.querySelector('#detail')?.dataset.loaded==='true'",start:null}
 }[game];
 let browser;
+async function waitForSwoopChaseCamera(page){
+ await page.evaluate(()=>new Promise((resolve,reject)=>{
+  const delta=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
+  const deadline=performance.now()+20000;
+  let anchor,stableSince=0;
+  function sample(now){
+   const current=window.__gdsCamera?.();
+   if(current){
+    // FollowCamera continues easing after Play. Wait for its real rendered
+    // pose to hold still before pausing, independent of startup frame rate.
+    if(!anchor||delta(current.position,anchor.position)>.01||
+       delta(current.direction,anchor.direction)>.002||
+       Math.abs(current.fovDegrees-anchor.fovDegrees)>.001){
+     anchor=current;stableSince=now;
+    }else if(now-stableSince>=750){resolve();return;}
+   }
+   if(now>=deadline){reject(Error('Swoop chase camera did not settle before capture'));return;}
+   requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+ }));
+}
 async function capture(label,photo){
  const item={label,photo,errors:[],requestFailures:[],consoleErrors:[],screenshot:null,pose:null};
  report.cases.push(item);
@@ -92,7 +114,10 @@ async function capture(label,photo){
     await page.getByRole('button',{name:'Use this ride',exact:true}).click({timeout:180000});
    }
    await page.locator(config.start).click({timeout:90000});
-   if(game==='swoop')await page.waitForFunction(()=>document.body.classList.contains('playing'),null,{timeout:90000});
+   if(game==='swoop'){
+    await page.waitForFunction(()=>document.body.classList.contains('playing'),null,{timeout:90000});
+    await waitForSwoopChaseCamera(page);
+   }
    if(game==='belle')await page.waitForFunction(()=>document.querySelector('#ridehud')?.hidden===false,null,{timeout:90000});
    // Pause real ride after starting. Capture is the game's own last rendered frame.
    await page.locator('#pause').click({timeout:180000});

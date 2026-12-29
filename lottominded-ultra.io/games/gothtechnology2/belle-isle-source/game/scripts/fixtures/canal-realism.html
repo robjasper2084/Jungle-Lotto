@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <base href="/"><title>Belle Isle canal material review</title>
+ <style>
+  *{box-sizing:border-box}:root{color-scheme:dark;font:14px system-ui,sans-serif;color:#eef4e9;background:#0d1715}
+  body{margin:0;min-height:100dvh;display:grid;grid-template-rows:minmax(200px,1fr) auto;height:100dvh}
+  main{min-height:0}canvas{display:block;width:100%;height:100%}
+  section{padding:12px 18px;background:#14231e;border-top:1px solid #456256;max-height:42dvh;overflow:auto}
+  nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}label{display:flex;gap:7px;align-items:center}
+  select,button{font:inherit;min-height:40px;border:1px solid #94aea0;border-radius:5px;padding:6px 9px;color:#fff;background:#203b30}
+  :focus-visible{outline:3px solid #b9e1a4;outline-offset:3px}p{margin:9px 0 0;font-size:12px;line-height:1.5;color:#c1d4c8}
+  #status{display:block;margin-top:9px;color:#dfeadf}
+ </style>
+</head>
+<body>
+ <main><canvas id="canal" tabindex="0" aria-label="Mapped Belle Isle canal materials and native aquatic plants"></canvas></main>
+ <section aria-label="Canal material comparison">
+  <nav>
+   <label>Finish <select id="finish"><option value="false">Existing</option><option value="true">Enhanced</option></select></label>
+   <label>View <select id="view"><option value="0">Loop Canal</option><option value="1">Nashua Canal</option><option value="2">Sylvan Canal</option><option value="3">Woodside stone bank</option></select></label>
+   <label>Quality <select id="quality"><option value="high">High</option><option value="automatic">Automatic</option><option value="smooth">Smooth</option></select></label>
+   <button id="advance" type="button">Advance motion</button>
+  </nav>
+  <span id="status" role="status">Preparing mapped canal components…</span>
+  <p>Controlled component comparison using the game’s real water, bank and plant code. Additional island scenery is omitted for inspection. This view does not certify full-game graphics, native frame timing or a physical iPad.</p>
+ </section>
+ <script type="module" src="/scripts/fixtures/canal-realism.ts"></script>
+</body>
+</html>

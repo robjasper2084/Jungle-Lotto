@@ -4,9 +4,10 @@ import pc from '../game/node_modules/polygon-clipping/dist/polygon-clipping.esm.
 import * as T from '../game/node_modules/three/build/three.module.js';
 import {mergeVertices} from '../game/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js';
 import {makeBeachProfiles,beachHeight} from '../game/src/belle/beachProfile.ts';
+import {cutIslandLandingFlatLand} from './island-landing-repair.mjs';
 const root=path.resolve(import.meta.dirname,'..'),map=JSON.parse(await fs.readFile(root+'/game/public/belle/map.json','utf8'));
 const beaches=makeBeachProfiles(map),land=map.landPolygons||[[map.island,...map.water.map(w=>w.points)]];
-const dryLand=pc.difference(land,...beaches.map(b=>[b.points]));
+const dryLand=cutIslandLandingFlatLand(map,pc.difference(land,...beaches.map(b=>[b.points])));
 await fs.writeFile(root+'/game/public/belle/beach-land.json',JSON.stringify(dryLand));
 const positions=[],uv=[],index=[];
 for(const b of beaches){

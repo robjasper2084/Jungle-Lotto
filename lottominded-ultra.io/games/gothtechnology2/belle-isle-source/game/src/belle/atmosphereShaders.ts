@@ -63,7 +63,7 @@ const pooledPointLights=`
   }
  }
 `;
-export function atmosphereShader(vertex:string,fragment:string,directionalChunk='',usePointPool=false){
+export function atmosphereShader(vertex:string,fragment:string,directionalChunk='',usePointPool=false,guardSpotLighting=false){
  if(!vertex.includes('#include <worldpos_vertex>'))return {vertex,fragment,applied:false};
  // The four permanent road and interior light slots are often black. The
  // uniform guard skips their attenuation, shadow and BRDF work together.
@@ -73,7 +73,12 @@ export function atmosphereShader(vertex:string,fragment:string,directionalChunk=
   // Parked vehicle headlamps keep their shader slots but contribute no light.
   // Include spot maps and shadows in the guard; retain the entire active path.
   .replace(/(spotLight = spotLights\[ i \];)([\s\S]*?RE_Direct\( directLight,[^;]+;)/,
-   '$1\n if (spotLight.color != vec3(0.0)) {\n$2\n }');
+   (_match,assignment:string,body:string)=>{
+    // The non-projecting spot lights do no lighting outside their own range or cone.
+    const lightBody=guardSpotLighting?body.replace(/RE_Direct\( directLight,[^;]+;/,
+     'if (directLight.visible) { $& }'):body;
+    return assignment+'\n if (spotLight.color != vec3(0.0)) {\n'+lightBody+'\n }';
+   });
  let directional=localLights.replace(/getDirectionalLightInfo\(\s*directionalLight,\s*directLight\s*\);/g,'$&\n directLight.color*=belleCloudShade();');
  if(usePointPool)directional=directional.replace(unrolledPointLights,pooledPointLights);
  if(directional!==directionalChunk)fragment=fragment.replace('#include <lights_fragment_begin>',directional);

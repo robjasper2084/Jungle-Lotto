@@ -1,5 +1,6 @@
 import {createPose,lerpPose,type RidePose} from '../../runtime/ride-core/src/controller.ts';
-import {CLOUD_TYPES,type SkySettings} from './skyModel.ts';
+import {CLOUD_TYPES,normalizeSky,type SkySettings} from './skyModel.ts';
+import {validStarDate,matchesStarInstant} from './starCalendar.ts';
 import {CORLEO_ACTIONS,type CorleoAnimationState} from './vehicles/corleoState.ts';
 import {isCadillacVariant} from './rideChoice.ts';
 import type {CadillacVariant} from './cadillacRide.ts';
@@ -15,8 +16,8 @@ function hydraulicPose(value:unknown):HydraulicPose|undefined{
  if(!value||typeof value!=='object')return;
  const {heave,pitch,roll,front,rear}=value as HydraulicPose;
  if(![heave,pitch,roll,front,rear].every(Number.isFinite)
-   ||heave<-.12||heave>.26||Math.abs(pitch)>.16||Math.abs(roll)>.16
-   ||front<0||front>.16||rear<0||rear>.16)return;
+   ||heave<-.12||heave>.341||Math.abs(pitch)>.16||Math.abs(roll)>.16
+   ||front<0||front>.46||rear<0||rear>.46)return;
  return {heave,pitch,roll,front,rear};
 }
 export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
@@ -47,7 +48,7 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  const cadillac:CadillacFrame|undefined=car&&{...(signal?{road:{siren:signal.siren??0,turn:signal.turn,door:signal.door,beacon:signal.beacon}}:{}),steering:car.steering,gear:car.gear,...(suspension?{suspension}:{}),...(car.panels?{panels:[car.panels[0],car.panels[1],car.panels[2]] as const}:{})};
  return {seq:v.seq,pose:Object.fromEntries(poseKeys.map(k=>[k,v.pose[k]])) as RidePose,mode:v.mode,seat:v.seat,active:v.active,...selection,...telemetry,...(cadillac?{cadillac}:{})};
 }
-export function networkSky(v:any):SkySettings|undefined{if(!v||!Number.isFinite(v.hour)||v.hour<0||v.hour>=24||typeof v.cycle!=='boolean'||![10,20,60].includes(v.dayMinutes)||!CLOUD_TYPES.includes(v.clouds))return;return{hour:v.hour,cycle:v.cycle,dayMinutes:v.dayMinutes,clouds:v.clouds};}
+export function networkSky(v:any):SkySettings|undefined{if(!v||!Number.isFinite(v.hour)||v.hour<0||v.hour>=24||typeof v.cycle!=='boolean'||![10,20,60].includes(v.dayMinutes)||!CLOUD_TYPES.includes(v.clouds)||(v.date!==undefined&&!validStarDate(v.date))||(v.utcMs!==undefined&&(!validStarDate(v.date)||!matchesStarInstant(v.utcMs,v.date,v.hour))))return;return normalizeSky(v);}
 /** Receive-time interpolation avoids relying on synchronized device clocks. */
 export class ExplorerBuffer{
  private frames:{at:number;frame:ExplorerFrame}[]=[];last=-1;

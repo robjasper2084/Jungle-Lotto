@@ -1,16 +1,16 @@
+import {allocatePrecipitation,type PrecipitationAllocation} from './snowPrecipitation.ts';
 import * as T from 'three';
 import type {ParkTerrain} from './terrain.ts';
 import {WeatherAudio} from './weatherAudio.ts';
+import {observationSettings,visibilityFog,snowIntensity,evolveSnow,type ObservedWeather} from './detroitObservedWeather.ts';
 import {getWorldWeather,registerWorldWeather,unregisterWorldWeather} from './weatherRegistry.ts';
 export {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
-import {WeatherState,WEATHER_STORAGE_KEY,WEATHER_FIELD_GLSL,WEATHER_WIND_GLSL,type WeatherQuality,type WeatherSample,type WeatherSettings,type WeatherSnapshot,type WeatherUpdate} from './weatherState.ts';
-import {normalizeWeather,weatherUnit} from './weatherState.ts';
-import {allocatePrecipitation,type PrecipitationAllocation} from './snowPrecipitation.ts';
+import {WeatherState,normalizeWeather,WEATHER_STORAGE_KEY,WEATHER_FIELD_GLSL,WEATHER_WIND_GLSL,type WeatherQuality,type WeatherSample,type WeatherSettings,type WeatherSnapshot,type WeatherUpdate} from './weatherState.ts';
 
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
-export function installWorldWeather(scene:T.Scene,terrain:ParkTerrain):WorldWeather{
+export function installWorldWeather(scene:T.Scene,terrain:ParkTerrain,liveEarthSurface=false):WorldWeather{
  const installed=getWorldWeather(scene);if(installed)return installed;
- const controller=new WorldWeather(scene,terrain);registerWorldWeather(scene,controller);return controller;
+ const controller=new WorldWeather(scene,terrain,liveEarthSurface);registerWorldWeather(scene,controller);return controller;
 }
 const rainVertex=`
 attribute vec4 weatherSeed;uniform vec3 weatherOrigin;uniform vec2 weatherWind;uniform float weatherTime,weatherRainCount,weatherSnowStrength;
@@ -81,20 +81,22 @@ function poolGeometry(capacity:number){const plane=new T.PlaneGeometry(1,1),geom
 
 export class WorldWeather{
  private scene:T.Scene;private terrain:ParkTerrain;
- private state:WeatherState;private manualWeather:WeatherSettings;private liveConditions:Partial<WeatherSettings>|null=null;
- private liveSnow=0;private precipitation:PrecipitationAllocation={rain:0,snow:0,total:0};private frame:WeatherSnapshot;private disposed=false;private quality:WeatherQuality='automatic';private xr=false;
+ private state:WeatherState;private frame:WeatherSnapshot;private manual:WeatherSettings;private observed:ObservedWeather|null=null;private snowCover=0;private disposed=false;private quality:WeatherQuality='automatic';private xr=false;
  private rain:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;private air:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;private bolt:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
  private origin=new T.Vector3();private forward=new T.Vector3(0,0,-1);private airOrigin=new T.Vector3();private wind=new T.Vector2();private lastBolt=0;private prepared=false;
  private rainSubmitted=-1;private airSubmitted=-1;private boltSubmitted=-1;private coverageChecks=0;private lastExposure={x:Infinity,y:Infinity,z:Infinity,time:-Infinity,value:1};
  private lastAirGround={x:Infinity,z:Infinity,y:0};
  private waterHooks=new Map<T.Material,{compile:T.Material['onBeforeCompile'];key:T.Material['customProgramCacheKey'];hook:T.Material['onBeforeCompile']}>();
- readonly uniforms={belleWeatherRain:{value:0},belleRainRoadWetness:{value:0},belleWeatherFog:{value:0},belleWeatherMist:{value:0},belleWeatherTime:{value:0},belleWeatherDetail:{value:1},belleWeatherWind:{value:new T.Vector2()},belleWeatherFlash:{value:0}};
+ readonly uniforms={belleWeatherRain:{value:0},belleRainRoadWetness:{value:0},belleWeatherFog:{value:0},belleWeatherMist:{value:0},belleWeatherTime:{value:0},belleWeatherDetail:{value:1},belleWeatherWind:{value:new T.Vector2()},belleWeatherFlash:{value:0},belleLiveSnowCover:{value:0}};
  private airborne={value:0};
- private common={weatherOrigin:{value:this.origin},weatherWind:{value:this.wind},weatherTime:{value:0},weatherNight:{value:0},weatherFog:{value:0},belleWeatherRain:this.uniforms.belleWeatherRain,weatherRainCount:{value:0},weatherSnowStrength:{value:0}};
- constructor(scene:T.Scene,terrain:ParkTerrain){
-  this.scene=scene;this.terrain=terrain;
+ private snowRate={value:0};
+ private precipitation:PrecipitationAllocation={rain:0,snow:0,total:0};
+ private common={weatherRainCount:{value:0},weatherSnowStrength:this.snowRate,weatherOrigin:{value:this.origin},weatherWind:{value:this.wind},weatherTime:{value:0},weatherNight:{value:0},weatherFog:{value:0},belleWeatherRain:this.uniforms.belleWeatherRain};
+ readonly liveEarthSurface:boolean;
+ constructor(scene:T.Scene,terrain:ParkTerrain,liveEarthSurface=false){
+  this.scene=scene;this.terrain=terrain;this.liveEarthSurface=liveEarthSurface;
   let saved:Partial<WeatherSettings>|null=null;try{if(typeof localStorage!=='undefined')saved=JSON.parse(localStorage.getItem(WEATHER_STORAGE_KEY)||'null');}catch{/* Defaults are usable without storage. */}
-  this.state=new WeatherState(saved);this.manualWeather=this.state.getSettings();this.frame=this.state.getSnapshot();
+  this.state=new WeatherState(saved);this.manual=this.state.getSettings();this.frame=this.state.getSnapshot();
   this.rain=new T.Mesh(poolGeometry(720),new T.ShaderMaterial({uniforms:this.common,vertexShader:rainVertex,fragmentShader:rainFragment,transparent:true,depthWrite:false,side:T.DoubleSide}));
   this.air=new T.Mesh(poolGeometry(64),new T.ShaderMaterial({uniforms:{...this.common,weatherOrigin:{value:this.airOrigin},weatherAirborne:this.airborne},vertexShader:airVertex,fragmentShader:airFragment,depthWrite:true,side:T.DoubleSide}));
   const boltGeometry=new T.BufferGeometry();boltGeometry.setAttribute('position',new T.BufferAttribute(new Float32Array(13*4*3),3).setUsage(T.DynamicDrawUsage));
@@ -107,10 +109,10 @@ export class WorldWeather{
   this.syncUniforms();
  }
  private pagehide=(event:PageTransitionEvent)=>{if(!event.persisted)this.dispose();};
- configure(next:Partial<WeatherSettings>){if(this.disposed)return;this.manualWeather=normalizeWeather({...this.manualWeather,...next});this.applyConditions();try{if(typeof localStorage!=='undefined')localStorage.setItem(WEATHER_STORAGE_KEY,JSON.stringify(this.manualWeather));}catch{/* Local preferences are optional. */}}
- /** Transient station observations never overwrite manual settings or preferences. */
- setLiveConditions(next:Partial<WeatherSettings>|null,snowIntensity=0){if(this.disposed)return;this.liveConditions=next;this.liveSnow=next?weatherUnit(snowIntensity):0;this.applyConditions();}
- private applyConditions(){this.state.configure({...this.manualWeather,...this.liveConditions});this.frame=this.state.getSnapshot();this.syncUniforms();}
+ configure(next:Partial<WeatherSettings>){if(this.disposed)return;this.manual=normalizeWeather({...this.manual,...next});this.applyEffective();try{if(typeof localStorage!=='undefined')localStorage.setItem(WEATHER_STORAGE_KEY,JSON.stringify(this.manual));}catch{/* Local preferences are optional. */}}
+ private applyEffective(){this.state.configure({...this.manual,...(this.observed?observationSettings(this.observed):{})});this.frame=this.state.getSnapshot();this.syncUniforms();}
+ setLiveObservation(next:ObservedWeather|null){if(this.disposed||this.observed===next)return;this.observed=next;this.applyEffective();}
+ clearLiveObservation(){if(this.disposed||(!this.observed&&this.snowCover===0))return;this.observed=null;this.snowCover=0;this.applyEffective();}
  getSettings(){return this.state.getSettings();}
  getSnapshot():WeatherSnapshot{return {...this.frame};}
  createAudio(context:AudioContext,noise:AudioBuffer){return new WeatherAudio(context,noise);}
@@ -119,17 +121,17 @@ export class WorldWeather{
   if(this.disposed)return;
   const foreground=typeof document==='undefined'||(!document.hidden&&document.hasFocus()&&!document.querySelector('dialog[open]'));
   this.quality=input.quality;this.xr=!!input.xr;
-  this.frame=this.state.update(dt,{...input,running:input.running&&foreground});this.syncUniforms();
+  this.frame=this.state.update(dt,{...input,running:input.running&&foreground});if(this.frame.running&&this.liveEarthSurface)this.snowCover=evolveSnow(this.snowCover,this.observed,dt);this.syncUniforms();
   if(!this.frame.running||this.frame.reducedMotion||this.xr){this.rain.visible=false;this.air.visible=false;this.bolt.visible=false;}
  }
  private syncUniforms(){
   const f=this.frame;this.uniforms.belleWeatherRain.value=f.rain;this.uniforms.belleRainRoadWetness.value=f.wetness;
-  this.uniforms.belleWeatherFog.value=f.fogDensity;this.uniforms.belleWeatherMist.value=f.mist;this.uniforms.belleWeatherTime.value=f.visualTime;this.uniforms.belleWeatherDetail.value=this.quality==='smooth'||this.xr?0:1;
+  this.uniforms.belleWeatherFog.value=Math.max(f.fogDensity,visibilityFog(this.observed?.visibility??null)??0);this.uniforms.belleLiveSnowCover.value=this.snowCover;this.snowRate.value=this.liveEarthSurface?snowIntensity(this.observed):0;this.uniforms.belleWeatherMist.value=f.mist;this.uniforms.belleWeatherTime.value=f.visualTime;this.uniforms.belleWeatherDetail.value=this.quality==='smooth'||this.xr?0:1;
   // A frozen visual clock must also retain its wind coefficient: gusts continue
   // in the physical sample under reduced motion but must not move mist/rigging.
   if(f.running&&!f.reducedMotion)this.uniforms.belleWeatherWind.value.set(f.windX,f.windZ);
   this.uniforms.belleWeatherFlash.value=f.lightning;
-  this.wind.copy(this.uniforms.belleWeatherWind.value);this.common.weatherTime.value=f.visualTime;this.common.weatherNight.value=f.night;this.common.weatherFog.value=f.fogDensity;
+  this.wind.copy(this.uniforms.belleWeatherWind.value);this.common.weatherTime.value=f.visualTime;this.common.weatherNight.value=f.night;this.common.weatherFog.value=this.uniforms.belleWeatherFog.value;
  }
  sample(x:number,y:number,z:number,out?:WeatherSample):WeatherSample{return sampleWeatherLocal(this.frame,x,y,z,out);}
  /** One bounded overhead query near the camera, cached between view movements. */
@@ -144,9 +146,9 @@ export class WorldWeather{
   if(this.disposed)return;this.quality=quality==='smooth'?'smooth':quality==='high'?'high':'automatic';this.syncUniforms();
   camera.getWorldPosition(this.origin);camera.getWorldDirection(this.forward);const local=this.sample(this.origin.x,this.origin.y,this.origin.z),exposure=this.exposure(this.origin.x,this.origin.y,this.origin.z);
   const active=this.frame.running&&!this.frame.reducedMotion&&!this.xr,settings=this.state.getSettings();
-  const precipitation=allocatePrecipitation(local.rain,this.liveSnow,this.quality,active&&exposure>0,this.precipitation);
-  this.common.weatherRainCount.value=precipitation.rain;this.common.weatherSnowStrength.value=this.liveSnow;
-  this.rain.geometry.instanceCount=precipitation.total;this.rain.visible=precipitation.total>0;
+  const counts=allocatePrecipitation(local.rain,this.snowRate.value,this.quality,active&&exposure>0,this.precipitation);
+  this.common.weatherRainCount.value=counts.rain;
+  this.rain.geometry.instanceCount=counts.total;this.rain.visible=counts.total>0;
   const ground=this.lastAirGround;if(Math.hypot(this.origin.x-ground.x,this.origin.z-ground.z)>5){ground.x=this.origin.x;ground.z=this.origin.z;ground.y=this.terrain.height?.(ground.x,ground.z)??0;}
   const onLand=typeof this.terrain.land!=='function'||this.terrain.land(this.origin.x,this.origin.z,0);
   this.airborne.value=this.origin.y-ground.y>=9||!onLand?1:0;this.airOrigin.set(this.origin.x,this.airborne.value?this.origin.y:ground.y,this.origin.z);
@@ -169,7 +171,7 @@ export class WorldWeather{
   catch(error){this.prepared=false;throw error;}
   finally{effects.clear();}
  }
- getDiagnostics(){const f=this.frame,r=this.rain.visible?this.rain.geometry.instanceCount:0,a=this.air.visible?this.air.geometry.instanceCount:0,b=this.bolt.visible?12:0;return{sequence:f.sequence,quality:this.quality,rain:{capacity:720,active:r?this.precipitation.rain:0,draws:r&&this.precipitation.rain?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},snow:{active:r?this.precipitation.snow:0,estimatedStrength:this.liveSnow,sharedDraw:true},precipitation:{capacity:720,active:r,draws:r?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},air:{capacity:64,active:a,leaves:0,aerosols:a,altitude:this.origin.y,draws:a?1:0,maxDraws:1,submitted:this.airSubmitted===f.sequence},lightning:{capacity:12,active:b,triangles:b?96:0,draws:b?1:0,maxDraws:1,submitted:this.boltSubmitted===f.sequence},draws:Number(r>0)+Number(a>0)+Number(b>0),maxDraws:3,triangles:(r+a)*2+(b?96:0),waterMaterials:this.waterHooks.size,coverageChecks:this.coverageChecks,reflectionTargets:0,prepared:this.prepared,disposed:this.disposed};}
+ getDiagnostics(){const f=this.frame,r=this.rain.visible?this.rain.geometry.instanceCount:0,a=this.air.visible?this.air.geometry.instanceCount:0,b=this.bolt.visible?12:0;return{sequence:f.sequence,quality:this.quality,rain:{capacity:720,active:r?this.precipitation.rain:0,draws:r&&this.precipitation.rain?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},snow:{active:r?this.precipitation.snow:0,estimatedStrength:this.snowRate.value,sharedDraw:true},precipitation:{capacity:720,active:r,draws:r?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},air:{capacity:64,active:a,leaves:0,aerosols:a,altitude:this.origin.y,draws:a?1:0,maxDraws:1,submitted:this.airSubmitted===f.sequence},lightning:{capacity:12,active:b,triangles:b?96:0,draws:b?1:0,maxDraws:1,submitted:this.boltSubmitted===f.sequence},draws:Number(r>0)+Number(a>0)+Number(b>0),maxDraws:3,triangles:(r+a)*2+(b?96:0),waterMaterials:this.waterHooks.size,coverageChecks:this.coverageChecks,reflectionTargets:0,prepared:this.prepared,disposed:this.disposed};}
  installWater(material:T.Material,kind:'river'|'lagoon'|'calm'){
   if(this.disposed||this.waterHooks.has(material))return;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey,identity=key.call(material),owner=this;

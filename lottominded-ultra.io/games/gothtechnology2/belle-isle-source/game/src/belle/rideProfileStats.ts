@@ -5,7 +5,13 @@ export interface RideProfileFrame {
  dt:number;times:readonly number[];draws:number;triangles:number;textures:number;geometries:number;
  x:number;z:number;speed:number;place:string;eligible:boolean;hidden:boolean;nature?:NatureRenderFrame;submission?:RenderSubmissionFrame;
 }
-interface SlowFrame {place:string;x:number;z:number;frameMs:number;renderMs:number;nature?:NatureRenderFrame|null;submission?:RenderSubmissionFrame|null;previousEligibleCallback?:RenderWorkRow|null}
+function callbackPhases(row:readonly number[],sample:number,x:number,z:number){
+ return {sample,x,z,simulationCpuMs:row[1],presentationCpuMs:row[2],worldAndActivityCpuMs:row[3],renderSubmitCpuMs:row[4],hudCpuMs:row[5]};
+}
+type CallbackPhases=ReturnType<typeof callbackPhases>;
+interface SlowFrame {place:string;x:number;z:number;frameMs:number;renderMs:number;nature?:NatureRenderFrame|null;submission?:RenderSubmissionFrame|null;previousEligibleCallback?:RenderWorkRow|null;
+ phaseTiming?:{previousCallback:CallbackPhases|null;currentCallback:CallbackPhases};
+}
 interface Limits {frames:number;slowFrames:number;places:number}
 const metricNames=['frameMs','simulationCpuMs','presentationCpuMs','worldAndActivityCpuMs','renderSubmitCpuMs','hudCpuMs','drawCalls','triangles','textures','geometries'] as const;
 export class RideProfileStats {
@@ -16,11 +22,13 @@ export class RideProfileStats {
  private sums=Array<number>(metricNames.length).fill(0);private maxima=Array<number>(metricNames.length).fill(0);
  private renderSummary:RenderDiagnosticsSummary|null=null;private submissionSummary:RenderSubmissionSummary|null=null;private previousProfiled:RenderWorkRow|null=null;
  private lastPosition:{x:number;z:number}|null=null;private limits:Limits;
- constructor(limits:Partial<Limits>={}){this.limits={frames:limits.frames??150000,slowFrames:limits.slowFrames??100,places:limits.places??256};}
+ private previousPhase={row:null as number[]|null,sample:0,x:0,z:0};
+ private readonly capturePhases:boolean;
+ constructor(limits:Partial<Limits>={},capturePhases=false){this.capturePhases=capturePhases;this.limits={frames:limits.frames??150000,slowFrames:limits.slowFrames??100,places:limits.places??256};}
  get acceptedFrames(){return this.frameCount;}
  get previousProfiledSample(){return this.previousProfiled?.sample??null;}
  breakPosition(){this.lastPosition=null;this.breakCallback();}
- breakCallback(){this.previousProfiled=null;}
+ breakCallback(){this.previousProfiled=null;this.previousPhase.row=null;}
  sample(frame:RideProfileFrame){
   const {dt,eligible,hidden}=frame;
   if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(dt*1000)){this.invalidSamples++;this.breakPosition();return false;}
@@ -58,10 +66,21 @@ export class RideProfileStats {
   }
   if(dt>.1&&positionValid&&this.limits.slowFrames>0){
    const slow:SlowFrame={place:frame.place,x:frame.x,z:frame.z,frameMs:row[0],renderMs:row[4],...(frame.nature!==undefined?{nature:work?{...work.nature}:null,previousEligibleCallback:work&&previous?copyRenderWorkRow(previous):null}:{}),...submissionField};
+   if(this.capturePhases&&!invalidMetrics){
+    const p=this.previousPhase;
+    slow.phaseTiming={
+     previousCallback:p.row?callbackPhases(p.row,p.sample,p.x,p.z):null,
+     currentCallback:callbackPhases(row,this.frameCount,frame.x,frame.z),
+    };
+   }
    if(this.slowFrames.length<this.limits.slowFrames)this.slowFrames.push(slow);
    else{let least=0;for(let i=1;i<this.slowFrames.length;i++)if(this.slowFrames[i].frameMs<this.slowFrames[least].frameMs)least=i;if(slow.frameMs>this.slowFrames[least].frameMs)this.slowFrames[least]=slow;}
   }
   this.previousProfiled=work;
+  if(this.capturePhases){
+   const p=this.previousPhase;
+   p.row=positionValid&&!invalidMetrics?row:null;p.sample=this.frameCount;p.x=frame.x;p.z=frame.z;
+  }
   return true;
  }
  report(){
@@ -74,7 +93,10 @@ export class RideProfileStats {
    excludedSeconds:this.excludedSeconds,hiddenSeconds:this.hiddenSeconds,inactiveSeconds:this.inactiveSeconds,invalidSamples:this.invalidSamples,invalidMetricSamples:this.invalidMetricSamples,
    frames:this.frameCount,sampledFrames:this.frames.length,droppedFrameSamples:this.frameCount-this.frames.length,
    observedFPS:this.frameCount/Math.max(.001,this.activeSeconds),over50ms:this.over50ms,over100ms:this.over100ms,over250ms:this.over250ms,over2s:this.over2s,maxFrameMs:this.maxima[0],
-   slowFrames:this.slowFrames.slice().sort((a,b)=>b.frameMs-a.frameMs).map(row=>({...row,...(row.nature?{nature:{...row.nature}}:{}),...(row.submission?{submission:copyRenderSubmissionFrame(row.submission)}:{}),...(row.previousEligibleCallback?{previousEligibleCallback:copyRenderWorkRow(row.previousEligibleCallback)}:{})})),renderDiagnostics:this.renderSummary?.report(),submissionDiagnostics:this.submissionSummary?.report(),places:[...this.places],placesTruncated:this.placesTruncated,
+   slowFrames:this.slowFrames.slice().sort((a,b)=>b.frameMs-a.frameMs).map(row=>({...row,...(row.nature?{nature:{...row.nature}}:{}),...(row.submission?{submission:copyRenderSubmissionFrame(row.submission)}:{}),...(row.previousEligibleCallback?{previousEligibleCallback:copyRenderWorkRow(row.previousEligibleCallback)}:{}),...(row.phaseTiming?{phaseTiming:{
+    previousCallback:row.phaseTiming.previousCallback?{...row.phaseTiming.previousCallback}:null,
+    currentCallback:{...row.phaseTiming.currentCallback},
+   }}:{})})),renderDiagnostics:this.renderSummary?.report(),submissionDiagnostics:this.submissionSummary?.report(),places:[...this.places],placesTruncated:this.placesTruncated,
    metrics:Object.fromEntries(metricNames.map((name,i)=>[name,metric(i)]))};
  }
 }

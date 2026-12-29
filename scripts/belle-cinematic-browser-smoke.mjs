@@ -166,7 +166,7 @@ try{
     return {horizontalOverflow:dialog.scrollWidth>dialog.clientWidth+1,clipped};
    });
    assert.deepEqual(evidence.settingsAudit,{horizontalOverflow:false,clipped:[]},'Settings controls must fit the dialog at '+entry.name);
-   await page.locator('#settings .mobile-settings').scrollIntoViewIfNeeded();await shot('mobile-settings');
+   await page.locator('#settings').getByRole('group',{name:'Mobile controls',exact:true}).scrollIntoViewIfNeeded();await shot('mobile-settings');
    await page.locator('#settings [data-close="settings"]').scrollIntoViewIfNeeded();await shot('settings');
    await tap(page.locator('#settings [data-close="settings"]'));
    await expect(page.locator('#pause')).toBeVisible();await expect(page.locator('#tools-toggle')).toBeVisible();await expect(page.locator('#hover-hud')).toBeVisible();

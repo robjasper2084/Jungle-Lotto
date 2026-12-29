@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "priorSourceRevision": "e62d953a35ee058074d43fc976638afecb853069",
+  "scope": "Test-only exact reverse projection of reviewed GPU preparation ownership wiring. Runtime and native evidence execute raw source; no graphics, collision, historical authority or acceptance pin is replaced. This receipt is not performance acceptance.",
+  "inputs": {
+    "src/belle/world.ts": {
+      "integratedBlob": "e71334441f8cf897e607572f53cd4a41f4e78f53",
+      "previousBlob": "f6123b75ea02179f08f5aa3e7fdbf4b12c456833",
+      "edits": [
+        {
+          "offset": 940,
+          "length": 18,
+          "currentText": ",prepareSceneAsset",
+          "previousText": ""
+        },
+        {
+          "offset": 8429,
+          "length": 266,
+          "currentText": " // Optional downloads retain their own serial lane. Only decoded assets acquire\n // the GPU lane shared with Detroit, berths and strict ride view preparation.\n const sceneryPreparation=new ScenePreparationQueue();\n const gpuPreparation=new ScenePreparationQueue();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 12270,
+          "length": 15,
+          "currentText": ",gpuPreparation",
+          "previousText": ""
+        },
+        {
+          "offset": 21334,
+          "length": 0,
+          "currentText": "",
+          "previousText": " const sceneryPreparation=new ScenePreparationQueue();\n"
+        },
+        {
+          "offset": 21976,
+          "length": 52,
+          "currentText": "prepareSceneAsset(sceneryPreparation,gpuPreparation,",
+          "previousText": "sceneryPreparation.run("
+        },
+        {
+          "offset": 22129,
+          "length": 53,
+          "currentText": "   return {root,detail};\n  },async({root,detail})=>{\n",
+          "previousText": ""
+        },
+        {
+          "offset": 23851,
+          "length": 3,
+          "currentText": "gpu",
+          "previousText": "scenery"
+        },
+        {
+          "offset": 25581,
+          "length": 75,
+          "currentText": "prepareSceneAsset(sceneryPreparation,gpuPreparation,load,async model=>{\n   ",
+          "previousText": "sceneryPreparation.run(async()=>{\n   const model=await load();"
+        },
+        {
+          "offset": 27190,
+          "length": 99,
+          "currentText": "prepareSceneAsset(sceneryPreparation,gpuPreparation,()=>addPlaygrounds(stage,loader),async model=>{",
+          "previousText": "sceneryPreparation.run(async()=>{\n   const model=await addPlaygrounds(stage,loader);"
+        },
+        {
+          "offset": 36403,
+          "length": 160,
+          "currentText": "prepareScene:<T>(prepare:()=>Promise<T>)=>gpuPreparation.run(prepare),prepareDetroitArt:(x:number,z:number,view:T.Camera)=>updateDetroitArt.prepareAt(x,z,view),",
+          "previousText": ""
+        },
+        {
+          "offset": 40438,
+          "length": 14,
+          "currentText": ",allowDeferred",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}

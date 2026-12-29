@@ -33,6 +33,7 @@ export function installRideProfileLauncher(create:()=>RideProfile){
 
 export class RideProfile {
  private running=false;private stats=new RideProfileStats();private interruptions=0;
+ private readonly localBrowserProfile=typeof location!=='undefined'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('profile')==='1';
  private panel=document.createElement('details'); private label=document.createElement('summary');
  private button=document.createElement('button'); private output=document.createElement('textarea');
  private download=document.createElement('button');
@@ -51,8 +52,7 @@ export class RideProfile {
   document.addEventListener('visibilitychange',()=>{if(this.running&&document.hidden)this.interruptions++;this.stats.breakPosition();this.context.resetRenderDiagnostics?.();observeLoop(this.context.loopProbe,probe=>probe.breakAssociation());observeSharedValidation(this.context.sharedValidation,probe=>probe.breakAssociation());});
   // Browser-only measurement boundary, never enabled on hosted production.
   // Genuine trusted release ends the FULL or DIAGNOSTIC local sample BEFORE opening Settings.
-  const localBrowserProfile=typeof location!=='undefined'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('profile')==='1';
-  if(localBrowserProfile&&!this.context.shortRideSeconds)document.addEventListener('keyup',event=>{
+  if(this.localBrowserProfile&&!this.context.shortRideSeconds)document.addEventListener('keyup',event=>{
    if(this.running&&event.isTrusted&&event.code==='KeyW')this.finish('trusted-W-keyup');
   },true);
  }
@@ -60,7 +60,7 @@ export class RideProfile {
  revealInPlaceOf(launcher:HTMLElement){launcher.replaceWith(this.panel);this.panel.open=true;this.label.focus({preventScroll:true});}
  get shortStatus(){if(!this.context.shortRideSeconds)return '';return this.running?'Ride capture '+Math.floor(this.stats.activeSeconds)+' / '+this.context.shortRideSeconds+' s':this.started?'Report ready in Settings':'';}
  breakFrameAssociation(){this.stats.breakCallback();this.context.resetRenderDiagnostics?.();observeLoop(this.context.loopProbe,probe=>probe.breakAssociation());observeSharedValidation(this.context.sharedValidation,probe=>probe.breakAssociation());}
- start(){this.context.resetRenderDiagnostics?.();this.running=true;this.stats=new RideProfileStats();observeLoop(this.context.loopProbe,probe=>probe.startCapture());observeSharedValidation(this.context.sharedValidation,probe=>probe.startCapture());this.interruptions=0;this.stamp=0;this.started=new Date().toISOString();this.settingsAtStart=snapshot(this.settings());this.buildAtStart=snapshot(this.context.build?.()??missingBuild);this.pacingAtStart=snapshot(this.context.gpuPacing?.());this.submissionCoverageAtStart=snapshot(this.context.submissionCoverage?.());this.loopCoverageAtStart=snapshot(this.context.loopCoverage?.());this.output.hidden=true;this.download.hidden=true;this.button.textContent='Stop and show report';this.panel.open=false;}
+ start(){this.context.resetRenderDiagnostics?.();this.running=true;this.stats=new RideProfileStats({},this.localBrowserProfile);observeLoop(this.context.loopProbe,probe=>probe.startCapture());observeSharedValidation(this.context.sharedValidation,probe=>probe.startCapture());this.interruptions=0;this.stamp=0;this.started=new Date().toISOString();this.settingsAtStart=snapshot(this.settings());this.buildAtStart=snapshot(this.context.build?.()??missingBuild);this.pacingAtStart=snapshot(this.context.gpuPacing?.());this.submissionCoverageAtStart=snapshot(this.context.submissionCoverage?.());this.loopCoverageAtStart=snapshot(this.context.loopCoverage?.());this.output.hidden=true;this.download.hidden=true;this.button.textContent='Stop and show report';this.panel.open=false;}
  sample(dt:number,times:number[],draws:number,triangles:number,textures:number,geometries:number,x:number,z:number,speed:number,place:string,eligible:boolean,nature?:NatureRenderFrame,submission?:RenderSubmissionFrame){
   if(!this.running)return;
   const timing=observeLoop(this.context.loopProbe,probe=>probe.beginProfileSample());

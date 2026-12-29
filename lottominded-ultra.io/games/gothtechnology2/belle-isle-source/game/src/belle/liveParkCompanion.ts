@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {ElmwoodCompanion,type DogCommand,type DogTarget} from '../detroit/elmwood-companion.ts';
 import {getDisplayedWater} from './displayedWater.ts';
+import {MeadowChase} from './meadowChase.ts';
 import {planChase,type ChasePlan} from './chasePlan.ts';
 import {CompanionSurface,drying} from './companionSurface.ts';
 import {DogView} from '../detroit/dog-view.ts';
@@ -16,13 +17,14 @@ export class LiveParkCompanion {
  private reduced=document.querySelector<HTMLInputElement>('#motion');
  private wet=0;
  private swimming=false;
+ private meadow?:MeadowChase;
  private targets:DogTarget[]=[];
  private worker?:Worker;
  private localPlanner=false;
  private epoch=0;
  private refresh=0;
  private elapsed=0;
- private last={x:Infinity,z:Infinity,y:0,heading:0};
+ private last={x:Infinity,z:Infinity,y:0,heading:0,sit:0};
  private depth=0;
  private rock=false;
  constructor(private scene:T.Scene,private terrain:ParkTerrain,private loadModel:()=>Promise<GLTF>){
@@ -33,18 +35,30 @@ export class LiveParkCompanion {
   this.tray.id='companion-tray';this.tray.hidden=true;this.summary.textContent='Boerboel · Following';this.tray.append(this.summary);const commands=document.createElement('div');commands.className='companion-commands';for(const [command,title] of [['follow','Follow'],['sit','Sit'],['stay','Stay'],['down','Lie down'],['come','Come'],['chase','Chase'],['bark','Bark']] as [DogCommand,string][]){const button=document.createElement('button');button.textContent=title;button.dataset.dog=command;button.onclick=()=>{this.order(command);if(command==='bark')void this.audio.bark().catch(()=>{this.status.textContent='Bark audio unavailable';});this.report();};commands.append(button);}this.tray.append(commands);document.body.append(this.tray);
   this.toggle.onchange=()=>void this.setEnabled(this.toggle.checked);try{if(localStorage.getItem('belle-boerboel')==='on'){this.toggle.checked=true;void this.setEnabled(true);}}catch{}
  }
- private async setEnabled(value:boolean){this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}if(!value){if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();return;}this.status.textContent='Preparing your Boerboel…';try{if(!this.loading)this.loading=(async()=>{const asset=await this.loadModel();this.view=new DogView(asset);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}catch(e){this.loading=undefined;this.enabled=false;this.toggle.checked=false;this.status.textContent='Companion could not load. Try the switch again.';console.warn(e);}}
+ private async setEnabled(value:boolean){this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}if(!value){if(this.meadow){this.leaveMeadow();this.dog.reset(this.anchor);}if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();return;}this.status.textContent='Preparing your Boerboel…';try{if(!this.loading)this.loading=(async()=>{const asset=await this.loadModel();this.view=new DogView(asset);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}catch(e){this.loading=undefined;this.enabled=false;this.toggle.checked=false;this.status.textContent='Companion could not load. Try the switch again.';console.warn(e);}}
+ private leaveMeadow(){
+  this.meadow?.close();this.meadow=undefined;
+  this.scene.userData.chasingDog=null;
+ }
  private order(command:DogCommand){
   if(command!=='bark'){
    this.epoch++;
    this.targets=[];
    this.scene.userData.chasingDog=null;
   }
-  if(command==='chase')this.plan(true);
+  if(command==='chase'){
+   const {meadowGate,preserveBounds,herdTargets}=this.scene.userData;
+   if(meadowGate&&preserveBounds&&herdTargets?.length&&Math.hypot(this.dog.x-meadowGate.x,this.dog.z-meadowGate.z)<=25){
+    this.meadow??=new MeadowChase(meadowGate,preserveBounds);
+    this.meadow.start(this.dog,herdTargets);
+    return;
+   }
+   this.plan(true);
+  }
   this.dog.order(command,this.targets);
  }
  private plan(initial=false){
-  const {herdTargets,birdTargets,preserveBounds}=this.scene.userData;
+  const {herdTargets,forestTargets,birdTargets,preserveBounds}=this.scene.userData;
   const {x,z}=this.dog,targets:DogTarget[]=[];
   const nearby=(animals:DogTarget[]|undefined,kind:'bird'|'deer')=>{
    for(const p of animals??[]){
@@ -52,8 +66,9 @@ export class LiveParkCompanion {
     targets.push({kind,id:kind+':'+p.id,x:p.x,z:p.z,radius:kind==='deer'?.56:.15});
    }
   };
-  nearby(herdTargets,'deer');nearby(birdTargets,'bird');
-  const plan:ChasePlan={epoch:this.epoch,dog:{x,z},targets,previous:this.targets,bounds:preserveBounds};
+  nearby(herdTargets,'deer');nearby(forestTargets,'deer');
+  if(!forestTargets||!targets.length)nearby(birdTargets,'bird');
+  const plan:ChasePlan={epoch:this.epoch,dog:{x,z},targets,previous:this.targets,bounds:forestTargets?undefined:preserveBounds};
   this.refresh=.2;
   if(!this.worker&&!this.localPlanner){
    try{
@@ -82,7 +97,7 @@ export class LiveParkCompanion {
   const next=companionAnchor(this.anchor,rider,land||swimmer,height);
   const waiting=next.x!==rider.x||next.z!==rider.z;this.anchor=next;
   if(!waiting)this.surface.referenceY=rider.y;
-  if(vehiclePassenger&&!this.inVehicle)this.audio.stop();
+  if(vehiclePassenger&&!this.inVehicle){this.leaveMeadow();this.audio.stop();}
   if(this.inVehicle&&!vehiclePassenger)this.dog.reset(this.anchor);
   this.inVehicle=vehiclePassenger;
   this.scene.userData.chasingDog=null;
@@ -95,19 +110,22 @@ export class LiveParkCompanion {
   this.elapsed=Math.min(this.elapsed+t,2*period);
   if(running){
    this.refresh-=t;
-   if(d.command==='chase'&&this.refresh<=0)this.plan();
+   if(!this.meadow&&d.command==='chase'&&this.refresh<=0)this.plan();
    while(this.elapsed>=period){
     this.elapsed-=period;
     const {x,y,z,heading}=d;
-    Object.assign(this.last,{x,y,z,heading});
-    d.update(this.anchor,period,d.command==='chase'?this.targets:undefined);
+    Object.assign(this.last,{x,y,z,heading,sit:d.sit});
+    if(!this.meadow?.step(d,this.anchor,this.scene.userData.herdTargets??[],period)){
+     this.meadow=undefined;
+     d.update(this.anchor,period,d.command==='chase'?this.targets:undefined);
+    }
     d.y=this.surface.floor(d.x,d.z);
     this.depth=this.surface.depth;this.rock=this.surface.rock;
     this.swimming=this.depth>=.46;
     d.maxSpeed=this.swimming?2.65:this.rock?3.5:Infinity;
    }
   }
-  if(d.command==='chase')this.scene.userData.chasingDog={x:d.x,z:d.z};
+  if(d.command==='chase'||(this.meadow&&d.command==='follow'))this.scene.userData.chasingDog={x:d.x,z:d.z};
   this.wet=drying(this.wet,this.depth,t);
   if(this.depth>.28)d.sit=d.lie=0;
   // Physics and path queries run at 15 Hz. Render the rig every frame without
@@ -116,9 +134,9 @@ export class LiveParkCompanion {
    last:this.last,alpha:this.elapsed/period});
   this.report(waiting);this.tray.dataset.gait=this.view.gait;
  }
- relocate(){if(this.enabled)this.dog.reset(this.anchor);}
+ relocate(){this.leaveMeadow();if(this.enabled)this.dog.reset(this.anchor);}
  dispose(){
-  this.epoch++;this.worker?.terminate();this.worker=undefined;this.scene.userData.chasingDog=null;
+  this.leaveMeadow();this.epoch++;this.worker?.terminate();this.worker=undefined;
   this.audio.stop();this.view?.mixer.stopAllAction();
   if(this.view){this.view.mixer.uncacheRoot(this.view.model);this.view.root.removeFromParent();}
   this.tray.remove();this.status.closest('fieldset')?.remove();

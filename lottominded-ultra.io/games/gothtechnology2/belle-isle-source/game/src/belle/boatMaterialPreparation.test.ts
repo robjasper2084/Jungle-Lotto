@@ -123,6 +123,32 @@ async function constructBoats(prepared:boolean,edit?:(assets:{offshore:T.Object3
  await Promise.resolve();return {scene,owner,refs,assets,ride,...preparedMaterials};
 }
 
+test('the jet ski shares the real boat dock, steers its nozzle and returns to both mooring lines',async t=>{
+ const [jetski,offshore,hydroplane,hero]=await Promise.all([asset('../src/belle/jet-ski.glb'),asset('belle/vehicles/speedboat.glb'),asset('belle/vehicles/hydroplane.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb')]);
+ const scene=new T.Scene(),root=jetski.scene;
+ const ride=new BoatRide(scene,terrain,hero.scene,{pad:{d:document.createElement('div'),read:input=>input,reset(){},dispose(){},paint(){}},allowed:()=>true,enter(){},exit(){},night:()=>0},{offshore:offshore.scene,hydroplane:hydroplane.scene,jetski:root});
+ t.after(()=>ride.dispose());
+ const rope=scene.getObjectByName('Boat Club jetski mooring ropes') as T.LineSegments;
+ const start=root.position.clone(),bars=root.getObjectByName('Helm_Wheel')!,pump=root.getObjectByName('Impeller')!;
+ const nozzle=root.getObjectByName('Jet_Nozzle')!,grip=root.getObjectByName('Throttle_Lever')!,brake=root.getObjectByName('Brake_Lever')!;
+ const spine=root.getObjectByName('Spine')!,rest=spine.quaternion.clone();
+ assert(rope.visible&&root.visible&&offshore.scene.visible&&hydroplane.scene.visible);
+ assert.equal(rope.geometry.getAttribute('position').count,4);
+ ride.board('jetski');assert(!rope.visible&&root.visible);
+ const key=(code:string)=>ride.key({code,preventDefault(){}} as KeyboardEvent);
+ key('KeyW');key('KeyA');
+ for(let i=0;i<55;i++)ride.update(1/60,true,i/60,false);
+ assert(root.position.distanceTo(start)>1&&grip.rotation.x>.25);
+ assert(bars.rotation.y>.25&&nozzle.rotation.y<-.2&&pump.rotation.z!==0);
+ assert(rest.angleTo(spine.quaternion)>.1);
+ const spin=pump.rotation.z;ride.update(.1,false,1,false);assert.equal(pump.rotation.z,spin);
+ ride.keyUp('KeyW');key('Space');ride.update(.1,true,1.1,false);
+ assert(brake.rotation.x>.2);
+ ride.leave();assert(rope.visible&&root.visible&&root.position.distanceTo(start)<.3);
+ assert.equal(nozzle.rotation.y,0);assert.equal(bars.rotation.y,0);
+ assert(ride.diagnostics().moored.every(m=>m.ropeAttached));
+});
+
 test('both actual Coast Guard response boats prepare once and share the earlier FrontSide program',async()=>{
  const build=async(prepared:boolean)=>{const scene=new T.Scene(),owner=new WorldAtmosphere(scene,new T.Texture()),ref=await reference(scene,T.FrontSide),p=preparation(owner);const coast=addCoastGuard(scene,prepared?p.prepare:undefined);applyRealisticMaterials(coast.root,'',owner.prepareMaterial.bind(owner));applyRealisticMaterials(scene);await Promise.resolve();return{scene,owner,ref,coast,...p};};
  const before=await build(false),after=await build(true);try{

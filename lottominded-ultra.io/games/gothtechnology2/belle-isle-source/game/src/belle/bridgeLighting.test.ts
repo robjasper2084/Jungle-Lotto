@@ -21,3 +21,16 @@ test('moving past a lamp keeps its identity until it has faded out',()=>{
 });
 
 test('Ambassador approaches reach shore height beyond both suspension anchorages',()=>{assert.equal(plan.approachEnds.length,2);for(const end of plan.approachEnds){assert.ok(end.every(Number.isFinite));assert.ok(end[1]>=3&&end[1]<=3.5);assert.ok(Math.hypot(end[0]-plan.center[0],end[2]-plan.center[2])>plan.span/2+900);}assert.ok(plan.roadway.length>120);});
+
+test('lamp selection keeps stable ties and the open radius at its edges',()=>{
+ const points=[[0,65],[65,0],[-65,0],[0,-65],[48,48],[39,52],[0,64.999999],[-30,0],[30,0],[0,30],[0,-30],[18,24]];
+ const lamps=points.map(([x,z])=>({p:[x,7,z],ground:[x,0,z]}));
+ const pool=new BridgeLightSlots();
+ for(let i=0;i<20;i++)pool.update(lamps,0,0,.1);
+ assert.deepEqual(pool.slots.map(s=>s.index),[7,8,9,10]);
+ assert(pool.slots.every(s=>s.level===1));
+ const boundary=new BridgeLightSlots();
+ for(let i=0;i<20;i++)boundary.update(lamps.slice(0,7),0,0,.1);
+ assert.deepEqual(boundary.slots.map(s=>s.index),[6,-1,-1,-1]);
+ assert.equal(boundary.slots[0].level,1-(64.999999-30)/35);
+});

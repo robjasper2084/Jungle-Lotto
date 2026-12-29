@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname,resolve} from 'node:path';
 import * as T from 'three';
-import {installBatchedIndirectUpdates,batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
+import {installBatchedIndirectUpdates,batchedIndirectUpdateDiagnostics,linkBatchColorState} from './batchedIndirectUpdates.ts';
 
 type Internals=T.BatchedMesh&{_indirectTexture:T.DataTexture;_multiDrawCount:number;_multiDrawStarts:Int32Array;_multiDrawCounts:Int32Array;_visibilityChanged:boolean};
 class Canvas extends EventTarget {
@@ -51,6 +51,9 @@ test('private assumptions are pinned to three 0.185.1 and the reviewed native im
  const root=resolve(dirname(createRequire(import.meta.url).resolve('three')),'..');
  assert.equal(JSON.parse(readFileSync(resolve(root,'package.json'),'utf8')).version,'0.185.1');
  const files={
+  'src/renderers/WebGLRenderer.js':'867948b57a6abb84d4cfd7619b38ea14fbb2c100c1b6f78d59de2383662ab7a0',
+  'src/renderers/webgl/WebGLPrograms.js':'9cf7738b5167a6965e174092d85a519c6e64c401b6273e03cf7aa29ef16a416c',
+  'build/three.module.js':'bbf5ed13fe4373f5bd38b14ea8e62e9f157327da5638edc6d3863e08b167c9c7',
   'src/objects/BatchedMesh.js':'a7b4154d996fe13b73bfd986e09903779c902ad4dd86d8e667a83abd77aab329',
   'src/textures/Texture.js':'ab2b297f91c58c69a95849ef8d1d3a9b7c0e7d2c3a574964b0ffd90b107452c6',
   'src/textures/Source.js':'5378078428637f94f8d7d447f984515cd35fb1ad9113ced086aad16a2f743f5e',
@@ -284,4 +287,55 @@ test('diagnostics traverse only on request and expose copies with setter-decisio
  assert.ok(Object.isFrozen(a.handle!.read()));report.totals.suppressed=999;report.batches.length=0;
  assert.equal(batchedIndirectUpdateDiagnostics(scene).totals.suppressed,1);
  a.handle!.dispose();assert.equal(batchedIndirectUpdateDiagnostics(scene).activeBatches,1);
+});
+
+test('batch program guard follows actual color storage through allocation and disposal',()=>{
+ const f=fixture(),batch=f.batch;
+ const texture=()=>Reflect.get(batch,'colorTexture');
+ assert.equal(texture(),null);
+ assert.equal(Object.keys(batch).includes('colorTexture'),false);
+ const changed=(colored:boolean)=>colored?texture()===null:texture()!==null;
+ assert.equal(changed(false),false);
+ draw(f);draw(f);assert.equal(changed(false),false);
+ batch.setColorAt(1,new T.Color(0xff00aa));
+ assert.equal(changed(false),true);assert.equal(changed(true),false);
+ assert.ok(texture() instanceof T.DataTexture);
+ assert.equal(texture(),Reflect.get(batch,'_colorsTexture'));
+ const first=texture();
+ batch.setColorAt(2,new T.Color(0xabcdef));
+ assert.equal(texture(),first);assert.equal(changed(true),false);
+ f.render.canvas.dispatchEvent(new Event('webglcontextlost'));
+ f.render.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ assert.equal(texture(),first);
+ f.handle!.dispose();assert.equal('colorTexture' in batch,false);
+ assert.equal(Reflect.get(batch,'_colorsTexture'),first);
+});
+
+test('application-owned color properties survive setup and teardown without reads',()=>{
+ let reads=0;
+ const getter=()=>{reads++;return null;};
+ const a=fixture(false);
+ Object.defineProperty(a.batch,'colorTexture',{configurable:true,get:getter});
+ const handle=installBatchedIndirectUpdates(a.batch);
+ assert.equal(handle.read().active,true);handle.dispose();
+ assert.equal(Object.getOwnPropertyDescriptor(a.batch,'colorTexture')?.get,getter);
+ const b=fixture();
+ Object.defineProperty(b.batch,'colorTexture',{configurable:true,get:getter});
+ b.batch.dispose();b.handle!.dispose();
+ assert.equal(Object.getOwnPropertyDescriptor(b.batch,'colorTexture')?.get,getter);
+ assert.equal(reads,0);
+ const c=fixture();c.batch.dispose();assert.equal('colorTexture' in c.batch,false);
+});
+
+test('custom sorting keeps color selection independent of indirect upload coalescing',()=>{
+ const f=fixture(false),sort=()=>{};
+ f.batch.setCustomSort(sort);
+ assert.equal(installBatchedIndirectUpdates(f.batch).read().supported,false);
+ const unlink=linkBatchColorState(f.batch);
+ assert.equal(Reflect.get(f.batch,'colorTexture'),null);
+ assert.equal(f.batch.customSort,sort);
+ assert.equal(linkBatchColorState(f.batch),undefined);
+ f.batch.setColorAt(0,new T.Color(0xffffff));
+ assert.equal(Reflect.get(f.batch,'colorTexture'),Reflect.get(f.batch,'_colorsTexture'));
+ f.batch.dispose();assert.equal('colorTexture' in f.batch,false);unlink?.();
 });

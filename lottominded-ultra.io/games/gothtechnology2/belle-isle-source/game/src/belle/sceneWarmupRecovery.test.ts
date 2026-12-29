@@ -106,3 +106,15 @@ test('late shader rejection after cancellation cannot unlock or corrupt a replac
  assert.deepEqual(busy,[true,false,true,false]);assert.equal(model.visible,false);assert.equal(light.castShadow,true);
  assert.equal(getEventListeners(firstSignal.signal,'abort').length,0);assert.equal(getEventListeners(nextSignal.signal,'abort').length,0);
 });
+
+test('context loss cancels pending preparation and a restored context never inherits completed readiness',async()=>{
+ const {scene,model,camera}=fixture(),canvas=new EventTarget() as HTMLCanvasElement,busy:boolean[]=[];let calls=0;
+ const renderer={domElement:canvas,compileAsync:()=>{calls++;return calls===1?new Promise<Scene>(()=>{}):Promise.resolve(scene);}};
+ const warmup=new SceneWarmup(renderer,scene,camera,v=>busy.push(v),async()=>{});
+ const first=assert.rejects(warmup.prepare(model),/context lost/);await flush();assert.equal(calls,1);
+ canvas.dispatchEvent(new Event('webglcontextlost'));await first;assert.deepEqual(busy,[true,false]);
+ await assert.rejects(warmup.prepare(model),/context lost/);canvas.dispatchEvent(new Event('webglcontextrestored'));
+ await warmup.prepare(model);const completed=calls;await warmup.prepare(model);assert.equal(calls,completed);
+ canvas.dispatchEvent(new Event('webglcontextlost'));canvas.dispatchEvent(new Event('webglcontextrestored'));
+ await warmup.prepare(model);assert(calls>completed);assert.equal(model.visible,false);
+});

@@ -204,3 +204,28 @@ test('snapshots and resets are isolated; malformed values are rejected without r
   assert.equal(copyRenderSubmissionFrame({get operations(){throw Error('bad');}}),null);
   assert.equal(copyRenderSubmissionFrame(null),null);probe.dispose();
 });
+
+test('shader link and reflection scopes are separate while the original aggregate and old records remain valid',()=>{
+ let time=0;const gl={
+  getProgramParameter(_program:unknown,kind:number){time+=kind===0x8b82?7:2;return true;},
+  getShaderParameter(_shader:unknown,_kind:number){time+=3;return true;},
+  getUniformLocation(){time+=5;return null;},
+  getActiveAttrib(){time+=11;return null;},
+  getProgramInfoLog(){time+=13;return '';},
+ };
+ const renderer={getContext:()=>gl,renderBufferDirect(){gl.getProgramParameter({},0x8b82);gl.getUniformLocation();gl.getActiveAttrib();}};
+ const probe=installRenderSubmissionProbe(renderer,{},()=>time);
+ probe.beginFrame(true);gl.getProgramParameter({},0x91b1);gl.getShaderParameter({},0x8b81);renderer.renderBufferDirect();gl.getProgramInfoLog();
+ const f=probe.finishFrame()!;
+ assert.equal(f.operations.programStatus.cpuMs,41);
+ assert.equal(f.shaderQueries?.linkStatus.cpuMs,7);
+ assert.equal(f.shaderQueries?.uniformReflection.cpuMs,5);
+ assert.equal(f.shaderQueries?.attributeReflection.cpuMs,11);
+ assert.equal(f.shaderQueries?.parallelCompletion.cpuMs,2);
+ assert.equal(f.shaderQueries?.linkStatus.outsideDirectCpuMs,0);
+ assert.equal(f.shaderQueries?.compileStatus.cpuMs,3);
+ assert.equal(f.shaderQueries?.otherQueries.outsideDirectCpuMs,13);
+ const old=createEmptyRenderSubmissionFrame();assert.deepEqual(copyRenderSubmissionFrame(old),old);
+ assert.deepEqual(copyRenderSubmissionFrame(f),f);
+ probe.dispose();
+});

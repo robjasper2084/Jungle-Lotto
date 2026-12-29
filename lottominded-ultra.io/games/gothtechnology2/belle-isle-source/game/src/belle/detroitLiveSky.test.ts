@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {detroitSkyAt,DetroitLiveClock} from './detroitLiveSky.ts';
+import {detroitSkyAt,DetroitLiveClock} from './detroitLiveEarth.ts';
 const at=(iso:string)=>detroitSkyAt(Date.parse(iso));
 test('Detroit clock follows EST, EDT, and DST jumps without player GPS',()=>{
  assert.equal(at('2026-12-05T12:31:00Z').label,'07:31 Detroit');

@@ -41,11 +41,11 @@ export class TrunkSpeakerBus {
  private aperture=-1;
  private lastPose=-Infinity;
  private disposed=false;
- constructor(context:AudioContext){
+ constructor(context:AudioContext,model:PanningModelType='equalpower'){
   this.context=context;this.input=context.createGain();this.output=context.createGain();
   this.dry=context.createGain();this.wet=context.createGain();this.mix=context.createGain();
   this.filter=context.createBiquadFilter();this.filter.type='lowpass';this.filter.Q.value=.7;this.filter.frequency.value=1800;
-  this.panner=context.createPanner();this.panner.panningModel='equalpower';this.panner.distanceModel='inverse';
+  this.panner=context.createPanner();this.panner.panningModel=model;this.panner.distanceModel='inverse';
   this.panner.refDistance=2.5;this.panner.maxDistance=40;this.panner.rolloffFactor=.8;
   this.panner.coneInnerAngle=360;this.panner.coneOuterAngle=360;
   this.limiter=context.createDynamicsCompressor();this.limiter.threshold.value=-2;this.limiter.knee.value=0;this.limiter.ratio.value=20;this.limiter.attack.value=.003;this.limiter.release.value=.08;

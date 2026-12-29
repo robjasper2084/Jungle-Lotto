@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "file": "src/belle/world.ts",
+  "integratedBlob": "ae76cd503cebfc32f76dc9204ba995a936ef79b3",
+  "branch": {
+    "commit": "f5626141760dd0e5a7488a93db9807741c4389e7",
+    "blob": "a2d165b1c8cfd9d9ed7c06cbdbb6f93e149506f6",
+    "edits": [
+      {
+        "offset": 0,
+        "length": 69,
+        "currentText": "import {forestClearings,type ForestClearing} from './forestDeer.ts';\n",
+        "previousText": ""
+      },
+      {
+        "offset": 3396,
+        "length": 76,
+        "currentText": "import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';\n",
+        "previousText": ""
+      },
+      {
+        "offset": 14281,
+        "length": 31,
+        "currentText": "||DETROIT_RIVER_REALISM_ENABLED",
+        "previousText": ""
+      },
+      {
+        "offset": 23620,
+        "length": 1302,
+        "currentText": "function deerHabitat(clearing?:ForestClearing){\n  const cx=clearing?.x??3078,cz=clearing?.z??13;\n  type Herd=ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>;\n  let herd:Herd|undefined,staged:Herd|undefined,preparing=false;\n  return (time:number,x:number,z:number,camera:T.Camera)=>{\n   const distanceSq=(x-cx)**2+(z-cz)**2;\n   if(herd){\n    herd.group.visible=distanceSq<130**2;\n    if(herd.group.visible){\n     herd.pose(time,Math.sqrt(distanceSq),{x,z});\n     if(clearing&&distanceSq<60**2)scene.userData.forestTargets=herd.targets;\n    }else if(!clearing)scene.userData.herdTargets=undefined;\n   }else if(!preparing&&distanceSq<235**2){\n    preparing=true;\n    void import('./deerHerd.mjs').then(async({prepareHerd})=>{\n     // Keep the same objects on shader retries, including any fence colliders.\n     const candidate=staged??=await prepareHerd({scene,T,terrain,mergeGeometries,clearing});\n     candidate.group.visible=false;\n     await gpuPreparation.run(async()=>{\n      await warmObjectTextures(renderer,candidate.group);\n      await warmLandmarkPrograms(renderer,candidate.group,camera,scene);\n     });\n     herd=candidate;staged=undefined;\n    }).catch(()=>{setTimeout(()=>{preparing=false},10000)});\n   }\n  };\n }\n const habitats=[deerHabitat(),...forestClearings.map(deerHabitat)];\n",
+        "previousText": "let herd:ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>|undefined;\n let stagedHerd:typeof herd;\n let preparingHerd=false;\n"
+      },
+      {
+        "offset": 25034,
+        "length": 95,
+        "currentText": "scene.userData.forestTargets=undefined;\n  for(const update of habitats)update(time,x,z,camera);",
+        "previousText": "const distanceSq=(x-3078)**2+(z-13)**2;\n  if(herd){\n   herd.group.visible=distanceSq<130**2;\n   if(herd.group.visible)herd.pose(time,Math.sqrt(distanceSq));\n   else scene.userData.herdTargets=undefined;\n  }else if(!preparingHerd&&distanceSq<235**2){\n   preparingHerd=true;\n   void import('./deerHerd.mjs').then(async({prepareHerd})=>{\n    // Retain one staged herd across failed shader attempts: rebuilding would\n    // duplicate its fence colliders and construction resources.\n    const candidate=stagedHerd??=await prepareHerd({scene,T,terrain,mergeGeometries});\n    candidate.group.visible=false;\n    await gpuPreparation.run(async()=>{\n     await warmObjectTextures(renderer,candidate.group);\n     await warmLandmarkPrograms(renderer,candidate.group,camera,scene);\n    });\n    herd=candidate;stagedHerd=undefined;\n   }).catch(()=>{setTimeout(()=>{preparingHerd=false},10000)});\n  }"
+      },
+      {
+        "offset": 37177,
+        "length": 13,
+        "currentText": "&&!nativeFish",
+        "previousText": ""
+      }
+    ]
+  },
+  "main": {
+    "commit": "615b0772dafd3c1c3a0e3d589c30460461606760",
+    "blob": "1c42ef761509a21da7b32b32c7d0c2ae67615dc5",
+    "edits": [
+      {
+        "offset": 3268,
+        "length": 128,
+        "currentText": "import {collectShipWakes,createFishWakeBridge,sampleAuthoredWaterCurrent,type PhysicalShipWake} from './aquaticEnvironment.ts';\n",
+        "previousText": ""
+      },
+      {
+        "offset": 13922,
+        "length": 697,
+        "currentText": " const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};\n const shipWakes:PhysicalShipWake[]=[];\n const fishWakes=createFishWakeBridge((x,z)=>getDisplayedWater(scene)?.datum(x,z)??0);\n const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf,{wakes:()=>fishWakes.wakes,sampleCurrent:(_x,_z,waterY,_time,out)=>{sampleAuthoredWaterCurrent(waterY,out);}}):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);\n",
+        "previousText": " const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);\n"
+      },
+      {
+        "offset": 37659,
+        "length": 44,
+        "currentText": " let playerWake:PhysicalShipWake|null=null;\n",
+        "previousText": " let playerWake:{x:number;z:number;dx:number;dz:number;length:number;width:number;power:number}|null=null;\n"
+      },
+      {
+        "offset": 40521,
+        "length": 195,
+        "currentText": "collectShipWakes(shipWakes,playerWake,scene.userData.fleetWakes,traffic.update(time,x,z,lampNight,skyLight.light,running));water.setShipWakes(shipWakes);if(nativeFish)fishWakes.update(shipWakes);",
+        "previousText": "water.setShipWakes([...(scene.userData.fleetWakes??(playerWake?[playerWake]:[])),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));"
+      }
+    ]
+  }
+}

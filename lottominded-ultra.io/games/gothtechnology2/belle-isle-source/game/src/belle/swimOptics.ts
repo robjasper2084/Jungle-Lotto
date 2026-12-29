@@ -33,10 +33,11 @@ export function swimOptics(scene:T.Scene){
  const volume=new T.Group();volume.add(haze,top);volume.visible=false;scene.add(volume);
  let previous=scene.fog;
  return {
-  begin(eye:T.Vector3,phase:number){
+  begin(eye:T.Vector3,phase:number,surfaceHeight=0){
    previous=scene.fog;scene.fog=mist;time.value=phase*.16;
-   volume.position.set(eye.x,0,eye.z);volume.visible=true;
+   volume.position.set(eye.x,surfaceHeight,eye.z);volume.visible=true;
   },
-  end(){if(volume.visible){scene.fog=previous;volume.visible=false}}
+  end(){if(volume.visible){scene.fog=previous;volume.visible=false}},
+  dispose(){if(volume.visible)scene.fog=previous;scene.remove(volume);top.geometry.dispose();top.material.dispose();haze.geometry.dispose();haze.material.dispose();}
  };
 }

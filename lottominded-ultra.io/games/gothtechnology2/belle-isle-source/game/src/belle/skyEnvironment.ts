@@ -1,4 +1,5 @@
 import {normalizeSky,cloudShape,wrapHour,CLOUD_TYPES,type SkySettings,type CloudShape} from './skyModel.ts';
+import {StarCalendar,validStarDate,matchesStarInstant,detroitCivilToUtc} from './starCalendar.ts';
 import {maritimeSeed,maritimeUnit,parseMaritimeAppearance,type MaritimeAppearance} from './maritimeAppearance.ts';
 import type {TrialCourse,TrialPoint} from './trialRules.ts';
 
@@ -23,9 +24,11 @@ export function parseSkyEnvironment(value:unknown):SkyEnvironment|null{
  if(!hydroplane||!offshore)return null;
  const sky=value.settings;
  if(!finiteRange(sky.hour,0,24)||sky.hour===24||typeof sky.cycle!=='boolean'||![10,20,60].includes(sky.dayMinutes as number)
-  ||!CLOUD_TYPES.includes(sky.clouds as SkySettings['clouds']))return null;
+  ||!CLOUD_TYPES.includes(sky.clouds as SkySettings['clouds'])
+  ||(sky.date!==undefined&&!validStarDate(sky.date))
+  ||(sky.utcMs!==undefined&&(!validStarDate(sky.date)||!matchesStarInstant(sky.utcMs,sky.date,sky.hour as number))))return null;
  return{version:1,seed:value.seed,storm:value.storm,cloudClock:value.cloudClock,
-  settings:normalizeSky({hour:sky.hour as number,cycle:sky.cycle as boolean,dayMinutes:sky.dayMinutes as number,clouds:sky.clouds as SkySettings['clouds']}),
+  settings:normalizeSky({hour:sky.hour as number,cycle:sky.cycle as boolean,dayMinutes:sky.dayMinutes as number,clouds:sky.clouds as SkySettings['clouds'],date:sky.date as string|undefined,utcMs:sky.utcMs as number|undefined}),
   hulls:{hydroplane,offshore}};
 }
 
@@ -42,10 +45,13 @@ export function sharedCloudClock(environment:SkyEnvironment):number{
 export class SharedSkyEnvironment{
  private environment:SkyEnvironment|null=null;
  get active(){return this.environment!==null;}
+ get date(){return this.calendar?.date;}
  private clock=0;
  private targetClock=0;
  private displayHour=0;
  private targetHour=0;
+ private calendar:StarCalendar|null=null;
+ private targetUtcMs=0;
  private circuitDensity=0;
  setCircuitCloudDensity(density:number){this.circuitDensity=Number.isFinite(density)?clamp(density):0;}
  get circuitCloudDensity(){return this.circuitDensity;}
@@ -54,7 +60,14 @@ export class SharedSkyEnvironment{
   if(next){
    this.targetClock=sharedCloudClock(next);this.targetHour=next.settings.hour;
    if(!this.environment){this.clock=this.targetClock;this.displayHour=this.targetHour;}
+   if(next.settings.date){
+    this.targetUtcMs=next.settings.utcMs??detroitCivilToUtc(next.settings.date,next.settings.hour);
+    if(!this.calendar||Math.abs(this.targetUtcMs-this.calendar.utcMs)>12*3600000){
+     this.calendar=new StarCalendar(next.settings.date,next.settings.hour,next.settings.utcMs);this.displayHour=this.calendar.hour;
+    }
+   }else this.calendar=null;
   }
+  if(!next)this.calendar=null;
   this.environment=next;
  }
  tick(seconds:number,running:boolean,reduced:boolean){
@@ -67,14 +80,17 @@ export class SharedSkyEnvironment{
   const nextClock=this.clock+dt,nextHour=wrapHour(this.displayHour+hourRate*dt);
   this.clock=nextClock+clamp((this.targetClock-nextClock)*blend,-.5*dt,.5*dt);
   const hourError=((this.targetHour-nextHour+12)%24+24)%24-12;
-  this.displayHour=wrapHour(nextHour+clamp(hourError*blend,-.2*dt,.2*dt));
+  if(this.calendar){
+   const advance=hourRate*dt*3600000;this.targetUtcMs+=advance;
+   this.calendar.advance(advance+clamp((this.targetUtcMs-this.calendar.utcMs-advance)*blend,-.2*dt*3600000,.2*dt*3600000));this.displayHour=this.calendar.hour;
+  }else this.displayHour=wrapHour(nextHour+clamp(hourError*blend,-.2*dt,.2*dt));
  }
  hour(localHour:number){return this.environment?this.displayHour:localHour;}
  frame(localHour:number,localCloudClock:number,localClouds:SkySettings['clouds']){
   const hour=this.hour(localHour);
   const shape=this.environment?sharedCloudShape(this.environment,hour):cloudShape(localClouds,hour),density=this.circuitDensity;
   if(density>0){shape.coverage+=(1-shape.coverage)*density*.42;shape.density=Math.min(1.25,shape.density+density*.3);shape.overcast+=(1-shape.overcast)*density*.5;}
-  return{hour,cloudClock:this.environment?this.clock:localCloudClock,shape};
+  return{hour,cloudClock:this.environment?this.clock:localCloudClock,shape,...(this.calendar?{date:this.calendar.date,utcMs:this.calendar.utcMs}:{})};
  }
 }
 

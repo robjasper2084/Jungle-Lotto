@@ -1,7 +1,8 @@
 import {districtSun,DETROIT_REFERENCE} from '../../../../greater-detroit-graphics/src/visualStandard.ts';
+import {validStarDate,matchesStarInstant} from './starCalendar.ts';
 export const CLOUD_TYPES=['changing','clear','wispy','scattered','layered','overcast'] as const;
 export type CloudType=typeof CLOUD_TYPES[number];
-export type SkySettings={hour:number;cycle:boolean;dayMinutes:number;clouds:CloudType};
+export type SkySettings={hour:number;cycle:boolean;dayMinutes:number;clouds:CloudType;date?:string;utcMs?:number};
 export const DEFAULT_SKY:SkySettings={hour:16.7,cycle:true,dayMinutes:20,clouds:'changing'};
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 let sharedSolarCalibration=false;
@@ -9,7 +10,8 @@ let sharedSolarCalibration=false;
 export function setSharedSolarCalibration(enabled:boolean){sharedSolarCalibration=!!enabled;}
 export const wrapHour=(hour:number)=>((hour%24)+24)%24;
 export function normalizeSky(value:Partial<SkySettings>|null):SkySettings{
- const v=value||{};return {hour:Number.isFinite(v.hour)?wrapHour(v.hour!):DEFAULT_SKY.hour,cycle:typeof v.cycle==='boolean'?v.cycle:DEFAULT_SKY.cycle,dayMinutes:[10,20,60].includes(v.dayMinutes!)?v.dayMinutes!:20,clouds:CLOUD_TYPES.includes(v.clouds!)?v.clouds!:'changing'};
+ const v=value||{},hour=Number.isFinite(v.hour)?wrapHour(v.hour!):DEFAULT_SKY.hour,date=validStarDate(v.date)?v.date:undefined;
+ return {hour,cycle:typeof v.cycle==='boolean'?v.cycle:DEFAULT_SKY.cycle,dayMinutes:[10,20,60].includes(v.dayMinutes!)?v.dayMinutes!:20,clouds:CLOUD_TYPES.includes(v.clouds!)?v.clouds!:'changing',...(date?{date}:{}),...(date&&matchesStarInstant(v.utcMs,date,hour)?{utcMs:v.utcMs}:{})};
 }
 /** Only foreground, unpaused play advances the clock; never catch up after a stalled tab. */
 export function advanceHour(hour:number,seconds:number,settings:SkySettings,running:boolean){return wrapHour(hour+(settings.cycle&&running&&Number.isFinite(seconds)?clamp(seconds,0,.1)*24/(settings.dayMinutes*60):0));}

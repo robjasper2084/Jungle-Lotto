@@ -1,10 +1,15 @@
-import test from 'node:test';
+import test,{type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {districtBatchVisible,jeffersonAssetSnapshot,streamDetroitArt,updateDistrictPack} from './detroitAssets.ts';
 import {districtTileBatch} from './detroitScene.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {createDistrictProxyObserver} from './districtProxyVisibility.ts';
+import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
+import {JEFFERSON_BUILDING_SOURCE_AUDIT,JEFFERSON_BUILDING_PLACEMENTS} from './jeffersonPlacements.ts';
+import {JEFFERSON_BUILDING_URL,JEFFERSON_STREET_URL,JEFFERSON_STREET_PROTOTYPES} from './jeffersonAssetSkins.ts';
+import models from './districtModelUrls.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 test('Jefferson telemetry follows the original proxy observer and retains unknown state',()=>{
@@ -232,4 +237,204 @@ test('assigned building visibility follows its shared cell and detachable pack',
  assert.equal(districtBatchVisible(scene,batch),false);
  scene.add(stage);batch.count=0;
  assert.equal(districtBatchVisible(scene,batch),false);
+});
+
+const nextTask=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
+function deferred<T>(){
+ let resolve!:(value:T)=>void,reject!:(reason:unknown)=>void;
+ const promise=new Promise<T>((done,fail)=>{resolve=done;reject=fail;});
+ return {promise,resolve,reject};
+}
+function districtPreparationFixture(t:TestContext,{holdDownloads=false,holdUrls=[] as readonly string[]}={}){
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),canvas=new EventTarget();
+ camera.position.set(209.8698,8,369.5784);
+ const requests:string[]=[],events:string[]=[],warnings:unknown[][]=[];
+ const downloads=new Map<string,ReturnType<typeof deferred<GLTF>>>();
+ const textures:T.Texture[]=[],sources:T.Group[]=[];
+ let inLane=0;
+ class OwnedQueue extends ScenePreparationQueue{
+  override run<A>(prepare:()=>Promise<A>):Promise<A>{return super.run(async()=>{inLane++;try{return await prepare();}finally{inLane--;}});}
+ }
+ const preparation=new OwnedQueue();
+ const fits=[{id:'fixture',x:209.8698,z:369.5784,yaw:0,w:12,h:8,d:10},
+  ...JEFFERSON_BUILDING_SOURCE_AUDIT.map(({buildingId,fit})=>({id:buildingId,...fit}))];
+ const terrain={height:()=>2,land:()=>true,obstructed:()=>false,map:{roads:[],areas:[]}} as unknown as ParkTerrain;
+ const proxy=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial());proxy.name='original proxy';scene.add(proxy);
+ function model(url:string):GLTF{
+  const source=new T.Group();source.name=url;sources.push(source);
+  const add=(name:string,width=1,height=1,depth=1)=>{
+   const texture=new T.DataTexture(new Uint8Array([41,97,163,255]),1,1);texture.name=url+'#'+name;texture.needsUpdate=true;textures.push(texture);
+   const root=new T.Group();root.name=name;
+   root.add(new T.Mesh(new T.BoxGeometry(width,height,depth).translate(0,height/2,0),new T.MeshStandardMaterial({map:texture})));
+   source.add(root);return root;
+  };
+  if(url===models['street-at-sunset'])for(let i=1;i<=4;i++)add('SunsetBlock'+i);
+  else if(url===models['detroit-scenery'])for(const name of ['ParkBin','GrassTuft','Wildflower','CityFacade','Gull','Driftwood'])add(name+'__LOD0');
+  else if(url===JEFFERSON_BUILDING_URL)for(const placement of JEFFERSON_BUILDING_PLACEMENTS){
+   const fit=fits.find(fit=>fit.id===placement.buildingId)!;
+   const root=add(placement.prototype,.02,1,.02);
+   root.userData={jeffersonBuildingId:fit.id,jeffersonFit:{...fit}};
+  }
+  else if(url===JEFFERSON_STREET_URL)for(const name of JEFFERSON_STREET_PROTOTYPES)add(name,.02,.1,.02);
+  else add('mapped district landmark');
+  return {scene:source,scenes:[source],animations:[],cameras:[],asset:{version:'2.0'},userData:{},parser:{json:{},associations:new Map()}} as unknown as GLTF;
+ }
+ t.mock.method(GLTFLoader.prototype,'loadAsync',(url:string)=>{
+  requests.push(url);
+  if((holdDownloads&&(url===models['street-at-sunset']||url===models['detroit-scenery']))||holdUrls.includes(url)){
+   const load=deferred<GLTF>();downloads.set(url,load);return load.promise;
+  }
+  return Promise.resolve(model(url));
+ });
+ t.mock.method(console,'warn',(...args:unknown[])=>warnings.push(args));
+ const gl={isContextLost:()=>false,getExtension:()=>null};
+ const renderer={domElement:canvas,getContext:()=>gl,
+  initTexture(texture:T.Texture){assert.equal(inLane,1,'Every texture upload belongs to the shared preparation lane');events.push('texture:'+texture.name);},
+  compile(){assert.equal(inLane,1,'Nested and outer program preparation use the same lane');events.push('compile');return new Set<T.Material>();},
+ } as unknown as T.WebGLRenderer;
+ const update=streamDetroitArt(scene,renderer,terrain,fits,()=>{proxy.visible=false;},new Map(),new Set(),()=>proxy.visible,preparation);
+ const resolve=(url:string)=>{const load=downloads.get(url);assert(load,'The existing load must be requested');const value=model(url);load.resolve(value);return value;};
+ return {scene,camera,canvas,requests,events,warnings,downloads,textures,sources,preparation,proxy,update,resolve};
+}
+
+test('explicit district preparation waits for unresolved downloads and nested GPU work before publishing the warmup view',async t=>{
+ const f=districtPreparationFixture(t,{holdDownloads:true});
+ let prepared=false;
+ const ready=f.update.prepareAt(209.8698,369.5784,f.camera).then(()=>{prepared=true;});
+ await nextTask();
+ assert.deepEqual(f.requests,[models['street-at-sunset'],models['detroit-scenery']]);
+ assert.equal(prepared,false,'Waiting only the current GPU promise tail would return before these downloads');
+ assert.equal(f.events.length,0);assert.equal(f.proxy.visible,true);
+ f.resolve(models['street-at-sunset']);
+ await nextTask();assert.equal(prepared,false,'The other full load/preparation transaction is still pending');
+ f.resolve(models['detroit-scenery']);await ready;
+ assert.equal(prepared,true);assert.equal(f.proxy.visible,false);
+ assert(f.events.some(e=>e.startsWith('texture:'+JEFFERSON_STREET_URL)),'The nested Jefferson street-kit warmup completed too');
+ assert(f.events.some(e=>e.startsWith('texture:'+JEFFERSON_BUILDING_URL)),'Assigned building textures are retained');
+ assert.equal(f.warnings.length,0);
+ const state=jeffersonAssetSnapshot(f.scene) as {buildings:string;props:string};
+ assert.equal(state.buildings,'published');assert.equal(state.props,'published');
+ const uploaded=f.events.length,requested=f.requests.length;
+ await f.preparation.run(async()=>{f.update(209.8698,369.5784,f.camera,false);await nextTask();await nextTask();
+  assert.equal(f.events.length,uploaded,'No late district uploads or compiles run during the strict view owner');
+  assert.equal(f.requests.length,requested,'Publication does not dispatch follow-up requests');
+ });
+ for(const texture of f.textures)assert.deepEqual(Array.from((texture.image as {data:Uint8Array}).data),[41,97,163,255]);
+});
+
+test('late district downloads cannot enter GPU preparation while a strict view owns the shared lane',async t=>{
+ const f=districtPreparationFixture(t,{holdDownloads:true}),release=deferred<void>();
+ f.update(209.8698,369.5784,f.camera);
+ const view=f.preparation.run(async()=>{await release.promise;});
+ await Promise.resolve();
+ f.resolve(models['street-at-sunset']);f.resolve(models['detroit-scenery']);
+ await nextTask();await nextTask();
+ assert.equal(f.events.length,0,'Resolved network work must queue behind the active view');
+ assert.equal(f.proxy.visible,true);
+ release.resolve();await view;await f.update.prepareAt(209.8698,369.5784,f.camera);
+ assert(f.events.length>0);assert.equal(f.proxy.visible,false);assert.equal(f.warnings.length,0);
+});
+
+test('selection-only district updates preserve visibility and resume request dispatch at an unchanged position',async t=>{
+ const f=districtPreparationFixture(t);
+ f.update(209.8698,369.5784,f.camera,false);
+ assert.equal(f.requests.length,0);
+ f.update(209.8698,369.5784,f.camera);
+ assert.deepEqual(f.requests,[models['street-at-sunset'],models['detroit-scenery']]);
+ await f.update.prepareAt(209.8698,369.5784,f.camera);
+ const originalBlocks=f.scene.children.find(root=>root.getObjectByName('Street at Sunset · city blocks'));
+ assert(originalBlocks,'The original nearby block remains part of the prepared scene');
+ const requestCount=f.requests.length;
+ f.update(9000,9000,f.camera,false);assert.equal(originalBlocks.parent,null);
+ f.update(209.8698,369.5784,f.camera,false);assert.equal(originalBlocks.parent,f.scene);
+ assert.equal(f.requests.length,requestCount,'Visibility selection neither reloads nor speculatively requests assets');
+});
+
+test('failed district loads keep existing proxies and preserve the original retry delay',async t=>{
+ const f=districtPreparationFixture(t,{holdDownloads:true});let now=0;
+ t.mock.method(performance,'now',()=>now);
+ const ready=f.update.prepareAt(209.8698,369.5784,f.camera);
+ f.downloads.get(models['street-at-sunset'])!.reject(Error('fixture download failed'));
+ f.downloads.get(models['detroit-scenery'])!.reject(Error('fixture download failed'));
+ await ready;
+ assert.equal(f.proxy.visible,true);assert.equal(f.events.length,0);assert.equal(f.warnings.length,2);
+ await f.update.prepareAt(209.8698,369.5784,f.camera);assert.equal(f.requests.length,2);
+ now=15000;
+ const retry=f.update.prepareAt(209.8698,369.5784,f.camera);
+ assert.equal(f.requests.length,4,'The unchanged 15-second retry boundary remains eligible');
+ f.resolve(models['street-at-sunset']);f.resolve(models['detroit-scenery']);await retry;
+ assert.equal(f.proxy.visible,false);assert(f.events.length>0);
+});
+
+test('a lost context rejects queued district GPU work without publishing stale assets or hiding proxies',async t=>{
+ const f=districtPreparationFixture(t),release=deferred<void>();
+ const view=f.preparation.run(async()=>{await release.promise;});
+ const ready=f.update.prepareAt(209.8698,369.5784,f.camera);
+ await nextTask();f.canvas.dispatchEvent(new Event('webglcontextlost'));
+ release.resolve();await view;await ready;
+ assert.equal(f.events.length,0);assert.equal(f.proxy.visible,true);
+ assert.equal(f.warnings.length,2);
+ assert(f.warnings.every(args=>String(args[2]).includes('context lost')));
+ assert.deepEqual(f.scene.children,[f.proxy]);
+});
+
+const flushPreparations=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
+function watchDisposal(root:T.Object3D){
+ const geometry=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();
+ root.traverse(object=>{if(!(object instanceof T.Mesh))return;geometry.add(object.geometry);
+  for(const material of Array.isArray(object.material)?object.material:[object.material])materials.add(material);
+ });
+ for(const material of materials)for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);
+ const expected=geometry.size+materials.size+textures.size;let disposed=0;
+ for(const resource of [...geometry,...materials,...textures])resource.addEventListener('dispose',()=>{disposed++;});
+ return ()=>assert.equal(disposed,expected,'Every late unpublished geometry, material and texture is released exactly once');
+}
+
+test('unresolved district downloads use the existing 45-second asset budget and dispose late results',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const f=districtPreparationFixture(t,{holdDownloads:true});let prepared=false;
+ const ready=f.update.prepareAt(209.8698,369.5784,f.camera).then(()=>{prepared=true;});
+ t.mock.timers.tick(44_999);await flushPreparations();assert.equal(prepared,false);
+ t.mock.timers.tick(1);await ready;
+ assert.equal(prepared,true);assert.equal(f.proxy.visible,true);assert.equal(f.events.length,0);
+ assert.equal(f.warnings.length,2);assert(f.warnings.every(args=>String(args[2]).includes('preparation deadline')));
+ const late=[models['street-at-sunset'],models['detroit-scenery']].map(url=>f.resolve(url));
+ const checks=late.map(({scene})=>watchDisposal(scene));
+ await flushPreparations();checks.forEach(check=>check());
+ assert.equal(f.events.length,0);assert.equal(f.proxy.visible,true);assert.deepEqual(f.scene.children,[f.proxy]);
+});
+
+for(const [url,part] of [[JEFFERSON_BUILDING_URL,'buildings'],[JEFFERSON_STREET_URL,'props']] as const){
+ test(`nested Jefferson ${part} requests are bounded, keep the original fallback and release late resources`,async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=districtPreparationFixture(t,{holdUrls:[url]});let prepared=false;
+  const ready=f.update.prepareAt(209.8698,369.5784,f.camera).then(()=>{prepared=true;});
+  for(let i=0;i<50&&!f.downloads.has(url);i++){await flushPreparations();t.mock.timers.tick(0);}
+  assert(f.downloads.has(url),'The real nested loader is the request under test');
+  t.mock.timers.tick(44_999);await flushPreparations();assert.equal(prepared,false);
+  t.mock.timers.tick(1);
+  for(let i=0;i<50&&!prepared;i++){await flushPreparations();t.mock.timers.tick(0);}
+  await ready;
+  const state=jeffersonAssetSnapshot(f.scene) as {buildings:string;props:string};
+  assert.equal(state[part],'fallback');assert.equal(f.proxy.visible,false,'The complete original street pack is still published');
+  assert.equal(f.warnings.length,1);assert(String(f.warnings[0][1]).includes('preparation deadline'));
+  const eventCount=f.events.length,late=f.resolve(url),check=watchDisposal(late.scene);
+  await flushPreparations();check();
+  assert.equal(f.events.length,eventCount);assert.equal(state[part],'fallback');
+ });
+}
+
+test('context loss cancels unresolved district requests and late completion cannot revive the old GPU lifetime',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const f=districtPreparationFixture(t,{holdDownloads:true});
+ const ready=f.update.prepareAt(209.8698,369.5784,f.camera);
+ f.canvas.dispatchEvent(new Event('webglcontextlost'));await ready;
+ f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ assert.equal(f.events.length,0);assert.equal(f.proxy.visible,true);
+ assert.equal(f.warnings.length,2);assert(f.warnings.every(args=>String(args[2]).includes('context lost')));
+ const late=[models['street-at-sunset'],models['detroit-scenery']].map(url=>f.resolve(url));
+ const checks=late.map(({scene})=>watchDisposal(scene));
+ await flushPreparations();checks.forEach(check=>check());
+ t.mock.timers.tick(45_000);await flushPreparations();
+ assert.equal(f.events.length,0);assert.equal(f.warnings.length,2);assert.deepEqual(f.scene.children,[f.proxy]);
 });

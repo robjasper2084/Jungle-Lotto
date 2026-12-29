@@ -1,0 +1,33 @@
+{
+  "file": "src/belle/world.ts",
+  "baseCommit": "4eebef698c5137ca32510789f02a411d20925fb8",
+  "baseBlob": "e71334441f8cf897e607572f53cd4a41f4e78f53",
+  "integratedBlob": "4ce702dc75c2c24814921c1b0e82e36c4f35450d",
+  "scope": "Test-only inverse of the same four aquatic integration edits replayed onto current main. Runtime and native evidence execute the raw merged source. Existing main and historical source receipts remain unchanged.",
+  "edits": [
+    {
+      "offset": 3199,
+      "length": 128,
+      "currentText": "import {collectShipWakes,createFishWakeBridge,sampleAuthoredWaterCurrent,type PhysicalShipWake} from './aquaticEnvironment.ts';\n",
+      "baseText": ""
+    },
+    {
+      "offset": 13777,
+      "length": 666,
+      "currentText": " const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};\n const shipWakes:PhysicalShipWake[]=[];\n const fishWakes=createFishWakeBridge((x,z)=>getDisplayedWater(scene)?.datum(x,z)??0);\n const nativeFish=water.beachShelf?addNativeFish(scene,data,terrain,water.beachShelf,{wakes:()=>fishWakes.wakes,sampleCurrent:(_x,_z,waterY,_time,out)=>{sampleAuthoredWaterCurrent(waterY,out);}}):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);\n",
+      "baseText": " const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);\n"
+    },
+    {
+      "offset": 36654,
+      "length": 44,
+      "currentText": " let playerWake:PhysicalShipWake|null=null;\n",
+      "baseText": " let playerWake:{x:number;z:number;dx:number;dz:number;length:number;width:number;power:number}|null=null;\n"
+    },
+    {
+      "offset": 39516,
+      "length": 195,
+      "currentText": "collectShipWakes(shipWakes,playerWake,scene.userData.fleetWakes,traffic.update(time,x,z,lampNight,skyLight.light,running));water.setShipWakes(shipWakes);if(nativeFish)fishWakes.update(shipWakes);",
+      "baseText": "water.setShipWakes([...(scene.userData.fleetWakes??(playerWake?[playerWake]:[])),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));"
+    }
+  ]
+}

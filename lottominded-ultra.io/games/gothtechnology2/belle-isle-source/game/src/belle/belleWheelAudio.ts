@@ -1,7 +1,10 @@
 import {wheelAudioTargets,boatAudioTargets,type BoatAudioPose,type AudioPreferences,type WheelAudioPose} from './belleAudioPolicy.ts';
+import {HydraulicAudio} from './hydraulicAudio.ts';
+import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
 /** Original Swoop synthesis: sine motor, 1560 Hz warning, filtered metal scrape.
  * Resource count is constant during riding; no effects are allocated per frame. */
 export class BelleWheelAudio {
+ private hydraulics?:HydraulicAudio;
  private context?:AudioContext;private master?:GainNode;
  private motor?:OscillatorNode;private motorGain?:GainNode;
  private wind?:GainNode;private windFilter?:BiquadFilterNode;
@@ -52,12 +55,22 @@ export class BelleWheelAudio {
   this.scrape!.gain.setTargetAtTime(v.scrapeGain,t,.012);this.scrapeFilter!.frequency.setTargetAtTime(v.scrapeHz,t,.025);
   this.brake!.gain.setTargetAtTime(v.brakeGain,t,.012);
  }
+ hydraulicFrame(frame:HydraulicSoundFrame|undefined,prefs:AudioPreferences){
+  if(!frame||!prefs.effects||!prefs.effectsVolume){
+   if(this.hydraulics){this.hydraulics.dispose();this.hydraulics=undefined;}
+   return;
+  }
+  if(!this.context||!this.ready||this.disposed)return;
+  (this.hydraulics??=new HydraulicAudio(this.context)).update(frame,prefs.effectsVolume);
+ }
  silence(){
+  this.hydraulics?.silence();
   if(!this.context||!this.master)return;
   const t=this.context.currentTime;this.master.gain.cancelScheduledValues(t);this.master.gain.setValueAtTime(0,t);
  }
  async dispose(){
   if(this.disposed)return;this.disposed=true;this.silence();
+  this.hydraulics?.dispose();this.hydraulics=undefined;
   for(const source of this.sources){try{source.stop();source.disconnect();}catch{/* Already stopped. */}}
   this.sources=[];const c=this.context;this.context=undefined;this.ready=false;
   if(c&&c.state!=='closed'){try{await c.close();}catch{/* Page teardown. */}}

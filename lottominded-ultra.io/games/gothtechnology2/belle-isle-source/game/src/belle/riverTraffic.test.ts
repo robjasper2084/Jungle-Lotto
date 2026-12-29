@@ -36,6 +36,17 @@ test('fleet geometry is finite, bounded and reused during updates; pause freezes
  assert(meshes<=90);assert(vertices<180000);const root=scene.children[0],count=root.children.length;
  traffic.update(0,1000,1800,0,1);traffic.update(1,1000,1800,0,1);const at=root.children[0].position.clone();traffic.update(5,1000,1800,0,1,false);assert(root.children[0].position.equals(at));for(let i=0;i<1000;i++)assert(traffic.update(5+i/60,1000,1800,1,.2).length<=4);assert.equal(root.children.length,count);
 });
+test('moving traffic shares the river foam shader and anchored vessels stay dry',()=>{
+ const scene=new T.Scene(),traffic=createRiverTraffic(scene,map,true);
+ for(const v of fleet){
+  const p=vesselPose(v,0,0,0,blank());traffic.update(0,p.x,p.z,0,1);
+  const wake=scene.getObjectByName(v.id+' ripple wake') as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
+  assert.equal(wake.visible,!v.anchored,v.id);
+  assert(wake.material.fragmentShader.includes('wakeFoam('));
+  assert.equal(wake.material.uniforms.alpha.value>0,!v.anchored,v.id);
+ }
+ traffic.dispose();
+});
 test('wake quality uniform stays GLSL-safe and follows the actual displayed water mode',()=>{
  const scene=new T.Scene(),traffic=createRiverTraffic(scene,map),surface=getDisplayedWater(scene)!;
  const materials:T.ShaderMaterial[]=[];

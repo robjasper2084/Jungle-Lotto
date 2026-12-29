@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** The EUC's bolt, tire and case pieces are rigid within each articulated
  * pivot. Keep the authored originals for contacts, lights and ray queries. */
-export function batchWheelDisplay(vehicle:T.Object3D,actor:T.Object3D,clips:readonly T.AnimationClip[]){
+export function batchWheelDisplay(vehicle:T.Object3D,actor:T.Object3D,clips:readonly T.AnimationClip[],preserveLocalCoordinates=false){
  if(!vehicle.getObjectByName('EUC_ROOT'))return;
  const animated=new Set(clips.flatMap(clip=>clip.tracks.map(track=>T.PropertyBinding.parseTrackName(track.name).nodeName)));
  const release:(()=>void)[]=[];
@@ -18,20 +18,24 @@ export function batchWheelDisplay(vehicle:T.Object3D,actor:T.Object3D,clips:read
       piece.geometry.drawRange.count<piece.geometry.index.count)continue;
    piece.updateMatrix();
    if(piece.matrix.determinant()<=0)continue;
+   // On the autonomous wheel, keep vertex inputs in the authored coordinate system.
+   // Pieces may share a draw only when their complete local transforms match.
+   const transformKey=preserveLocalCoordinates
+    ?piece.matrix.elements.map(n=>Object.is(n,-0)?'-0':String(n)).join(','):'';
    const key=[piece.material.uuid,piece.castShadow,piece.receiveShadow,piece.renderOrder,piece.layers.mask,
-    ...Object.keys(piece.geometry.attributes).sort()].join('|');
+    transformKey,...Object.keys(piece.geometry.attributes).sort()].join('|');
    const group=groups.get(key);if(group)group.push(piece);else groups.set(key,[piece]);
   }
   for(const parts of groups.values()){
    if(parts.length<2)continue;
-   const first=parts[0],original=first.material,surface=!!original.userData.realisticSurface;
+   const first=parts[0],original=first.material,surface=!preserveLocalCoordinates&&!!original.userData.realisticSurface;
    const inputs=parts.map(piece=>{
     const g=piece.geometry.clone();
     if(surface){
      g.setAttribute('originalSurfacePosition',g.getAttribute('position').clone());
      g.setAttribute('originalSurfaceNormal',g.getAttribute('normal').clone());
     }
-    return g.applyMatrix4(piece.matrix);
+    return preserveLocalCoordinates?g:g.applyMatrix4(piece.matrix);
    });
    const geometry=mergeGeometries(inputs);
    inputs.forEach(g=>g.dispose());
@@ -44,6 +48,7 @@ export function batchWheelDisplay(vehicle:T.Object3D,actor:T.Object3D,clips:read
    }
    const batch=new T.Mesh(geometry,material),hidden=new T.MeshBasicMaterial({side:original.side});
    hidden.visible=false;
+   if(preserveLocalCoordinates){batch.matrix.copy(first.matrix);batch.matrixAutoUpdate=false;}
    batch.name=joint+' · '+original.name;batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
    batch.renderOrder=first.renderOrder;batch.layers.mask=first.layers.mask;batch.userData.presentationOnly=true;
    batch.raycast=()=>{};pivot.add(batch);

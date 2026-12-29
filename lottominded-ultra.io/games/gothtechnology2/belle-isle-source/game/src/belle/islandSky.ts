@@ -1,9 +1,13 @@
-import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
+import {LiveCloudMotion} from './liveCloudMotion.ts';
+import {sampleLiveAtmosphere} from './liveAtmosphereProfile.ts';
+import {REFERENCE_STYLE,SUNSET_REFERENCE} from './sunsetReferencePolicy.ts';
+import {DetroitLiveClock,DetroitCloudObservations,cloudTransition} from './detroitLiveEarth.ts';
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,setDetroitRiverLighting} from './detroitRiverEnvironment.ts';
 
 import * as T from 'three';
 import {ShadowMapCadence,directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type WorldPerformanceTier} from './worldPerformancePolicy.ts';
@@ -19,14 +23,12 @@ import {STARTUP_SKIES,startupSkyLook,startupSun} from './startupSky.ts';
 import {moonDirection,meteorFrame} from './nightSky.ts';
 import {riverSkyGL,dayClouds} from './riverDay.mjs';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
-import {advanceHour,normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,type SkySettings} from './skyModel.ts';
-import {DetroitLiveClock} from './detroitLiveSky.ts';
-import {DetroitMoonClock} from './detroitMoon.ts';
-import {advanceSnowCover} from './detroitSnow.ts';
-import {LiveCloudMotion,type CloudWind} from './liveCloudMotion.ts';
-import {DetroitWeatherFeed,observationWeather,type DetroitObservation} from './detroitWeather.ts';
-import {sampleLiveAtmosphere,type LiveAtmosphereProfile} from './liveAtmosphereProfile.ts';
+import {normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,cloudShape,type CloudShape,type SkySettings} from './skyModel.ts';
 import {SharedSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
+import {CatalogStarField} from './catalogStarField.ts';
+import {StarCalendar,detroitToday,detroitCivilToUtc} from './starCalendar.ts';
+import {REAL_LOCATION_ORIGIN,REAL_LOCATION_METRES_PER_DEGREE} from './realLocation.ts';
+import starCatalog from './data/nakedEyeStars.json' with {type:'json'};
 
 // Lightweight cloud field remains available as an explicitly selected fallback.
 function cloudTexture(){
@@ -39,9 +41,9 @@ function cloudTexture(){
 const fragment=`
 uniform vec3 zenith,horizon,warm,cloudColor,sunColor,sunDirection,moonDirection,meteorHead,meteorTail;
 uniform sampler2D cloudNoise,volumeRadiance;
-uniform float volumeReady,liveMoon,lunarIllumination;
+uniform float volumeReady;
 uniform vec2 liveCloudOffset;
-uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,daylight,night,meteorOpacity,startupRipples,startupSunset;
+uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,daylight,night,meteorOpacity,startupRipples,startupSunset,liveLunar,lunarIllumination;
 varying vec3 skyDirection;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){
@@ -106,12 +108,7 @@ void main(){
  if(volumeReady>.5){vec2 panorama=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.318309886+.5);vec4 traced=texture2D(volumeRadiance,panorama);color=traced.rgb;cover=traced.a;}
  // Stars, lunar terrain and brief meteors share the cloud occlusion.
  if(night>.01&&d.y>0.){
-  vec2 starUV=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.63661977)*vec2(1300.,650.);
-  vec2 cell=floor(starUV),point=fract(starUV)-vec2(.2+.6*hash(cell),.2+.6*hash(cell+23.));
-  float aa=max(length(fwidth(starUV))*.55,.12),stars=(1.-smoothstep(.07,.07+aa,length(point)))*step(.999,hash(cell+71.));
-  color+=vec3(.62,.68,.76)*stars*(.18+.65*hash(cell+57.))*night*(1.-cover)*smoothstep(.025,.3,d.y);
- }
- if((night>.01||liveMoon>.5)&&d.y>0.){
+  // The catalog point layer owns star positions and shares this cloud field.
   float moonDot=dot(d,moonDirection),radius=.009;
   float edge=max(fwidth(moonDot),.000001),moon=smoothstep(cos(radius)-edge,cos(radius)+edge,moonDot);
   vec3 moonRight=normalize(cross(moonDirection,vec3(0.,1.,0.))),moonUp=cross(moonRight,moonDirection);
@@ -120,11 +117,11 @@ void main(){
   float maria=smoothstep(.41,.59,terrain);
   float crater=texture2D(cloudNoise,m*.87+vec2(.62,.13)).g;
   float sphere=sqrt(max(0.,1.-dot(m,m))),phase=smoothstep(-.34,.15,m.x*.28+sphere*.86);
-  if(liveMoon>.5){vec3 surface=-moonDirection*sphere+moonRight*m.x+moonUp*m.y;phase=smoothstep(-.035,.035,dot(surface,sunDirection));}
+  if(liveLunar>.5){vec3 surface=moonRight*m.x+moonUp*m.y-moonDirection*sphere;phase=smoothstep(-.025,.025,dot(surface,sunDirection));}
   vec3 lunar=vec3(.82,.81,.76)*mix(.43,1.,maria)*(.87+.20*crater)*(.65+.35*sphere)*phase;
   float halo=pow(max(0.,moonDot),420.)*.025+pow(max(0.,moonDot),3500.)*.035;
-  if(liveMoon>.5){float visible=smoothstep(-.012,.018,moonDirection.y);color+=(lunar*moon*1.55+vec3(.49,.55,.64)*halo*lunarIllumination)*mix(.25,1.,night)*visible*(1.-cover);}
-  else color+=(lunar*moon*1.55+vec3(.49,.55,.64)*halo)*night*(1.-cover);
+  if(liveLunar>.5){moon*=smoothstep(-.005,.025,moonDirection.y);halo*=lunarIllumination*smoothstep(-.005,.025,moonDirection.y);}
+  color+=(lunar*moon*1.55+vec3(.49,.55,.64)*halo)*night*(1.-cover);
   if(meteorOpacity>.001){
    vec3 segment=meteorHead-meteorTail;float t=clamp(dot(d-meteorTail,segment)/max(dot(segment,segment),.000001),0.,1.);
    float dist=length(d-normalize(meteorTail+segment*t)),aa=max(length(fwidth(d))*.6,.00015);
@@ -144,33 +141,34 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // Optional fixed Gold Cup look. User changes and shared sessions take precedence.
  let goldLight=new URLSearchParams(location.search).get('daylight')==='1';
  if(goldLight){artStyle='authentic';settings={...settings,hour:14,cycle:false,clouds:'scattered'};}
+ const starCalendar=new StarCalendar(settings.date??detroitToday(),settings.hour,settings.utcMs);
+ settings={...settings,date:starCalendar.date,hour:starCalendar.hour};
  let skyFrame=0,lastVolumeFrame=-1;let titlePreview=false,previewIndex=0;let hour=settings.hour,cloudClock=0,skyClock=0,reduceMotion=false,shadowQuality=true,quality='automatic';
  const sharedEnvironment=new SharedSkyEnvironment();
- // Session-only opt-in. Authored presets and shared multiplayer sky keep ownership.
- const liveClock=new DetroitLiveClock(),moonClock=new DetroitMoonClock(),weatherFeed=new DetroitWeatherFeed();let liveTime=false,liveWeatherRequested=false;
- let observedWeather:DetroitObservation|null=null,appliedWeather:DetroitObservation|null=null,observedWind:CloudWind|null=null;
+ const liveClock=new DetroitLiveClock(),liveWeather=new DetroitCloudObservations();
  const cloudMotion=new LiveCloudMotion(),volumeWindOffset=new T.Vector2();
- let cloudWeight=0,visibilityWeight=0,cloudCover=0,visibilityHaze=0,weatherWasEnabled=false,snowCoverage=0;
- const setLiveWeather=(enabled:boolean)=>{liveWeatherRequested=enabled;};
- function updateLiveWeather(dt:number,running:boolean){
-  const enabled=liveWeatherRequested&&liveTime&&!sharedEnvironment.active&&!goldLight&&!titlePreview;
-  if(!enabled&&!weatherWasEnabled&&cloudWeight===0&&visibilityWeight===0)return;
-  weatherFeed.update(enabled&&!document.hidden,enabled?Date.now():0);
-  observedWeather=enabled?weatherFeed.sample():null;weatherWasEnabled=enabled;
-  if(!enabled)snowCoverage=0;
-  else if(running&&!document.hidden&&observedWeather)snowCoverage=advanceSnowCover(snowCoverage,dt,observedWeather.temperatureC,observedWeather.snow);
-  if(observedWeather!==appliedWeather){getWorldWeather(scene)?.setLiveConditions(observedWeather?observationWeather(observedWeather):null,observedWeather?.snowIntensity??0);observedWind=observedWeather?{speed:observedWeather.windSpeed,fromDegrees:observedWeather.windFromDegrees}:null;appliedWeather=observedWeather;}
-  const t=1-Math.exp(-Math.max(0,Math.min(.1,dt))/12),cover=observedWeather?.cloudCover,visibility=observedWeather?.visibilityMetres;
-  if(cover!=null){if(cloudWeight===0)cloudCover=cover;else cloudCover+=(cover-cloudCover)*t;}
-  if(visibility!=null){const haze=Math.min(.002,Math.sqrt(-Math.log(.02))/Math.max(250,visibility));if(visibilityWeight===0)visibilityHaze=haze;else visibilityHaze+=(haze-visibilityHaze)*t;}
-  cloudWeight+=(Number(cover!=null)-cloudWeight)*t;visibilityWeight+=(Number(visibility!=null)-visibilityWeight)*t;
-  if(cover==null&&cloudWeight<.0001)cloudWeight=0;if(visibility==null&&visibilityWeight<.0001)visibilityWeight=0;
- }
- const liveSample=()=>liveTime&&!sharedEnvironment.active&&!goldLight?liveClock.sample():null;
- function setLiveTime(enabled:boolean){if(sharedEnvironment.active)return;liveTime=enabled;if(enabled)goldLight=false;lastVolumeFrame=-1;}
+ const observedWind:{speed:number|null;fromDegrees:number|null}={speed:null,fromDegrees:null};
+ const liveProfile={daylight:0,night:0,solarIntensity:0,lunarIntensity:0,hazeDensity:0};
+ let stationEnabled=true;
+ const liveQuery=new URLSearchParams(location.search),liveAllowed=!SUNSET_REFERENCE&&!liveQuery.has('gds-photo');
+ let liveSelected=liveAllowed&&liveQuery.get('liveEarth')==='1'&&!goldLight;
+ let liveCloud:CloudShape|undefined,liveCloudTarget:CloudShape|undefined,liveCloudTime=-Infinity,liveCloudMode:SkySettings['clouds']|undefined;
+ const liveAvailable=()=>liveSelected&&!goldLight&&!sharedEnvironment.active;
+ const liveActive=()=>liveAvailable()&&!titlePreview;
+ // The opt-in station fetch need not wait for the first playable frame.
+ // Keep the authored title sky; the report is only applied in exploration.
+ if(liveAvailable()&&!document.hidden)liveWeather.poll(Date.now());
+ const clearLiveCloud=()=>{cloudMotion.reset();liveCloud=undefined;liveCloudTarget=undefined;liveCloudTime=-Infinity;liveCloudMode=undefined;if(scene.userData.detroitLiveMonth!==undefined){delete scene.userData.detroitLiveMonth;getWorldWeather(scene)?.clearLiveObservation();}};
+ const setLiveEarth=(enabled:boolean)=>{liveSelected=enabled&&liveAllowed;if(liveSelected)goldLight=false;else{liveWeather.cancel();clearLiveCloud();}};
+ const setLiveWeather=(enabled:boolean)=>{
+  stationEnabled=enabled;
+  if(!enabled){liveWeather.cancel();cloudMotion.reset();getWorldWeather(scene)?.clearLiveObservation();}
+ };
+ const liveStatus=()=>!liveAllowed?'Live Earth is disabled for the fixed reference review':liveSelected?(sharedEnvironment.active?'Room sky takes precedence':titlePreview?'Live Detroit sky begins when exploring':!stationEnabled?'Detroit time with manual weather':liveWeather.status(Date.now())+(getWorldWeather(scene)?'':' · full precipitation needs Live Earth reload')):'Cinematic time and weather';
  const dayProbe=scene.userData.dayProbe={islandDayHDR:{value:null as T.DataTexture|null},islandPhoto:{value:0}};
- const uniforms={...dayProbe,cloudDetail:{value:null as T.Texture|null},cloudDetailReady:{value:0},volumeRadiance:skyRadiance.texture,volumeReady:skyRadiance.ready,liveCloudOffset:{value:new T.Vector2()},liveMoon:{value:0},lunarIllumination:{value:1},startupRipples:{value:0},startupSunset:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},cloudColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDirection:{value:new T.Vector3()},moonDirection:{value:new T.Vector3()},meteorHead:{value:new T.Vector3()},meteorTail:{value:new T.Vector3()},meteorOpacity:{value:0},cloudNoise:{value:cloudTexture()},cloudTime:{value:0},coverage:{value:0},density:{value:0},stretch:{value:1},cloudScale:{value:1},overcast:{value:0},daylight:{value:1},night:{value:0}};
- const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,depthFunc:T.LessEqualDepth,vertexShader:'varying vec3 skyDirection;void main(){skyDirection=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:'uniform sampler2D cloudDetail;uniform float cloudDetailReady;\n'+riverSkyGL+livingSkyFragment(fragment,true).replace('gl_FragColor=vec4(max(color',dayClouds+'gl_FragColor=vec4(max(color')}));sky.material.toneMapped=true;sky.name='Belle Isle changing sky';sky.scale.setScalar(9000);sky.frustumCulled=false;sky.renderOrder=islandRenderOrder.sky;scene.add(sky);scene.background=null;
+ const uniforms={...dayProbe,liveCloudOffset:{value:new T.Vector2()},cloudDetail:{value:null as T.Texture|null},cloudDetailReady:{value:0},volumeRadiance:skyRadiance.texture,volumeReady:skyRadiance.ready,startupRipples:{value:0},startupSunset:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},cloudColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDirection:{value:new T.Vector3()},moonDirection:{value:new T.Vector3()},liveLunar:{value:0},lunarIllumination:{value:1},meteorHead:{value:new T.Vector3()},meteorTail:{value:new T.Vector3()},meteorOpacity:{value:0},cloudNoise:{value:cloudTexture()},cloudTime:{value:0},coverage:{value:0},density:{value:0},stretch:{value:1},cloudScale:{value:1},overcast:{value:0},daylight:{value:1},night:{value:0}};
+ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,depthFunc:T.LessEqualDepth,vertexShader:'varying vec3 skyDirection;void main(){skyDirection=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:'uniform sampler2D cloudDetail;uniform float cloudDetailReady;\n'+riverSkyGL+livingSkyFragment(fragment).replace('gl_FragColor=vec4(max(color',dayClouds+'gl_FragColor=vec4(max(color')}));sky.material.toneMapped=true;sky.name='Belle Isle changing sky';sky.scale.setScalar(9000);sky.frustumCulled=false;sky.renderOrder=islandRenderOrder.sky;scene.add(sky);scene.background=null;
+ const catalogStars=new CatalogStarField(scene,renderer,uniforms,starCatalog.stars);
 
  const hemi=new T.HemisphereLight(0xd5e8f8,0x63513a,1.3),key=new T.DirectionalLight(0xffdfb0,2.1);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:.1,far:450});key.shadow.bias=-.0003;key.shadow.normalBias=.035;scene.add(hemi,key,key.target);scene.fog=new T.FogExp2(0xb8c4c9,.00007);
  // The initial HDR remains a fallback; bounded sky-only probes follow live weather.
@@ -181,7 +179,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   finally{generator?.dispose();bounded?.dispose();hdr.wrapS=T.RepeatWrapping;dayProbe.islandDayHDR.value=hdr;}
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;
- const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value);
+ const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value,catalogStars.points);
  const volume=new VolumetricSky(renderer,scene,scene.userData.compactSkyPanorama===true?1024:2048);let tracedSelected=true,softwareShadow=false;
  try{
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
@@ -208,22 +206,41 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // Natural atmospheric colors; the anime materials elsewhere keep their own finish.
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
  const nightUniform={value:0},skyLife=new SkyLife(scene);
- const liveProfile:LiveAtmosphereProfile={daylight:0,night:0,solarIntensity:0,lunarIntensity:0,hazeDensity:0};
  const liveHorizon={enabled:{value:0},color:{value:new T.Color()}};
  function dressSkyline(root:T.Object3D){dressDetroitSkyline(root,nightUniform,liveHorizon);}
- function configure(next:Partial<SkySettings>){if(next.hour!==undefined||next.cycle!==undefined||next.dayMinutes!==undefined)liveTime=false;goldLight=false;settings=normalizeSky({...settings,hour,...next});hour=settings.hour;try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
+ function configure(next:Partial<SkySettings>){
+  const manualClock=liveActive()&&(next.date!==undefined||next.hour!==undefined)?liveClock.sample():null;
+  setLiveEarth(false);goldLight=false;
+  settings=normalizeSky({...settings,hour:manualClock?.hour??hour,date:manualClock?detroitToday(manualClock.timestamp):starCalendar.date,utcMs:manualClock?.timestamp??starCalendar.utcMs,...next});
+  starCalendar.set(settings.date??starCalendar.date,settings.hour,settings.utcMs);hour=starCalendar.hour;
+  settings={...settings,date:starCalendar.date,hour,utcMs:starCalendar.utcMs};
+  try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}
+ }
  function setArtStyle(next:ArtStyleId,applyTime=true){artStyle=normalizeArtStyle(next);if(applyTime)configure(artStyleSkyPreset(artStyle));try{localStorage.setItem(ART_STYLE_KEY,artStyle);}catch{/* local-only */}}
- function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);if(!liveTime||sharedEnvironment.active)hour=advanceHour(hour,seconds,settings,running);if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);updateLiveWeather(seconds,running);cloudMotion.tick(seconds,liveTime&&liveWeatherRequested&&!sharedEnvironment.active&&!goldLight&&!titlePreview,running&&!reduced&&!document.hidden,observedWind);broader.setSnowCoverage(liveTime&&!sharedEnvironment.active&&!titlePreview?snowCoverage:0);}
+ function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);starCalendar.tick(seconds,settings,running);hour=starCalendar.hour;
+  const weatherAvailable=liveAvailable(),weatherNow=weatherAvailable&&!document.hidden?Date.now():null;
+  // Continue the same bounded observation/retry while the selector is open,
+  // rather than cancelling and restarting the request at the preview boundary.
+  if(stationEnabled&&weatherNow!==null)liveWeather.poll(weatherNow);
+  if(!titlePreview&&weatherNow!==null){
+   const now=weatherNow,sample=liveClock.sample(now);
+   const report=stationEnabled?liveWeather.fresh(now):null;
+   observedWind.speed=report?.weather.windSpeed??null;observedWind.fromDegrees=report?.weather.windFrom??null;
+   cloudMotion.tick(seconds,stationEnabled,running&&!reduced,report?observedWind:null);
+   const observed=report?.clouds??settings.clouds;
+   scene.userData.detroitLiveMonth=sample.month;getWorldWeather(scene)?.setLiveObservation(report?.weather??null);
+   if(!liveCloudTarget||liveCloudMode!==observed||liveCloudTime!==sample.timestamp){liveCloudTarget=cloudShape(observed,sample.paletteHour);liveCloudTime=sample.timestamp;liveCloudMode=observed;}
+   liveCloud??=cloudShape(settings.clouds,sample.paletteHour);
+   cloudTransition(liveCloud,liveCloudTarget,seconds);
+  }else if(!weatherAvailable||titlePreview){if(!weatherAvailable)liveWeather.cancel();clearLiveCloud();}
+  if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);}
  function synchronizeEnvironment(environment:SkyEnvironment|null){sharedEnvironment.synchronize(environment);lastVolumeFrame=-1;}
  function update(camera:T.Camera,x:number,z:number){
-  const live=titlePreview?null:liveSample(),shared=sharedEnvironment.frame(live?.paletteHour??hour,cloudClock,settings.clouds),look=titlePreview?startupSkyLook(previewIndex):goldLight&&!sharedEnvironment.active?startupSkyLook(0):null,visualHour=look?.hour??shared.hour;
+  const shared=sharedEnvironment.frame(hour,cloudClock,settings.clouds),look=titlePreview?startupSkyLook(previewIndex):goldLight&&!sharedEnvironment.active?startupSkyLook(0):null,live=liveActive()?liveClock.sample():null,visualHour=look?.hour??live?.paletteHour??shared.hour;
   const visualCloudClock=look?cloudClock:shared.cloudClock;
-  camera.getWorldPosition(eye);sky.position.copy(eye);const shape=look?.clouds??shared.shape,blend=skyKeyBlend(visualHour),direction=look?startupSun(look):live?.direction??sunDirection(visualHour);
+  camera.getWorldPosition(eye);sky.position.copy(eye);const shape=look?.clouds??(live?(liveCloud?{...liveCloud}:cloudShape(settings.clouds,visualHour)):shared.shape),blend=skyKeyBlend(visualHour),direction=look?startupSun(look):live?.direction??sunDirection(visualHour),day=smooth(-.08,.20,direction[1]),night=1-smooth(-.22,.04,direction[1]);
   const weather=getWorldWeather(scene),weatherFrame=weather?.getSnapshot();
-  if(live&&cloudWeight>0){const weight=cloudWeight;shape.coverage+=(.08+.83*cloudCover-shape.coverage)*weight;shape.overcast+=(Math.pow(cloudCover,2)*.87-shape.overcast)*weight;}
   if(!look&&weatherFrame&&weatherFrame.rain>0){const amount=weatherFrame.rain,storm=weatherFrame.mode==='storm';shape.coverage=Math.max(shape.coverage,.72+amount*.25);shape.density=Math.max(shape.density,.8+amount*.2);shape.overcast=Math.max(shape.overcast,(storm?.55:.25)+amount*.35);}
-  const moon=live?moonClock.sample():null,lunar=moon?.direction??moonDirection(visualHour),profile=live?sampleLiveAtmosphere(direction[1],lunar[1],shape.overcast,liveProfile):null;
-  const day=profile?.daylight??smooth(-.08,.20,direction[1]),night=profile?.night??(1-smooth(-.22,.04,direction[1]));
   for(const [uniform,palette] of [['zenith','top'],['horizon','horizon'],['warm','warm'],['cloudColor','cloud'],['sunColor','sun']] as const){if(look)uniforms[uniform].value.copy(previewColors[STARTUP_SKIES.indexOf(look)][palette]);else uniforms[uniform].value.copy(paletteColors.get(blend.a)![palette]).lerp(paletteColors.get(blend.b)![palette],blend.t);}
   const photoLook=sunsetPhotoGrade(direction[1],shape.overcast,night);
   if(!look){
@@ -236,19 +253,34 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   const chosenLook=ART_DIRECTIONS[artStyle];
   ART_ROAD_WETNESS.value=chosenLook.roadWetness;
   if(!look&&chosenLook.mix>0){const p=artColors[artStyle];for(const [key,color] of [['zenith','zenith'],['horizon','horizon'],['warm','warm'],['cloudColor','cloud'],['sunColor','sun']] as const)uniforms[key].value.lerp(p[color],chosenLook.mix);}
-  const meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.moonDirection.value.fromArray(lunar);uniforms.liveMoon.value=moon?1:0;uniforms.lunarIllumination.value=moon?.illumination??1;uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
+  const lunar=live?.moon.direction??moonDirection(visualHour),meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.liveLunar.value=live?1:0;uniforms.lunarIllumination.value=live?.moon.illumination??1;uniforms.moonDirection.value.fromArray(lunar);uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
   uniforms.sunDirection.value.fromArray(direction);uniforms.daylight.value=day;uniforms.night.value=night;uniforms.coverage.value=shape.coverage;uniforms.density.value=shape.density;uniforms.stretch.value=shape.stretch;uniforms.cloudScale.value=shape.scale;uniforms.overcast.value=shape.overcast;uniforms.cloudTime.value=visualCloudClock;
-  if(live&&liveWeatherRequested){uniforms.liveCloudOffset.value.set(cloudMotion.layered.x,cloudMotion.layered.z);volumeWindOffset.set(cloudMotion.volume.x,cloudMotion.volume.z);}else{uniforms.liveCloudOffset.value.set(0,0);volumeWindOffset.set(0,0);}
+  // Use the rendered observer's map position, not the device's GPS location.
+  const latitude=REAL_LOCATION_ORIGIN[1]-eye.z/REAL_LOCATION_METRES_PER_DEGREE;
+  const longitude=REAL_LOCATION_ORIGIN[0]+eye.x/(REAL_LOCATION_METRES_PER_DEGREE*Math.cos(REAL_LOCATION_ORIGIN[1]*Math.PI/180));
+  // Older room hosts supply only a civil hour. Use that rendered hour on the
+  // guest's fallback date rather than silently keeping the solo star rotation.
+  const starInstant=look||sharedEnvironment.active&&shared.utcMs===undefined
+   ?detroitCivilToUtc(starCalendar.date,visualHour):(live?.timestamp??shared.utcMs??starCalendar.utcMs);
+  catalogStars.update(starInstant,latitude,longitude,skyClock,reduceMotion);
+  if(live&&stationEnabled){
+   uniforms.liveCloudOffset.value.set(cloudMotion.layered.x,cloudMotion.layered.z);
+   volumeWindOffset.set(cloudMotion.volume.x,cloudMotion.volume.z);
+  }else{uniforms.liveCloudOffset.value.set(0,0);volumeWindOffset.set(0,0);}
   const dim=1-shape.overcast*.58;uniforms.zenith.value.lerp(tempColor.set('#6e7d8b'),shape.overcast*.3*day);uniforms.warm.value.multiplyScalar(1-shape.overcast*.23);
   hemi.color.set('#c0cad7').lerp(tempColor.copy(uniforms.horizon.value).lerp(daylightAmbient,.55),day);hemi.groundColor.set('#727b83').lerp(tempColor.set('#665d4a'),day);hemi.intensity=skyFillIntensity(day,shape.overcast)*(1-photoLook.warmth*.20)*chosenLook.ambientScale;
   key.color.copy(uniforms.sunColor.value);key.intensity=.10+2.3*day*dim*smooth(-.01,.20,uniforms.sunDirection.value.y);lightDirection.copy(uniforms.sunDirection.value);if(lightDirection.y<0){lightDirection.fromArray(lunar);key.color.set('#c9dcf3');key.intensity=.72*night*(1-shape.overcast*.45);}
-  if(profile)key.intensity=direction[1]>=0?profile.solarIntensity:profile.lunarIntensity*(moon?.illumination??1);
+  // For live mode, fade the one existing directional source to zero at the
+  // horizon before handing off to a visible, illuminated moon. No new light.
+  if(live){
+   sampleLiveAtmosphere(direction[1],lunar[1],shape.overcast,liveProfile,live.moon.illumination);
+   key.intensity=direction[1]>=0?liveProfile.solarIntensity:liveProfile.lunarIntensity;
+  }
   const cloudLighting=look||!sharedEnvironment.active
    ?cloudLightFactor(cloudClock,shape.coverage,shape.overcast,day,reduceMotion)
    :cloudLightFactor(visualCloudClock,shape.coverage,shape.overcast,day,reduceMotion);
   key.intensity*=cloudLighting*(1+photoLook.warmth*.48);
-  // A fixed photograph cannot follow today's cloud cover or astronomical sun.
-  const photoDay=!live&&dayProbe.islandDayHDR.value&&(look||artStyle==='authentic')
+  const photoDay=dayProbe.islandDayHDR.value&&(look||artStyle==='authentic')
     ? smooth(.10,.30,direction[1])*(1-smooth(.15,.68,shape.overcast))*(look?1:settings.clouds==='clear'?.20:.84)*(1-(weather?.getSnapshot().rain??0)) : 0;
   dayProbe.islandPhoto.value=photoDay;
   hemi.intensity*=1-.23*photoDay;
@@ -274,7 +306,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // on their color-only path when the tablet is reusing the previous map.
  if(tabletFlight)renderer.shadowMap.needsUpdate=pacedShadow&&key.shadow.needsUpdate;
  key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive&&!tabletFlight;
-  scene.environmentIntensity=(1-.25*photoDay)*(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=(profile?.hazeDensity??islandHazeDensity(shape.overcast,night))*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
+  scene.environmentIntensity=(1-.25*photoDay)*(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=(live?liveProfile.hazeDensity:islandHazeDensity(shape.overcast,night))*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
   if(weather){
    weather.prepareView(camera,quality);const conditions=weather.getSnapshot(),storm=conditions.rain*(conditions.mode==='storm'?.46:.22);
    (scene.fog as T.FogExp2).density=Math.max((scene.fog as T.FogExp2).density,conditions.fogDensity);
@@ -285,12 +317,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    uniforms.zenith.value.addScalar(conditions.lightning*.06);uniforms.horizon.value.addScalar(conditions.lightning*.04);
   }
   liveHorizon.enabled.value=live?1:0;
-  if(live){
-   if(visibilityWeight>0){const fog=scene.fog as T.FogExp2;fog.density+=(Math.max(fog.density,visibilityHaze)-fog.density)*visibilityWeight;}
-   // Match final weather-adjusted horizon; retain the selected art direction.
-   (scene.fog as T.FogExp2).color.copy(uniforms.horizon.value).lerp(artColors[artStyle].fog,chosenLook.fogMix);
-   liveHorizon.color.value.copy((scene.fog as T.FogExp2).color);
-  }
+  if(live)liveHorizon.color.value.copy((scene.fog as T.FogExp2).color);
   nightUniform.value=night;reflectionTint.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.40*(1-smooth(.1,.65,uniforms.sunDirection.value.y))).multiplyScalar(1.8);reflectionTint.lerp(tempColor.setRGB(1,1,1),day*.25);reflectionTint.multiplyScalar(1/Math.max(.1,reflectionTint.r,reflectionTint.g,reflectionTint.b));
   // Smooth is the low-GPU tier: do not submit costly 64-step traced cloud
   // panoramas into the same GPU queue as the real starting-line frame.
@@ -305,13 +332,26 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    broader.update(visualHour,shape.coverage,day,shape.overcast,uniforms.sunDirection.value,quality,titlePreview,traced);
   }
   lighting.reflection.copy(reflectionTint).lerp(artColors[artStyle].reflection,chosenLook.reflectionMix);lighting.light=.12+day*.88;lighting.night=night;
-  lighting.sun.copy(uniforms.sunDirection.value);lighting.glint=photoLook.glint;lighting.golden=photoLook.foliage;return lighting;
+  lighting.sun.copy(uniforms.sunDirection.value);lighting.glint=photoLook.glint;lighting.golden=photoLook.foliage;
+  if(DETROIT_RIVER_REALISM_ENABLED)setDetroitRiverLighting(scene,lighting.light,lighting.sun,day*(1-.85*shape.overcast)*cloudLighting);
+  return lighting;
  }
  async function prepareReflections(camera:T.Camera,x:number,z:number){
   const preview=titlePreview;
-  try{titlePreview=false;update(camera,x,z);await yieldStartupTask();if(!tracedSkyEnabled(volume.enabled,quality))broader.prepareReflections(liveSample()?.paletteHour??sharedEnvironment.hour(hour),uniforms.coverage.value,quality);}
+  try{titlePreview=false;update(camera,x,z);await yieldStartupTask();if(!tracedSkyEnabled(volume.enabled,quality))broader.prepareReflections(liveActive()?liveClock.sample().paletteHour:sharedEnvironment.hour(hour),uniforms.coverage.value,quality);}
   finally{titlePreview=preview;update(camera,x,z);}
 
  }
- return {synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:liveSample()?.paletteHour??sharedEnvironment.hour(hour);},get liveMonth(){return titlePreview?null:liveSample()?.month??null;},get liveTime(){return liveTime;},get liveTimeBlocked(){return sharedEnvironment.active;},get liveTimeLabel(){return liveSample()?.label??null;},setLiveTime,get liveWeatherRequested(){return liveWeatherRequested;},setLiveWeather,get liveWeatherStatus(){return liveWeatherRequested&&liveTime&&!sharedEnvironment.active?weatherFeed.status()+(getWorldWeather(scene)?'':' · Clouds, cloud drift, visibility and lawn cover only in this build')+(snowCoverage>0?' · Simulated lawn / eligible roof snow '+Math.round(snowCoverage*100)+'%':''):'Enable real-time Detroit sky to use station weather.';},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);hour=settings.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){weatherFeed.dispose();getWorldWeather(scene)?.setLiveConditions(null);volume.dispose();broader.dispose();},get settings(){return {...settings,hour};},get hour(){return liveSample()?.civilHour??sharedEnvironment.hour(hour);}};
+ // Read-only local QA receipt. The observer cannot set time, weather or camera.
+ if(liveQuery.has('gds-capture')&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
+  Object.defineProperty(window,'__belleLiveEarth',{configurable:true,value:()=>{
+   const active=liveActive(),sample=active?liveClock.sample():null,report=active&&stationEnabled?liveWeather.fresh(Date.now()):null,weather=getWorldWeather(scene);
+   return {active,selected:liveSelected,clock:sample?.clock??null,timestamp:sample?.timestamp??null,month:scene.userData.detroitLiveMonth??null,
+    observation:report?{observedAt:report.observedAt,description:report.description,weather:report.weather}:null,
+     observationDiagnostic:liveWeather.diagnostics(Date.now()),
+    calculatedSun:sample?.direction??null,renderedSun:uniforms.sunDirection.value.toArray(),renderedMoon:uniforms.moonDirection.value.toArray(),night:uniforms.night.value,
+    visibilityFog:weather?.uniforms.belleWeatherFog.value??null,snowCover:weather?.uniforms.belleLiveSnowCover.value??null,fullWeather:!!weather?.liveEarthSurface};
+  }});
+ }
+ return {setLiveEarth,setLiveWeather,get liveWeatherRequested(){return stationEnabled;},get liveTimeBlocked(){return sharedEnvironment.active;},get liveEarthSelected(){return liveSelected;},get liveEarthAllowed(){return liveAllowed;},get liveEarthFullWeather(){return !!getWorldWeather(scene)?.liveEarthSurface;},get liveEarthActive(){return liveActive();},get liveEarthStatus(){return liveStatus();},get liveEarthClock(){return liveClock.sample().clock;},synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:liveActive()?liveClock.sample().lightingHour:sharedEnvironment.hour(hour);},get renderDate(){return liveActive()?detroitToday(liveClock.sample().timestamp):sharedEnvironment.date??starCalendar.date;},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);starCalendar.set(settings.date??starCalendar.date,settings.hour,settings.utcMs);hour=starCalendar.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){catalogStars.dispose();liveWeather.cancel();clearLiveCloud();if(liveQuery.has('gds-capture'))Reflect.deleteProperty(window,'__belleLiveEarth');volume.dispose();broader.dispose();},get settings(){return {...settings,hour,date:starCalendar.date,utcMs:starCalendar.utcMs};},get hour(){return liveActive()?liveClock.sample().hour:sharedEnvironment.hour(hour);}};
 }

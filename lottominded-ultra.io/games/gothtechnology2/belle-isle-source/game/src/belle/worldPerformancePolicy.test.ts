@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WorldFrameWork,coopMappedShadows,directionalCasterEligible,directionalShadowResolution,softwareWebGLRenderer,ShadowMapCadence,ScenePreparationQueue,deferredSceneryRadius} from './worldPerformancePolicy.ts';
+import * as T from 'three';
+import {freezeStaticWorldTransforms,WorldFrameWork,coopMappedShadows,directionalCasterEligible,directionalShadowResolution,softwareWebGLRenderer,ShadowMapCadence,ScenePreparationQueue,prepareSceneAsset,deferredSceneryRadius} from './worldPerformancePolicy.ts';
 
 test('high and automatic preserve nearby landmark shadows but reject distant casters',()=>{
  assert.equal(directionalShadowResolution('high'),1536);
@@ -89,6 +90,64 @@ test('failed optional preparation leaves the lane available for subsequent scene
  assert.equal(await lane.run(async()=>42),42);
 });
 
+test('an unresolved optional model download cannot block berth or strict view GPU preparation',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ void prepareSceneAsset(scenery,gpu,()=>{
+  events.push('download');return new Promise<never>(()=>{});
+ },async()=>{assert.fail('an unresolved model must not prepare');});
+ await Promise.resolve();
+ await gpu.run(async()=>{events.push('berth');});
+ await gpu.run(async()=>{events.push('view');});
+ assert.deepEqual(events,['download','berth','view']);
+});
+
+test('a late optional decode waits for the strict view fence and restoration before GPU preparation',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ let decode!:(value:string)=>void,finishFence!:()=>void,finishRestore!:()=>void;
+ const model=new Promise<string>(resolve=>{decode=resolve;});
+ const fence=new Promise<void>(resolve=>{finishFence=resolve;});
+ const restore=new Promise<void>(resolve=>{finishRestore=resolve;});
+ let state='original';
+ const asset=prepareSceneAsset(scenery,gpu,()=>{events.push('download');return model;},async value=>{
+  assert.equal(state,'original');events.push(`upload:${value}`);events.push('programs');events.push('publish');return value;
+ });
+ const view=gpu.run(async()=>{
+  state='staged';events.push('view');
+  try{await fence;}finally{
+   events.push('restore');await restore;state='original';events.push('restored');
+  }
+ });
+ await Promise.resolve();decode('yacht');
+ await new Promise<void>(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['download','view']);
+ finishFence();await new Promise<void>(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['download','view','restore']);
+ finishRestore();await view;assert.equal(await asset,'yacht');
+ assert.deepEqual(events,['download','view','restore','restored','upload:yacht','programs','publish']);
+});
+
+test('optional model decode failure releases scenery without claiming the GPU lane',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ const failed=prepareSceneAsset(scenery,gpu,async()=>{throw Error('decode failed');},async()=>{assert.fail('failed decode must not prepare');});
+ const next=prepareSceneAsset(scenery,gpu,async()=>{events.push('next-load');return 'golf';},async value=>{events.push(`prepare:${value}`);return value;});
+ await assert.rejects(failed,/decode failed/);
+ assert.equal(await next,'golf');
+ await gpu.run(async()=>{events.push('view');});
+ assert.deepEqual(events,['next-load','prepare:golf','view']);
+});
+
+test('optional GPU failure releases both lanes and preserves the remaining model preparations',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ const failed=prepareSceneAsset(scenery,gpu,async()=>{events.push('yacht-load');return 'yacht';},async value=>{
+  events.push(`prepare:${value}`);throw Error('program preparation failed');
+ });
+ const next=prepareSceneAsset(scenery,gpu,async()=>{events.push('golf-load');return 'golf';},async value=>{events.push(`prepare:${value}`);return value;});
+ await assert.rejects(failed,/program preparation failed/);
+ assert.equal(await next,'golf');
+ await gpu.run(async()=>{events.push('view');});
+ assert.deepEqual(events,['yacht-load','prepare:yacht','golf-load','prepare:golf','view']);
+});
+
 test('software prefetch keeps all visible scenery while avoiding unnecessary Covered Bridge warmups',()=>{
  assert.equal(deferredSceneryRadius(700,1000,false,20),1000,'native GPU preserves golf prefetch');
  assert.equal(deferredSceneryRadius(420,760,false,100),760,'native GPU preserves playground prefetch');
@@ -106,4 +165,21 @@ test('software prefetch keeps all visible scenery while avoiding unnecessary Cov
  // golf (3199.19,-67.75) and Oakway playground (3016,-126) shader warmups.
  assert.ok(Math.hypot(3199.191677670181-2475.1,-67.74931744497917-22.35)>golf);
  assert.ok(Math.hypot(3016-2475.1,-126-22.35)>play);
+});
+
+
+test('authored static world batches keep exact transforms, native ray hits and dynamic visibility without repeated matrix composition',()=>{
+ const scene=new T.Scene(),root=new T.Group(),geometry=new T.BoxGeometry(2,2,2),material=new T.MeshStandardMaterial();
+ root.position.set(12,3,-40);root.rotation.y=.31;scene.add(root);
+ const mesh=new T.Mesh(geometry,material);mesh.position.set(1,2,-3);mesh.rotation.z=.2;mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+ const lamps=new T.InstancedMesh(geometry,material,2);lamps.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,0));lamps.setMatrixAt(1,new T.Matrix4().makeTranslation(4,0,0));root.add(lamps);
+ scene.updateMatrixWorld(true);const nodes=[root,mesh,lamps],matrices=nodes.map(object=>({local:object.matrix.toArray(),world:object.matrixWorld.toArray()}));
+ const ray=new T.Raycaster(mesh.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,0,10)),new T.Vector3(0,0,-1));
+ const hits=()=>ray.intersectObject(mesh).map(hit=>({distance:hit.distance,face:hit.faceIndex,point:hit.point.toArray()}));
+ const before=hits(),instanceBytes=lamps.instanceMatrix.array.slice(),positions=geometry.getAttribute('position').array.slice();assert(before.length>0);
+ freezeStaticWorldTransforms([root,root]);
+ for(const object of nodes){assert.equal(object.matrixAutoUpdate,false);assert.equal(object.matrixWorldAutoUpdate,false);object.updateMatrix=()=>{throw Error('immutable scenery must not recompose its local matrix');};}
+ const dynamic=new T.Object3D();scene.add(dynamic);dynamic.position.x=7;
+ for(let frame=0;frame<5;frame++){mesh.visible=frame%2===0;lamps.count=frame%2+1;scene.updateMatrixWorld(true);assert.equal(dynamic.matrixWorld.elements[12],7);nodes.forEach((object,i)=>{assert.deepEqual(object.matrix.toArray(),matrices[i].local);assert.deepEqual(object.matrixWorld.toArray(),matrices[i].world);});}
+ mesh.visible=true;assert.deepEqual(hits(),before);assert.deepEqual(lamps.instanceMatrix.array,instanceBytes);assert.deepEqual(geometry.getAttribute('position').array,positions);assert.equal(mesh.material,material);assert(mesh.castShadow&&mesh.receiveShadow);geometry.dispose();material.dispose();
 });
