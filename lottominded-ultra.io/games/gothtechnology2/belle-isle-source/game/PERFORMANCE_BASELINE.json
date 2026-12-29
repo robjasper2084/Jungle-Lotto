@@ -1,4 +1,28 @@
 {
+  "jeffersonStudio20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "bdba3998db42bd9e051b711b95bc334bd01b131a",
+    "scope": "East Jefferson material transfer and optional Blender camera scenes",
+    "geometryGroups": 118,
+    "letterTriangles": 323408,
+    "collapsedLetterTriangles": 0,
+    "meshBytes": 4327881,
+    "originalSceneMeshes": 480,
+    "originalSceneTrianglesBeforeInstancing": 4230693,
+    "originalSceneBytes": 11805899,
+    "additionalImages": 19,
+    "skyBytes": 1379419,
+    "testsPassed": 13,
+    "buildFiles": 348,
+    "buildBytes": 341413280,
+    "manifestAssets": 245,
+    "renderTest": "Linux Chromium WebGL2 / SwiftShader, functional only",
+    "nativeP95Ms": null,
+    "stallsOver250Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
   "jeffersonApproach20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",

@@ -81,19 +81,46 @@ for o in scene.objects:
   key=tuple(np.floor(centre[[0,2]]/96).astype(int))
   # Give the high-rise and broad-footprint parcels independent culling bounds.
   if max(np.ptp(points,axis=0))>87 or len(vertex)>60000:key=(o.name,)
-  groups[key].append((loc,np.repeat(normals,sizes,axis=0),cols,index))
+  groups[key].append((loc,np.repeat(normals,sizes,axis=0),cols,index,o.type=='FONT'))
   if parcel:
    entries.append(dict(id=parcel,source=o.users_collection[0].name[:2],top=round(float(points[:,1].max()-base),3),faces=len(m.polygons),triangles=len(index)))
  finally:obj.to_mesh_clear()
 assert len(entries)==len(sites)-len(keep)==219
 data=[];tiles=[];total=0;nv=0
+# Preserve the original parcel anchors and scales, even when a letter on
+# the roofline sets the group bounds. Give each shop's bevelled lettering
+# its own tight culling bounds and a 16x finer grid in the same vertex format.
+draws=[];lettering=[]
 for group in groups.values():
- pos=[];norm=[];cols=[];tri=[];n=0
- for a,b,c,d in group:pos.append(a);norm.append(b);cols.append(c);tri.append(d+n);n+=len(a)
- p=np.concatenate(pos);i=np.concatenate(tri)
- anchor=np.round((p.max(0)+p.min(0))/2,3)
- shift=np.abs(p-anchor).max()
+ low=np.min([v[0].min(0) for v in group],axis=0)
+ high=np.max([v[0].max(0) for v in group],axis=0)
+ anchor=np.round((high+low)/2,3)
+ shift=np.maximum(high-anchor,anchor-low).max()
  scale=max(1/256,math.ceil(shift/32765*1000000)/1000000)
+ shell=[v for v in group if not v[4]]
+ if shell:draws.append((shell,anchor,scale))
+ for mesh in group:
+  if not mesh[4]:continue
+  p=mesh[0]
+  centre=np.round((p.max(0)+p.min(0))/2,3)
+  # A change in grid origin only changes the rounding phase. Try nearby
+  # millimetre origins until even the thinnest bevels span a triangle.
+  a,b,c=mesh[3].T
+  def collapsed(origin):
+   q=np.rint((p-origin)*4096)
+   return np.count_nonzero(~np.cross(q[b]-q[a],q[c]-q[a]).any(axis=1))
+  best=centre;loss=collapsed(best)
+  for step in range(1,32):
+   if not loss:break
+   trial=np.round(centre+np.array([1,3,7])*step*.001,3)
+   count=collapsed(trial)
+   if count<loss:best,loss=trial,count
+  assert loss==0,'A sign has collapsed bevels'
+  lettering.append(([mesh],best,1/4096))
+for group,anchor,scale in draws+lettering:
+ pos=[];norm=[];cols=[];tri=[];n=0
+ for a,b,c,d,_ in group:pos.append(a);norm.append(b);cols.append(c);tri.append(d+n);n+=len(a)
+ p=np.concatenate(pos);i=np.concatenate(tri)
  q=np.rint((p-anchor)/scale)
  assert np.max(np.abs(q))<32768
  # pad attribute counts so each array view is aligned to four bytes

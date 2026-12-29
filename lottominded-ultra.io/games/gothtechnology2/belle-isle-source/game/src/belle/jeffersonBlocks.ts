@@ -4,6 +4,7 @@ import {gunzip} from 'fflate';
 import index from './jeffersonDistrict.json' with {type:'json'};
 import {JEFFERSON_CANOPY_ID} from './jeffersonBlockIds.ts';
 import {districtCollisionBuildings} from './detroitGround.ts';
+import {jeffersonBanners} from './jeffersonBanners.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
@@ -56,7 +57,7 @@ export function districtCollisions(terrain:ParkTerrain){
  }
 }
 
-async function unpack(bytes:Uint8Array<ArrayBuffer>){
+export async function unpack(bytes:Uint8Array<ArrayBuffer>){
  if(bytes[0]!==31||bytes[1]!==139)return bytes;
  if(typeof DecompressionStream!=='undefined'){
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -76,17 +77,19 @@ export async function decodeDistrict(bytes:Uint8Array<ArrayBuffer>){
   const ix=n>65535?new Uint32Array(ni):new Uint16Array(ni);
   MeshoptDecoder.decodeVertexBuffer(vertices,n,12,take(vb));
   MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer),ni,ix.BYTES_PER_ELEMENT,take(ib));
-  const xyz=new Int16Array(n*3),norm=new Int8Array(n*3),codes=new Uint8Array(n);
+  const xyz=new Int16Array(n*3),norm=new Int8Array(n*3),codes=new Uint8Array(n),visibility=new Uint8Array(n);
   const source=new Int16Array(vertices.buffer);
   for(let i=0;i<n;i++){
    const j=i*3,k=i*6,a=i*12;
    xyz[j]=source[k];xyz[j+1]=source[k+1];xyz[j+2]=source[k+2];
+   visibility[i]=vertices[a+6];
    norm[j]=vertices[a+8];norm[j+1]=vertices[a+9];norm[j+2]=vertices[a+10];codes[i]=vertices[a+11];
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(xyz,3));
   g.setAttribute('normal',new T.BufferAttribute(norm,3,true));
   g.setAttribute('districtFinish',new T.BufferAttribute(codes,1));
+  g.setAttribute('districtVisibility',new T.BufferAttribute(visibility,1,true));
   g.setIndex(new T.BufferAttribute(ix,1));g.computeBoundingSphere();
   // Allow for wind in the Armory pennants without disabling frustum culling.
   g.boundingSphere!.radius+=.7/scale;
@@ -105,34 +108,39 @@ export function frontageMaterial(maps:readonly T.Texture[]){
  }
  const seconds={value:0},night={value:0},motion={value:0};
  const palette=index.materials.map(([,r,g,b])=>new T.Color(+r,+g,+b));
+ const finishes=index.finishes.map(([r,m,span,depth])=>new T.Vector4(r,m,span,depth));
  const surface=new T.MeshStandardMaterial({roughness:.82,side:T.DoubleSide});
  surface.name='Jefferson • kiln brick, limestone, glazed bays and brass';
- surface.customProgramCacheKey=()=> 'jefferson-blender-1';
+ surface.customProgramCacheKey=()=> 'jefferson-blender-2';
  surface.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{jfTime:seconds,jfNight:night,jfMotion:motion,jfPalette:{value:palette},
+  Object.assign(s.uniforms,{jfTime:seconds,jfNight:night,jfMotion:motion,jfPalette:{value:palette},jfFinishes:{value:finishes},
     jfBrick:{value:brick},jfStone:{value:ashlar},jfArt:{value:mural},jfBuff:{value:honey},jfCement:{value:concrete}});
   const common=`
    uniform float jfTime,jfNight,jfMotion;
    varying vec3 jfPoint;
    varying vec3 jfTint;
    varying vec3 jfPlane;
-   varying float jfCode;
+   varying float jfCode,jfAccess;
+   varying vec4 jfPhysical;
   `;
   s.vertexShader=common+`
-    attribute float districtFinish;
+    attribute float districtFinish,districtVisibility;
+    uniform vec4 jfFinishes[33];
     uniform vec3 jfPalette[33];
   `+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     jfTint=jfPalette[int(districtFinish+.5)];
+    jfPhysical=jfFinishes[int(districtFinish+.5)];
+    jfAccess=districtVisibility;
     jfCode=districtFinish;
     jfPoint=(modelMatrix*vec4(position,1.)).xyz;
     jfPlane=normal;
     if(districtFinish>31.5){
-      float east=dot(jfPoint.xz-vec2(94.62,161.41),vec2(.87486,-.48436));
+      float east=dot(jfPoint.xz-vec2(94.62,161.41),vec2(.874868772,-.484360023));
       float tip=clamp((east-(east<400.?376.4:413.6))/3.36,0.,1.);
       // These meshes are on the same 1/256 m grid as the buildings.
       float gust=2.1*jfTime-5.8*tip+1.9*jfPoint.y;
-      transformed.xz+=vec2(-.48436,-.87486)*256.*tip*(.27*sin(gust)+.12*sin(1.81*gust))*jfMotion;
+      transformed.xz+=vec2(-.484360023,-.874868772)*256.*tip*(.27*sin(gust)+.12*sin(1.81*gust))*jfMotion;
       transformed.y+=256.*tip*tip*(.074*cos(gust)*jfMotion-.07);
     }
   `);
@@ -142,34 +150,36 @@ export function frontageMaterial(maps:readonly T.Texture[]){
     #include <color_fragment>
     int j=int(jfCode+.5);
     vec3 nWall=normalize(jfPlane);
-    vec2 faceUV=abs(nWall.y)>.72?jfPoint.xz:vec2(dot(jfPoint.xz,normalize(vec2(nWall.z,-nWall.x))),jfPoint.y);
-    vec3 tint=jfTint;
+    // Recover Blender's Z-up Object coordinates before box projection.
+    vec2 base=jfPoint.xz-vec2(94.62,161.41);
+    vec2 e=vec2(.874868772,-.484360023),n=vec2(-.484360023,-.874868772);
+    float east=dot(base,e),north=dot(base,n)-190.;
+    vec3 bn=vec3(dot(nWall.xz,e),dot(nWall.xz,n),nWall.y);
+    vec3 ab=abs(bn);
+    vec2 faceUV=vec2(ab.x>ab.y?(bn.x<0.?-north:north):(bn.y>0.?-east:east),jfPoint.y-2.);
+    if(ab.z>max(ab.x,ab.y))faceUV=vec2(bn.z<0.?-east:east,north);
+    vec2 uvMeters=faceUV/jfPhysical.z;
+    vec3 tint=jfTint,texel=vec3(1.);
     bool glazing=(j>=6&&j<=10)||j==13||j==16;
     vec3 spill=vec3(0.);
-    if(j==0||j==2)tint*=texture2D(jfStone,faceUV/4.6).rgb*1.27;
-    else if(j==20||j==22)tint*=texture2D(jfBrick,faceUV/3.3).rgb*1.34;
-    else if(j==24)tint*=texture2D(jfBuff,faceUV/3.25).rgb*1.44;
-    else if(j==1||j==15||j==17)tint*=texture2D(jfCement,faceUV/4.).rgb*1.6;
+    if(j==0||j==2)texel=texture2D(jfStone,uvMeters).rgb;
+    else if(j==20||j==22)texel=texture2D(jfBrick,uvMeters).rgb;
+    else if(j==24)texel=texture2D(jfBuff,uvMeters).rgb;
+    else if(j==1||j==15||j==17)texel=texture2D(jfCement,uvMeters).rgb;
     else if(j==31){
-     vec2 b=jfPoint.xz-vec2(94.62,161.41);
-     float north=dot(b,vec2(-.48436,-.87486))-190.;
-     vec2 art=vec2(.5+(north-(north>90.?103.9705:78.5074))/5.163,(jfPoint.y-2.392)/2.908);
+     vec2 art=vec2(.5-(north-(north>90.?103.9705:78.5074))/5.1632,(jfPoint.y-2.392)/2.908);
      tint=texture2D(jfArt,clamp(art,0.,1.)).rgb;
+     spill=.19*tint;
     }else if(j==32){
-     vec2 b=jfPoint.xz-vec2(94.62,161.41);
-     float east=dot(b,vec2(.87486,-.48436));
      float h=(jfPoint.y-13.87)/1.68;
      tint=east<400.?vec3(.013,.055,.143):vec3(.021,.181,.148);
      if(abs(h-.5)<.081)tint=vec3(.89,.57,.19);
      else if(abs(h-.5)>.425)tint=vec3(.93,.85,.64);
     }else if(glazing){
      vec3 eye=normalize(cameraPosition-jfPoint);
-     vec3 ray=reflect(-eye,nWall);
-     float grazing=pow(clamp(1.-abs(dot(eye,nWall)),0.,1.),3.);
+     faceUV=vec2(dot(jfPoint.xz,vec2(nWall.z,-nWall.x)),jfPoint.y);
      vec2 windowID=floor(faceUV/vec2(3.2,3.1));
      float rand=fract(sin(dot(windowID,vec2(97.23,41.77)))*4171.);
-     float cloud=.5+.5*sin(ray.x*8.+ray.z*12.+ray.y*16.+jfTime*.09*jfMotion);
-     vec3 sky=mix(vec3(.08,.102,.105),mix(vec3(.24,.43,.61),vec3(.63,.73,.81),cloud),smoothstep(-.1,.3,ray.y));
      float occupied=(j==13?1.:smoothstep(.79,.96,rand))*(.93+.07*sin(jfTime*.28+rand*70.)*jfMotion);
      // A second, recessed plane behind the glass shifts with the viewer.
      // The ground-floor fixtures stay lit while individual upper units fade.
@@ -179,19 +189,31 @@ export function frontageMaterial(maps:readonly T.Texture[]){
      float shade=1.-.38*step(.92,fract(.29*back.x));
      occupied=max(occupied,ground*fixtures*shade);
      float blinds=.94+.06*cos(jfPoint.y*30.)*(1.-smoothstep(.02,.15,fwidth(jfPoint.y)));
-     tint=mix(tint,sky,(.22+.45*grazing)*(1.-.83*jfNight));
-     spill=sky*(.066+.24*grazing)*(1.-jfNight)+vec3(1.,.53,.205)*occupied*blinds*jfNight;
+     // Reflections come from the game's sky. Keep the source daytime emission.
+     spill=j==13?vec3(1.,.45908,.12753)*.16:tint*.07;
+     spill+=vec3(1.,.53,.205)*occupied*blinds*jfNight;
     }else if(j==12||j==29||j==27){
-     spill=tint*(.16+jfNight*(j==27?.9:1.65));
+     spill=tint*((j==27?1.8:(j==12?.58:.49))+jfNight*(j==27?.9:1.65));
     }
-    diffuseColor.rgb*=tint;
+    diffuseColor.rgb*=tint*texel;
+    float jfHeight=dot(texel,vec3(.2126,.7152,.0722))*jfPhysical.w;
   `).replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
-    if(glazing)roughnessFactor=.16;
-    else if(j==14||j==19||j==21||j==28)roughnessFactor=.39;
+    roughnessFactor=jfPhysical.x;
   `).replace('#include <metalnessmap_fragment>',`
     #include <metalnessmap_fragment>
-    if(j==14||j==19||j==21||j==28)metalnessFactor=.57;
+    metalnessFactor=jfPhysical.y;
+  `).replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    // Surface gradient from the same height sample as the source bump node.
+    vec3 jx=dFdx(-vViewPosition),jy=dFdy(-vViewPosition);
+    vec3 ja=cross(jy,normal),jb=cross(normal,jx);
+    float jd=dot(jx,ja);
+    normal=normalize(normal-sign(jd)*(dFdx(jfHeight)*ja+dFdy(jfHeight)*jb)/max(abs(jd),1e-10));
+  `).replace('#include <aomap_fragment>',`
+    #include <aomap_fragment>
+    reflectedLight.indirectDiffuse*=jfAccess;
+    reflectedLight.indirectSpecular*=jfAccess;
   `).replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
     totalEmissiveRadiance+=spill;
@@ -200,7 +222,7 @@ export function frontageMaterial(maps:readonly T.Texture[]){
  return {surface,seconds,night,motion};
 }
 
-export async function installJeffersonBlocks(scene:T.Scene,terrain:ParkTerrain,mainCamera:T.Camera,probe=false){
+export async function loadJeffersonArchitecture(mainCamera:T.Camera,probe=false){
  const path='./belle/approach/';
  const loader=new T.TextureLoader();
  const [blocks,maps]=await Promise.all([
@@ -226,12 +248,18 @@ export async function installJeffersonBlocks(scene:T.Scene,terrain:ParkTerrain,m
   }
   root.add(tile);
  }
- scene.add(root);
- districtCollisions(terrain);
- return {root,update(dt:number,dark:number,reduced:boolean,px:number,pz:number){
+ return {root,seconds,motion,update(dt:number,dark:number,reduced:boolean,px:number,pz:number){
    frame++;visible=0;animated=0;x=px;z=pz;night.value=dark;
    motion.value=reduced?0:1;
    moving=!reduced&&dt>0;
    if(moving)seconds.value+=dt;
   },proof:()=>({frame,loaded:index.records.length,visible,animated,x,z,seconds:seconds.value,reducedMotion:motion.value===0})};
+}
+
+export async function installJeffersonBlocks(scene:T.Scene,terrain:ParkTerrain,mainCamera:T.Camera,probe=false){
+ const district=await loadJeffersonArchitecture(mainCamera,probe);
+ district.root.add(jeffersonBanners(district.seconds,district.motion));
+ scene.add(district.root);
+ districtCollisions(terrain);
+ return district;
 }

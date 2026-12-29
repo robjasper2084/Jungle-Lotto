@@ -73,7 +73,12 @@ test('five full-size finish maps and the packed geometry are the exact authored 
 
 test('decode every shipped triangle and material, reject partial downloads',async()=>{
  const blocks=await decodeDistrict(Uint8Array.from(asset('district.bin')));
- assert.equal(blocks.length,89);
+ assert.equal(blocks.length,118);
+ assert.equal(blocks.filter(b=>b.scale===1/4096).length,30);
+ let letterFaces=0,occluded=0;
+ assert.equal(index.finishes.length,index.materials.length);
+ assert.deepEqual(index.finishes[20],[.73,0,2.55,.01368]);
+ assert.deepEqual(index.finishes[16],[.135,.61,1,0]);
  let faces=0,vertices=0;
  const finishes=new Set<number>();
  for(const {g,scale,x,y,z} of blocks){
@@ -83,8 +88,22 @@ test('decode every shipped triangle and material, reject partial downloads',asyn
   assert.ok(g.index!.array.every(i=>i<n));
   assert.equal(g.attributes.normal.count,n);
   for(const id of g.attributes.districtFinish.array)finishes.add(id);
+  const access=g.attributes.districtVisibility;
+  assert.equal(access.count,n);assert.ok(access.normalized);
+  for(const a of access.array)if(a<240)occluded++;
+  if(scale===1/4096){
+   const v=g.attributes.position.array,f=g.index!.array;
+   for(let k=0;k<f.length;k+=3){
+    const a=3*f[k],b=3*f[k+1],c=3*f[k+2];
+    const x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2];
+    const u=v[c]-v[a],w=v[c+1]-v[a+1],h=v[c+2]-v[a+2];
+    assert.ok(y*h!==z*w||z*u!==x*h||x*w!==y*u,'Collapsed letter bevel');
+    letterFaces++;
+   }
+  }
   g.dispose();
  }
+ assert.equal(letterFaces,323408);assert.ok(occluded>100000);
  assert.equal(faces,1217290);assert.equal(vertices,2478162);
  assert.ok(Math.max(...finishes)<index.materials.length);
  assert.ok(finishes.has(31)&&finishes.has(32));

@@ -1,4 +1,13 @@
 # Belle Isle test evidence
+## Original Jefferson scene and surface transfer · draft above #478 · 2026-12-29
+
+GPT-6 Codex used the Blender 4.3.2 source that supplied the district. This draft is based on bdba3998. It keeps the original USB candidate and production untouched.
+
+- The prior geometry collapsed 85,497 lettering triangles to zero area. The finer sign grid preserves nonzero area for all 323,408 sign triangles. The conversion retains all 1,217,290 district triangles and all five texture dimensions. Existing degenerate faces on other objects are not counted as sign fixes.
+- The scene export retains 480 additional shared meshes, 4,230,693 unique triangles before instancing, 19 additional full-size WebP maps, 1,563 trees, 35 cars, 27 pedestrian tracks, eight cuts and the fitted gallery. The separate gallery sequence checked all 12 cuts and 57 hinges against the game’s digest-pinned interior model. Lighting approximations and interactive-camera differences are documented in scripts/jefferson/README.md.
+- TypeScript and 13 focused Node tests passed. The production build with all nine Pages options completed with the existing JSON import and large-chunk warnings. All 245 manifest paths resolved. The dist directory contained 348 files and 341,413,280 bytes. This is the game build alone, before the whole Pages package.
+- A Chromium WebGL2 district harness rendered both storefront references, a night view, moving and reduced-motion Armory views, and the tower without a context loss. The original-set test rendered the coffee and mural cameras and timeline frames 217 and 757 in SwiftShader. Early comparison frames preceded the contrast, culling and precision refinements. The separate interior was exercised with a local copy of the exact pinned gallery pack. These checks cover rendering functionality only.
+- Full gameplay acceptance is open. The parent draft encountered a software-renderer startup timeout before entering the district. No physical iPad, desktop native 90-second pass or deployed Pages package is claimed here. The 50 ms p95, zero intervals over 250 ms and High and Ultra quality requirements still apply.
 
 ## East Jefferson approach · draft above #475 · 2026-12-29
 

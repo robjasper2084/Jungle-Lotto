@@ -1343,7 +1343,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   const card=visit?.parentElement;
   if(card){
    card.dataset.kind='attraction';
-   card.dataset.search='explore detroit east jefferson belle isle neighborhood '+stop.name.toLowerCase();
+   card.dataset.search='explore detroit east jefferson belle isle neighborhood blender '+stop.name.toLowerCase();
+   if(stop===districtStops[0]||stop===districtStops[1]){
+    const tour=document.createElement('button');tour.textContent='Open Blender scene';
+    tour.onclick=()=>location.assign('./blender.html?view='+(stop===districtStops[0]?'coffee':'mural'));
+    card.append(tour);
+   }
   }
  }
  const casinoViews=planCasinoWayViews(data,terrain);

@@ -8,6 +8,11 @@ import assert from 'node:assert/strict';
 const src=process.argv[2],out='public/belle/approach',hash=x=>createHash('sha256').update(x).digest('hex');
 const meta=JSON.parse(read(join(src,'result/index.json')));
 const block=gunzipSync(read(join(src,'result/blocks.bin')));
+const visibility=read(join(src,'result/visibility.bin'));
+meta.finishes=JSON.parse(read(join(src,'result/finishes.json')));
+assert.equal(meta.finishes.length,meta.materials.length);
+assert.equal(visibility.length,meta.vertices);
+let corner=0;
 await Promise.all([encoder.ready,decoder.ready]);
 let offset=0;
 const data=[];
@@ -16,6 +21,7 @@ for(const tile of meta.tiles){
  const verts=Buffer.alloc(n*12),flat=offset+padded*6,material=offset+padded*9;
  for(let i=0;i<n;i++){
   block.copy(verts,i*12,offset+i*6,offset+i*6+6);
+  verts[i*12+6]=visibility[corner++];
   block.copy(verts,i*12+8,flat+i*3,flat+i*3+3);
   verts[i*12+11]=block[material+i];
  }

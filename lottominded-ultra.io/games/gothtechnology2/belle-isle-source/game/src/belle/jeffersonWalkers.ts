@@ -33,7 +33,7 @@ function heightAt(profile:number[],u:number){
  return (profile[j-1]+(profile[j+1]-profile[j-1])*(t-profile[j-2])/(profile[j]-profile[j-2]))*.001;
 }
 
-function createActor(source:T.Object3D,kind:number){
+export function createActor(source:T.Object3D,kind:number){
  const root=cloneRig(source),cycle=walkCycles[kind];
  const skeletons=new Set<T.Skeleton>();
  root.traverse(object=>{
