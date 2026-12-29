@@ -6,6 +6,7 @@ import {writeEquatorialToWorld,yearsSinceJ2000} from './starAstronomy.ts';
 export type CatalogStarRow=readonly (number|null)[];
 export type CatalogStarSkyUniforms={
  cloudNoise:T.IUniform<T.Texture|null>;
+ liveCloudOffset?:T.IUniform<T.Vector2>;
  cloudTime:T.IUniform<number>;
  coverage:T.IUniform<number>;
  density:T.IUniform<number>;
@@ -74,7 +75,7 @@ float starCloudTransmission(vec3 d){
  if(d.y>-.02&&coverage>.001){
   vec2 uv=d.xz/(max(.045,d.y)+.105)*.22*cloudScale;
   uv=mat2(.94,-.342,.342,.94)*uv;uv.x/=sqrt(max(stretch,.1));
-  vec2 drift=vec2(cloudTime*.00028,cloudTime*.00011);
+  vec2 drift=vec2(cloudTime*.00028,cloudTime*.00011)+liveCloudOffset;
   vec4 broad=texture2D(cloudNoise,uv*.34+drift*.55);
   vec4 n=texture2D(cloudNoise,uv+drift+vec2(broad.g,broad.b)*.065);
   vec4 detail=texture2D(cloudNoise,uv*3.17-drift*.4+vec2(.31,.62));
@@ -96,6 +97,7 @@ float starCloudTransmission(vec3 d){
 const fragment=`
 uniform sampler2D cloudNoise,volumeRadiance;
 uniform vec3 moonDirection;
+uniform vec2 liveCloudOffset;
 uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,volumeReady,night,islandPhoto;
 uniform float elapsedSeconds,twinkleEnabled,starPixelRatio,starProbe,starProbeEnergy;
 uniform vec4 starProbeViewport;
@@ -192,7 +194,7 @@ export class CatalogStarField{
 
  constructor(scene:T.Scene,renderer:T.WebGLRenderer,shared:CatalogStarSkyUniforms,rows:readonly CatalogStarRow[]){
   this.renderer=renderer;this.count=rows.length;
-  this.uniforms={...shared,equatorialToWorld:{value:new T.Matrix3()},elapsedYears:{value:0},elapsedSeconds:{value:0},
+  this.uniforms={...shared,liveCloudOffset:shared.liveCloudOffset??{value:new T.Vector2()},equatorialToWorld:{value:new T.Matrix3()},elapsedYears:{value:0},elapsedSeconds:{value:0},
    twinkleEnabled:{value:0},starEnabled:{value:0},starPixelRatio:{value:1},maxStarPointSize:{value:1},
    starProbe:{value:0},starProbeEnergy:{value:STAR_PROBE_ZERO_MAG_ENERGY},starProbeViewport:{value:new T.Vector4(0,0,1,1)}};
   const geometry=buildGeometry(rows);

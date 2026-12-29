@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector3,Vector4,WebGLRenderTarget,
+ BatchedMesh,BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector3,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
+import {WebGLIndexedBufferRenderer} from 'three/src/renderers/webgl/WebGLIndexedBufferRenderer.js';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
@@ -339,4 +340,69 @@ for(const [scenario,title] of [
   });
  }
  assert.equal(polls,2);assert.equal(deletes,1);
+});
+
+for(const mode of ['covered','fallback','full','non-Metal','wireframe','readonly','throw','loss'])test('native batched launch submits the reviewed sample per subdraw and restores all ranges · '+mode,async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),aux=new PerspectiveCamera();
+ const geometry=new BoxGeometry(),material=new MeshStandardMaterial(),batch=new BatchedMesh(4,48,72,material);
+ batch.sortObjects=false;batch.perObjectFrustumCulled=false;
+ const first=batch.addGeometry(geometry),second=batch.addGeometry(geometry);
+ batch.addInstance(first);batch.addInstance(second);batch.addInstance(first);
+ const native=batch as BatchedMesh&{_multiDrawStarts:Int32Array;_multiDrawCounts:Int32Array;_multiDrawCount:number};
+ const starts=native._multiDrawStarts,counts=native._multiDrawCounts;
+ const calls:number[][]=[],actualStarts:number[][]=[];
+ let lost=false,fences=0,inside=false,offscreen=false;
+ if(mode==='readonly')Object.defineProperty(native,'_multiDrawCounts',{writable:false});
+ const gl={drawElements(_mode:number,count:number,_type:number,offset:number){
+  calls.at(-1)!.push(count);actualStarts.at(-1)!.push(offset);
+ }};
+ const extension={multiDrawElementsWEBGL(_mode:number,sizes:Int32Array,_a:number,_type:number,offsets:Int32Array,_b:number,n:number){
+  calls.push(Array.from(sizes.subarray(0,n)));
+  actualStarts.push(Array.from(offsets.subarray(0,n)));
+ }};
+ const indexed=new WebGLIndexedBufferRenderer(gl as WebGLRenderingContext,{get:()=>extension} as never,{update(){}} as never);
+ indexed.setMode(4);indexed.setIndex({type:5123,bytesPerElement:2} as never);
+ const direct:WebGLRenderer['renderBufferDirect']=(camera,world,buffer,surface,object)=>{
+  assert.equal(object,batch);assert.equal(surface,material);assert.equal(buffer,batch.geometry);
+  if(camera===view&&world===scene&&!offscreen&&!inside){
+   inside=true;
+   try{renderer.renderBufferDirect(aux,scene,batch.geometry,material,batch,null!);}finally{inside=false;}
+  }
+  if(mode==='fallback'){
+   calls.push([]);actualStarts.push([]);
+   for(let i=0;i<native._multiDrawCount;i++)indexed.render(native._multiDrawStarts[i]/2,native._multiDrawCounts[i]);
+  }else indexed.renderMultiDraw(native._multiDrawStarts,native._multiDrawCounts,native._multiDrawCount);
+  if(camera===view&&world===scene&&!offscreen){
+   if(mode==='throw')throw Error('native batch draw failed');
+   if(mode==='loss')lost=true;
+  }
+ };
+ const target=new WebGLRenderTarget(8,8);
+ const renderer={
+  renderBufferDirect:direct,shadowMap:{enabled:false},getRenderTarget:()=>offscreen?target:null,
+  getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,getScissor:(v:Vector4)=>v,getScissorTest:()=>false,
+  setScissor(){},setScissorTest(){},setRenderTarget(){},
+  getContext:()=>({isContextLost:()=>lost,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  render(){
+   material.wireframe=mode==='wireframe';
+   batch.onBeforeRender(this as unknown as WebGLRenderer,scene,view,batch.geometry,material,null!);
+   offscreen=true;this.renderBufferDirect(view,scene,batch.geometry,material,batch,null!);offscreen=false;
+   this.renderBufferDirect(view,null!,batch.geometry,material,batch,null!);
+   this.renderBufferDirect(view,scene,batch.geometry,material,batch,null!);
+  }
+ };
+ try{
+  const done=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,209.8698,369.5784,view,mode==='full',false,false,mode!=='non-Metal');
+  if(mode==='throw')await assert.rejects(done,/native batch draw failed/);
+  else if(mode==='loss')await assert.rejects(done,/context lost/i);
+  else await done;
+  const original=mode==='wireframe'?[72,72,72]:[36,36,36];
+  const covered=['covered','fallback','throw','loss'].includes(mode);
+  assert.deepEqual(calls,[original,original,original,covered?[3,3,3]:original]);
+  assert.deepEqual(actualStarts,Array(4).fill(mode==='wireframe'?[0,144,0]:[0,72,0]));
+  assert.equal(native._multiDrawCounts,counts);assert.equal(native._multiDrawStarts,starts);
+  assert.deepEqual(Array.from(counts),[...original,0]);assert.equal(native._multiDrawCount,3);
+  assert.equal(renderer.renderBufferDirect,direct);assert.equal(batch.geometry.drawRange.count,Infinity);
+  assert.equal(fences,mode==='throw'||mode==='loss'?0:1);
+ }finally{batch.dispose();geometry.dispose();material.dispose();target.dispose();}
 });

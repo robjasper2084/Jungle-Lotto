@@ -58,3 +58,19 @@ test('disposing before queued work leaves the original material unchanged',async
   const material=original(),before=material.onBeforeCompile,f=fixture(material),owner=new CinematicTerrain(f.scene);
   owner.dispose();await Promise.resolve();assert.equal(material.onBeforeCompile,before);assert.equal(material.needsUpdate,false);assert.equal(f.listeners.size,0);
 });
+
+test('snow-enabled lawn clones share a scene uniform without duplicate shader declarations or material rebuilds',async()=>{
+ const snow={value:0},material=original(),f=fixture(material),owner=new CinematicTerrain(f.scene,snow);
+ await Promise.resolve();
+ const clone={...material},g=fixture(clone),cloneOwner=new CinematicTerrain(g.scene,snow);
+ await Promise.resolve();
+ for(const m of [material,clone]){
+  const result=apply(m);assert.equal(count(result),1);
+  assert.equal(result.fragmentShader.split('uniform float belleLiveSnowCoverage;').length-1,1);
+  assert.equal(result.uniforms.belleLiveSnowCoverage,snow);
+  assert.match(result.fragmentShader,/if\(belleLiveSnowCoverage>0\.\)/);
+  assert.equal(m.customProgramCacheKey(),'terrain-v1|belle-lawn-detail-v1|belle-live-lawn-snow-v1');
+ }
+ const shader=apply(clone);snow.value=.7;assert.equal(shader.uniforms.belleLiveSnowCoverage.value,.7);
+ cloneOwner.dispose();owner.dispose();
+});

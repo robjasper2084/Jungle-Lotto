@@ -8,6 +8,8 @@ The game requests the [National Weather Service KDET observation](https://api.we
 
 Full weather can apply wind, fog and precipitation through the original weather controller. Accumulated snow is a session estimate. It does not alter traction or collision geometry. Reduced motion retains the precipitation motion safeguard.
 
+In solo Live Earth, uncheck Detroit station weather to use the astronomical clock and seasonal vegetation with manual weather. Station observations default to on each session. The existing room, preview, and fixed-reference rules take precedence. The same observed wind drives cloud motion and star occlusion. Rain and snow share one existing particle pool, with optional snow tint on two verified opaque roof materials. A reported station wind is a visual proxy for cloud motion.
+
 ## Verification
 
 Run `npm run test:live-earth` and the original game checks. The capture script in `scripts/live-earth-evidence.mjs` uses a controlled clock and weather for four matched lighting views, then a separate flight session for the real KDET report. Keep controlled observations distinct from a live weather result. A phone viewport cannot establish physical iPad performance.

@@ -32,6 +32,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {preparationEpoch} from './gpuPreparationEpoch.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
@@ -540,6 +541,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    }
    const {y,headingY}=core.current;
    if(warmCrossing&&(appleMetal||appleTouchGpu)&&!SUNSET_REFERENCE){
+    let restoredEpoch:AbortSignal|undefined;
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
     world.sky.preview(false);
     try{
@@ -559,8 +561,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      }
     }finally{
      world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
-     if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
+     if(!gameGl.isContextLost()){
+      restoredEpoch=preparationEpoch(renderer);
+      await prepareView(x,y,z,headingY,true,false);
+     }
     }
+    // Ground-only Metal launch would repeat this exact pool update, covered
+    // draw and fence. Fall through when restoration was skipped or invalidated.
+    if(warmApproach&&!primeGameplay&&!aerialCrossing&&restoredEpoch&&restoredEpoch===preparationEpoch(renderer)&&!restoredEpoch.aborted)return;
    }
    if(aerialCrossing&&appleMetal&&!SUNSET_REFERENCE){
     // The elevated approach and overlook expose different draw pools from
@@ -570,6 +578,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const started=performance.now();
     const stations:{x:number;z:number;wallMs:number}[]=[];
     jetsonBridgeWarmup=null;
+    const flightEpoch=preparationEpoch(renderer);
     status('Preparing Jetson bridge flight views');
     const arrival={x:421,z:628};
     const heading=Math.atan2(arrival.x-data.spawn.x,arrival.z-data.spawn.z);
@@ -605,6 +614,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(x,y,z,headingY,true,false);
     }
     jetsonBridgeWarmup={quality:graphics.value,view:startup.choice.camera,elapsedMs:performance.now()-started,stations};
+    // The restore already submitted the covered spawn view and waited for
+    // its fence. Mixed preparations and new GPU contexts still need the
+    // normal launch path.
+    if(!primeGameplay&&!warmCrossing&&flightEpoch===preparationEpoch(renderer)&&!flightEpoch.aborted)return;
    }
    if(primeGameplay&&aaDevice.coarsePointer&&!softwareStartup&&graphics.value==='smooth'){
     // The meadow reuses its tiles as the rider moves, but their first draw
@@ -1246,7 +1259,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  installBerthLampView(renderer,scene);
  if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
-  ()=>ipad&&appleTouchGpu&&active&&!scenePreparing,
+  ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
  const nativeIpadHigh=()=>ipad&&appleTouchGpu&&world.quality.effective==='high';
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{

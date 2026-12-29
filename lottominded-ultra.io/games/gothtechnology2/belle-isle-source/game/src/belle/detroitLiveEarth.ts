@@ -53,7 +53,7 @@ export function detroitSkyAt(timestamp:number){
  const half=Math.acos(Math.max(-1,Math.min(1,-Math.tan(lat)*Math.tan(dec))))/rad/15;
  const rise=12-half,set=12+half;
  const paletteHour=solarHour<rise?6*solarHour/rise:solarHour<12?6+6*(solarHour-rise)/half:solarHour<set?12+6.15*(solarHour-12)/half:18.15+5.85*(solarHour-set)/(24-set);
- return {timestamp,hour,month:Number(monthFormat.format(d)),clock:clock.slice(0,5),direction,paletteHour,lightingHour:authoredLightingHour(direction),moon:lunarAt(timestamp,direction)};
+ return {timestamp,hour,month:Number(monthFormat.format(d)),clock:clock.slice(0,5),label:clock.slice(0,5)+' Detroit',elevationDegrees:Math.asin(Math.max(-1,Math.min(1,up)))/rad,direction,paletteHour,lightingHour:authoredLightingHour(direction),moon:lunarAt(timestamp,direction)};
 }
 export class DetroitLiveClock{
  private second=-Infinity;
@@ -75,7 +75,7 @@ export function cloudTransition(current:{coverage:number;density:number;stretch:
 export const WEATHER_POLL_MS=10*60*1000,WEATHER_MAX_AGE_MS=90*60*1000;
 type Report=Readonly<{observedAt:number;clock:string;description:string;clouds:CloudType|null;weather:ObservedWeather}>;
 export function observationFresh(report:Pick<Report,'observedAt'>,now:number){
- const age=now-report.observedAt;return Number.isFinite(age)&&age>=-5*60*1000&&age<=WEATHER_MAX_AGE_MS;
+ const age=now-report.observedAt;return Number.isFinite(age)&&age>=-60*1000&&age<=WEATHER_MAX_AGE_MS;
 }
 const object=(x:unknown):Record<string,unknown>|null=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:null;
 /** Station reports, with null for missing or unsupported observations. */
@@ -131,7 +131,7 @@ export class DetroitCloudObservations{
     this.attempt.observedAt=Number.isFinite(observedAt)?observedAt:null;
     const report=parseDetroitObservation(payload,receivedAt);
     this.attempt.outcome=report?'accepted':this.attempt.observedAt===null?'invalid-timestamp':'stale';
-    if(report)this.report=report;
+    if(report&&(!this.report||report.observedAt>=this.report.observedAt||!this.fresh(receivedAt)))this.report=report;
    }catch(error){
     if(this.request===request){this.attempt.outcome=timedOut?'timeout':readingJson?'invalid-json':'network-error';this.attempt.errorName=error instanceof Error?error.name:'Error';}
     // Offline, CORS, rate limits and stale data retain only valid cached reports.

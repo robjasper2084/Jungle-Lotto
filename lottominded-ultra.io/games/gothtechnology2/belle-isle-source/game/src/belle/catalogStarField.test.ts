@@ -14,7 +14,7 @@ function fixture(catalog=rows){
  const scene=new T.Scene(),canvas=new EventTarget();let queries=0,cap=64,ratio=2,target:T.WebGLRenderTarget|null=null;
  const gl={ALIASED_POINT_SIZE_RANGE:0x846d,getParameter:(parameter:number)=>{assert.equal(parameter,0x846d);queries++;return new Float32Array([1,cap]);}};
  const renderer={domElement:canvas,getContext:()=>gl,getPixelRatio:()=>ratio,getRenderTarget:()=>target} as unknown as T.WebGLRenderer;
- const shared:CatalogStarSkyUniforms={cloudNoise:{value:new T.Texture()},cloudTime:{value:0},coverage:{value:.5},density:{value:1},
+ const shared:CatalogStarSkyUniforms={liveCloudOffset:{value:new T.Vector2()},cloudNoise:{value:new T.Texture()},cloudTime:{value:0},coverage:{value:.5},density:{value:1},
   stretch:{value:1},cloudScale:{value:1},overcast:{value:0},volumeRadiance:{value:new T.Texture()},volumeReady:{value:0},
   night:{value:1},moonDirection:{value:new T.Vector3(0,-1,0)},islandPhoto:{value:0}};
  const field=new CatalogStarField(scene,renderer,shared,catalog);
@@ -173,4 +173,17 @@ test('probe material owns sizing, shares astrometry and releases no main-view re
  f.field.points.geometry.addEventListener('dispose',()=>mainGeometry++);f.field.points.material.addEventListener('dispose',()=>mainMaterial++);probe.material.addEventListener('dispose',()=>probeMaterial++);
  reflection.dispose();reflection.dispose();assert.equal(probeMaterial,1);assert.equal(mainGeometry,0);assert.equal(mainMaterial,0);
  assert.equal(f.field.points.parent,f.scene);f.field.dispose();skyMaterial.dispose();assert.equal(mainGeometry,1);assert.equal(mainMaterial,1);
+});
+
+test('station-driven drift feeds the same cloud mask in the catalog and layered sky',async()=>{
+ const {livingSkyFragment}=await import('./skyAtmosphere.ts');
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('./islandSky.ts',import.meta.url),'utf8');
+ const fragment=source.split('const fragment=`')[1].split('`;')[0];
+ const drift='vec2 drift=vec2(cloudTime*.00028,cloudTime*.00011)+liveCloudOffset;';
+ const f=fixture();
+ assert.ok(livingSkyFragment(fragment).includes(drift));assert.ok(f.field.points.material.fragmentShader.includes(drift));
+ f.shared.liveCloudOffset!.value.set(.01,-.01);
+ assert.equal(f.field.uniforms.liveCloudOffset.value,f.shared.liveCloudOffset!.value);
+ f.field.dispose();
 });

@@ -103,3 +103,21 @@ test('instanced near foliage sways only in high quality, with matching depth and
  assert.equal(s.uniforms.belleWindAmount.value,0);
  a.dispose();assert.equal(mesh.material,material);assert.equal(mesh.customDepthMaterial,undefined);
 });
+
+test('roof snow uses one scene uniform, excludes glass and walls and does not change mesh or shadow ownership',()=>{
+ const scene=new T.Scene(),snow={value:0},noise=new T.Texture();
+ const names=['Jefferson slate roof shingles','Station roof membrane','Station white painted cladding','Conservatory clear panes'];
+ const meshes=names.map(name=>{const m=new T.MeshStandardMaterial({name}),mesh=new T.Mesh(new T.BoxGeometry(),m);scene.add(mesh);return mesh;});
+ const originals=meshes.map(mesh=>({material:mesh.material,geometry:mesh.geometry,compile:mesh.material.onBeforeCompile,key:mesh.material.customProgramCacheKey}));
+ const atmosphere=new WorldAtmosphere(scene,noise,snow);atmosphere.flush();
+ const shaders=meshes.map(mesh=>{const shader=materialShader();mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer);return shader;});
+ for(let i=0;i<meshes.length;i++){
+  const roof=i<2,mesh=meshes[i],shader=shaders[i];assert.equal(mesh.material,originals[i].material);assert.equal(mesh.geometry,originals[i].geometry);assert.equal(mesh.customDepthMaterial,undefined);assert.equal(mesh.customDistanceMaterial,undefined);
+  assert.equal(shader.uniforms.belleRoofSnowCoverage,roof?snow:undefined);
+  assert.equal(shader.fragmentShader.includes('uniform float belleRoofSnowCoverage;'),roof);
+  assert.equal(mesh.material.customProgramCacheKey().includes('belle-live-roof-snow-v1'),roof);
+ }
+ const versions=meshes.map(m=>m.material.version);snow.value=.75;assert.equal(shaders[0].uniforms.belleRoofSnowCoverage.value,.75);assert.equal(shaders[1].uniforms.belleRoofSnowCoverage.value,.75);
+ assert.deepEqual(meshes.map(m=>m.material.version),versions);
+ atmosphere.dispose();for(let i=0;i<meshes.length;i++){assert.equal(meshes[i].material.onBeforeCompile,originals[i].compile);assert.equal(meshes[i].material.customProgramCacheKey,originals[i].key);meshes[i].geometry.dispose();meshes[i].material.dispose();}noise.dispose();
+});

@@ -1,4 +1,55 @@
 {
+  "liveEarthReconciliation20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "pullRequest": 369,
+    "branch": "detroit-live-sky-v1-20261205",
+    "originalHead": "40a75145b6d5dff36868d8459afb7d070f3d971c",
+    "target": "0fa632cb310e8a59a08386667dffe279644d7d73",
+    "unchangedVerificationHead458": "dad7577517c19880a6d41eb271b15e3058b61b29",
+    "preGroundRestoreGuard": {
+      "gameTree": "6470168c75bbd7fc509e7d3432aeaa512eeafa88",
+      "npmTestGroups": {
+        "tests": 3451,
+        "pass": 3447,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0
+      },
+      "initialRun": "Group 13 stopped with two ENOENT errors in the partial checkout. Restored target workflow cfa21bb5fab692c22233e442cd702b3cd4cdb424 and ran groups 13 through 16 separately."
+    },
+    "candidateBeforeEvidence": {
+      "gameTree": "f42d259470f80e4463c083a33974aa58b080b55a",
+      "startupAndGps": {
+        "tests": 108,
+        "pass": 108,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "skyWeatherAndDrivers": {
+        "tests": 140,
+        "pass": 140,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "typeCheck": true,
+      "productionFlagsBuild": true,
+      "releaseMediaRef": "0fa632cb310e8a59a08386667dffe279644d7d73",
+      "isolatedGpsLayoutWidths": [
+        320,
+        375,
+        390,
+        430,
+        834,
+        1194,
+        1440
+      ]
+    },
+    "nativeAcceptance": "Pending. Local checks supply no flight or frame timing.",
+    "release": "held"
+  },
   "canalProductionIntegration20261212": {
     "schema": 1,
     "date": "2026-12-12",

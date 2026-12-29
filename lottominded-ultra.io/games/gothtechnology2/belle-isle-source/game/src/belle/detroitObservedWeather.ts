@@ -1,8 +1,10 @@
+import {reportedSnowStrength} from './snowPrecipitation.ts';
 import type {WeatherSettings} from './weatherState.ts';
 
 export type ObservedWeather=Readonly<{
  windSpeed:number|null;windFrom:number|null;visibility:number|null;temperature:number|null;humidity:number|null;
  precipitation:'unknown'|'none'|'rain'|'snow'|'mixed'|'freezing-rain';intensity:number|null;
+ rainStrength?:number;snowStrength?:number;
  previousHourMm:number|null;fog:boolean;thunder:boolean;
 }>;
 const obj=(x:unknown):Record<string,unknown>|null=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:null;
@@ -14,18 +16,25 @@ function quantity(value:unknown,units:Record<string,number>,min:number,max:numbe
  const factor=units[q.unitCode];if(typeof factor!=='number')return null;
  const result=q.value*factor;return result>=min&&result<=max?result:null;
 }
-const speedUnits={'wmoUnit:km_h':1/3.6,'wmoUnit:m_s-1':1,'wmoUnit:kt':.514444};
+const speedUnits={'wmoUnit:km_h-1':1/3.6,'wmoUnit:kn':.514444,'wmoUnit:km_h':1/3.6,'wmoUnit:m_s-1':1,'wmoUnit:kt':.514444};
 const degrees={'wmoUnit:degree_(angle)':1,'wmoUnit:degree':1};
 export function parseObservedWeather(p:Record<string,unknown>):ObservedWeather{
  const text=typeof p.textDescription==='string'?p.textDescription.toLowerCase():'';
  const groups=Array.isArray(p.presentWeather)?p.presentWeather.map(x=>String(obj(x)?.weather??'').toLowerCase()):[];
- const condition=[text,...groups].join(' ');
+ // Only present-weather codes before RMK describe current precipitation.
+ const raw=typeof p.rawMessage==='string'?p.rawMessage.split(/\s+RMK\s+/)[0]:'';
+ const codes=raw.split(/\s+/).filter(x=>/^[+-]?(?:(?:SH|TS|FZ|BL|DR|MI|BC|PR)?(?:RA|DZ|SN|SG|PL|GR|GS|FG|BR|UP|IC|TS)){1,3}$/.test(x));
+ const rainCodes=codes.filter(x=>/RA|DZ/.test(x));
+ const rainStrength=rainCodes.length?Math.max(...rainCodes.map(code=>code.startsWith('+')?.9:code.startsWith('-')?.25:.6)):undefined;
+ const snowStrength=reportedSnowStrength(codes,'')||undefined;
+ const words=[text,...groups].join(' ').replace(/\b(?:blowing|drifting)\s+snow\b|\bsnow\s+depth\b/g,'');
+ const condition=words+(rainStrength?' rain':'')+(snowStrength?' snow':'');
  const snow=/\bsnow\b|\bsnow showers?\b|\bsnow grains?\b/.test(condition),rain=/\brain\b|\bdrizzle\b/.test(condition),freezing=/\bfreezing (rain|drizzle)\b/.test(condition);
  const fog=/\bfog\b|\bmist\b/.test(condition),thunder=/\bthunderstorm\b|\bthunderstorms\b/.test(condition);
  const precipitation:ObservedWeather['precipitation']=freezing?'freezing-rain':snow&&rain?'mixed':snow?'snow':rain?'rain':/\b(clear|fair|cloudy|overcast|sunny|fog|mist)\b/.test(condition)?'none':'unknown';
  // A visual intensity category, not a measured instantaneous rain rate.
  const intensity=precipitation==='unknown'?null:precipitation==='none'?0:/\bheavy\b/.test(condition)?1:/\blight\b/.test(condition)?.35:.65;
- return {windSpeed:quantity(p.windSpeed,speedUnits,0,100),windFrom:quantity(p.windDirection,degrees,0,360),
+ return {rainStrength,snowStrength,windSpeed:quantity(p.windSpeed,speedUnits,0,100),windFrom:quantity(p.windDirection,degrees,0,360),
  visibility:quantity(p.visibility,{'wmoUnit:m':1,'wmoUnit:km':1000},0,100000),temperature:quantity(p.temperature,{'wmoUnit:degC':1},-100,70),
  humidity:quantity(p.relativeHumidity,{'wmoUnit:percent':.01},0,1),precipitation,intensity,
  previousHourMm:quantity(p.precipitationLastHour,{'wmoUnit:mm':1,'wmoUnit:m':1000},0,500),fog,thunder};
@@ -43,12 +52,12 @@ export function observationSettings(w:ObservedWeather):Partial<WeatherSettings>{
  if(w.precipitation!=='unknown'){
   const rain=w.precipitation==='rain'||w.precipitation==='mixed'||w.precipitation==='freezing-rain';
   patch.mode=rain?(w.thunder?'storm':'rain'):w.fog?'fog':'clear';
-  patch.rain=rain?(w.intensity??0)*(w.precipitation==='mixed'?.5:1):0;
+  patch.rain=rain?w.rainStrength??(w.intensity??0)*(w.precipitation==='mixed'?.5:1):0;
   if(w.fog)patch.fog=unit(((visibilityFog(w.visibility)??.001)-.0002)/.0065);
  }
  return patch;
 }
-export function snowIntensity(w:ObservedWeather|null){return w&&(w.precipitation==='snow'||w.precipitation==='mixed')?(w.intensity??0)*(w.precipitation==='mixed'?.5:1):0;}
+export function snowIntensity(w:ObservedWeather|null){return w&&(w.precipitation==='snow'||w.precipitation==='mixed')?w.snowStrength??(w.intensity??0)*(w.precipitation==='mixed'?.5:1):0;}
 /** A session-local visual cover estimate. Snow depth is not supplied by the
  * station. No collision, ice/friction, road elevation or gameplay mutation. */
 export function evolveSnow(cover:number,w:ObservedWeather|null,seconds:number){

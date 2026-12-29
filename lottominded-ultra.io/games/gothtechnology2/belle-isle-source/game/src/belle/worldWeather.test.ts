@@ -85,3 +85,34 @@ test('browser visibility, focus and open dialogs pause the actual controller wit
   modal=false;weather.update(.1,live);assert.equal(weather.getSnapshot().simulationTime,time+.1);weather.dispose();
  }finally{if(prior)Object.defineProperty(globalThis,'document',prior);else Reflect.deleteProperty(globalThis,'document');}
 });
+
+import {parseObservedWeather} from './detroitObservedWeather.ts';
+test('live weather overrides are transient and restore updated manual preferences',()=>{
+ const w=installWorldWeather(new T.Scene(),terrain(),true);
+ w.configure({mode:'fog',windSpeed:3,particles:false});
+ w.setLiveObservation(parseObservedWeather({rawMessage:'-RA',windSpeed:{value:10,unitCode:'wmoUnit:m_s-1'},windDirection:{value:90,unitCode:'wmoUnit:degree'}}));
+ assert.equal(w.getSettings().mode,'rain');assert.equal(w.getSettings().windSpeed,10);assert.equal(w.getSettings().particles,false);
+ w.configure({windSpeed:5,thunder:true});
+ assert.equal(w.getSettings().windSpeed,10);assert.equal(w.getSettings().thunder,true);
+ w.clearLiveObservation();
+ assert.equal(w.getSettings().mode,'fog');assert.equal(w.getSettings().windSpeed,5);assert.equal(w.getSettings().thunder,true);
+ w.dispose();
+});
+
+test('live falling snow uses the existing precipitation draw, preserves liquid rain state and restores manual weather',()=>{
+ const scene=new T.Scene(),w=installWorldWeather(scene,terrain(),true);
+ w.configure({mode:'clear',rain:0,humidity:.35,windSpeed:0,particles:false});
+ w.setLiveObservation(parseObservedWeather({rawMessage:'SN'}));w.update(.1,live);w.prepareView(camera(),'high');
+ let d=w.getDiagnostics();assert.equal(d.snow.active,432);assert.equal(d.rain.active,0);assert.equal(d.precipitation.active,432);assert.equal(d.precipitation.draws,1);assert.equal(d.draws,1);assert.equal(w.getSnapshot().rain,0);assert.equal(w.getSnapshot().wetness,0);
+ const pool=scene.getObjectByName('Localized weather rain') as T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;
+ assert.equal(pool.material.uniforms.weatherRainCount.value,0);assert.equal(pool.material.uniforms.weatherSnowStrength.value,.6);assert.equal(scene.children.length,3);
+ w.setLiveObservation(parseObservedWeather({rawMessage:'RASN'}));w.update(.1,live);w.prepareView(camera(),'high');d=w.getDiagnostics();
+ assert.equal(d.precipitation.active,720);assert.equal(d.rain.active,360);assert.equal(d.snow.active,360);assert.equal(pool.material.uniforms.weatherRainCount.value,360);
+ w.prepareView(camera(170,250,80),'smooth');d=w.getDiagnostics();assert.ok(d.precipitation.active<=180);assert.ok(d.snow.active>0);
+ w.update(.1,{...live,reducedMotion:true});w.prepareView(camera());assert.equal(w.getDiagnostics().precipitation.active,0);
+ w.clearLiveObservation();w.update(.1,live);w.prepareView(camera());assert.equal(w.getDiagnostics().snow.active,0);assert.equal(w.getSettings().mode,'clear');w.dispose();
+});
+test('overhead shelter suppresses live snow without allocating any new pool',()=>{
+ const scene=new T.Scene(),w=installWorldWeather(scene,terrain(true),true);w.setLiveObservation(parseObservedWeather({textDescription:'Heavy snow'}));w.update(.1,live);w.prepareView(camera());
+ assert.equal(w.getDiagnostics().precipitation.active,0);assert.equal(w.getDiagnostics().snow.active,0);assert.equal(scene.children.length,3);w.dispose();
+});

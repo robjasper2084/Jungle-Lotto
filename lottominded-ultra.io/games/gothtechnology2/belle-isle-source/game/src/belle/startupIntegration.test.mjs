@@ -380,3 +380,94 @@ for(const [x,z,landing] of [[399,708,false],[505,912,true]])test(`actual iPad ${
  assert(f.events.indexOf('detroit:end')<f.events.indexOf('view:start'));
  fence.resolve();await preparation;f.assertRestored();
 });
+
+// Run the actual Jetson startup closure with real Three cameras and the real
+// preparation queue. Replace only its dependencies, including the GPU boundary.
+async function jetsonLaunch({camera='tpp',quality='high',appleMetal=true,desktopMetal=appleMetal,fail=0,restored=false,lost=false,options={},groundOnly=false,skipRestore=false}={}){
+ const {preparationEpoch}=await import('./gpuPreparationEpoch.ts');
+ const main=read('main.ts');
+ const body=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ const code=stripTypeScriptTypes(body.replace("import('./zHost.mjs')",'Promise.resolve(berthHost)'));
+ const draws=[],pools=[],queue=new ScenePreparationQueue(),error=Error('Graphics warmup GPU completion timed out');
+ const renderer={domElement:new EventTarget()},rider=new Group(),authored=groundOnly?new Group():null;
+ const inputs={
+  T,renderer,preparationEpoch,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,
+  camera:{aspect:390/844},scene:{},hero:{root:groundOnly?rider:new Group()},gameGl:{isContextLost:()=>skipRestore},
+  scenePreparing:false,resetFrameClock:false,appleMetal,desktopMetal,ipad:false,appleTouchGpu:false,
+  softwareStartup:false,gpuName:'Metal',aaDevice:{coarsePointer:false},active:false,SUNSET_REFERENCE:false,
+  core:{current:{x:0,y:2,z:0,headingY:.59}},startup:{choice:{camera}},terrain:{height:()=>5},
+  data:{spawn:{x:0,z:0},bridge:{a:[94.62,161.41],b:[433.59,773.67],width:26}},
+  world:{sky:{preview(){},tick(){}},prepareNearbyBerths(){},prepareDetroitArt(){},prepareScene:fn=>queue.run(fn),
+   update(_,x,z){pools.push([x,z]);}},
+  clock:7,status(){},graphics:{value:quality},reduced:true,jetsonBridgeWarmup:null,authoredUnicyclistWarmRoot:authored,
+  needsBridgePreflight:()=>false,berthHost:{prepareBridgeDocks(){}},prepareDisplayedWaterFrame(){},
+  stageBridgeUnicyclist(){},
+  async warmRideShadows(_renderer,_scene,model,x,z,view,full,forced){
+   assert.equal(model,groundOnly&&x===483&&z===879&&!full?authored:rider);
+   draws.push({x,z,fov:view.fov,full,forced});
+   const spawning=groundOnly?x===0&&z===0:draws.length===7;
+   if(draws.length===fail)throw error;
+   if(lost&&spawning)renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+   if(restored&&spawning)renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  }
+ };
+ const run=new Function(...Object.keys(inputs),code+';return {prepareRideShadows,state:()=>({scenePreparing,resetFrameClock,jetsonBridgeWarmup})}')(...Object.values(inputs));
+ const done=run.prepareRideShadows(rider,0,0,{aerialCrossing:!groundOnly,warmCrossing:groundOnly,...options});
+ if(fail)await assert.rejects(done,cause=>cause===error);else await done;
+ const {scenePreparing,resetFrameClock,jetsonBridgeWarmup}=run.state();
+ assert.equal(scenePreparing,false);assert.equal(resetFrameClock,true);
+ return {draws,pools,summary:jetsonBridgeWarmup};
+}
+for(const camera of ['tpp','fpp'])test('Jetson '+camera+' warms six full Metal views and restores spawn exactly once',async()=>{
+ for(const quality of ['high','ultra'])for(const desktopMetal of [false,true])for(const forceFlightRoot of [false,true]){
+  const {draws,pools,summary}=await jetsonLaunch({camera,quality,desktopMetal,options:{forceFlightRoot}});
+  assert.equal(summary.quality,quality);assert.equal(summary.view,camera);assert.equal(summary.stations.length,6);
+  assert.equal(draws.length,7);
+  assert.deepEqual(draws.map(d=>[d.x,d.z]),pools);
+  assert.deepEqual(draws.slice(0,6).map(d=>[d.x,d.z]),summary.stations.map(s=>[s.x,s.z]));
+  assert(draws.slice(0,6).every(d=>d.full&&d.forced===forceFlightRoot&&d.fov===(camera==='fpp'?72:63)));
+  assert.deepEqual(draws.at(-1),{x:0,z:0,fov:60,full:false,forced:forceFlightRoot});
+ }
+});
+test('Jetson restores once after any failed station and propagates a failed spawn fence unchanged',async()=>{
+ for(let fail=1;fail<=7;fail++){
+  const {draws,summary}=await jetsonLaunch({fail});
+  assert.equal(summary,null);assert.equal(draws.length,Math.min(7,fail+1));
+  assert.equal(draws.filter(d=>d.x===0&&d.z===0).length,1);assert.equal(draws.at(-1).full,false);
+ }
+});
+test('Jetson keeps non-Metal, replaced-context and mixed crossing or gameplay preparation',async()=>{
+ assert.equal((await jetsonLaunch({appleMetal:false})).draws.length,1);
+ assert.equal((await jetsonLaunch({restored:true})).draws.length,8);
+ assert.equal((await jetsonLaunch({lost:true})).draws.length,8);
+ for(const options of [{primeGameplay:true},{warmCrossing:true},{primeGameplay:true,warmCrossing:true}]){
+  const {draws,summary}=await jetsonLaunch({options});
+  assert.equal(summary.stations.length,6);
+  assert.equal(draws.filter(d=>d.x===0&&d.z===0).length,options.warmCrossing?3:2);
+  assert.equal(draws.at(-1).full,!!options.primeGameplay);
+ }
+});
+
+test('initial Metal ground crossing restores spawn once after all original rider and authored-root views',async()=>{
+ for(const camera of ['tpp','fpp'])for(const quality of ['high','ultra']){
+  const {draws,pools,summary}=await jetsonLaunch({groundOnly:true,camera,quality});
+  assert.equal(summary,null);
+  assert.equal(draws.filter(d=>d.x===0&&d.z===0).length,1);
+  assert.equal(pools.filter(([x,z])=>x===0&&z===0).length,1);
+  assert.deepEqual(draws.slice(-6).map(({x,z,full,forced})=>[x,z,full,forced]),[
+   [223,406,true,false],[399,708,true,false],[472,871,true,false],[483,879,true,false],
+   [483,879,false,true],[0,0,false,false]
+  ]);
+  assert.equal(draws.length,quality==='high'?14:13);
+ }
+});
+test('ground restoration retains the last draw on context changes and propagates a failing fence',async()=>{
+ for(const controls of [{restored:true},{lost:true},{skipRestore:true}]){
+  const {draws}=await jetsonLaunch({groundOnly:true,...controls});
+  assert.equal(draws.filter(d=>d.x===0&&d.z===0).length,controls.skipRestore?1:2);
+ }
+ for(const fail of [13,14]){
+  const {draws}=await jetsonLaunch({groundOnly:true,fail});
+  assert.equal(draws.length,14);assert.equal(draws.at(-1).x,0);
+ }
+});

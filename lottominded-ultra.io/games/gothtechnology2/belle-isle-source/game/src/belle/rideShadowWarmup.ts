@@ -1,6 +1,6 @@
 import {takePatrolDraw} from './stagePatrol.ts';
 import {
- OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
+ BatchedMesh,REVISION,OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
@@ -77,9 +77,37 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     // The covered one-pixel Metal pass only needs each original program and
     // vertex binding. Full-screen views and auxiliary passes render normally.
     if(desktopMetal&&!softwareStartup&&!fullLaunchDraw){
+     // r185 BatchedMesh submits _multiDrawCounts directly in both its native
+     // multi-draw and fallback paths. BufferGeometry.drawRange cannot bound
+     // those draws. Keep every selected ID, offset and binding in order.
+     type Batch=BatchedMesh&{_multiDrawCounts:Int32Array;_multiDrawCount:number};
+     let active:{batch:Batch;original:Int32Array}|undefined;
      renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
+      if(active){
+       // Nested draws (including auxiliary passes) see the native array.
+       const {batch,original}=active,sample=batch._multiDrawCounts;
+       batch._multiDrawCounts=original;
+       try{draw.call(this,view,drawScene,geometry,material,object,group);}finally{batch._multiDrawCounts=sample;}
+       return;
+      }
       if(view!==launchView||drawScene!==scene){
        draw.call(this,view,drawScene,geometry,material,object,group);
+       return;
+      }
+      if(object instanceof BatchedMesh){
+       const batch=object as Batch,original=batch._multiDrawCounts,n=batch._multiDrawCount;
+       if(REVISION!=='185'||Object.getPrototypeOf(batch)!==BatchedMesh.prototype||renderer.getRenderTarget()!==null||
+          !Object.getOwnPropertyDescriptor(batch,'_multiDrawCounts')?.writable||
+          !(original instanceof Int32Array)||!Number.isSafeInteger(n)||n<=0||n>original.length||
+          ('wireframe' in material&&material.wireframe)){
+        draw.call(this,view,drawScene,geometry,material,object,group);
+        return;
+       }
+       const sample=original.slice();
+       for(let i=0;i<n;i++)sample[i]=Math.min(3,original[i]);
+       active={batch,original};
+       try{batch._multiDrawCounts=sample;draw.call(this,view,drawScene,geometry,material,object,group);}
+       finally{batch._multiDrawCounts=original;active=undefined;}
        return;
       }
       const primitiveSize='isPoints' in object?1:'isLine' in object?2:3;

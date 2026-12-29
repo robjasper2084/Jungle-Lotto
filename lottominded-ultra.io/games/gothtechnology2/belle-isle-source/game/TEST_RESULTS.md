@@ -1,5 +1,36 @@
 # Belle Isle test evidence
 
+## Detroit Live Earth · December 29, 2026
+
+GPT-6 Codex reconciled #369 on `0fa632cb310e8a59a08386667dffe279644d7d73`
+with draft parent `40a75145b6d5dff36868d8459afb7d070f3d971c`.
+The original [#458 run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075)
+remains historical evidence on `dad7577517c19880a6d41eb271b15e3058b61b29`.
+Desktop timed out before flight. The phone profile measured 64.7 ms p95 and
+10 gaps over 250 ms. Neither result describes this candidate.
+
+The hypothesis was that redundant covered launch draws, including repeated
+batched geometry, cost startup time. The tests verify draw counts, restoration
+and fallback on a changed GPU context. Sustained flight cost remains unverified.
+The target already separates the GPS buttons from the map in portrait layout.
+
+- Before the ground-only restore guard, game tree `6470168c75bbd7fc509e7d3432aeaa512eeafa88`
+  ran 12 groups before two file lookup errors in group 13. Restoring missing
+  workflow blob `cfa21bb5fab692c22233e442cd702b3cd4cdb424` from the target
+  allowed groups 13 through 16 to run separately. Across the 16 groups,
+  3,447 passed and 4 skipped with no remaining failures or cancellations.
+- After that guard, game tree `f42d259470f80e4463c083a33974aa58b080b55a`
+  before these evidence edits passed 108 startup, GPS and readiness checks plus
+  140 sky, weather and driver checks. TypeScript and a local production build
+  passed with all nine #458 settings. Release media used the target revision.
+- An isolated browser check hit all five map points at 320, 375, 390, 430,
+  834, 1194 and 1440 pixels wide. An isolated sky panel check used simulated
+  sky state at three sizes. Neither exercise tested full-scene gameplay.
+
+Hold for the exact-build CI results, real native flight, physical M1 High and
+Ultra, visual and collision equivalence, and the Pages size check. No test
+deadlines or performance limits changed.
+
 ## Canal production integration · December 12, 2026
 
 Actual models: GPT-6 Astra Pro (integration), GPT-6.3 Astra High (architecture and
