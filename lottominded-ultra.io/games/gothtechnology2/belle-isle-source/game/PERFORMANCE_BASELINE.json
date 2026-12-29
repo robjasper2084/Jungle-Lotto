@@ -1,4 +1,48 @@
 {
+  "serengetiBridgeFollowup20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "Unreleased follow-up to #475",
+    "parent": "12a59be90f558c6e3fb951b86895da6c15f917ea",
+    "testedMerge": "2f50bda94e0295e6a1bff4ebf5d46de14c19a684",
+    "hostedRun": 52419609578,
+    "renderer": "Apple paravirtual ANGLE Metal",
+    "runs": [
+      {
+        "mode": "full",
+        "device": "desktop",
+        "quality": "high",
+        "p95Ms": 99.1,
+        "maxMs": 262,
+        "over250ms": 1,
+        "x": 221.16,
+        "z": 399.47,
+        "submitP95Ms": 13.6
+      },
+      {
+        "mode": "full",
+        "device": "emulated phone",
+        "quality": "smooth",
+        "p95Ms": 33.3,
+        "maxMs": 299.9,
+        "over250ms": 1,
+        "x": 223.56,
+        "z": 403.81,
+        "previousSubmissionMs": 314.1
+      },
+      {
+        "mode": "diagnostic",
+        "device": "desktop",
+        "p95Ms": 132.5,
+        "maxMs": 616.4,
+        "x": 141.05,
+        "z": 254.77
+      }
+    ],
+    "physicalRetest": "Older launcher stopped at the version check. No new physical ride.",
+    "candidatePerformance": null,
+    "release": "hold"
+  },
   "serengetiNativeM1Retest20261228": {
     "date": "2026-12-28",
     "model": "GPT-6 Codex",

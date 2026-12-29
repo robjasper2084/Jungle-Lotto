@@ -1,5 +1,25 @@
 # Belle Isle test evidence
 
+## Bridge and gallery follow-up for #475 | 2026-12-28
+
+GPT-6 Codex reviewed the [hosted ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52419609578) of GitHub's merge tree for `12a59be9`. These are parent measurements. No performance result is available for this follow-up.
+
+| Hosted ride | p95 | Maximum | Stalls over 250 ms | Location of maximum |
+| --- | ---: | ---: | ---: | --- |
+| Desktop, High | 99.1 ms | 262 ms | 1 | MacArthur Bridge, X221 Z399 |
+| Emulated phone, Smooth | 33.3 ms | 299.9 ms | 1 | MacArthur Bridge, X224 Z404 |
+
+Desktop submission used 5.7 ms of CPU in the preceding callback. On the phone emulation that figure was 314.1 ms. This suggests a useful shared staging area but does not establish a common GPU cause. The separate desktop diagnostic pass peaked at 616.4 ms at X141 Z255. The physical v3 rerun stopped on a revision mismatch before building. The v4 archive matched the draft and base references, and all 2,643 build inputs passed its byte verification against the draft.
+
+### Candidate changes and local scope
+
+* Stage the active camera, rider, lights and traffic at the observed crossing under the selector on ANGLE Metal. Keep the later spans. Safari reporting Apple GPU retains its own preparation path. Measure any extra launch time when retesting.
+* Use the scoped desktop rider queries and the river and shoreline changes from #466 at `18c98513` to avoid redundant vessel descendant walks, wake index rewrites, and rock visibility checks.
+* Dispatch the first uncovered software shadow batch in pairs and preserve all draws, the fence and the original timeout. Missing GPU completion remains a failure.
+* Capture the first main-canvas interruption before the automatic reload obscures the failure. In the Yacht Club gallery, distinguish a failed wait, loss of context and timeout. The preceding runs reached seven of eight stops and did not distinguish the outcomes.
+* Isolated desktop staging passed 85 focused checks. The separate software preparation change passed 84 focused checks. Strict TypeScript passed on the isolated desktop and water changes together and on the isolated software change. These groups overlap. Follow-up logic checks covered the desktop and touch lane positions, ten simulated fence outcomes and the main-canvas loss observer. These checks are independent of the full game.
+* The workspace went offline before the combined revision could be built. Require a fresh type check, full suite, build, desktop Metal, real iPad High and Ultra with 3D gallery return, hosted galleries and packaging. Keep 90-second p95 at most 50 ms with no intervals above 250 ms. No live rollout.
+
 ## Native iPad retest and gallery handoff | 2026-12-28
 
 GPT-6 Codex reviewed the physical M1 Safari report for `42b3ad754759ccb66208cbb9031c59dc2cf95860`. Each ride covered 1,243 m in the foreground for about 91 seconds under trusted input. Both started and ended at native 2388 × 1480. All three Ultra 4K surfaces were present. The previous five intervals over 250 ms did not recur in these two samples. Neither ride met the 50 ms p95 requirement.

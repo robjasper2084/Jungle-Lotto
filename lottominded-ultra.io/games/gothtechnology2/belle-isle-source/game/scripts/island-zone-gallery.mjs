@@ -11,7 +11,7 @@ import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import zones from '../src/belle/environmentZones.json' with {type:'json'};
 import {createCoopStaticServer} from './coop-static-server.mjs';
-import {launchGalleryBrowser,galleryRenderer} from './gallery-renderer.mjs';
+import {launchGalleryBrowser,galleryRenderer,observeGameContext,proveGalleryFrame} from './gallery-renderer.mjs';
 
 const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
 const {chromium,expect:rawExpect}=require('@playwright/test');
@@ -42,7 +42,7 @@ const report={head:process.env.ENV_GALLERY_SOURCE_SHA||process.env.GITHUB_SHA||n
  passed:false,visits:[],errors:[],failedRequests:[],coverageGaps:[]};
 const server=createCoopStaticServer(resolve(game,'dist'));
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-let browser;
+let browser,activeVisit,closing=false;
 const rawUrl=process.env.ENV_GALLERY_URL||'http://127.0.0.1:'+server.address().port+'/';
 const url=new URL(rawUrl);url.searchParams.set('profile','1');
 const origin=url.href;
@@ -51,20 +51,7 @@ async function painted(page){
  const frame=()=>page.locator('#profile').getAttribute('data-active-frames').then(Number);
  const first=await frame();
  await expect.poll(frame).toBeGreaterThan(first+2);
- const proof=await page.locator('#game').evaluate(()=>new Promise((resolve,reject)=>{
-  const gl=document.querySelector('#game')?.getContext('webgl2');
-  if(!gl||gl.isContextLost())return reject(Error('Real WebGL renderer unavailable'));
-  const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),began=performance.now();
-  if(!sync)return reject(Error('GPU fence unavailable'));
-  gl.flush();
-  const poll=()=>{
-   const s=gl.clientWaitSync(sync,0,0);
-   if(s===gl.CONDITION_SATISFIED||s===gl.ALREADY_SIGNALED){gl.deleteSync(sync);return requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({gpuFence:true,elapsedMs:performance.now()-began})));}
-   if(s===gl.WAIT_FAILED||performance.now()-began>60000){gl.deleteSync(sync);return reject(Error('GPU-frame proof failed or timed out'));}
-   requestAnimationFrame(poll);
-  };poll();
- }));
- return proof;
+ return page.locator('#game').evaluate(proveGalleryFrame);
 }
 async function openMenu(page){
  if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
@@ -91,6 +78,12 @@ try{
  browser=await launchGalleryBrowser(chromium,process.env.ENV_GALLERY_BROWSER==='chromium'?undefined:'chrome');
  const page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  page.setDefaultTimeout(150000);
+ await observeGameContext(page,snapshot=>{
+  if(closing||report.graphicsFailure)return;
+  report.graphicsFailure={...snapshot,visit:activeVisit&&{...activeVisit}};
+  report.errors.push('Capture stopped after '+snapshot.event+' on the game page');
+  void page.close().catch(e=>report.errors.push('Failed to stop capture '+e.message));
+ });
  page.on('pageerror',error=>report.errors.push(error.message));
  page.on('console',msg=>{if(msg.type()==='error')report.errors.push(msg.text());});
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
@@ -107,11 +100,15 @@ try{
  await page.locator('#start').click();
  await expect(page.locator('body')).not.toHaveClass(/at-start/);
  for(const quality of qualities)for(const site of sites)for(const light of lightsFor(site)){
+  activeVisit={site:site.id,quality,light:light.id,phase:'sky'};
   await configureSky(page,light.value,quality,light.clouds);
   const entry={id:site.id,zone:site.zone,site:site.name,quality,light:light.id,clouds:light.clouds,expectedReference:site.note,passed:false};
   try{
+   activeVisit.phase='travel';
    entry.destination=await travel(page,site);
+   activeVisit.phase='frame';
    const frame=await painted(page);
+   activeVisit.phase='capture';
    await expect.poll(()=>page.locator('#profile').getAttribute('data-quality')).toBe(quality);
    await expect.poll(()=>page.locator('#destination').textContent()).toContain(site.destinationName);
    const file=site.id+'-'+quality+'-'+light.id+'.png';
@@ -131,12 +128,14 @@ try{
    entry.passed=false;entry.failure=String(error);report.coverageGaps.push(site.id+' '+quality+' '+light.id+': '+error);
   }
   report.visits.push(entry);
+  if(report.graphicsFailure)throw Error(report.errors.at(-1));
  }
  if(process.env.ENV_GALLERY_POLYHAVEN==='1'&&!report.visits.some(v=>v.passed&&v.rockReview?.loaded&&v.rockReview.visible>0))report.errors.push('No captured visit reported active source-rock instances');
  report.passed=report.visits.length===sites.reduce((n,site)=>n+lightsFor(site).length,0)*qualities.length&&report.visits.every(v=>v.passed)&&!report.errors.length&&!report.failedRequests.length&&!report.coverageGaps.length;
 }catch(error){
  report.errors.push(error.stack||String(error));
 }finally{
+ closing=true;
  if(browser)await browser.close().catch(e=>report.errors.push('Browser close: '+e.message));
  await new Promise((ok,reject)=>server.close(error=>error?reject(error):ok())).catch(e=>report.errors.push('Server close: '+e.message));
  report.passed=report.passed&&!report.errors.length&&!report.failedRequests.length&&!report.coverageGaps.length;

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {makeRiverTraffic,riverClear,vesselPose,vesselRay,type VesselPose} from './riverTrafficPlan.ts';
 import {createRiverTraffic} from './riverTraffic.ts';
-import {getDisplayedWater} from './displayedWater.ts';
+import {getDisplayedWater,sampleWaterPose,type WaterPose} from './displayedWater.ts';
+import {getMaritimeDiagnostics} from './maritimePresentation.ts';
 import type {ParkMap} from './terrain.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const fleet=makeRiverTraffic(map),blank=():VesselPose=>({x:0,z:0,heading:0,speed:0,visible:false,fade:0});
@@ -36,6 +37,53 @@ test('fleet geometry is finite, bounded and reused during updates; pause freezes
  assert(meshes<=90);assert(vertices<180000);const root=scene.children[0],count=root.children.length;
  traffic.update(0,1000,1800,0,1);traffic.update(1,1000,1800,0,1);const at=root.children[0].position.clone();traffic.update(5,1000,1800,0,1,false);assert(root.children[0].position.equals(at));for(let i=0;i<1000;i++)assert(traffic.update(5+i/60,1000,1800,1,.2).length<=4);assert.equal(root.children.length,count);
 });
+test('collision poses precede drawing while vessel children update only in the normal scene walk',t=>{
+ const scene=new T.Scene(),traffic=createRiverTraffic(scene,map);
+ try{
+  const v=fleet.find(v=>v.anchored)!,p=vesselPose(v,0,0,0,blank());
+  const hull=scene.getObjectByName(v.id)!,child=hull.children[0];
+  const walk=t.mock.method(child,'updateMatrixWorld');
+  traffic.update(0,p.x,p.z,0,1);
+  const hit=traffic.raycast({x:p.x,y:20,z:p.z},{x:0,y:-1,z:0},40,0);
+  assert.ok(hit!==null&&hit>0&&hit<40);
+  assert.equal(walk.mock.callCount(),0);
+  scene.updateMatrixWorld();
+  assert.equal(walk.mock.callCount(),1);
+  assert.deepEqual(child.matrixWorld,new T.Matrix4().multiplyMatrices(hull.matrixWorld,child.matrix));
+  assert.equal(traffic.raycast({x:p.x,y:20,z:p.z},{x:0,y:-1,z:0},40,0),hit);
+  scene.matrixWorldAutoUpdate=false;
+  traffic.update(1,p.x+10,p.z,1,.5);
+  assert.equal(walk.mock.callCount(),2);
+  assert.deepEqual(child.matrixWorld,new T.Matrix4().multiplyMatrices(hull.matrixWorld,child.matrix));
+ }finally{traffic.dispose();}
+});
+
+test('stationary hull probes reuse map lookups and match direct wave sampling on every view',t=>{
+ const scene=new T.Scene(),traffic=createRiverTraffic(scene,map),surface=getDisplayedWater(scene)!;
+ try{
+  const anchored=fleet.filter(v=>v.anchored&&v.speed===0);assert.ok(anchored.length>0);
+  const lookup=t.mock.method(surface,'datum');
+  const p=vesselPose(anchored[0],0,0,0,blank());
+  const heights=new Set<number>();
+  for(let i=0;i<12;i++){
+   const x=i%4===2?p.x+900:p.x,z=p.z-i,time=i*.1;
+   surface.setQuality(i%4===3?'smooth':i%4===1?'ultra':'high');
+   surface.prepare(time,x,z,time,true,false,i===7?900:0);
+   const before=lookup.mock.callCount();
+   traffic.update(time,x,z,0,1,i!==5);
+   assert.equal(lookup.mock.callCount()-before,6*(fleet.length-anchored.length));
+   const state=getMaritimeDiagnostics(scene).models.find(m=>m.kind==='fleet-contact')!;
+   const ships=state.vessels as {id:string;contact:WaterPose}[];
+   for(const v of anchored){
+    const a=vesselPose(v,time,x,z,blank()),actual=ships.find(row=>row.id===v.id)!.contact;
+    assert.deepEqual(actual,sampleWaterPose(surface,a.x,a.z,a.heading,v.length,v.width));
+    if(v===anchored[0])heights.add(actual.height);
+   }
+  }
+  assert.ok(heights.size>2);
+ }finally{traffic.dispose();}
+});
+
 test('moving traffic shares the river foam shader and anchored vessels stay dry',()=>{
  const scene=new T.Scene(),traffic=createRiverTraffic(scene,map,true);
  for(const v of fleet){

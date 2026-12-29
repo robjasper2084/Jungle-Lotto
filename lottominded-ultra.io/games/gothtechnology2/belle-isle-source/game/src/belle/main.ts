@@ -6,7 +6,7 @@ import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraVie
 import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
-import {installGardenPackets} from './gardenPackets.ts';
+import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {bindMacArthurDeckDepth} from './macArthurDeckDepth.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
@@ -38,7 +38,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeMetalPrelude,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -391,7 +391,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
  syncAaStatus();
  renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
- const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
+ const probes=desktopMetal||(ipad&&appleTouchGpu)?riderQueries(terrain):undefined;
  const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
  // The ordinary build never imports its model/placement modules.
@@ -571,6 +571,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   if(desktopMetal&&primeGameplay)stageGardenPackets(view);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
@@ -818,23 +819,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     return;
    }
    if(primeGameplay&&appleMetal){
-    if(desktopMetal){
-     // Submit the first garden bindings before the existing late-span draws.
-     // Their original fences also cover these commands. No extra wait.
-     const entry=bridgeGardenEntry(data.bridge.a,data.bridge.b,[x,z],data.bridge.width);
-     const ground=terrain.height(entry.x,entry.z),sin=Math.sin(entry.heading),cos=Math.cos(entry.heading);
-     await world.prepareScene(async()=>{
-      if(startup.choice.camera==='fpp'){
-       view.position.set(entry.x,ground+1.8,entry.z);
-       view.lookAt(entry.x+15*sin,ground+.3,entry.z+15*cos);
-      }else{
-       view.position.set(entry.x-4.8*sin,ground+3.1,entry.z-4.8*cos);
-       view.lookAt(entry.x,ground+1.4,entry.z);
-      }
-      prepareDisplayedWaterFrame(scene,view,clock);
-      world.update(clock,entry.x,entry.z,view,false,false);
-      primeMetalPipelines(renderer,scene,view);
-     });
+    // Prime the same rider and light combinations as gameplay. The touch
+    // Metal path also needs the airborne patrol at the mid-bridge station.
+    for(const station of bridgeMetalPrelude(data.bridge.a,data.bridge.b,[x,z],data.bridge.width,aaDevice.coarsePointer)){
+     primeMetalStation=aaDevice.coarsePointer;
+     try{
+      await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,true);
+     }finally{primeMetalStation=false;}
     }
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
