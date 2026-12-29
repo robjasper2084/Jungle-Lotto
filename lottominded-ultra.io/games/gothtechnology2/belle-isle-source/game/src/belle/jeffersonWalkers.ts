@@ -8,16 +8,16 @@ import {walkerRoutes,walkJoints,walkCycles} from './jeffersonWalkData.ts';
 
 // One cached source per actor. The man uses the Cadillac loader's shared
 // promise. Both GLBs already ship with the game, including this hoodie rig.
-type Sources=readonly [T.Object3D|undefined,T.Object3D];
+type Sources=readonly [T.Object3D|undefined,T.Object3D] & {suitReady?:Promise<void>};
 let hoodie:Promise<T.Object3D>|undefined;
 async function sources():Promise<Sources>{
  hoodie??=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   .loadAsync('./exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb')
   .then(g=>g.scene).catch(error=>{hoodie=undefined;throw error;});
- // Never block the street on production's optional remote Cadillac pin.
- // The local hoodie is also the alternate casting for an unavailable rig.
- const pair:[T.Object3D|undefined,T.Object3D]=[undefined,await hoodie];
- void cadillacHeroModel().then(asset=>{
+ // Ordinary range loading remains nonblocking for the optional suit. The
+ // covered iPad launch can also await that very same request before drawing.
+ const pair:[T.Object3D|undefined,T.Object3D]&{suitReady?:Promise<void>}=[undefined,await hoodie];
+ pair.suitReady=cadillacHeroModel().then(asset=>{
   if(walkJoints.every(name=>asset.scene.getObjectByName(name)))pair[0]=asset.scene;
  }).catch(()=>{ /* Keep the self-contained rig in service. */ });
  return pair;
@@ -96,6 +96,47 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
   }).catch(error=>{loading=undefined;retryAt=clock+15;stats.errors++;throw error;});
   return loading;
  }
+ async function preloadLaunch(){
+  // A failed transfer should still use the existing proximity retry. Do
+  // not leave the entire ride stuck on a failed pedestrian request.
+  try{await preload();await models?.suitReady;}
+  catch(error){console.warn('Jefferson pedestrian preparation unavailable',error);}
+ }
+ function acquire(kind:number){
+  let actor=pool[kind].pop();
+  if(!actor){
+   actor=createActor(models![kind]!,kind);
+   actors.push(actor);
+  }
+  return actor;
+ }
+ // Only used in the launch GPU lane. Draw both real skins with the selected
+ // lighting at the covered spawn. Do not move the route clock or borrow an
+ // actor that is already assigned to a path.
+ function stageLaunch(x:number,y:number,z:number,heading:number){
+  const staged:Actor[]=[],meshes:T.Mesh[]=[];
+  function restore(){
+   for(const actor of staged){
+    actor.root.removeFromParent();
+    if(!disposed)pool[actor.kind].push(actor);
+   }
+   staged.length=0;
+  }
+  try{
+   if(models&&!disposed)for(const kind of [0,1]){
+    if(!models[kind])continue;
+    const actor=acquire(kind),side=kind-.5;
+    staged.push(actor);
+    actor.root.position.set(x+4*Math.sin(heading)+side*Math.cos(heading),
+     y+actor.pose(0,1),z+4*Math.cos(heading)-side*Math.sin(heading));
+    actor.root.rotation.y=heading;
+    actor.root.scale.setScalar(1);
+    root.add(actor.root);
+    actor.root.traverseVisible(child=>{if(child instanceof T.Mesh)meshes.push(child);});
+   }
+   return {meshes,restore};
+  }catch(error){restore();throw error;}
+ }
  function release(route:ReturnType<typeof routeInfo>){
   if(!route.actor)return;
   route.actor.root.removeFromParent();
@@ -135,8 +176,7 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
    if(!route.actor){
     // Keep a visible figure on the same rig if delivery finishes mid-stride.
     const costume=kind===0&&models[0]?0:1;
-    let actor=pool[costume].pop();
-    if(!actor){actor=createActor(models[costume]!,costume);actors.push(actor);}
+    const actor=acquire(costume);
     actor.root.name='Jefferson walker '+index;
     actor.root.scale.setScalar(r.scale);
     root.add(actor.root);route.actor=actor;
@@ -156,5 +196,5 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
   for(const actor of actors)actor.dispose();
   root.removeFromParent();
  }
- return {root,update,preload,dispose,stats};
+ return {root,update,preload,preloadLaunch,stageLaunch,dispose,stats};
 }

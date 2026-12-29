@@ -5,7 +5,7 @@ export const renderSubmissionOperationNames = [
   'programCompile', 'programLink', 'programStatus', 'programUse', 'draw',
 ] as const;
 export type RenderSubmissionOperationName = typeof renderSubmissionOperationNames[number];
-const operationBits=Object.fromEntries(renderSubmissionOperationNames.map((name,index)=>[name,1<<index])) as Record<RenderSubmissionOperationName,number>;
+const directDrawIndex=renderSubmissionOperationNames.indexOf('directDraw');
 
 export interface RenderSubmissionOperation {
   calls:number; cpuMs:number; maxCpuMs:number;
@@ -85,7 +85,6 @@ const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
     .map(name=>[name,'draw'] as const),
 ];
 type Callable = (this:unknown,...args:unknown[])=>unknown;
-type Token = {epoch:number; operation:RenderSubmissionOperationName; start:number|undefined; faults:number; query?:ShaderQueryName};
 type InstalledHook = {target:object; method:string; own:PropertyDescriptor|undefined; wrapper:Callable; coverage:RenderSubmissionHookCoverage};
 const isObject=(value:unknown):value is object=>value!==null&&(typeof value==='object'||typeof value==='function');
 const operation=():RenderSubmissionOperation=>({calls:0,cpuMs:0,maxCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0});
@@ -148,7 +147,9 @@ export function installRenderSubmissionProbe(renderer:object,scene:object,clock:
 class SubmissionProbe implements RenderSubmissionProbe {
   private active=false; private disposed=false; private epoch=0; private faults=0;
   private frame=createEmptyRenderSubmissionFrame(); private lastClock:number|undefined;
-  private depths=Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,0])) as Record<RenderSubmissionOperationName,number>;
+  // Hook indices and active bits share the operation order. Keep reading the
+  // live named counters so nested instrumentation observes every update.
+  private depths=Array<number>(renderSubmissionOperationNames.length).fill(0);
   private activeOperations=0;
   private activeQueries=0;
   private queryDepths=Object.fromEntries(shaderQueryNames.map(name=>[name,0])) as Record<ShaderQueryName,number>;
@@ -179,6 +180,10 @@ class SubmissionProbe implements RenderSubmissionProbe {
     }
     if(this.lastClock!==undefined){
       const delta=now-this.lastClock;
+      // Coarse clocks often return the same tick across several nested calls.
+      // Keep sampling every boundary, but skip adding zero to every active scope.
+      // Still sample every call on coarse clocks. A repeated tick adds no elapsed time.
+      if(delta===0){this.lastClock=now;return now;}
       if(!Number.isFinite(delta)||delta<0)this.invalid();
       // Low bits preserve the original operation order; depth transitions keep
       // same-operation reentry active until its outermost call completes.
@@ -186,7 +191,7 @@ class SubmissionProbe implements RenderSubmissionProbe {
         const name=renderSubmissionOperationNames[31-Math.clz32(remaining&-remaining)];
         const stats=this.frame.operations[name],total=stats.cpuMs+delta;
         if(Number.isFinite(total))stats.cpuMs=total;else this.invalid();
-        if(name!=='directDraw'&&this.depths.directDraw===0){
+        if(name!=='directDraw'&&this.depths[directDrawIndex]===0){
           const outside=stats.outsideDirectCpuMs+delta;
           if(Number.isFinite(outside))stats.outsideDirectCpuMs=outside;else this.invalid();
         }
@@ -195,37 +200,38 @@ class SubmissionProbe implements RenderSubmissionProbe {
         for(let remaining=this.activeQueries;remaining;remaining&=remaining-1){
           const name=shaderQueryNames[31-Math.clz32(remaining&-remaining)],stats=this.frame.shaderQueries![name],total=stats.cpuMs+delta;
           if(Number.isFinite(total))stats.cpuMs=total;else this.invalid();
-          if(this.depths.directDraw===0){const outside=stats.outsideDirectCpuMs+delta;if(Number.isFinite(outside))stats.outsideDirectCpuMs=outside;else this.invalid();}
+          if(this.depths[directDrawIndex]===0){const outside=stats.outsideDirectCpuMs+delta;if(Number.isFinite(outside))stats.outsideDirectCpuMs=outside;else this.invalid();}
         }
       }
     }
     this.lastClock=now;return now;
   }
-  private enter(operation:RenderSubmissionOperationName,query?:ShaderQueryName):Token|undefined {
-    const epoch=this.epoch,start=this.checkpoint(epoch);
+  private enter(epoch:number,index:number,kind:RenderSubmissionOperationName,query?:ShaderQueryName):number|undefined {
+    const start=this.checkpoint(epoch);
     if(!this.active||epoch!==this.epoch)return;
-    const stats=this.frame.operations[operation];stats.calls++;
-    if(operation!=='directDraw'&&this.depths.directDraw===0)stats.outsideDirectCalls++;
-    if(this.depths[operation]++===0)this.activeOperations|=operationBits[operation];
+    const stats=this.frame.operations[kind];stats.calls++;
+    if(index!==directDrawIndex&&this.depths[directDrawIndex]===0)stats.outsideDirectCalls++;
+    if(this.depths[index]++===0)this.activeOperations|=(1<<index);
     if(query){
       this.frame.shaderQueries??=Object.fromEntries(shaderQueryNames.map(name=>[name,{calls:0,cpuMs:0,maxCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0}])) as ShaderQueryStats;
-      const detail=this.frame.shaderQueries[query];detail.calls++;if(this.depths.directDraw===0)detail.outsideDirectCalls++;
+      const detail=this.frame.shaderQueries[query];detail.calls++;if(this.depths[directDrawIndex]===0)detail.outsideDirectCalls++;
       if(this.queryDepths[query]++===0)this.activeQueries|=queryBits[query];
     }
-    return {epoch,operation,start,faults:this.faults,query};
+    return start;
   }
-  private leave(token:Token,args:unknown[]){
-    if(!this.active||token.epoch!==this.epoch)return;
-    const end=this.checkpoint(token.epoch);
-    if(!this.active||token.epoch!==this.epoch)return;
-    if(--this.depths[token.operation]===0)this.activeOperations&=~operationBits[token.operation];
-    if(token.query&&--this.queryDepths[token.query]===0)this.activeQueries&=~queryBits[token.query];
-    if(token.start===undefined||end===undefined||token.faults!==this.faults)return;
-    const duration=end-token.start;
+  private leave(epoch:number,index:number,kind:RenderSubmissionOperationName,start:number|undefined,
+    faults:number,query:ShaderQueryName|undefined,args:unknown[]){
+    if(!this.active||epoch!==this.epoch)return;
+    const end=this.checkpoint(epoch);
+    if(!this.active||epoch!==this.epoch)return;
+    if(--this.depths[index]===0)this.activeOperations&=~(1<<index);
+    if(query&&--this.queryDepths[query]===0)this.activeQueries&=~queryBits[query];
+    if(start===undefined||end===undefined||faults!==this.faults)return;
+    const duration=end-start;
     if(!Number.isFinite(duration)||duration<0){this.invalid();return;}
-    const stats=this.frame.operations[token.operation];stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
-    if(token.query){const detail=this.frame.shaderQueries![token.query];detail.maxCpuMs=Math.max(detail.maxCpuMs,duration);}
-    if(token.operation==='directDraw')this.recordDraw(duration,args);
+    const stats=this.frame.operations[kind];stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
+    if(query){const detail=this.frame.shaderQueries![query];detail.maxCpuMs=Math.max(detail.maxCpuMs,duration);}
+    if(index===directDrawIndex)this.recordDraw(duration,args);
   }
   private read(value:unknown,key:string):unknown {
     if(!isObject(value))return;
@@ -269,12 +275,13 @@ class SubmissionProbe implements RenderSubmissionProbe {
       }
       const original=Reflect.get(target,method);
       if(typeof original!=='function')return;
-      const probe=this;
+      const probe=this,index=renderSubmissionOperationNames.indexOf(kind);
       wrapper=function(this:unknown,...args:unknown[]){
         if(!probe.active||probe.disposed)return Reflect.apply(original,this,args);
-        const token=probe.enter(kind,kind==='programStatus'?shaderQuery(method,args):undefined);
+        const query=kind==='programStatus'?shaderQuery(method,args):undefined;
+        const epoch=probe.epoch,start=probe.enter(epoch,index,kind,query),faults=probe.faults;
         try{return Reflect.apply(original,this,args);}
-        finally{if(token)probe.leave(token,args);}
+        finally{probe.leave(epoch,index,kind,start,faults,query,args);}
       };
       Object.defineProperty(target,method,own?{...own,value:wrapper}:{value:wrapper,writable:true,configurable:true,enumerable:false});
       if(Object.getOwnPropertyDescriptor(target,method)?.value!==wrapper)throw Error('Hook unavailable');
@@ -296,14 +303,14 @@ class SubmissionProbe implements RenderSubmissionProbe {
   }
   finishFrame():RenderSubmissionFrame|undefined {
     if(!this.active)return;
-    if(renderSubmissionOperationNames.some(name=>this.depths[name]>0))this.invalid();
+    if(this.depths.some(depth=>depth>0))this.invalid();
     const result=copyRenderSubmissionFrame(this.frame)??undefined;
     this.cancelFrame();return result;
   }
   cancelFrame(){
     this.active=false;this.epoch++;this.lastClock=undefined;
     this.activeOperations=0;this.activeQueries=0;
-    for(const name of renderSubmissionOperationNames)this.depths[name]=0;
+    this.depths.fill(0);
     for(const name of shaderQueryNames)this.queryDepths[name]=0;
   }
   coverage():RenderSubmissionCoverage {

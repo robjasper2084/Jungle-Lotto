@@ -101,3 +101,64 @@ test('the local rig animates every route when the optional suit is unavailable',
  }
  layer.dispose();
 });
+
+test('the covered launch primes both first-use bridge rigs and reuses the exact meshes',async()=>{
+ const scene=new T.Scene(),[man,woman]=await Promise.all([rig(suit),rig(hoodie)]);
+ let resolveSuit!:(s:T.Object3D)=>void,calls=0;
+ const pair:[T.Object3D|undefined,T.Object3D]&{suitReady?:Promise<void>}=[undefined,woman];
+ pair.suitReady=new Promise<T.Object3D>(done=>{resolveSuit=done;}).then(value=>{pair[0]=value;});
+ const layer=installJeffersonWalkers(scene,terrain,async()=>{calls++;return pair;});
+ await layer.preload();
+ let ready=false;
+ const launched=layer.preloadLaunch().then(()=>{ready=true;});
+ await new Promise<void>(resolve=>setTimeout(resolve,0));
+ assert.equal(ready,false);
+ resolveSuit(man);await launched;
+ assert.equal(calls,1);assert.equal(layer.root.children.length,0);
+ const staged=layer.stageLaunch(0,2,0,0);
+ const names=staged.meshes.map(m=>m.name);
+ for(const name of ['DS_Man_01_Dressed_Surface','LeftArticulatedGlove','DS_Hoodie_Woman_01_Hoodie_Surface_0'])assert.ok(names.includes(name),name);
+ assert.equal(layer.root.children.length,2);
+ assert.ok(staged.meshes.every(m=>m.castShadow&&m.receiveShadow));
+ assert.equal(layer.stats.active,0);
+ const actors=layer.root.children.slice();
+ const camera=new T.PerspectiveCamera(60,1194/740,.08,22000);
+ camera.position.set(0,5.1,-4.8);camera.lookAt(0,3.4,0);camera.updateMatrixWorld(true);
+ scene.updateMatrixWorld(true);
+ const cone=new T.Frustum().setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+ assert.ok(staged.meshes.every(m=>cone.intersectsObject(m)));
+ staged.restore();staged.restore();
+ assert.equal(layer.root.children.length,0);
+ // Use the measured iPad approach positions and a representative walking
+ // phase. The trace does not expose the exact pedestrian animation clock.
+ const view=new T.PerspectiveCamera(60,1194/740,.08,22000);
+ view.position.set(76,9,137);view.lookAt(149,8,269);view.updateMatrixWorld(true);
+ for(let i=0;i<209;i++)layer.update(.05,false,5000,5000);
+ layer.update(.05,false,78.087236,141.044019,view);
+ assert.ok(layer.root.getObjectByName('Jefferson walker 22')===actors[0]);
+ layer.update(.05,false,78.544836,141.870553,view);
+ layer.update(.05,false,79.002502,142.697205,view);
+ assert.ok(layer.root.getObjectByName('Jefferson walker 16')===actors[1]);
+ assert.equal(new Set(layer.root.children).size,layer.root.children.length);
+ layer.dispose();assert.equal(scene.children.length,0);
+});
+
+test('a failed pedestrian transfer frees launch and the same layer retries by proximity',async t=>{
+ const scene=new T.Scene(),woman=await rig(hoodie);
+ let attempts=0;
+ const layer=installJeffersonWalkers(scene,terrain,async()=>{
+  if(++attempts===1)throw Error('offline');
+  return [undefined,woman];
+ });
+ const warn=t.mock.method(console,'warn',()=>{});
+ await layer.preloadLaunch();
+ assert.equal(warn.mock.callCount(),1);assert.equal(layer.stats.errors,1);
+ const staging=layer.stageLaunch(0,0,0,0);
+ assert.equal(staging.meshes.length,0);staging.restore();
+ const [x,z]=walkerRoutes[0].a;
+ layer.update(1,false,x,z);assert.equal(attempts,1);
+ layer.update(14.1,false,x,z);assert.equal(attempts,2);
+ await layer.preload();
+ layer.update(.1,false,x,z);assert.ok(layer.stats.active>0);
+ layer.dispose();
+});

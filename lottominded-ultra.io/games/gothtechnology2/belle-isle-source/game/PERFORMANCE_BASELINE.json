@@ -1,4 +1,36 @@
 {
+  "eastJeffersonTabletPreparation20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "6291c54f575c3986c21ad5577da6041142f79922",
+    "parentEvidence": {
+      "source": "Physical iPad report",
+      "high": {
+        "samples": 1513,
+        "welcomeSeconds": 178.03,
+        "p95Ms": 83,
+        "stallsOver250Ms": [
+          1653,
+          262
+        ],
+        "automaticEntry": "timed out",
+        "blocksVerified": false
+      },
+      "ultra": {
+        "p95Ms": null,
+        "status": "welcome timed out before preset selection at Preparing rider shadows"
+      }
+    },
+    "localChecks": {
+      "typeScript": true,
+      "pagesOptionsBuild": true,
+      "districtTests": 18,
+      "relatedTests": 113,
+      "diagnosticReentryCases": 368,
+      "physicalRetest": false
+    },
+    "releaseCleared": false
+  },
   "jeffersonStudio20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",

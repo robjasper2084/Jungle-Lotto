@@ -37,7 +37,7 @@ import {bridgeChryslerExteriors,bridgeGameplayDraws,bridgePatrolPrograms,bridgeM
 import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
-import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
+import {primeMetalPipelines,queueLaunchPrelink,rideShadowWarmupReceipts,warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeMetalPrelude,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
@@ -321,12 +321,12 @@ import {nearWintergardenDoor,WINTERGARDEN_DOOR,WINTERGARDEN_NAME,wintergardenArr
 import {createWintergardenExterior} from './wintergardenExterior.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
-import {SERENGETI_ARRIVAL,nearSerengeti,setSerengetiDoors} from './serengetiExterior.ts';
+import {SERENGETI_ARRIVAL,SERENGETI_DOOR,nearSerengeti,setSerengetiDoors} from './serengetiExterior.ts';
 import {installSerengetiBlock,SERENGETI_VISIT} from './serengetiBlock.ts';
 import {installGalleryDoor} from './serengetiVenue.ts';
 import './serengeti.css';
 import {installJeffersonWalkers} from './jeffersonWalkers.ts';
-import {districtStops,installJeffersonBlocks} from './jeffersonBlocks.ts';
+import {districtStops,installJeffersonBlocks,preloadJeffersonAssets} from './jeffersonBlocks.ts';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
  // The island scene stays at the world origin. Leave children on Three's normal
  // update path so animated riders and moving scenery keep their own transforms.
@@ -422,15 +422,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   window.addEventListener('pagehide',()=>graphicsGuard.pageHidden(renderer));
   window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
  }
+ // Overlap only the tablet's required district transfers with island startup.
+ const jeffersonAssets=appleTablet?preloadJeffersonAssets():undefined;
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge);
  const galleryBlock=installSerengetiBlock(scene,terrain);
  status('Setting up East Jefferson');
  const blockProbe=new URLSearchParams(location.search).get('profile')==='manual';
- const jeffersonDistrict=await installJeffersonBlocks(scene,terrain,camera,blockProbe);
+ const jeffersonDistrict=await installJeffersonBlocks(scene,terrain,camera,blockProbe,jeffersonAssets);
  const districtPeople=installJeffersonWalkers(scene,terrain);
  window.addEventListener('pagehide',e=>{if(!e.persisted)districtPeople.dispose();});
  if(blockProbe)Object.defineProperty(window,'__belleBlocksProof',{value:jeffersonDistrict.proof,configurable:true});
+ if(blockProbe)Object.defineProperty(window,"__belleStudioWarmups",{value:()=>rideShadowWarmupReceipts(renderer),configurable:true});
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  if(overlapOpening)startup.islandAssembled();
@@ -609,6 +612,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // actual rider's headlamp, fasteners, grip and helmet decal only saw one
      // spotlight. The camera moved to the bridge while the rider stayed at spawn.
      let restoreUnicyclist:(()=>void)|undefined;
+     let restoreWalkers:(()=>void)|undefined;
      const riderVisible=rider.visible;
      const restoreRider=touchLanding||touchBerth||(primeGameplay&&appleMetal&&fullLaunchDraw)||stageBoatClub?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
      let restoreCarried:(()=>void)|undefined;
@@ -653,6 +657,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        // High or Ultra, compile the live Chrysler and Mach-E exteriors with
        // the launch lights even when neither is in the camera frustum.
        const traffic=bridgeGameplayDraws(scene);
+       // The first two pedestrians on the bridge paid for cold shaders,
+       // texture uploads and skinned draws in the 6291c54f iPad trace.
+       const walkers=districtPeople.stageLaunch(x,y,z,heading);
+       restoreWalkers=walkers.restore;
+       traffic.push(...walkers.meshes);
        for(const mesh of traffic)await warmObjectTextures(renderer,mesh);
        if(traffic.length)await warmTrafficPrograms(renderer,traffic,view,scene,true);
       }
@@ -682,7 +691,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      if(touchLanding||(primeGameplay&&appleMetal&&fullLaunchDraw))restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,desktopMetal);
-    }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{try{restoreRider?.();}finally{if(stageBoatClub)rider.visible=riderVisible;}}}}
+    }finally{
+     try{restoreWalkers?.();}
+     finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{try{restoreRider?.();}finally{if(stageBoatClub)rider.visible=riderVisible;}}}}
+    }
     });
    };
    const warmApproach=warmCrossing&&appleMetal;
@@ -889,11 +901,23 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const galleryStop={id:'serengeti-jefferson',name:'Serengeti Galleries',kind:'attraction',
   x:SERENGETI_ARRIVAL.x,z:SERENGETI_ARRIVAL.z,viewDistance:0,description:'6470 East Jefferson'};
  const galleryAccessible=terrain.land(galleryStop.x,galleryStop.z)&&!terrain.obstructed(galleryStop.x,galleryStop.z,1.2);
-  const gallery=installGalleryDoor(()=>{
+  const galleryEligible=()=>{
    const p=core.current;
    return nearSerengeti(p.x,p.z)&&!blocked()&&expandedViews()&&!activities?.active&&!cadillac?.riding&&!cadillac?.exiting&&
     !hover?.riding&&!boat?.riding&&!photo?.active&&!online?.online&&!heroWater?.active&&!wintergarden?.active;
-  },()=>core.current,()=>{
+  };
+  // Read only on demand after the ride. No sampling on the gameplay path.
+  if(blockProbe)Object.defineProperty(window,'__belleGalleryApproach',{configurable:true,value:()=>{
+   const p=core.current,dx=p.x-SERENGETI_DOOR.x,dz=p.z-SERENGETI_DOOR.z;
+   const c=Math.cos(SERENGETI_ARRIVAL.yaw),s=Math.sin(SERENGETI_ARRIVAL.yaw);
+   return {x:p.x,z:p.z,depth:-dx*s-dz*c,across:dx*c-dz*s,heading:p.headingY,
+    footMode:p.footMode,footBlend:p.footBlend,speed:p.speed,near:nearSerengeti(p.x,p.z),
+    eligible:galleryEligible(),active,paused,blocked:blocked(),expanded:expandedViews(),
+    scenePreparing,ultraTexturePreparing,focus:document.activeElement===canvas,
+    forwardHeld:keys.has('ArrowUp')||keys.has('KeyW')||throttle>0,
+    frame:jeffersonDistrict.proof().frame,obstructed:terrain.obstructed(p.x,p.z,.27)};
+  }});
+  const gallery=installGalleryDoor(galleryEligible,()=>core.current,()=>{
    clear();release();gyroGameplay=false;updateSpatialListener(false);
    const {x,z}=core.current;
    natureAudio.update(x,z,true,false,world.sky.hour);
@@ -1637,7 +1661,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   const holdWheelPreview=(softwareStartup||appleTablet)&&!choice.water&&choice.vehicle==='onewheel'&&!active&&!vr?.active;
   const wasPreparing=scenePreparing;
   if(holdWheelPreview)scenePreparing=true;
-  try{await photo?.prepareCarriedCamera(renderer,camera);}
+  try{
+   if(appleTablet&&!choice.water&&choice.vehicle==='onewheel'){
+    await Promise.all([photo?.prepareCarriedCamera(renderer,camera),districtPeople.preloadLaunch()]);
+   }else await photo?.prepareCarriedCamera(renderer,camera);
+  }
   finally{if(holdWheelPreview){scenePreparing=wasPreparing;resetFrameClock=true;}}
   setWheelProfile(core,choice.wheelModel);
   if(isCadillacVariant(choice.vehicle)){

@@ -1,4 +1,14 @@
 # Belle Isle test evidence
+## East Jefferson tablet preparation and gallery approach · draft · 2026-12-29
+
+GPT-6 Codex reviewed the physical iPad report for parent 6291c54f. High recorded 1,513 samples with 83 ms p95 and stalls of 1,653 and 262 ms. Initial pedestrian shaders and textures appear in the matching slow frames. The High welcome took 178.03 seconds. Automatic entry from the sidewalk timed out. The next run stopped during initial rider shadow preparation before Ultra selection. There is no Ultra frame score.
+
+- Start required tablet district transfers alongside world construction. Stage the actual pedestrians during the covered ride launch, warm both skins and return the actors to their pool. A failed load preserves proximity retry. Limit only the existing one-pixel binding pass to a primitive per binding. The normal view, shadow draws and completion gates stay intact.
+- Record warmup receipts and on-demand approach state for manual tests. The route regression enters through the original threshold. It does not verify trusted keyboard delivery on Safari.
+- Retain every clock boundary. A first attempt at caching accumulator objects broke access-order coverage. The revision retains live named counters. Simulated replays with the observed call totals matched at coarse and fine precision, each with 3,272,668 clock reads, plus 60 fault frames and 368 reentry cases.
+- TypeScript, the production build with the nine Pages options, 18 district tests and 113 related tests passed. The local build used the parent revision for remote references and retained the existing import and bundle warnings. Cloud Chrome lost the WebGL context during the separate street preview. Game captures and video playback do not count as a device pass.
+- This draft still requires new physical High and Ultra evidence, gallery entry and return, block visits, the desktop runs and release checks. No change to the 50 ms p95 limit, zero stalls above 250 ms, 90-second runs or the 180-second welcome deadline.
+
 ## Original Jefferson scene and surface transfer · draft above #478 · 2026-12-29
 
 GPT-6 Codex used the Blender 4.3.2 source that supplied the district. This draft is based on bdba3998. It keeps the original USB candidate and production untouched.

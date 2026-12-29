@@ -222,15 +222,25 @@ export function frontageMaterial(maps:readonly T.Texture[]){
  return {surface,seconds,night,motion};
 }
 
-export async function loadJeffersonArchitecture(mainCamera:T.Camera,probe=false){
+// Request the required bytes and surface images without creating any scene
+// objects, uploading textures or changing the order of the shadow casters.
+// Keep mesh decoding and all geometry allocation at the normal install point.
+export function preloadJeffersonAssets(){
  const path='./belle/approach/';
  const loader=new T.TextureLoader();
- const [blocks,maps]=await Promise.all([
-  fetch(path+'district.bin').then(async r=>{
-   if(!r.ok)throw Error('Jefferson district unavailable ('+r.status+')');
-   return decodeDistrict(new Uint8Array(await r.arrayBuffer()));
-  }),Promise.all(index.maps.map(({name})=>loader.loadAsync(path+name+'.webp')))
- ]);
+ const bytes=fetch(path+'district.bin').then(async r=>{
+  if(!r.ok)throw Error('Jefferson district unavailable ('+r.status+')');
+  return new Uint8Array(await r.arrayBuffer());
+ });
+ const maps=Promise.all(index.maps.map(({name})=>loader.loadAsync(path+name+'.webp')));
+ // This may reject before world construction settles. Observe early errors
+ // here and propagate the original rejection at the required handoff.
+ void bytes.catch(()=>{});void maps.catch(()=>{});
+ return {bytes,maps};
+}
+
+export async function loadJeffersonArchitecture(mainCamera:T.Camera,probe=false,pending=preloadJeffersonAssets()){
+ const [blocks,maps]=await Promise.all([pending.bytes.then(decodeDistrict),pending.maps]);
  const {surface,seconds,night,motion}=frontageMaterial(maps);
  const root=new FixedSceneryGroup();root.name='East Jefferson • Belle Isle approach';
  let frame=0,visible=0,animated=0,x=0,z=0,moving=false;
@@ -256,8 +266,8 @@ export async function loadJeffersonArchitecture(mainCamera:T.Camera,probe=false)
   },proof:()=>({frame,loaded:index.records.length,visible,animated,x,z,seconds:seconds.value,reducedMotion:motion.value===0})};
 }
 
-export async function installJeffersonBlocks(scene:T.Scene,terrain:ParkTerrain,mainCamera:T.Camera,probe=false){
- const district=await loadJeffersonArchitecture(mainCamera,probe);
+export async function installJeffersonBlocks(scene:T.Scene,terrain:ParkTerrain,mainCamera:T.Camera,probe=false,pending?:ReturnType<typeof preloadJeffersonAssets>){
+ const district=await loadJeffersonArchitecture(mainCamera,probe,pending);
  district.root.add(jeffersonBanners(district.seconds,district.motion));
  scene.add(district.root);
  districtCollisions(terrain);
