@@ -14,7 +14,6 @@
     "meshBytes": 2373697,
     "meshAndFiveTexturesBytes": 7394241,
     "productionFiles": 339,
-    "productionBytes": 319217847,
     "renderer": "Chromium WebGL2 via SwiftShader, isolated district scene, functional checks only",
     "stops": [
       "Meldrum storefronts",
@@ -42,13 +41,22 @@
     "maximumAllowedMs": 250,
     "rideSeconds": 90,
     "release": "hold",
-    "fullGameSoftwareStartup": "unverified - see draft checks",
-    "fullGameSoftwareObservation": "The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time.",
+    "fullGameSoftwareStartup": "hold",
+    "fullGameSoftwareObservation": "The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time. Four-draw run at 121243bb timed out at the batch starting at 79 of 426. No playable frame was observed.",
     "guideBootGuard": "6 premature actions ignored, 5 valid arrivals via 2 launch paths",
     "focusedTestRuns": [
       217,
       98
-    ]
+    ],
+    "initialPackageRevision": "121243bb4c23ae1b1d77870782fb0df251b97402",
+    "initialPackageBytes": 319217847,
+    "canopyFollowup": {
+      "originalTerrainRestored": true,
+      "roofProbeCount": 429,
+      "historicalSourceFailuresFixedLocally": 3,
+      "testsPassed": 92,
+      "newPhysicalRun": null
+    }
   },
   "serengetiBridgeFollowup20261228": {
     "date": "2026-12-28",

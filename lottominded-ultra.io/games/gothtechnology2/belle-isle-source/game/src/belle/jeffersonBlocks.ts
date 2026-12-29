@@ -42,8 +42,18 @@ export function districtCollisions(terrain:ParkTerrain){
   const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),base,height,points};
  }
- Object.assign(original,island(115.438,14.746,5.727,6.55,.53),{overhead:true});
- for(const bx of [104.438,111.438,119.438,126.438])terrain.boxes.push(island(bx,.92,1.57,2,4.68));
+ // Preserve the box identity for existing vehicle probes. Only the four
+ // supports obstruct ground travel. Use the established elevated-sign
+ // collider for the fascia and roof, on the same 32 m flight spatial grid.
+ Object.assign(original,island(104.438,.92,1.57,2,4.68));
+ for(const bx of [111.438,119.438,126.438])terrain.boxes.push(island(bx,.92,1.57,2,4.68));
+ // Circumscribed discs meet at each cell corner. No holes for vertical
+ // rays, and the maximum edge overhang stays under 21 cm.
+ const dx=29.492/32,dz=11.454/12,radius=Math.hypot(dx,dz)/2+1e-6;
+ for(let i=0;i<32;i++)for(let j=0;j<12;j++){
+  const [x,z]=fromBridgeGrid(115.438+(i-15.5)*dx,70.978+(j-5.5)*dz);
+  terrain.flightSolids.add({kind:'sign',x,z,bottom:6.55,top:7.08,radius});
+ }
 }
 
 async function unpack(bytes:Uint8Array<ArrayBuffer>){

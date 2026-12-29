@@ -43,6 +43,11 @@ test('walking stops clear the prepared collision map and cars fit between the fo
   assert.ok(terrain.land(x,z)&&!terrain.obstructed(x,z,1.2),name);
  }
  for(const x of [104.438,111.438,119.438,126.438])assert.ok(terrain.obstructed(...fromBridgeGrid(x,70.978),.3));
+ for(let i=0;i<=32;i++)for(let j=0;j<=12;j++){
+  const [x,z]=fromBridgeGrid(100.692+i*29.492/32,65.251+j*11.454/12);
+  const hit=terrain.flightSolids.ray({x,y:9,z},{x:0,y:-1,z:0},4,0);
+  assert.ok(hit!==null&&Math.abs(hit-1.92)<.001);
+ }
  for(const bx of [107.938,115.438,122.938]){
   const [x,z]=fromBridgeGrid(bx,70.978);
   for(let i=-20;i<=20;i++){
