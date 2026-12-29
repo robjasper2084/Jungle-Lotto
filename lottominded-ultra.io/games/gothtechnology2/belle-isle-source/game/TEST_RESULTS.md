@@ -1,5 +1,26 @@
 # Belle Isle test evidence
 
+## Native iPad retest and gallery handoff | 2026-12-28
+
+GPT-6 Codex reviewed the physical M1 Safari report for `42b3ad754759ccb66208cbb9031c59dc2cf95860`. Each ride covered 1,243 m in the foreground for about 91 seconds under trusted input. Both started and ended at native 2388 × 1480. All three Ultra 4K surfaces were present. The previous five intervals over 250 ms did not recur in these two samples. Neither ride met the 50 ms p95 requirement.
+
+| Parent ride | Welcome | p95 | Maximum | Over 250 ms | Render submission CPU p95 | Walk after the ride |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| High | 171.408 s | 85 ms | 245 ms | 0 | 31 ms | Door at 2.401 s, ready at 14.276 s, street return confirmed |
+| Ultra | 177.552 s | 89 ms | 193 ms | 0 | 35 ms | Safari inspector reported WirError during the gallery check |
+
+The parent also signaled ready for fallback photos. High therefore lacks proof of a 3D entry. The Ultra result does not isolate a failed door, renderer or inspector command. The submission timings measure CPU work only. Neither this report nor the local tests establish GPU timing.
+
+### Follow-up in this draft
+
+* The sandbox reports a separate photo state. The visit patches three verified markers in the digest-pinned HTML and supplies it as a Blob, avoiding a full payload edit as text. Closing releases the URL. Larger menu and return controls accommodate the tablet layout while fonts load.
+* Adapted selected #466 work for static garden, woodland, flora, bridge and dialog processing. Frozen transforms now include the static gallery block. Bridge bounds use smaller groups and the depth pass requires a matching queue and unchanged assets. The original color passes and quality settings remain. The changes need measurement on the tablet.
+* Strict TypeScript, a game build with all nine Pages flags, the historical contact check and 93 focused cases passed locally. The 15 standard test groups passed 3,544 checks with four skips. All three opt-in CPU checks passed when run separately. One Windows-specific check remains unrun on Linux. Counts overlap.
+* Isolated Chromium with software WebGL opened the pinned room on both sides, confirmed the live canvas, checked all 16 kitchen, 12 bar and 9 zero-proof entries, returned to the street and rejected reuse of the revoked URLs. A truncated download and forced loss of WebGL availability did not produce a 3D success. A separate touch test at 1194 × 740 and DPR 2 used the photo fallback to exercise the same menu controls. All three tabs selected the expected lists. The close target was 48 × 48 and the street return was 136 × 48 CSS pixels. These are functional checks only.
+* The parent hosted [environmental review](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52412460962/job/162127623462) lacked a confirmed GPU frame at the Yacht Club. The [cinematic review](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52412460882/job/162127618786) reached an error state during startup. Both need fresh checks.
+
+Release remains on hold pending full hosted checks and packaging, desktop Metal, and fresh native M1 High and Ultra runs with 90 seconds each, p95 at most 50 ms, no intervals over 250 ms, a verified 3D entry and a street return.
+
 ## Explore Detroit storefront and M1 bridge follow-up | 2026-12-28
 
 GPT-6 Codex reviewed the physical M1 Safari report for parent `cc3166c17bea24047daaad660fdf46f4104a156b`. Both trusted forward rides lasted over 91 seconds and covered 1,243 m. Selecting Native yielded 1791 × 1110 instead of the expected 2388 × 1480. All three Ultra 4K surfaces were resident.

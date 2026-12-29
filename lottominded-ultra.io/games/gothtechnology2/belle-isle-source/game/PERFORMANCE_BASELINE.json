@@ -1,4 +1,59 @@
 {
+  "serengetiNativeM1Retest20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "#475 native iPad retest and gallery handoff",
+    "physicalBaseline": {
+      "commit": "42b3ad754759ccb66208cbb9031c59dc2cf95860",
+      "device": "M1 iPad Safari",
+      "pixels": [
+        2388,
+        1480
+      ],
+      "rides": [
+        {
+          "quality": "high",
+          "welcomeSeconds": 171.408,
+          "seconds": 90.985,
+          "metres": 1243.02,
+          "frames": 1501,
+          "p95Ms": 85,
+          "maximumMs": 245,
+          "stallsOver250ms": 0,
+          "submitCpuP95ms": 31,
+          "gallery": "legacy ready signal and street return confirmed, 3D unverified"
+        },
+        {
+          "quality": "ultra",
+          "welcomeSeconds": 177.552,
+          "seconds": 90.993,
+          "metres": 1243.02,
+          "frames": 1451,
+          "p95Ms": 89,
+          "maximumMs": 193,
+          "stallsOver250ms": 0,
+          "submitCpuP95ms": 35,
+          "gallery": "Safari inspector WirError during gallery phase, outcome unknown"
+        }
+      ],
+      "passed": false
+    },
+    "local": {
+      "typeCheck": true,
+      "nineFlagGameBuild": true,
+      "standardPass": 3544,
+      "standardSkipped": 4,
+      "optionalCpuPass": 3,
+      "focusedPass": 93
+    },
+    "pending": [
+      "Physical High and Ultra rides and confirmed 3D gallery visits on revised code",
+      "Desktop Metal",
+      "Hosted reviews",
+      "Full Pages packaging"
+    ],
+    "release": "hold"
+  },
   "serengetiIpadFollowup20261228": {
     "date": "2026-12-28",
     "model": "GPT-6 Codex",

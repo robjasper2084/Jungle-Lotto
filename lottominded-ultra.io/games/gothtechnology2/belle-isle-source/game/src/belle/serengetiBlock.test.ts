@@ -142,3 +142,38 @@ test('window shoppers, blocked riders, flyovers and the center pier never enter'
  motion.step(walkPoint(-1.1,3),true,.05);motion.step(walkPoint(-1.1,.6),true,.05);
  assert.equal(motion.step(walkPoint(-1.1,2),true,.6).entry,undefined);
 });
+
+test('gallery document keeps the payload as bytes and distinguishes WebGL from photos',async()=>{
+ const {galleryDocument}=await import('./serengetiVenue.ts');
+ const lead=new Uint8Array(189016);lead.set([226,128,162],189013);
+ const middle=new Uint8Array(11747672-189016-6).fill(97);
+ middle.set(new TextEncoder().encode(' autofocus'),192461-189016-6);
+ const ready="window.parent.postMessage('serengeti:ready','*');";
+ const tail='💡</script></html>';
+ const original=new Blob([lead,'<body>',middle,ready,tail]);
+ for(const side of ['left','right'] as const){
+  const html=await galleryDocument(original,side);
+  assert.equal(html.type,'text/html;charset=utf-8');
+  const tag='<body data-entry="'+side+'">';
+  assert.equal(await html.slice(189013,189016+tag.length).text(),'•'+tag);
+  const opening=await html.slice(189016,193000).text();
+  assert.match(opening,/min-width:48px;min-height:48px/);
+  assert.ok(!opening.includes(' autofocus'));
+  const end=html.size-new Blob(["window.parent.postMessage(photo?'serengeti:stills':'serengeti:ready','*');",tail]).size;
+  assert.equal(await html.slice(end-1).text(),"awindow.parent.postMessage(photo?'serengeti:stills':'serengeti:ready','*');"+tail);
+ }
+ await assert.rejects(galleryDocument(new Blob(['<head>']), 'left'),/Unexpected gallery template/);
+ await assert.rejects(galleryDocument(new Blob([lead,'<body>',middle,'changed']),'right'),/Unexpected gallery template/);
+});
+test('static block still follows its parent in world space',()=>{
+ block.updateMatrixWorld(true);
+ const positions:T.Matrix4[]=[];
+ block.traverse(o=>{assert.equal(o.matrixAutoUpdate,false);positions.push(o.matrixWorld.clone());});
+ const before=block.parent!.position.x;
+ try{
+  block.parent!.position.x+=5;
+  block.parent!.updateMatrixWorld(true);
+  let i=0;
+  block.traverse(o=>{assert.ok(Math.abs(o.matrixWorld.elements[12]-positions[i++].elements[12]-5)<.0001);});
+ }finally{block.parent!.position.x=before;block.parent!.updateMatrixWorld(true);}
+});

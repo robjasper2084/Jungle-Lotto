@@ -1,3 +1,4 @@
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import * as T from 'three';
 import type {ParkMap} from './terrain.ts';
 import {dressOrganicSoil} from './organicSoil.ts';
@@ -30,5 +31,5 @@ export function addWoodlandFloor(scene:T.Scene,map:ParkMap,organicPreview=false)
   return shape;
  });
  const g=new T.ShapeGeometry(shapes);g.clearGroups();g.rotateX(-Math.PI/2);g.translate(0,2.006,0);
- const mesh=new T.Mesh(g,material);mesh.name='Woodland leaf litter';mesh.receiveShadow=true;scene.add(mesh);
+ const mesh=new T.Mesh(g,material);mesh.name='Woodland leaf litter';mesh.receiveShadow=true;scene.add(cacheStaticLocalTransform(mesh));
 }

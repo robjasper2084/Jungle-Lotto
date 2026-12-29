@@ -20,7 +20,30 @@ export async function galleryContent(which:Visit,signal:AbortSignal){
  signal.throwIfAborted();
  if(which==='film')return new Blob([bytes],{type:'video/mp4'});
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'),{signal});
- return new Response(stream).text();
+ return new Response(stream).blob();
+}
+
+// This 17.9 MB walk is digest-pinned above. Patch the short UTF-8
+// markers only, leaving the large geometry and texture payloads as Blob
+// slices. A photo fallback must never certify a successful WebGL entrance.
+export async function galleryDocument(input:Blob,side:Side){
+ const body=189016,focus=192461,ready=11747672;
+ // The close button is the first focusable element. Avoid requesting initial
+ // autofocus across the sandbox boundary. Keep all category targets tappable
+ // while the two embedded typefaces are resolving.
+ const style='<style>#foodNav button{flex:1 1 0;min-width:48px;min-height:48px}#menuDialog #menuClose{flex-basis:48px;width:48px;height:48px}</style>';
+ const attribute=' autofocus';
+ const tag='<body>',message="window.parent.postMessage('serengeti:ready','*');";
+ const [header,auto,notify]=await Promise.all([
+  input.slice(body,body+tag.length).text(),input.slice(focus,focus+attribute.length).text(),input.slice(ready,ready+message.length).text()
+ ]);
+ if(header!==tag||auto!==attribute||notify!==message)throw Error('Unexpected gallery template');
+ return new Blob([
+  input.slice(0,body),side==='right'?'<body data-entry="right">':'<body data-entry="left">',
+  style,input.slice(body+tag.length,focus),input.slice(focus+attribute.length,ready),
+  "window.parent.postMessage(photo?'serengeti:stills':'serengeti:ready','*');",
+  input.slice(ready+message.length)
+ ],{type:'text/html;charset=utf-8'});
 }
 
 function action(text:string){
@@ -40,7 +63,7 @@ export function createGalleryVisit(enter:()=>void,leave:()=>void,load=galleryCon
  let source:string|undefined,readyTimer:ReturnType<typeof setTimeout>|undefined;
  // Stage just the verified bytes while the visitor walks toward the doors.
  // No second renderer runs while the user is still exploring the street.
- let staged:{controller:AbortController;result:Promise<string|Blob|null>}|undefined;
+ let staged:{controller:AbortController;result:Promise<Blob|null>}|undefined;
  function prepare(){
   if(staged||dialog.open)return;
   const controller=new AbortController();
@@ -73,9 +96,13 @@ export function createGalleryVisit(enter:()=>void,leave:()=>void,load=galleryCon
  window.addEventListener('message',e=>{
   if(!dialog.open||!frame||e.source!==frame.contentWindow)return;
   if(e.data==='serengeti:leave')close();
-  if(e.data==='serengeti:ready')reveal();
+  if(e.data==='serengeti:ready'||e.data==='serengeti:stills'){
+   dialog.dataset.view=e.data==='serengeti:ready'?'3d':'stills';
+   reveal();
+  }
  });
  async function show(which:Visit,side:Side){
+  delete dialog.dataset.view;
   request?.abort();
   if(which==='film')discard();
   const pending=staged;staged=undefined;
@@ -89,11 +116,13 @@ export function createGalleryVisit(enter:()=>void,leave:()=>void,load=galleryCon
    const content=pending?await pending.result:await load(which,signal);
    if(!content)throw Error('Could not prepare the gallery');
    signal.throwIfAborted();
-   if(typeof content==='string'){
+   if(which==='walk'){
+    const html=await galleryDocument(content,side);
+    signal.throwIfAborted();
     frame=document.createElement('iframe');frame.title='Walk through Serengeti Galleries and browse the menu';
     frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
     // Keep the open street doors visible until the first interior frame.
-    frame.srcdoc=content.replace('<body>','<body data-entry="'+side+'">');
+    source=URL.createObjectURL(html);frame.src=source;
     stage.append(frame);
     readyTimer=setTimeout(()=>{if(!signal.aborted)reveal();},30000);
    }else{

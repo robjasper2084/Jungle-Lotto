@@ -7,6 +7,7 @@ import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installGardenPackets} from './gardenPackets.ts';
+import {bindMacArthurDeckDepth} from './macArthurDeckDepth.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
@@ -20,7 +21,7 @@ import {roadContactPresentation} from './roadContactPresentation.ts';
 import {jeffersonAssetSnapshot} from './detroitAssets.ts';
 import {createLocationPerformancePanel} from './locationPerformance.ts';
 import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
-import {createOpenDialogState} from './openDialogState.ts';
+import {documentDialogState} from './openDialogState.ts';
 import './rideMedia.css';
 import {yieldStartupTask,warmObjectTextures} from './startupWork.ts';
 import {prepareLoadingRider,prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
@@ -148,7 +149,7 @@ setSharedSolarCalibration(new URLSearchParams(location.search).has('gds-photo'))
 prepareReferencePreferences();
 configureAssetDelivery();
 const el=<E extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as E;
-const {hasOpenDialog}=createOpenDialogState(document);
+const {hasOpenDialog}=documentDialogState(document);
 const WILDLIFE_PREVIEW=import.meta.env.VITE_BELLE_WILDLIFE_PREVIEW==='1';
 const canvas=el<HTMLCanvasElement>('game'),start=el<HTMLButtonElement>('start');const startup=startupScreen();const graphicsGuard=guardGraphics(canvas,startup.status);const startupMetrics=new StartupTelemetry();
 Object.defineProperty(window,'__belleStartupProfile',{value:()=>startupMetrics.snapshot(),configurable:true});
@@ -420,6 +421,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
  }
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
+ if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge);
  const galleryBlock=installSerengetiBlock(scene,terrain);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});

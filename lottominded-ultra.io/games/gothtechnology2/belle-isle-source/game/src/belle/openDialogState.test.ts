@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createOpenDialogState} from './openDialogState.ts';
+import {createOpenDialogState,documentDialogState} from './openDialogState.ts';
 
 const changed={type:'childList'} as MutationRecord;
 const opened={type:'attributes',attributeName:'open'} as MutationRecord;
@@ -164,4 +164,35 @@ test('disposal is idempotent and later reads stay live, including queued old del
  f.mutate(true);f.deliver();assert.equal(f.hasOpenDialog(),true);
  f.mutate(false);f.deliver();assert.equal(f.hasOpenDialog(),false);
  assert.equal(f.queries(),3);
+});
+
+test('frame, sky and weather share one live observer per document',()=>{
+ const saved=Object.getOwnPropertyDescriptor(globalThis,'MutationObserver');
+ const queues:MutationRecord[][]=[];
+ class MockObserver{
+  records:MutationRecord[]=[];
+  observe(){queues.push(this.records);}
+  takeRecords(){return this.records.splice(0);}
+ }
+ Object.defineProperty(globalThis,'MutationObserver',{value:MockObserver,configurable:true});
+ try{
+  let visible=false,queries=0;
+  const doc={querySelector(){queries++;return visible?{}:null;}} as unknown as Document;
+  const other={querySelector(){return null;}} as unknown as Document;
+  const read=documentDialogState(doc);
+  assert.equal(read.hasOpenDialog(),false);
+  assert.equal(documentDialogState(doc).hasOpenDialog(),false);
+  assert.equal(queries,1);
+  visible=true;queues[0].push(opened);
+  assert.equal(documentDialogState(doc).hasOpenDialog(),true);
+  assert.equal(read.hasOpenDialog(),true);
+  assert.equal(documentDialogState(other).hasOpenDialog(),false);
+  assert.equal(queues.length,2);
+  visible=false;queues[0].push(changed);
+  assert.equal(read.hasOpenDialog(),false);
+  assert.equal(queries,3);
+ }finally{
+  if(saved)Object.defineProperty(globalThis,'MutationObserver',saved);
+  else Reflect.deleteProperty(globalThis,'MutationObserver');
+ }
 });

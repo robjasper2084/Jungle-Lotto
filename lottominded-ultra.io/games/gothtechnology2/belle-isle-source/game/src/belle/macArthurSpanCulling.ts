@@ -58,21 +58,44 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   // only contiguous blocks entirely outside this colour or shadow camera.
   const orderedBlocks=source!==authored,indicesPerBlock=192;
   const spanCount=orderedBlocks?Math.ceil(index.count/indicesPerBlock):Math.min(64,Math.ceil(length/20));
-  const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0}));
-  const which=new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
-  for(let i=0;i<index.count;i+=3){
-   a.fromBufferAttribute(pos,index.getX(i));b.fromBufferAttribute(pos,index.getX(i+1));c.fromBufferAttribute(pos,index.getX(i+2));
-   const center=alongX?(a.x+b.x+c.x)/3:(a.z+b.z+c.z)/3;
-   const slot=orderedBlocks?Math.floor(i/indicesPerBlock):Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
-   which[i/3]=slot;
-   const span=spans[slot];span.bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);span.count+=3;
+  type Range={bounds:T.Box3;start:number;count:number};
+  const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0,parts:[] as Range[]}));
+  // The compacted spandrel index already has the right order. Never put its
+  // block numbers through the 8-bit table used by the <=64 spatial spans.
+  const ordered=orderedBlocks?index.array:index.array.slice();
+  if(orderedBlocks){
+   for(let i=0;i<spanCount;i++){
+    spans[i].start=i*indicesPerBlock;
+    spans[i].count=Math.min(indicesPerBlock,index.count-spans[i].start);
+   }
+  }else{
+   const which=new Uint8Array(index.count/3);
+   const coord=(i:number)=>alongX?pos.getX(index.getX(i)):pos.getZ(index.getX(i));
+   for(let i=0;i<index.count;i+=3){
+    const center=(coord(i)+coord(i+1)+coord(i+2))/3;
+    const slot=Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
+    which[i/3]=slot;spans[slot].count+=3;
+   }
+   let offset=0;
+   for(const span of spans){span.start=offset;offset+=span.count;}
+   const next=spans.map(span=>span.start);
+   for(let i=0;i<index.count;i+=3){
+    const slot=which[i/3],to=next[slot];next[slot]+=3;
+    ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);
+   }
   }
-  let offset=0;
-  for(const span of spans){span.start=offset;offset+=span.count;span.bounds.expandByScalar(.01);}
-  const next=spans.map(span=>span.start),ordered=index.array.slice();
-  for(let i=0;i<index.count;i+=3){
-   const slot=which[i/3],to=next[slot];next[slot]+=3;
-   ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);
+  // A diagonal span's box can overlap the view when its entire surface
+  // is behind the camera. Refine only the two edges of the submitted range.
+  const point=new T.Vector3(),step=3*32;
+  for(const span of spans){
+   const end=span.start+span.count;
+   for(let i=span.start;i<end;i+=step){
+    const bounds=new T.Box3(),limit=Math.min(i+step,end);
+    for(let j=i;j<limit;j++)bounds.expandByPoint(point.fromBufferAttribute(pos,ordered[j]));
+    bounds.expandByScalar(.01);
+    span.parts.push({bounds,start:i,count:limit-i});
+    span.bounds.union(bounds);
+   }
   }
   const display=new T.BufferGeometry();
   for(const [name,attribute] of Object.entries(source.attributes))display.setAttribute(name,attribute);
@@ -92,11 +115,21 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   };
   function selectSpans(camera:T.Camera){
    const frustum=localViewFrustum(camera,mesh.matrixWorld);
-   let first=0,last=spans.length-1;
-   while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;
-   while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;
-   if(first>last)display.setDrawRange(0,0);
-   else display.setDrawRange(spans[first].start,spans[last].start+spans[last].count-spans[first].start);
+   const first=edge(frustum,1);
+   if(!first){display.setDrawRange(0,0);return;}
+   const last=edge(frustum,-1)!;
+   display.setDrawRange(first.start,last.start+last.count-first.start);
+  }
+  function edge(frustum:T.Frustum,direction:1|-1){
+   for(let i=direction===1?0:spans.length-1;i>=0&&i<spans.length;i+=direction){
+    const span=spans[i];
+    if(!span.count||!frustum.intersectsBox(span.bounds))continue;
+    const parts=span.parts;
+    for(let j=direction===1?0:parts.length-1;j>=0&&j<parts.length;j+=direction){
+     if(frustum.intersectsBox(parts[j].bounds))return parts[j];
+    }
+   }
+   return undefined;
   }
   mesh.onBeforeRender=function(...args){
    before.apply(this,args);

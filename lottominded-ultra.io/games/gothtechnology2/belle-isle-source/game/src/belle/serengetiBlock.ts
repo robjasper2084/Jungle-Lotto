@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {districts} from './detroitGround.ts';
 import {createMeldrumShops,MELDRUM_SHOP_IDS} from './meldrumShops.ts';
 import {createSerengetiExterior,SERENGETI_ARRIVAL,SERENGETI_DOOR,SERENGETI_ID} from './serengetiExterior.ts';
@@ -334,6 +335,9 @@ export function createSerengetiBlock(baseHeight:number){
 export function installSerengetiBlock(scene:T.Scene,terrain:ParkTerrain){
  const base=terrain.height(SERENGETI_DOOR.x,SERENGETI_DOOR.z);
  const block=createSerengetiBlock(base);
+ // The five shops and the gallery stay put. Doors move in their vertex
+ // buffer and the lighting changes on the material. Keep parent/world updates.
+ block.traverse(cacheStaticLocalTransform);
  scene.add(block);
  terrain.boxes.push(...streetFurniture(base));
  terrain.roadContact.add(block.paving);
