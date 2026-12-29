@@ -292,7 +292,9 @@ for(const late of [false,true])test('software depth groups retain the final comp
  const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),batches:number[][]=[];
  let slot=0,retired=0,now=0,target:WebGLRenderTarget|null=null;
  t.mock.method(performance,'now',()=>now);
- const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),ALREADY_SIGNALED:1,
+ const flushes:number[]=[],failures:string[]=[];
+ t.mock.method(console,'error',(line:string)=>{failures.push(line);});
+ const gl={isContextLost:()=>false,flush(){flushes.push(batches.at(-1)?.length??0);},fenceSync:()=>({}),ALREADY_SIGNALED:1,
   clientWaitSync(){if(late)now+=3001;return 1;},deleteSync(){retired++;}};
  const draw:WebGLRenderer['renderBufferDirect']=()=>{assert.equal(mesh.geometry.drawRange.count,3);batches.at(-1)!.push(slot);};
  const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
@@ -309,6 +311,14 @@ for(const late of [false,true])test('software depth groups retain the final comp
   const all=Array.from({length:17},(_,i)=>i);
   if(late){await assert.rejects(result,/warmup GPU completion timed out/);assert.deepEqual(batches,[all.slice(0,8)]);}
   else{await result;assert.deepEqual(batches,[all.slice(0,8),all.slice(8,16),all.slice(16),all]);}
+  assert.deepEqual(flushes.slice(0,5),[0,2,4,6,8]);
+  assert.equal(retired,late?1:5);
+  if(late){
+   assert.equal(failures.length,1);
+   const failure=JSON.parse(failures[0].split('BELLE_WARMUP_TIMEOUT ')[1]);
+   assert.deepEqual(failure.failedFence.software,{phase:'depth',first:0,draws:8,total:17});
+   assert.equal(failure.failedFence.polls,1);assert.equal(failure.failedFence.elapsedMs,3001);
+  }else assert.equal(failures.length,0);
   assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);assert.equal(rider.visible,false);
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}

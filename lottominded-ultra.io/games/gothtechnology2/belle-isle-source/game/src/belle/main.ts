@@ -6,7 +6,7 @@ import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraVie
 import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
-import {installGardenPackets} from './gardenPackets.ts';
+import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {bindMacArthurDeckDepth} from './macArthurDeckDepth.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
@@ -38,7 +38,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeMetalPrelude,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -325,6 +325,8 @@ import {SERENGETI_ARRIVAL,nearSerengeti,setSerengetiDoors} from './serengetiExte
 import {installSerengetiBlock,SERENGETI_VISIT} from './serengetiBlock.ts';
 import {installGalleryDoor} from './serengetiVenue.ts';
 import './serengeti.css';
+import {installJeffersonWalkers} from './jeffersonWalkers.ts';
+import {districtStops,installJeffersonBlocks} from './jeffersonBlocks.ts';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
  // The island scene stays at the world origin. Leave children on Three's normal
  // update path so animated riders and moving scenery keep their own transforms.
@@ -391,7 +393,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
  syncAaStatus();
  renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
- const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
+ const probes=desktopMetal||(ipad&&appleTouchGpu)?riderQueries(terrain):undefined;
  const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
  // The ordinary build never imports its model/placement modules.
@@ -423,6 +425,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge);
  const galleryBlock=installSerengetiBlock(scene,terrain);
+ status('Setting up East Jefferson');
+ const blockProbe=new URLSearchParams(location.search).get('profile')==='manual';
+ const jeffersonDistrict=await installJeffersonBlocks(scene,terrain,camera,blockProbe);
+ const districtPeople=installJeffersonWalkers(scene,terrain);
+ window.addEventListener('pagehide',e=>{if(!e.persisted)districtPeople.dispose();});
+ if(blockProbe)Object.defineProperty(window,'__belleBlocksProof',{value:jeffersonDistrict.proof,configurable:true});
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  if(overlapOpening)startup.islandAssembled();
@@ -571,6 +579,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   if(desktopMetal&&primeGameplay)stageGardenPackets(view);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
@@ -818,23 +827,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     return;
    }
    if(primeGameplay&&appleMetal){
-    if(desktopMetal){
-     // Submit the first garden bindings before the existing late-span draws.
-     // Their original fences also cover these commands. No extra wait.
-     const entry=bridgeGardenEntry(data.bridge.a,data.bridge.b,[x,z],data.bridge.width);
-     const ground=terrain.height(entry.x,entry.z),sin=Math.sin(entry.heading),cos=Math.cos(entry.heading);
-     await world.prepareScene(async()=>{
-      if(startup.choice.camera==='fpp'){
-       view.position.set(entry.x,ground+1.8,entry.z);
-       view.lookAt(entry.x+15*sin,ground+.3,entry.z+15*cos);
-      }else{
-       view.position.set(entry.x-4.8*sin,ground+3.1,entry.z-4.8*cos);
-       view.lookAt(entry.x,ground+1.4,entry.z);
-      }
-      prepareDisplayedWaterFrame(scene,view,clock);
-      world.update(clock,entry.x,entry.z,view,false,false);
-      primeMetalPipelines(renderer,scene,view);
-     });
+    // Prime the same rider and light combinations as gameplay. The touch
+    // Metal path also needs the airborne patrol at the mid-bridge station.
+    for(const station of bridgeMetalPrelude(data.bridge.a,data.bridge.b,[x,z],data.bridge.width,aaDevice.coarsePointer)){
+     primeMetalStation=aaDevice.coarsePointer;
+     try{
+      await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,true);
+     }finally{primeMetalStation=false;}
     }
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
@@ -863,7 +862,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  status('Preparing your rider');
  const [rider,wheel]=await Promise.all([
   modelTasks[0],modelTasks[1],
-  Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland(appleTablet))
+  // Software GL can queue every cold program behind one unfinished link.
+  // Reuse the bounded submission queue and still verify the entire inventory.
+  Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland(appleTablet||softwareStartup))
  ]);
  const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
  // The first acceleration uses the fitted riding rig, including its skinned
@@ -1195,6 +1196,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  fishing=new Fishing(scene,data,{allowed:()=>!locationFollowing&&active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog(),travel:spot=>{activities?.interrupt('Activity ended when fishing started. Your saved records are kept.');fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};jump(...spot.stand,Math.atan2(spot.cast[0]-spot.stand[0],spot.cast[1]-spot.stand[1]));core.advance(1/60,{dismount:true});first=true;cameraPitch=.10;snap=true;},leave:()=>{first=fishingSaved.first;cameraYaw=fishingSaved.yaw;cameraPitch=fishingSaved.pitch;snap=true;clear();}});
  let golfSaved={first,yaw:cameraYaw,pitch:cameraPitch};
  golf=new Golf(scene,{playable:(x,z)=>terrain.land(x,z)&&!terrain.obstructed(x,z,.1),allowed:()=>!locationFollowing&&active&&!paused&&!vr?.active&&!race?.active&&!fishing?.active&&!online?.inputBlocked&&!hasOpenDialog(),travel:hole=>{destination=data.landmarks.find(l=>l.id===golfCenter.id);if(!golf?.active){golfSaved={first,yaw:cameraYaw,pitch:cameraPitch};slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();release();}core.reset({position:{x:hole.tee[0],y:terrain.height(...hole.tee),z:hole.tee[1]},headingY:Math.atan2(hole.cup[0]-hole.tee[0],hole.cup[1]-hole.tee[1])});core.advance(1/60,{dismount:true});snap=true;},leave:()=>{first=golfSaved.first;cameraYaw=golfSaved.yaw;cameraPitch=golfSaved.pitch;snap=true;clear();}});
+ // Guide callbacks are installed before the island and river are warm.
+ // Even a failed or cancelled boot must leave these states readable.
+ let prepared=false,starting=false;
  race=new IslandRace(scene,terrain,data,core,hero,rider,wheel,{online:()=>online,clear,blocked:()=>locationFollowing||paused||document.hidden||!!online?.inputBlocked||hasOpenDialog(),activate:()=>{realLocation?.stopFollow('Avatar follow stopped for a race.');trials?.interrupt();activities?.interrupt('Activity ended when the race started. Your saved records are kept.');fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());startup.leave(()=>{});active=true;paused=false;world.sky.preview(false);el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;first=false;cameraYaw=0;cameraPitch=.1;snap=true;},leave:()=>{clear();snap=true;cameraYaw=0;cameraPitch=.1;canvas.focus();}});
  photo.rig.userData.photoQuestIgnore=true;photo.carried.userData.photoQuestIgnore=true;hero.root.userData.photoQuestIgnore=true;
  if(appleTablet)await yieldStartupTask();
@@ -1277,6 +1281,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   const visit=document.createElement('button');visit.type='button';visit.textContent=buttonName;
   visit.onclick=()=>{
    if(!terrain.land(p[0],p[1])||terrain.obstructed(p[0],p[1],1.2))return;
+   if(!active&&!prepared)return;
    if(starting||!active){
     pendingJeffersonTravel=()=>visit.click();
     el<HTMLDialogElement>('guide').close();
@@ -1314,11 +1319,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    description.textContent='Explore the six buildings along the block and the courtyard. Walk straight through either pair of arched gallery doors to enter.';
    const navigate=document.createElement('button');navigate.type='button';navigate.textContent='Navigate';
    navigate.onclick=()=>{
+    if(!active&&!prepared)return;
     pendingJeffersonTravel=undefined;destination=galleryStop;
     el<HTMLDialogElement>('guide').close();canvas.focus();
    };
    const visit=document.createElement('button');visit.type='button';visit.textContent='Visit Jefferson storefront';
    visit.onclick=()=>{
+    if(!active&&!prepared)return;
     if(starting||!active){
      pendingJeffersonTravel=()=>visit.click();
      el<HTMLDialogElement>('guide').close();if(!starting)start.click();
@@ -1329,6 +1336,14 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     chooseView(true);cameraPitch=.03;el<HTMLDialogElement>('guide').close();canvas.focus();
    };
    card.append(heading,description,navigate,visit);el('landmarks').prepend(card);
+  }
+ }
+ for(const stop of districtStops){
+  const visit=scenicCard(stop.name,stop.description,stop.lookX,stop.lookZ,'Walk this block',stop);
+  const card=visit?.parentElement;
+  if(card){
+   card.dataset.kind='attraction';
+   card.dataset.search='explore detroit east jefferson belle isle neighborhood '+stop.name.toLowerCase();
   }
  }
  const casinoViews=planCasinoWayViews(data,terrain);
@@ -1547,7 +1562,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    // and hidden-water upload policy consistent with the display warmup.
    const land=world.quality.ultraActive&&!startup.choice.water;
    const tablet=appleTablet?{releaseLandCapture:land,deferEmpty:land?world.aquaticPools:undefined,
-    submerged:land?world.riverExploration?.submergedMaterials:undefined}:undefined;
+    submerged:land?world.riverExploration?.submergedMaterials:undefined}:softwareStartup?{}:undefined;
    try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started,tablet);}
    finally{scenePreparing=wasPreparing;resetFrameClock=true;}
   });
@@ -1600,7 +1615,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const geometryBuffers=prepareDisplayGeometry(renderer,scene,{
   rendererOutput,preferNativeView:view=>nativeDisplay()||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
  },appleMetal||appleTablet,nativeDisplay,graphics);
- status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing(appleTablet);try{
+ status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing(appleTablet);try{
   if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();
   if(choice.water){
    await prepareWater(choice.water,choice.team);
@@ -1828,6 +1843,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   wintergardenExterior.visible=active&&Math.hypot(pose.x-WINTERGARDEN_DOOR.x,pose.z-WINTERGARDEN_DOOR.z)<840;
   updateWintergardenEntry();
   gallery.update(dt);galleryBlock.updateLighting(world.sky.nightAmount.value);
+  const districtDelta=blocked()?0:dt;
+  jeffersonDistrict.update(districtDelta,world.sky.nightAmount.value,reduced,pose.x,pose.z);
+  districtPeople.update(districtDelta,reduced,pose.x,pose.z,camera);
   swimmer?.update(pose,blocked()?0:dt,canSwim(),!blocked()&&!photo?.active);
   // The companion may follow the local GPS presentation. Online messages,
   // saved progress and the authoritative ride simulation still use manualPose.

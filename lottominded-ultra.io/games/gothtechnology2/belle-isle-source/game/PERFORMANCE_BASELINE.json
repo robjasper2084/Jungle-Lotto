@@ -1,4 +1,107 @@
 {
+  "jeffersonApproach20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "scope": "Explore Detroit, East Jefferson approach stacked on #475",
+    "parent": "c57324f97f9c4da01d6ded30f4e6da2597127212",
+    "exteriors": 219,
+    "retainedLandmarks": 4,
+    "existingGalleryBlock": 6,
+    "canopy": 1,
+    "walkRoutes": 27,
+    "culledGroups": 89,
+    "triangles": 1217290,
+    "meshBytes": 2373697,
+    "meshAndFiveTexturesBytes": 7394241,
+    "productionFiles": 339,
+    "renderer": "Chromium WebGL2 via SwiftShader, isolated district scene, functional checks only",
+    "stops": [
+      "Meldrum storefronts",
+      "East Grand Boulevard shops",
+      "Detroit Naval Armory",
+      "Jeffersonian Apartments"
+    ],
+    "visibleGroups": [
+      10,
+      35,
+      14,
+      13
+    ],
+    "animatedGroups": [
+      10,
+      34,
+      14,
+      13
+    ],
+    "reducedMotionIdenticalFrames": true,
+    "physicalIpadHigh": null,
+    "physicalIpadUltra": null,
+    "desktopMetal": null,
+    "limitP95Ms": 50,
+    "maximumAllowedMs": 250,
+    "rideSeconds": 90,
+    "release": "hold",
+    "fullGameSoftwareStartup": "hold",
+    "fullGameSoftwareObservation": "The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time. Four-draw run at 121243bb timed out at the batch starting at 79 of 426. No playable frame was observed.",
+    "guideBootGuard": "6 premature actions ignored, 5 valid arrivals via 2 launch paths",
+    "focusedTestRuns": [
+      217,
+      98
+    ],
+    "initialPackageRevision": "121243bb4c23ae1b1d77870782fb0df251b97402",
+    "initialPackageBytes": 319217847,
+    "canopyFollowup": {
+      "originalTerrainRestored": true,
+      "roofProbeCount": 429,
+      "historicalSourceFailuresFixedLocally": 3,
+      "testsPassed": 92,
+      "newPhysicalRun": null
+    }
+  },
+  "serengetiBridgeFollowup20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "Unreleased follow-up to #475",
+    "parent": "12a59be90f558c6e3fb951b86895da6c15f917ea",
+    "testedMerge": "2f50bda94e0295e6a1bff4ebf5d46de14c19a684",
+    "hostedRun": 52419609578,
+    "renderer": "Apple paravirtual ANGLE Metal",
+    "runs": [
+      {
+        "mode": "full",
+        "device": "desktop",
+        "quality": "high",
+        "p95Ms": 99.1,
+        "maxMs": 262,
+        "over250ms": 1,
+        "x": 221.16,
+        "z": 399.47,
+        "submitP95Ms": 13.6
+      },
+      {
+        "mode": "full",
+        "device": "emulated phone",
+        "quality": "smooth",
+        "p95Ms": 33.3,
+        "maxMs": 299.9,
+        "over250ms": 1,
+        "x": 223.56,
+        "z": 403.81,
+        "previousSubmissionMs": 314.1
+      },
+      {
+        "mode": "diagnostic",
+        "device": "desktop",
+        "p95Ms": 132.5,
+        "maxMs": 616.4,
+        "x": 141.05,
+        "z": 254.77
+      }
+    ],
+    "physicalRetest": "Older launcher stopped at the version check. No new physical ride.",
+    "candidatePerformance": null,
+    "release": "hold"
+  },
   "serengetiNativeM1Retest20261228": {
     "date": "2026-12-28",
     "model": "GPT-6 Codex",

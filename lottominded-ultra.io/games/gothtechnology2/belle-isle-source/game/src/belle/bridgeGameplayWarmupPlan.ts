@@ -24,6 +24,16 @@ export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch
  return bridgeLane(a,b,launch,width).at(.66);
 }
 
+/** The early full-ride stall was on the actual launch lane, roughly
+ * X221 Z399. The diagnostic route also stalled near X141 Z255. These
+ * are covered ANGLE Metal views. Touch emulation first hit X223 Z403.
+ * Keep the original late views and Safari's separate Apple GPU path. */
+export function bridgeMetalPrelude(a:readonly number[],b:readonly number[],launch:readonly number[],width:number,touch=false){
+ const lane=bridgeLane(a,b,launch,width);
+ if(touch)return [lane.at(.391)];
+ return [lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
+}
+
 /** The camera alone can leave the real rider hundreds of metres behind it.
  * Stage only its render root under the loading screen, preserving its pose
  * and hierarchy. Never move the RideCore, traffic actor or collision state.

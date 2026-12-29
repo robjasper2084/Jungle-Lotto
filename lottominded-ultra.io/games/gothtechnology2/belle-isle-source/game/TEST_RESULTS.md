@@ -1,5 +1,45 @@
 # Belle Isle test evidence
 
+## East Jefferson approach · draft above #475 · 2026-12-29
+
+GPT-6 Codex checked the game source on top of `c57324f9`. The first packaged build used that revision for the unchanged remote film URLs. Production deployment remains on hold.
+
+- Blender 4.3.2 exported the 219 mapped exteriors, 35 details, five surface images and two gait cycles again. The generated mesh package, images, district index and walking data matched byte for byte.
+- TypeScript and the production build passed with all nine Pages settings. The initial artifact before the canopy collision follow-up contained 339 files and 319,217,847 bytes. All 242 manifest entries resolved. All 16 pinned assets and 14 startup gzip round trips matched. All six approach payload hashes matched. The build retained the existing JSON import and chunk-size warnings.
+- Seven district tests passed, including the 27 routes, both real character rigs, the four dismount sites, every decoded index and the interrupted download cases. The first fuel-lane test found the map's original solid canopy. All three lanes now pass and an upward ray still contacts the roof. The three aisles were checked every quarter metre.
+- The wider focused run covered the gallery, Jefferson, terrain, flight, vehicle contact and street assets. A missing sparse checkout fixture initially blocked the contact suite. The four adjacent Elmwood models were restored from matching Git blobs. The complete focused rerun passed 217 tests with the optional CPU benchmark enabled.
+- Chromium WebGL2 via SwiftShader rendered 11 district views using the game geometry, signals, sidewalk, pavement, walking rigs and a test light rig. The four street views drew 10, 35, 14 and 13 district groups. The two animated Armory frames differed. Two reduced-motion frames were byte-identical and reported zero active motion groups. No WebGL context loss or shader errors occurred in this scene.
+
+The full-game startup check used Chromium with SwiftShader on Linux and blocked external network requests. The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time.
+
+A synthetic click on a hidden button after the failed launch exposed an uninitialized Guide callback. Move the preparation state ahead of Guide setup and reject all six actions during incomplete startup. The callback fixture verified no early movement or retry and exactly one dismount at each of the five valid walking destinations from both title and active play. After the change, TypeScript, production bundling, the asset audit and a focused 98-test rerun passed.
+
+### Canopy collision follow-up
+
+The four-draw test at `121243bb` reached the rider preflight and still hit the original 3-second fence at the group starting at draw 79 of 426. No first playable frame was observed. The hosted river component check also flagged the change to the reviewed terrain source. Restored the exact parent terrain implementation and used the existing elevated-sign collision API for the station roof. The roof uses 384 circumscribed discs whose maximum edge overhang is under 21 cm. Ground travel sees only the four pump islands. All 92 follow-up tests passed locally, including the three previously failing historical source checks, all 429 roof grid intersections, pump lane clearance and the 27 walking routes. The historical source checks and their input hashes are unchanged.
+
+These checks provide no physical frame-time measurements. Require a native 90-second High ride and Ultra ride on the paired iPad, p95 at most 50 ms and zero frames over 250 ms for each. Verify automatic gallery entry, exit and all four block visits. Keep the existing desktop Metal, hosted build, merge, package and deployment requirements. The parent timing regression documented below remains open until the new revision passes its own runs.
+
+## Bridge and gallery follow-up for #475 | 2026-12-28
+
+GPT-6 Codex reviewed the [hosted ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52419609578) of GitHub's merge tree for `12a59be9`. These are parent measurements. No performance result is available for this follow-up.
+
+| Hosted ride | p95 | Maximum | Stalls over 250 ms | Location of maximum |
+| --- | ---: | ---: | ---: | --- |
+| Desktop, High | 99.1 ms | 262 ms | 1 | MacArthur Bridge, X221 Z399 |
+| Emulated phone, Smooth | 33.3 ms | 299.9 ms | 1 | MacArthur Bridge, X224 Z404 |
+
+Desktop submission used 5.7 ms of CPU in the preceding callback. On the phone emulation that figure was 314.1 ms. This suggests a useful shared staging area but does not establish a common GPU cause. The separate desktop diagnostic pass peaked at 616.4 ms at X141 Z255. The physical v3 rerun stopped on a revision mismatch before building. The v4 archive matched the draft and base references, and all 2,643 build inputs passed its byte verification against the draft.
+
+### Candidate changes and local scope
+
+* Stage the active camera, rider, lights and traffic at the observed crossing under the selector on ANGLE Metal. Keep the later spans. Safari reporting Apple GPU retains its own preparation path. Measure any extra launch time when retesting.
+* Use the scoped desktop rider queries and the river and shoreline changes from #466 at `18c98513` to avoid redundant vessel descendant walks, wake index rewrites, and rock visibility checks.
+* Dispatch the first uncovered software shadow batch in pairs and preserve all draws, the fence and the original timeout. Missing GPU completion remains a failure.
+* Capture the first main-canvas interruption before the automatic reload obscures the failure. In the Yacht Club gallery, distinguish a failed wait, loss of context and timeout. The preceding runs reached seven of eight stops and did not distinguish the outcomes.
+* Isolated desktop staging passed 85 focused checks. The separate software preparation change passed 84 focused checks. Strict TypeScript passed on the isolated desktop and water changes together and on the isolated software change. These groups overlap. Follow-up logic checks covered the desktop and touch lane positions, ten simulated fence outcomes and the main-canvas loss observer. These checks are independent of the full game.
+* The workspace went offline before the combined revision could be built. Require a fresh type check, full suite, build, desktop Metal, real iPad High and Ultra with 3D gallery return, hosted galleries and packaging. Keep 90-second p95 at most 50 ms with no intervals above 250 ms. No live rollout.
+
 ## Native iPad retest and gallery handoff | 2026-12-28
 
 GPT-6 Codex reviewed the physical M1 Safari report for `42b3ad754759ccb66208cbb9031c59dc2cf95860`. Each ride covered 1,243 m in the foreground for about 91 seconds under trusted input. Both started and ended at native 2388 × 1480. All three Ultra 4K surfaces were present. The previous five intervals over 250 ms did not recur in these two samples. Neither ride met the 50 ms p95 requirement.
