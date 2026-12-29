@@ -1,4 +1,55 @@
 {
+  "jeffersonApproach20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "scope": "Explore Detroit, East Jefferson approach stacked on #475",
+    "parent": "c57324f97f9c4da01d6ded30f4e6da2597127212",
+    "exteriors": 219,
+    "retainedLandmarks": 4,
+    "existingGalleryBlock": 6,
+    "canopy": 1,
+    "walkRoutes": 27,
+    "culledGroups": 89,
+    "triangles": 1217290,
+    "meshBytes": 2373697,
+    "meshAndFiveTexturesBytes": 7394241,
+    "productionFiles": 339,
+    "productionBytes": 319217847,
+    "renderer": "Chromium WebGL2 via SwiftShader, isolated district scene, functional checks only",
+    "stops": [
+      "Meldrum storefronts",
+      "East Grand Boulevard shops",
+      "Detroit Naval Armory",
+      "Jeffersonian Apartments"
+    ],
+    "visibleGroups": [
+      10,
+      35,
+      14,
+      13
+    ],
+    "animatedGroups": [
+      10,
+      34,
+      14,
+      13
+    ],
+    "reducedMotionIdenticalFrames": true,
+    "physicalIpadHigh": null,
+    "physicalIpadUltra": null,
+    "desktopMetal": null,
+    "limitP95Ms": 50,
+    "maximumAllowedMs": 250,
+    "rideSeconds": 90,
+    "release": "hold",
+    "fullGameSoftwareStartup": "unverified - see draft checks",
+    "fullGameSoftwareObservation": "The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time.",
+    "guideBootGuard": "6 premature actions ignored, 5 valid arrivals via 2 launch paths",
+    "focusedTestRuns": [
+      217,
+      98
+    ]
+  },
   "serengetiBridgeFollowup20261228": {
     "date": "2026-12-28",
     "model": "GPT-6 Codex",

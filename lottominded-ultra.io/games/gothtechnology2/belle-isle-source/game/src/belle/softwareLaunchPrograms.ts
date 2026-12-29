@@ -28,13 +28,13 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   if(performance.now()>=deadline)throw Error('Covered pipeline preparation timed out');
  };
  const stageColour=takePatrolDraw(view);
- // Match the eight-draw software launch slices. Larger cold batches can
- // exceed the original fence window on the small-phone cinematic view.
+ // Ease into the first cold software pipelines with 1, 2 and 4 draws.
+ // Keep steady-state slices at four, and keep the 3 s fence per slice.
  // The tablet has already prelinked the station. Group its covered draws
  // to avoid traversing the island for every eight objects on native Metal.
- const size=tablet?32:8;
  let end=Infinity;
- for(let offset=0;offset<end;offset+=size){
+ for(let offset=0;offset<end;){
+  const size=tablet?32:Math.min(4,offset+1);
   check();
   const draw=renderer.renderBufferDirect,previous=renderer.getRenderTarget();
   const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
@@ -82,6 +82,7 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     await new Promise<void>(done=>setTimeout(done,12));
    }
   }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
+  offset+=size;
  }
  if(!tablet)covered.set(view,epoch);
 }

@@ -1,3 +1,4 @@
+import {APPROACH_IDS} from './jeffersonBlockIds.ts';
 import * as T from 'three';
 import {districtTileDraw} from './districtTileDraw.ts';
 import {JEFFERSON_BUILDING_IDS} from './jeffersonBuildings.ts';
@@ -124,7 +125,7 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
   const blocks=batches(scene,facade,'Detroit mapped buildings');
   const simple=batches(fallback,facade,'Detroit street model proxies',240);
   const proxyObserver=createDistrictProxyObserver(scene,new Set(JEFFERSON_BUILDING_PLACEMENTS.map(p=>p.buildingId)));
-  const customBuildings=new Set([...JEFFERSON_BUILDING_IDS,...SERENGETI_BLOCK_IDS]);
+  const customBuildings=new Set([...JEFFERSON_BUILDING_IDS,...SERENGETI_BLOCK_IDS,...APPROACH_IDS]);
   for(const b of districts.buildings){
     if(customBuildings.has(b.id)){
       // Keep the original fit slot so all unrelated Sunset variants retain
