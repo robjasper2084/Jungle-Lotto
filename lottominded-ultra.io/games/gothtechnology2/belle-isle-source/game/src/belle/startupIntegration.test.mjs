@@ -1,6 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {installJeffersonWalkers} from './jeffersonWalkers.ts';
+import {walkJoints} from './jeffersonWalkData.ts';
 import {bridgeGameplayDraws} from './bridgeTrafficDraws.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
 import * as T from 'three';
@@ -105,7 +107,7 @@ test('the native gameplay bridge view stages the real render root and restores i
  assert.deepEqual(root.matrixWorld.toArray(),matrix);
  assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/const restoreRider=touchLanding\|\|touchBerth\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\)\|\|stageBoatClub\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,desktopMetal\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{try\{restoreRider\?\.\(\);\}finally\{if\(stageBoatClub\)rider\.visible=riderVisible;\}\}\}\}/);
+ assert.match(view,/const restoreRider=touchLanding\|\|touchBerth\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\)\|\|stageBoatClub\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,desktopMetal\);\s*\}finally\{\s*try\{restoreWalkers\?\.\(\);\}\s*finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{try\{restoreRider\?\.\(\);\}finally\{if\(stageBoatClub\)rider\.visible=riderVisible;\}\}\}\}\s*\}/);
  assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
 });
 
@@ -230,7 +232,13 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
  const world={prepareNearbyBerths:prerequisite('berths'),prepareDetroitArt:prerequisite('detroit'),prepareScene:work=>owned('view',work),
   update(_clock,_x,_z,camera,running,allowDeferred){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(running,false);assert.equal(allowDeferred,false);events.push('world');},
   async preloadUnicyclist(){assert.equal(owner,'view');events.push('hoodie');return unicyclist;}};
- const context={T,view,renderer,scene,rider,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
+ // Use production staging and pooling with small joint-complete source rigs.
+ const districtPeople=installJeffersonWalkers(scene,{height:()=>2},async()=>['suit','hoodie'].map(name=>{
+  const rig=new Group(),surface=new T.Mesh();surface.name=name;rig.add(surface);
+  for(const joint of walkJoints){const bone=new T.Bone();bone.name=joint;rig.add(bone);}
+  return rig;
+ }));
+ const context={T,view,renderer,scene,rider,districtPeople,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
   async warmObjectTextures(r,object){assert.equal(owner,'view');assert.equal(r,renderer);events.push('upload:'+object.name);},
   primeGameplay,appleMetal,desktopMetal:appleMetal&&!ipad,warmCrossing,ipad,appleTouchGpu,active,primeMetalStation,forceFlightRoot:false,softwareStartup,startup:{choice:{camera:'tpp'}},clock:7,
   boatClubWarmup,trafficDraws:undefined,stagedJetson:undefined,berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
@@ -254,11 +262,26 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
    events.push('warmup');enteredWarmup.resolve(args);await warmup(args);events.push('fence-complete');
   }};
  const prepare=new Function(...Object.keys(context),source+'\nreturn prepareView;')(...Object.values(context));
- return {prepare,owned,events,enteredWarmup,rider,carried,unicyclist,view,scene,setWarmup:fn=>warmup=fn,assertRestored:()=>assert.deepEqual(snapshot(),original)};
+ return {prepare,owned,events,enteredWarmup,rider,carried,unicyclist,view,scene,districtPeople,setWarmup:fn=>warmup=fn,
+  assertRestored(){assert.deepEqual(snapshot(),original);assert.equal(districtPeople.root.children.length,0);}};
 }
 
 for(const quality of ['high','ultra'])test('iPad '+quality+' prepares the actual off-camera bridge traffic before submission',async()=>{
  const f=preparationViewFixture({quality,ipad:true,appleTouchGpu:true,appleMetal:false});
+ await f.districtPeople.preloadLaunch();
+ const staged=[];
+ f.setWarmup(async()=>{
+  const actors=f.districtPeople.root.children;
+  assert.equal(actors.length,2);
+  assert.equal(f.districtPeople.stats.active,0);
+  if(!staged.length)staged.push(...actors);
+  for(const [i,rig] of actors.entries()){
+   assert.equal(rig,staged[i]);
+   assert.equal(rig.rotation.y,.51);
+   assert.equal(rig.position.x,4*Math.sin(.51)+(i-.5)*Math.cos(.51));
+   assert.equal(rig.position.z,4*Math.cos(.51)-(i-.5)*Math.sin(.51));
+  }
+ });
  const sedan=new T.Mesh(),police=new T.Mesh(),root=new Group();
  sedan.name='Chrysler 2010 300S exterior';police.name='dpd-mach-e body';
  root.add(sedan,police);root.visible=false;f.scene.add(root);
@@ -266,11 +289,18 @@ for(const quality of ['high','ultra'])test('iPad '+quality+' prepares the actual
  f.scene.userData.roadFleetVehicles=[{model:{exterior:sedan}},{patrol:true,model:{exterior:police,root}}];
  await f.prepare(0,2,0,.51,true,false);
  const a=f.events.indexOf('world'),b=f.events.indexOf('warmup');
- assert.deepEqual(f.events.slice(a+1,b),['upload:'+sedan.name,'upload:'+police.name,'traffic-programs','tablet:'+sedan.name+','+police.name]);
+ assert.deepEqual(f.events.slice(a+1,b),['upload:'+sedan.name,'upload:'+police.name,'upload:suit','upload:hoodie',
+  'traffic-programs','tablet:'+sedan.name+','+police.name+',suit,hoodie']);
  assert.equal(root.visible,false);f.assertRestored();
  f.scene.userData.roadFleetEnabled=false;
+ const next=f.events.length;
  await f.prepare(0,2,0,.51,true,false);
- assert.equal(f.events.filter(e=>e.startsWith('upload:')).length,2);
+ assert.deepEqual(f.events.slice(next).filter(e=>e.startsWith('upload:')||e.startsWith('tablet:')),
+  ['upload:suit','upload:hoodie','tablet:suit,hoodie']);
+ f.assertRestored();
+ f.setWarmup(async()=>{assert.equal(f.districtPeople.root.children.length,2);throw Error('GPU lost');});
+ await assert.rejects(f.prepare(0,2,0,.51,true,false),/GPU lost/);
+ f.assertRestored();f.districtPeople.dispose();
 });
 
 test('actual prepareView awaits prerequisites before staging and owns the lane through fence completion and restoration',async()=>{

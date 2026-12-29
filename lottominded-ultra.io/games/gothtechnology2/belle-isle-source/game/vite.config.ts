@@ -12,7 +12,7 @@ import type {HtmlTagDescriptor,IndexHtmlTransformContext} from 'vite';
 function startupHead(_html:string,context?:IndexHtmlTransformContext){
  const tags:HtmlTagDescriptor[]=[{tag:'link',attrs:{rel:'icon',type:'image/svg+xml',href:'./favicon.svg'},injectTo:'head'}];
  const bundle=context?.bundle;
- if(!bundle||context?.path.endsWith('blender.html'))return tags;
+ if(!bundle||context?.path?.endsWith('blender.html'))return tags;
  const atlas=Object.keys(bundle).find(name=>/^assets\/ride-thumbnails-[\w-]+\.webp$/.test(name));
  if(atlas)tags.push({tag:'link',attrs:{rel:'preload',as:'image',type:'image/webp',fetchpriority:'high',href:'./'+atlas},injectTo:'head-prepend'});
  // Match boot's same-origin fetch exactly. Leave bandwidth for JS and images.

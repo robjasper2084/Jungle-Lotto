@@ -1,4 +1,14 @@
 # Belle Isle test evidence
+## East Jefferson frame pacing · draft · 2026-12-29
+
+GPT-6 Codex reviewed the physical iPad report from 4c80d27c. Both native rides exceeded 90 seconds with no intervals above 250 ms. High reached 83 ms p95 and 160 ms maximum. Ultra reached 88 ms p95 and 144 ms maximum. Both missed 50 ms. High verified automatic entry, return and four block visits. Ultra opened the door after 2.413 seconds. A Safari inspection timeout left the live interior, return and block visits unverified.
+
+- A replay of 92 views reduced the static bridge triangles submitted to reflections from 15,474,400 to 12,279,512. Only the outer runs beyond the reflected view are trimmed. Shadow preparation skips warmed empty commands and trims provably invisible trailing tree instances. Resolution, refresh schedules, detail and the wind shader remain unchanged.
+- The terrain and rider changes keep the 120 Hz simulation. The terrain comparison matched 52,064 height and land pairs and 13,016 ground samples. A local Linux replay of 1,513 frames had identical endpoints, with median CPU time of 492.897 ms before and 362.017 ms after across nine rounds. These observations cannot predict iPad performance.
+- The source replay tests reconstruct the exact prior terrain from four pinned ranges and reject altered bytes. Historical pins remain unchanged. Five startup and preload failures also reproduced on 4c80d27c. The launch fixtures now exercise pedestrian staging and cleanup. The HTML preloader handles a missing path while excluding the Blender page from game preloads.
+- TypeScript and a production build using the nine Pages options passed with the parent revision for remote references. All 15 stages of the game test suite ran in two groups after restoring required checkout assets. 3550 passed and 4 were skipped. The separate Windows launcher replay retains the 20-second approach and still requires the live scene and a return to the street.
+- Release remains on hold for physical High and Ultra retests at native resolution, 90 seconds per ride, p95 at or below 50 ms and no intervals over 250 ms. Both need the gallery and all four visits. Desktop Metal and release checks remain required.
+
 ## East Jefferson tablet preparation and gallery approach · draft · 2026-12-29
 
 GPT-6 Codex reviewed the physical iPad report for parent 6291c54f. High recorded 1,513 samples with 83 ms p95 and stalls of 1,653 and 262 ms. Initial pedestrian shaders and textures appear in the matching slow frames. The High welcome took 178.03 seconds. Automatic entry from the sidewalk timed out. The next run stopped during initial rider shadow preparation before Ultra selection. There is no Ultra frame score.

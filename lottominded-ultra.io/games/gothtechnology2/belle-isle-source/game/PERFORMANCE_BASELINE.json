@@ -1,4 +1,69 @@
 {
+  "eastJeffersonTabletPacing20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "4c80d27c807ab9418947837771aa6597347fd1d5",
+    "parentEvidence": {
+      "source": "Physical iPad report from the preceding draft",
+      "high": {
+        "welcomeSeconds": 176.587,
+        "activeSeconds": 91.06,
+        "samples": 1555,
+        "fps": 17.08,
+        "over50Ms": 1246,
+        "p95Ms": 83,
+        "maxMs": 160,
+        "stallsOver250Ms": 0,
+        "automaticDoorMs": 2345,
+        "liveEntryAndReturn": true,
+        "blocksVerified": true
+      },
+      "ultra": {
+        "welcomeSeconds": 157.389,
+        "activeSeconds": 90.954,
+        "samples": 1449,
+        "fps": 15.93,
+        "over50Ms": 1298,
+        "p95Ms": 88,
+        "maxMs": 144,
+        "stallsOver250Ms": 0,
+        "automaticDoorMs": 2413,
+        "liveEntryAndReturn": false,
+        "blocksVerified": false
+      },
+      "ultraFailure": "Door opened. The tester timed out waiting for Safari. Live interior, return and district visits were not verified."
+    },
+    "localChecks": {
+      "releaseBuild": true,
+      "typescript": true,
+      "gameSuite": {
+        "passed": 3550,
+        "skipped": 4,
+        "failed": 0,
+        "method": "All 15 npm test stages, run in two groups"
+      },
+      "reflectionReplay": {
+        "scope": "Bridge reflection input only. No device timing inference.",
+        "views": 92,
+        "originalTriangles": 15474400,
+        "candidateTriangles": 12279512
+      },
+      "terrainParity": {
+        "heightAndLandPairs": 52064,
+        "groundSamples": 13016,
+        "differences": 0
+      },
+      "physicsReplay": {
+        "scope": "Linux CPU microbenchmark only. Nine rounds, median elapsed per 1513-frame input.",
+        "parentMs": 492.897,
+        "candidateMs": 362.017,
+        "matchingEndpoints": true
+      }
+    },
+    "physicalRetest": false,
+    "desktopMetalCertified": false,
+    "releaseCleared": false
+  },
   "eastJeffersonTabletPreparation20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",
