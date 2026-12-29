@@ -43,7 +43,7 @@ test('one visible planting does not submit offscreen flowers from the same 128-i
  const scene=new T.Scene(),matrix=new T.Matrix4();
  for(const perFlower of [1,5]){
   const geometry=perFlower===1?new T.CylinderGeometry(.009,.015,1,4):new T.SphereGeometry(1,7,4);
-  const material=new T.MeshStandardMaterial(),total=173*perFlower;
+  const material=new T.MeshStandardMaterial({name:perFlower===1?'Reference flower stems':'Reference late-summer flower heads'}),total=173*perFlower;
   const flowers=new T.InstancedMesh(geometry,material,total);
   const bedAt=(i:number)=>Math.floor(i/(19*perFlower));
   for(let i=0;i<total;i++){
@@ -54,7 +54,8 @@ test('one visible planting does not submit offscreen flowers from the same 128-i
   scene.add(flowers);flowers.position.set(3,0,-1);scene.updateMatrixWorld(true);
   const matrices=flowers.instanceMatrix.array.slice(),colors=flowers.instanceColor?.array.slice();
   const box=new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1));
-  trimOffscreenFlowerRows(flowers,box,bedAt);
+  geometry.computeBoundingBox();
+  trimOffscreenFlowerRows(flowers,box);
   for(const bed of [0,1,6,2,9,-1,0]){
    view.position.x=3+31*bed;view.updateMatrixWorld(true);
    const frustum=new T.Frustum().setFromProjectionMatrix(view.projectionMatrix.clone().multiply(view.matrixWorldInverse));

@@ -106,7 +106,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   detailTiles.push({mesh:shore,near:shoreGeometry,far:distantStone});
  }
  // Benches and lamps are offset from route shoulders, never across travel space.
- const decor:{x:number;z:number}[]=[];const flowers:{x:number;y:number;z:number;bed:number}[]=[];
+ const decor:{x:number;z:number}[]=[];const flowers:{x:number;y:number;z:number}[]=[];
  let sliceStart=performance.now();
  for(const r of roads){
   if(performance.now()-sliceStart>16){await yieldStartupTask();sliceStart=performance.now();}
@@ -122,7 +122,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
     for(let n=0;n<22;n++){
      const fx=x+(rand()-.5)*5,fz=z+(rand()-.5)*5;
      if(nearby?!occupied(fx,fz,null,.7)&&nearby(fx,fz,Infinity,1.6):clear(fx,fz,.7))
-      flowers.push({x:fx,y:terrain.height(fx,fz),z:fz,bed:decor.length});
+      flowers.push({x:fx,y:terrain.height(fx,fz),z:fz});
     }
    }
   }
@@ -130,7 +130,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  const flowerGeo=new T.SphereGeometry(1,7,4),flowerMat=standard('Reference late-summer flower heads',0xffcf54);const blooms=new T.InstancedMesh(flowerGeo,flowerMat,flowers.length*5);const stemMat=standard('Reference flower stems',0x58662e);const stems=new T.InstancedMesh(new T.CylinderGeometry(.009,.015,1,4),stemMat,flowers.length);
  flowers.forEach((p,i)=>{const h=.25+rand()*.25;dummy.position.set(p.x,p.y+h*.5,p.z);dummy.rotation.set(0,0,0);dummy.scale.set(1,h,1);dummy.updateMatrix();stems.setMatrixAt(i,dummy.matrix);for(let k=0;k<5;k++){const a=k/5*Math.PI*2;dummy.position.set(p.x+Math.cos(a)*.065,p.y+h,p.z+Math.sin(a)*.065);dummy.scale.set(.065,.025,.055);dummy.rotation.y=a;dummy.updateMatrix();blooms.setMatrixAt(i*5+k,dummy.matrix);blooms.setColorAt(i*5+k,color.setHex(i%4===0?0xffe5b5:0xffbf28));}});root.add(blooms,stems);
  stems.geometry.computeBoundingBox();
- trimOffscreenFlowerRows(stems,stems.geometry.boundingBox!,i=>flowers[i].bed);
+ trimOffscreenFlowerRows(stems,stems.geometry.boundingBox!);
  const updateFlowers=prepareFlowerDetail(root,blooms,stems,flowers);
  // Small fallen leaves create a readable path edge without expensive particles.
  const litter=new T.InstancedMesh(leafGeo,new T.MeshStandardMaterial({color:0xffb54a,roughness:1,side:T.DoubleSide}),sites.length*12);
@@ -161,31 +161,23 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
 
 /** The fixed instance buffers follow the paths through the garden. Skip
  * trailing rows outside this camera without uploading or reordering instances. */
-export function trimOffscreenFlowerRows(mesh:T.InstancedMesh,instanceBox:T.Box3,bedAt?:(instance:number)=>number){
+export function trimOffscreenFlowerRows(mesh:T.InstancedMesh,instanceBox:T.Box3){
  const rowSize=128,total=mesh.count;
  if(total<=rowSize)return;
- // A single run of 128 stems can span several lamps on different roads.
- // Split at the original planting boundaries, retaining every old row break.
- // This preserves the instance stream and can only shorten the drawn prefix.
- const rows:{box:T.Box3;end:number}[]=[],matrix=new T.Matrix4(),box=new T.Box3();
- let previous:number|undefined;
+ const rows:T.Box3[]=[],matrix=new T.Matrix4(),box=new T.Box3();
  for(let i=0;i<total;i++){
-  const bed=bedAt?.(i);
-  if(i%rowSize===0||bed!==previous)rows.push({box:new T.Box3(),end:0});
-  previous=bed;
-  const row=rows[rows.length-1];
+  if(i%rowSize===0)rows.push(new T.Box3());
   mesh.getMatrixAt(i,matrix);
-  row.box.union(box.copy(instanceBox).applyMatrix4(matrix));
-  row.end=i+1;
+  rows[rows.length-1].union(box.copy(instanceBox).applyMatrix4(matrix));
  }
  // Allow for float32 evaluation of the static instance positions on the GPU.
- for(const row of rows)row.box.expandByScalar(.02);
- trimOffscreenInstanceRows(mesh,rows);
+ for(const row of rows)row.expandByScalar(.02);
+ trimOffscreenInstanceRows(mesh,rows.map((box,i)=>({box,end:Math.min(total,(i+1)*rowSize)})));
 }
 
 /** Keep a single draw for a uniformly near or distant garden. On its approach,
  * the nearest flower bed only selects the detailed petals in its own area. */
-function prepareFlowerDetail(root:T.Group,whole:T.InstancedMesh<T.SphereGeometry,T.MeshStandardMaterial>,wholeStems:T.InstancedMesh,flowers:readonly {x:number;z:number;bed:number}[]){
+function prepareFlowerDetail(root:T.Group,whole:T.InstancedMesh<T.SphereGeometry,T.MeshStandardMaterial>,wholeStems:T.InstancedMesh,flowers:readonly {x:number;z:number}[]){
  const near=whole.geometry,far=new T.SphereGeometry(1,4,2);
  // Both unit spheres fit the same bound, including their different equator vertices.
  near.boundingSphere=new T.Sphere(new T.Vector3(),1);
@@ -199,7 +191,7 @@ function prepareFlowerDetail(root:T.Group,whole:T.InstancedMesh<T.SphereGeometry
  });
  const detail=new T.Group(),matrix=new T.Matrix4(),tint=new T.Color(),eye=new T.Vector2(),gardenBounds=new T.Box2();
  const unitPetal=new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1));
- trimOffscreenFlowerRows(whole,unitPetal,i=>flowers[Math.floor(i/5)].bed);
+ trimOffscreenFlowerRows(whole,unitPetal);
  detail.visible=false;root.add(detail);
  const tiles=Array.from(beds.values(),indices=>{
   const mesh=new T.InstancedMesh(near,whole.material,indices.length*5),bounds=new T.Box2();
@@ -214,8 +206,8 @@ function prepareFlowerDetail(root:T.Group,whole:T.InstancedMesh<T.SphereGeometry
    }
   }
   mesh.computeBoundingSphere();stems.computeBoundingSphere();
-  trimOffscreenFlowerRows(mesh,unitPetal,i=>flowers[indices[Math.floor(i/5)]].bed);
-  trimOffscreenFlowerRows(stems,wholeStems.geometry.boundingBox!,i=>flowers[indices[i]].bed);
+  trimOffscreenFlowerRows(mesh,unitPetal);
+  trimOffscreenFlowerRows(stems,wholeStems.geometry.boundingBox!);
   detail.add(mesh,stems);
   gardenBounds.union(bounds);
   return {mesh,bounds};

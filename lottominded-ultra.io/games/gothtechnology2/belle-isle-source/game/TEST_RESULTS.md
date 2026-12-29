@@ -1,5 +1,29 @@
 # Belle Isle test evidence
 
+## #466 renderer correction and archived routes | 2026-12-28
+
+The [previous build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52410297183/job/162120398717) stopped at 14 historical collision tests and one Safari source check. The Mac ride was skipped. GPT-6 Codex restored sunsetGarden.ts byte for byte to 737dd584. The historical recordings, source projections, expected hashes, workflow and acceptance driver are unchanged.
+
+The renderer now subdivides only static flower rows when it registers them. Ordinary 128-instance boundaries stay in place. A gap over 12 m between consecutive instance translations starts another box. The gap alone never hides a plant. The renderer checks each box against the camera, including all transformed vertices, both levels of petal detail and a 2 cm margin for GPU coordinates. Meadow rows retain their live storage. No change to textures, distance, shadows, reflections, resolution, collisions or controls.
+
+### Regression checks
+
+- With the original producer restored and before the renderer fix, the new camera test drew 128 instances where the first 19 sufficed. With the fix, TypeScript and 186 focused tests passed, including all 15 failures above. None were skipped. The first local runs lacked archived route and model fixtures. The local fleet group also stopped when its hoodie texture was absent. After supplying the originals, that group passed 29 of 29.
+- Compared the original and corrected renderer on 108 matched flower views, including the first and repeated garden packet draws. No channel differences in 95,424,480 pixels and no WebGL errors. The same 88 comparisons drew fewer triangles, with 13,810,802 becoming 13,107,914 across all comparisons. Every per-view triangle count reproduced the previous flower trial. These are isolated flower views.
+- In separate Windows traces of 740a75bc using the tablet rendering options at 2388×1480, the nearest samples to X253/Z457 showed 527 High and 491 Ultra draw calls. Each had one utility cover draw and 20 glass draws. The desktop count of 19 utility cover draws in the earlier investigation does not apply to the tablet path. Actual Metal and iPad timings remain necessary.
+- A separate instrumented Windows desktop Ultra trace of the earlier Mach-E build had a 42.5 ms submission at X395.7/Z714.8. Eighteen of the 23 CPU samples aligned to it were in getProgramInfoLog during shadow rendering. The program count rose by one. D3D11 lacks the Apple-specific launch views. Its effect on native Apple devices is unknown.
+
+### Corrected build on Windows
+
+RTX 3080 via Chrome D3D11, 1440×900 viewport, native scale and 60 fps cap. Same 335 verified files on both runs. High used the original 90-second driver. The supplemental Ultra run changed the preset and output location and retained all three architecture sets. The input held forward for the full ride. Both covered about 1,243 m before coming to rest at the tree. The stationary portion is included. GPS inputs were synthetic. Zero failed requests and zero page errors.
+
+| Tier | Active s | Moving s | Frames | p95 ms | Max ms | Above 250 ms | GPS p95 ms off / marker / follow |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| High | 90.23 | 67.6 | 5404 | 16.8 | 50 | 0 | 17.6 / 18.1 / 18.4 |
+| Ultra | 90.17 | 67.6 | 5406 | 16.8 | 50 | 0 | 18.8 / 17.9 / 17.4 |
+
+Release stays on hold. The M1 iPad last measured 82 ms High and 87 ms Ultra on 4552c818. The corrected renderer needs fresh native tests with the original 50 ms p95 and zero intervals above 250 ms limits.
+
 ## #466 bridge garden rendering | 2026-12-28
 
 GPT-6 Codex tested the change against 4552c818, the Mach-E-only police car follow-up to 2d499671. The release remains on hold for a physical M1 retest and a native Mac Metal result. On the older head, job 162032652676 was cancelled without a runner or ride. The previous iPad bridge measurements on the Mach-E build were 82 ms High and 87 ms Ultra. They cannot certify this change.

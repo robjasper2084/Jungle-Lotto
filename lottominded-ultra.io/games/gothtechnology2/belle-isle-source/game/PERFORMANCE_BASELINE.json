@@ -1,4 +1,183 @@
 {
+  "bridgeRendererCorrection20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "pr": 466,
+    "parent": "740a75bcb51c9cf89f30b6762649c32fa1704c4f",
+    "parentTestMerge": "a6ec765090cbd9f6f410451c6963464f1d2bcd1a",
+    "failedBuild": 162120398717,
+    "nativeRideRanOnParent": false,
+    "originalProducer": "737dd58434e0671341aae7ccdab9d852fea011ad",
+    "renderer": "d13e91e115fa4b16c51d7f8b7b3ce57f95f7690c",
+    "candidatePatch": "a79ed96cd6d39b997810a6386c99b4b9b658da8a990f470b9e4a20071a90b5f8",
+    "entrySHA256": "0adc9790dad6b347da212ea012efe81ef9a6e4db71c57e067bc6e73e7e91dcd7",
+    "verifiedFiles": 335,
+    "tests": {
+      "focused": 186,
+      "historicalRegressionsIncluded": 15,
+      "fleet": 29,
+      "typescript": "passed"
+    },
+    "parity": {
+      "comparisons": 108,
+      "pixels": 95424480,
+      "changed": 0,
+      "webglErrors": 0,
+      "before": 13810802,
+      "after": 13107914,
+      "viewsReduced": 88,
+      "matchedPriorTrial": true
+    },
+    "desktopDiagnosticOfParent": {
+      "scope": "D3D11 RTX 3080 at 2388x1480 with tablet rendering branches and extra instrumentation. Full quality. No timing acceptance.",
+      "observations": [
+        {
+          "tier": "High",
+          "n": 10,
+          "z457": {
+            "x": 252.86,
+            "z": 456.73,
+            "calls": 527,
+            "triangles": 1269756,
+            "nonemptyUtility": 1,
+            "nonemptyPanes": 20,
+            "monument": 43,
+            "programBinds": 194,
+            "matrix4": 832,
+            "renderPasses": 1
+          },
+          "z963": {
+            "x": 532.9,
+            "z": 962.54,
+            "calls": 355,
+            "triangles": 1495225,
+            "nonemptyUtility": 1,
+            "nonemptyPanes": 0,
+            "monument": 18,
+            "programBinds": 153,
+            "matrix4": 494,
+            "renderPasses": 1
+          },
+          "frames": 5418
+        },
+        {
+          "tier": "Ultra",
+          "n": 10,
+          "z457": {
+            "x": 252.4,
+            "z": 455.9,
+            "calls": 491,
+            "triangles": 1269980,
+            "nonemptyUtility": 1,
+            "nonemptyPanes": 20,
+            "monument": 18,
+            "programBinds": 210,
+            "matrix4": 756,
+            "renderPasses": 1
+          },
+          "z963": {
+            "x": 533.05,
+            "z": 962.81,
+            "calls": 337,
+            "triangles": 1493498,
+            "nonemptyUtility": 1,
+            "nonemptyPanes": 0,
+            "monument": 5,
+            "programBinds": 159,
+            "matrix4": 445,
+            "renderPasses": 1
+          },
+          "frames": 5201
+        }
+      ]
+    },
+    "target": {
+      "p95Ms": 50,
+      "over250": 0
+    },
+    "nativeMac": null,
+    "physicalIpad": null,
+    "releaseQualified": false,
+    "desktop": {
+      "High": {
+        "quality": "high",
+        "activeSeconds": 90.23,
+        "movingSeconds": 67.6,
+        "metres": 1243.02,
+        "frames": 5404,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "stallsOver250": 0,
+        "submitP95Ms": 10.4,
+        "drawsP95": 546,
+        "trianglesP95": 1676132,
+        "welcomeMs": 28806,
+        "rideStartedMs": 52202,
+        "errors": 0,
+        "requestFailures": 0,
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "ultraSets": 0,
+        "syntheticGPS": {
+          "off": {
+            "frames": 1800,
+            "p95Ms": 17.6,
+            "stalls": 0
+          },
+          "marker": {
+            "frames": 1799,
+            "p95Ms": 18.1,
+            "stalls": 0
+          },
+          "follow": {
+            "frames": 1800,
+            "p95Ms": 18.4,
+            "stalls": 0
+          }
+        },
+        "passed": true
+      },
+      "Ultra": {
+        "quality": "ultra",
+        "activeSeconds": 90.17,
+        "movingSeconds": 67.6,
+        "metres": 1243.02,
+        "frames": 5406,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "stallsOver250": 0,
+        "submitP95Ms": 9.2,
+        "drawsP95": 546,
+        "trianglesP95": 1707261,
+        "welcomeMs": 30391,
+        "rideStartedMs": 55022,
+        "errors": 0,
+        "requestFailures": 0,
+        "pixelRatio": 1.25,
+        "adaptiveScale": 1,
+        "ultraSets": 3,
+        "syntheticGPS": {
+          "off": {
+            "frames": 1800,
+            "p95Ms": 18.8,
+            "stalls": 0
+          },
+          "marker": {
+            "frames": 1800,
+            "p95Ms": 17.9,
+            "stalls": 0
+          },
+          "follow": {
+            "frames": 1800,
+            "p95Ms": 17.4,
+            "stalls": 0
+          }
+        },
+        "passed": true
+      },
+      "scope": "Windows Chrome RTX 3080 via ANGLE D3D11, 1440x900. High original driver c722b581 and Ultra supplemental driver. Simulated GPS. Includes time stationary at the end."
+    }
+  },
   "bridgeGardenRendering20261228": {
     "model": "GPT-6 Codex",
     "date": "2026-12-28",
