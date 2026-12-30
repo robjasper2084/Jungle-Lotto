@@ -1,4 +1,87 @@
 {
+  "metalJeffersonApproach20261230": {
+    "pr": 466,
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "decision": "HOLD",
+    "gameSourceTree": "94a85f2798bfe2a3f9d2bc128cd055af64f0a593",
+    "criteria": {
+      "presets": [
+        "high",
+        "ultra"
+      ],
+      "foregroundSeconds": 90,
+      "p95Ms": 50,
+      "over250": 0,
+      "graphics": "No change to quality or resolution. Original driver and deadlines."
+    },
+    "baseline": {
+      "prHead": "721ba981bbf17a0572eb524699dc16ad39a39da3",
+      "run": 52699472919,
+      "testMerge": "ef29c4bf825266406c3a69ce3efa714fb45d4631",
+      "high": "Queued at time of record",
+      "ultra": {
+        "job": 163102800250,
+        "passed": false,
+        "renderer": "ANGLE Metal Apple Paravirtual",
+        "frames": 889,
+        "activeSeconds": 89.7487,
+        "p50Ms": 99.4,
+        "p95Ms": 168.2,
+        "p99Ms": 216.4,
+        "maxMs": 330.5,
+        "over250": 2,
+        "submitP95Ms": 28.4,
+        "meanTriangles": 1364831,
+        "residentUltraTextures": 3,
+        "renderScale": 1,
+        "pixelRatio": 1.25,
+        "shadows": true,
+        "gaps": [
+          {
+            "nearXZ": [
+              303,
+              547
+            ],
+            "ms": 330.5,
+            "previousTrackedCpuMs": 34.0
+          },
+          {
+            "nearXZ": [
+              68,
+              122
+            ],
+            "ms": 299.3,
+            "previousTrackedCpuMs": 31.7
+          }
+        ]
+      }
+    },
+    "hypothesis": "The first approach may use new buffers or shaders while moving. Exercise this view before input on desktop Metal with Jefferson ecology enabled. The extra draw may add launch time. This is independent of sustained cost.",
+    "survey": {
+      "method": "Static world and camera with draw interception, no traffic or player. Diagnostic only.",
+      "approachStationMetres": -48.07,
+      "newGrassBuffers": 9,
+      "newBirdMaterial": "red-winged blackbird",
+      "bridgeStationMetres": 437,
+      "newGeometryAtBridge": 0
+    },
+    "candidateLocal": {
+      "typecheck": true,
+      "focusedTests": 110,
+      "productionBuild": true,
+      "gameEntrySha256": "3bdb09f3a680b502ff73a6dc6c3c31c28746079bdd1c52d948cb73637327df5d",
+      "precedingRevision": {
+        "head": "9842f0c20d03ad31caadfdaab629e482197f26e9",
+        "passed": 3749,
+        "skipped": 4,
+        "failed": 0,
+        "softwareGallery": "Two welcome-screen readiness timeouts at 150 seconds. No gallery verdict."
+      }
+    },
+    "nativeCandidate": "Pending original paired ride",
+    "ipad": "Paused"
+  },
   "bridgeReflectionDistrictShadow20261230": {
     "pr": 466,
     "date": "2026-12-30",

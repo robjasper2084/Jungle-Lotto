@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## #466 Jefferson launch preparation | December 30, 2026
+
+**Hold release.** The [Ultra ride on the previous test merge](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800250) recorded 168.2 ms p95 and two intervals above 250 ms. The largest was 330.5 ms near X303/Z547 on MacArthur Bridge. The other was 299.3 ms near X68/Z122 on Jefferson. The preceding callbacks spent about 34 ms and 32 ms respectively in measured CPU phases. The pauses and sustained cost both need a fresh native check. Paired High was still queued when this record was prepared.
+
+A local survey of the static world with draw submissions recorded instead of executed found nine grass buffers and a blackbird material at the Jefferson approach absent from the previous covered views. No new buffers were found at the bridge gap in that sample. This suggests a possible first-use cost at Jefferson. The survey cannot attribute the gap to those draws or account for moving traffic.
+
+The desktop Metal ecology build now draws one extra approach view behind the launch screen 48 m before the span. This may add startup time. All previous views, render settings, input timing and touch paths remain intact. The regression failed on the original view plan and passed after the change. Strict type checking, 110 focused tests and the production build with the Detroit River flags passed. The preceding reflection and shadow revision passed 3,749 tests with four skipped. Two local software gallery attempts timed out waiting 150 s for the welcome screen and produced no visual verdict. Physical iPad testing remains paused.
+
 ## #466 MacArthur reflections and Jefferson shadows | December 30, 2026
 
 **Hold release.** On parent 721ba981, the [separate High Metal profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699473111/job/163099874448) recorded 116.7 ms p95 and one 283.5 ms interval at X154/Z278. The preceding callback spent 6.5 ms submitting rendering. That timing does not establish the cause of the gap. The paired Detroit River checks for this change still need a native Mac. Keep the original 90-second rides at 50 ms p95 or better and zero gaps over 250 ms on each preset. Physical iPad testing is paused.

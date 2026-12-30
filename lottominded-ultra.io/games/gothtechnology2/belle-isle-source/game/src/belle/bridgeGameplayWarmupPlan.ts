@@ -37,10 +37,16 @@ export function tabletBridgeWarmupPlan(a:readonly number[],b:readonly number[],l
  * X221 Z399. The diagnostic route also stalled near X141 Z255. These
  * are covered ANGLE Metal views. Touch emulation first hit X223 Z403.
  * Keep the original late views and Safari's separate Apple GPU path. */
-export function bridgeMetalPrelude(a:readonly number[],b:readonly number[],launch:readonly number[],width:number,touch=false){
+export function bridgeMetalPrelude(a:readonly number[],b:readonly number[],launch:readonly number[],width:number,
+ touch=false,ecology=import.meta.env?.VITE_JEFFERSON_ECOLOGY_PREVIEW==='1'){
  const lane=bridgeLane(a,b,launch,width);
  if(touch)return [lane.at(.391)];
- return [lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
+ const spans=[lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
+ // The closest covered span and spawn both miss the 120 m riverbank bird
+ // pool. Select the actual approach grass and bird buffers while the launch
+ // screen still covers the full desktop Metal draw. Keep the touch path above.
+ if(ecology)spans.unshift(lane.at(-48/lane.length));
+ return spans;
 }
 
 /** The camera alone can leave the real rider hundreds of metres behind it.

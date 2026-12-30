@@ -163,3 +163,21 @@ test('tablet landing view covers the first distant schools on each lane',()=>{
   }
  }
 });
+
+test('the desktop Jefferson approach covers the road-side bird before the original spans',async()=>{
+ const {default:plan}=await import('./jeffersonEcologyPlacements.json',{with:{type:'json'}});
+ const {JEFFERSON_FAUNA_LIMITS}=await import('./jeffersonFauna.ts');
+ const a=[94.62,161.41],b=[433.59,773.67],launch=[0,0];
+ const original=bridgeMetalPrelude(a,b,launch,26,false,false);
+ const [approach,...remaining]=bridgeMetalPrelude(a,b,launch,26,false,true);
+ assert.deepEqual(remaining,original);
+ assert.deepEqual(bridgeMetalPrelude(a,b,launch,26,true,true),bridgeMetalPrelude(a,b,launch,26,true,false));
+ assert(Math.hypot(approach.x-67.315,approach.z-121.587)<.1);
+ const bird=plan.fauna.find(p=>p.id==='ecology-jefferson-riverbank-0-bird-1');
+ assert(bird&&bird.species==='blackbird');
+ const inView=({x,z}:{x:number;z:number})=>Math.hypot(bird.x-x,bird.z-z)<JEFFERSON_FAUNA_LIMITS.high.birdRange;
+ assert(![...original,...bridgeGameplayWarmupPlan(a,b,launch,26),{x:0,z:0}].some(inView));
+ assert(inView(approach));
+ assert.equal(approach.heading,original[0].heading);
+ assert(Math.abs(approach.x*Math.cos(approach.heading)-approach.z*Math.sin(approach.heading))<1e-6);
+});
