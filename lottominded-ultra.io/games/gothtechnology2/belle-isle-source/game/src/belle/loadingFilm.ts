@@ -412,8 +412,10 @@ export function entryDissolve(){
   frame=document.createElement('canvas');frame.className='entry-frame';frame.setAttribute('aria-hidden','true');
   const scale=Math.min(1,1536/Math.max(canvas.width,canvas.height));
   frame.width=Math.round(canvas.width*scale);frame.height=Math.round(canvas.height*scale);
-  const ctx=frame.getContext('2d');if(!ctx){remove();return;}
-  ctx.drawImage(canvas,0,0,frame.width,frame.height);
+  try{
+   const ctx=frame.getContext('2d');if(!ctx){remove();return;}
+   ctx.drawImage(canvas,0,0,frame.width,frame.height);
+  }catch{remove();return;} // A lost source canvas can still use the CSS fade.
   document.body.append(frame);document.body.classList.add('entry-dissolve');
   const old=frame;setTimeout(()=>{if(frame===old)remove()},2100);
  }};

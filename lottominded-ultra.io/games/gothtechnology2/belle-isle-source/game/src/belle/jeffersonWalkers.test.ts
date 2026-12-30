@@ -167,3 +167,47 @@ test('a failed pedestrian transfer frees launch and the same layer retries by pr
  layer.update(.1,false,x,z);assert.ok(layer.stats.active>0);
  layer.dispose();
 });
+
+test('covered and live Jefferson skin bounds match Three with one matrix product per bone',async()=>{
+ const scene=new T.Scene(),models=await Promise.all([rig(suit),rig(hoodie)]);
+ const layer=installJeffersonWalkers(scene,terrain,async()=>models);
+ await layer.preloadLaunch();
+ const staged=layer.stageLaunch(0,2,0,0);
+ const skins=staged.meshes.filter((mesh):mesh is T.SkinnedMesh=>mesh instanceof T.SkinnedMesh);
+ const native=T.SkinnedMesh.prototype.computeBoundingSphere;
+ const camera=new T.PerspectiveCamera(60,1194/740,.08,22000);
+ const frustum=new T.Frustum();
+ function check(){
+  scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+  frustum.setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+  for(const mesh of skins){
+   assert.equal(mesh.boundingSphere,null);
+   native.call(mesh);
+   const expected:T.Sphere=mesh.boundingSphere;
+   const visible=frustum.intersectsObject(mesh);
+   // r185 uses null to request a first-pose bound, including after staging.
+   (mesh as {boundingSphere:T.Sphere|null}).boundingSphere=null;
+   const multiply=T.Matrix4.prototype.multiplyMatrices;
+   let products=0;
+   try{
+    T.Matrix4.prototype.multiplyMatrices=function(a,b){products++;return multiply.call(this,a,b);};
+    assert.equal(frustum.intersectsObject(mesh),visible);
+   }finally{T.Matrix4.prototype.multiplyMatrices=multiply;}
+   assert.ok(expected.equals(mesh.boundingSphere),mesh.name);
+   assert.equal(products,mesh.skeleton.bones.length,mesh.name);
+  }
+ }
+ try{
+  assert.equal(skins.length,4);
+  for(const model of models)model.traverse(o=>{
+   if(o instanceof T.SkinnedMesh)assert.equal(o.computeBoundingSphere,native);
+  });
+  camera.position.set(0,5.1,-4.8);camera.lookAt(0,3.4,0);
+  try{check();}finally{staged.restore();}
+  camera.position.set(76,9,137);camera.lookAt(149,8,269);
+  layer.update(10.6,false,79.002502,142.697205,camera);
+  assert.ok(skins.every(mesh=>layer.root.getObjectById(mesh.id)===mesh));
+  check();
+ }finally{layer.dispose();}
+ assert.ok(skins.every(mesh=>mesh.computeBoundingSphere===native));
+});

@@ -4,7 +4,25 @@ import {execFileSync} from 'node:child_process';
 import {mkdtemp,mkdir,readFile,writeFile,rm,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
-import {FRAME_TARGET_RECEIPT,writeFrameTargetBuildInputs,writeFrameTargetBuildReceipt,verifyFrameTargetBuildReceipt} from './frame-target-build.mjs';
+import {FRAME_TARGET_RECEIPT,verifyConsumedFrameModules,writeFrameTargetBuildInputs,writeFrameTargetBuildReceipt,verifyFrameTargetBuildReceipt} from './frame-target-build.mjs';
+
+test('the exact HTML entry, game and Wintergarden must all be distinct verified browser responses',()=>{
+ for(const name of ['index','main']){
+  const entry='assets/'+name+'-entry1.js';
+  const html='<script type="module" crossorigin src="./'+entry+'"></script>';
+  const rows=[entry,'assets/main-B0-_a.js','assets/wintergarden-102.js'].map((file,i)=>({file,status:200,bytes:30+i,sha256:'sha-'+i}));
+  const files=new Map(rows.map(row=>[row.file,{...row}]));
+  assert.equal(verifyConsumedFrameModules(html,rows,files),entry);
+  for(const row of rows){
+   const other=rows.filter(r=>r!==row);
+   for(const patch of [{status:404},{sha256:'other'},{bytes:0},{file:'assets/main-unknown.js'}])
+    assert.throws(()=>verifyConsumedFrameModules(html,[...other,{...row,...patch}],files),/Missing/);
+  }
+  assert.throws(()=>verifyConsumedFrameModules(html,[rows[0],rows[0],rows[2]],files),/main module/);
+  assert.throws(()=>verifyConsumedFrameModules(html+html,rows,files),/exactly one/);
+  assert.throws(()=>verifyConsumedFrameModules(html.replace(entry,'assets/main-absent.js'),rows,files),/HTML entry/);
+ }
+});
 
 async function fixture(run){
  const root=await mkdtemp(resolve(tmpdir(),'belle-frame-target-build-')),game=resolve(root,'app/game');

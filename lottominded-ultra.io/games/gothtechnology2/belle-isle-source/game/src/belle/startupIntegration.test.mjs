@@ -252,6 +252,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   bridgePatrolPrograms(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('road-patrol');return [actor];},
   async warmTrafficPrograms(r,meshes,camera,target,tablet){
    assert.equal(owner,'view');events.push('traffic-programs');
+   if(!tablet&&meshes.some(m=>m.name==='suit')&&meshes.some(m=>m.name==='hoodie'))events.push('both-walkers-linked');
    if(tablet){assert.equal(camera,view);assert.equal(target,scene);events.push('tablet:'+meshes.map(m=>m.name).join(','));}
   },
   queuePatrolDraw(camera,root,options){if(options?.restorePilotBounds===true)events.push('restore-pilot-bounds');assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
@@ -515,6 +516,28 @@ test('the first covered Apple GPU bridge view also submits the actual patrol aft
   assert.equal(f.events.filter(e=>e==='queue-patrol').length,1);
   f.assertRestored();
  }
+});
+
+for(const quality of ['high','ultra'])test('D3D11 '+quality+' links both walker skins at the final scissored launch view',async()=>{
+ const f=preparationViewFixture({quality,appleMetal:false,boatClubWarmup:{x:472,z:871}});
+ await f.districtPeople.preloadLaunch();
+ const main=read('main.ts');
+ const start=main.indexOf('if(boatClubWarmup&&(x!==boatClubWarmup.x||z!==boatClubWarmup.z))');
+ const end=main.indexOf('if(primeGameplay&&appleMetal){',start);
+ assert(start>0&&end>start);
+ const branch=main.slice(start,end);
+ const phases=[];
+ f.setWarmup(async()=>{phases.push(f.districtPeople.root.children.length);});
+ const ctx={boatClubWarmup:{x:472,z:871},x:0,y:2,z:0,headingY:.51,
+  data:{bridge:{a:[0,0],b:[1,2]}},terrain:{height:()=>8},prepareView:f.prepare,
+  hero:{root:f.rider},rider:f.rider,desktopD3D11:true,view:f.view,gameGl:{isContextLost:()=>false}};
+ await Function(...Object.keys(ctx),'return (async()=>{'+branch+'})()')(...Object.values(ctx));
+ assert.deepEqual(phases,[0,2]);
+ assert.deepEqual(f.events.filter(e=>e.startsWith('upload:')),['upload:suit','upload:hoodie']);
+ assert.equal(f.events.filter(e=>e==='traffic-programs').length,2);
+ assert.equal(f.events.filter(e=>e==='both-walkers-linked').length,1);
+ assert.equal(f.view.userData.stageLaunchWalkers,undefined);
+ f.assertRestored();f.districtPeople.dispose();
 });
 
 for(const quality of ['high','ultra'])test('desktop Metal '+quality+' prepares both walker skins only at the final covered view',async()=>{

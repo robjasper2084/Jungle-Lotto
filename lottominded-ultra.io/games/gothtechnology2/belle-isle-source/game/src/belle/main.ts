@@ -661,6 +661,16 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
        }
        await warmTrafficPrograms(renderer,traffic,view,scene);
       }
+      // The final D3D11 view is scissored. Link the two off-camera skins
+      // explicitly so the first Jefferson draw never has to wait for them.
+      if(!desktopMetal&&view.userData.stageLaunchWalkers){
+       delete view.userData.stageLaunchWalkers;
+       const walkers=districtPeople.stageLaunch(x,y,z,heading);
+       restoreWalkers=walkers.restore;
+       for(const mesh of walkers.meshes)await warmObjectTextures(renderer,mesh);
+       if(trafficDraws)trafficDraws.push(...walkers.meshes);
+       else if(walkers.meshes.length)await warmTrafficPrograms(renderer,walkers.meshes,view,scene);
+      }
       if(primeGameplay&&ipad&&appleTouchGpu&&rider===hero.root&&!fullLaunchDraw&&!view.userData.tabletCrossing){
        // Use the already requested ambient model. Preparing its open-body
        // indices and exercising clearance here leaves the live parking
@@ -861,6 +871,9 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
     const {x:sx,z:sz}=boatClubWarmup,sy=terrain.height(sx,sz);
     try{
      await prepareView(sx,sy,sz,heading,true,false,true);
+     // This branch returns immediately after restoring the launch camera.
+     // Stage the walkers there, under the road lights, never at the marina.
+     if(desktopD3D11&&rider===hero.root)view.userData.stageLaunchWalkers=true;
     }finally{
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
@@ -898,7 +911,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
    }
    // Only the final covered desktop view needs the two Jefferson skins.
    // This private camera is scoped to this one preparation.
-   if(desktopMetal&&primeGameplay&&rider===hero.root)view.userData.stageLaunchWalkers=true;
+   if((desktopMetal||desktopD3D11)&&primeGameplay&&rider===hero.root)view.userData.stageLaunchWalkers=true;
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
     // A species can first enter the near draw pool on the first view refresh.
     // Cross that refresh under the welcome screen, then restore the launch view.
@@ -1714,7 +1727,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   const wasPreparing=scenePreparing;
   if(holdWheelPreview)scenePreparing=true;
   try{
-   if((appleTablet||desktopMetal)&&!choice.water&&choice.vehicle==='onewheel'){
+   if((appleTablet||desktopMetal||desktopD3D11)&&!choice.water&&choice.vehicle==='onewheel'){
     await Promise.all([photo?.prepareCarriedCamera(renderer,camera),districtPeople.preloadLaunch()]);
    }else await photo?.prepareCarriedCamera(renderer,camera);
   }

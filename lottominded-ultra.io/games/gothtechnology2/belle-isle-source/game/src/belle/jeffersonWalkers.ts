@@ -3,6 +3,8 @@ import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {cadillacHeroModel} from './cadillacHero.ts';
+import {installPatrolBounds} from './pilotBounds.ts';
+import {walkerSphere} from './jeffersonSphere.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {walkerRoutes,walkJoints,walkCycles} from './jeffersonWalkData.ts';
 
@@ -60,7 +62,10 @@ export function createActor(source:T.Object3D,kind:number){
   const k=Math.floor(2*frame),lift=cycle.lift;
   return T.MathUtils.lerp(cycle.restY,T.MathUtils.lerp(lift[k],lift[k+1],2*frame-k),weight);
  }
- return {root,kind,pose,dispose(){root.removeFromParent();for(const s of skeletons)s.dispose();}};
+ // The first visible pose differs from the covered launch pose. Reuse the
+ // patrol's exact per-bone products on this private clone for both queries.
+ const restoreBounds=installPatrolBounds(root,walkerSphere);
+ return {root,kind,pose,dispose(){restoreBounds();root.removeFromParent();for(const s of skeletons)s.dispose();}};
 }
 type Actor=ReturnType<typeof createActor>;
 

@@ -1,5 +1,37 @@
 # Belle Isle test evidence
 
+## #466 Jefferson frame delays | December 30, 2026
+
+**Hold release.** GPT-6 Codex tested the draft after the iPad and East Jefferson integration at 59b2a99c. The earlier [desktop High sustained ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52687158918/job/163060900014) ran the original driver against merge a4f9b0cb on Apple Paravirtual Metal. Its median was 66.6 ms, p95 was 116.2 ms, and p99 was 148.3 ms. GPS passed. Each new native preset needs its own 90-second foreground run at p95 at most 50 ms and zero gaps above 250 ms.
+
+| Trial | Platform and preset | Welcome (s) | Frame p95 (ms) | Maximum (ms) | Over 250 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | iPad high | 203.4 | 117 | 479 | 2 |
+| 1 | iPad ultra | Failed before selection | — | — | — |
+| 2 | iPad high | 218.98 | 117 | 349 | 1 |
+| 2 | iPad ultra | Failed before selection | — | — | — |
+| 2 | D3D11 high | — | 16.8 | 700.2 | 1 |
+| 2 | D3D11 ultra | — | 16.8 | 700.1 | 1 |
+| 3 | iPad ultra | 230.96 | 141 | 304 | 3 |
+| 3 | iPad high | Failed before selection | — | — | — |
+| 3 | D3D11 high | — | 16.8 | 750 | 1 |
+| 3 | D3D11 ultra | — | 16.8 | 666.8 | 1 |
+| 4 | iPad high | 212.86 | 135 | 304 | 2 |
+| 4 | D3D11 high | — | 16.8 | 33.4 | 0 |
+| 4 | D3D11 ultra | — | 16.8 | 33.4 | 0 |
+
+Trial 1 reused full-precision bone products on the private Jefferson walker clones. Trial 2 streamlined the packed skinning arithmetic and prevented a second CSS fade after the snapshot dissolve. The worst High interval near X79/Z143 dropped from 479 to 349 ms between those trials. High still took 46 ms on average to submit rendering. Both starts missed 180 seconds, so these are diagnostic readings only. Both second launches hit the 45-second tablet shader submission deadline before selecting Ultra.
+
+On Windows, both presets paused for about 700 ms near X86/Z155 in trial 2. A separate 25-second CPU sample showed a blocking program log query in the draw path. Trial 3 added a small optional WebAssembly routine to calculate the same bounds, kept the JavaScript fallback, and indexed only identical tree canopy vertices. It also preloaded the pedestrian assets but missed a return after the Boat Club view on D3D11. Trial 4 stages the same meshes under the launch lights in the existing restore path. The separate native Metal and iPad view sequences remain intact.
+
+The packed math matched Three across 200 model comparisons. The canopy draws kept the original triangle order, materials, lighting and seasons. In 72 D3D11 comparisons, 119,556,000 RGBA pixels matched. Median time for these two draws alone improved by about 6–8% in road views. These checks do not establish Metal performance.
+
+The diagnostic transform now recognizes the existing link-checked reflection helper. The frame-target check requires the exact HTML module and separate game and Wintergarden responses with verified digests, including builds where both first modules have a main prefix. The release driver is still c722b5810a7693e5ece72ed00b4401e7cde7267a. Strict TypeScript and 352 targeted game tests passed. In the separate tooling suite, 71 checks passed and three Windows symlink fixtures hit EPERM. Keep the original macOS checks enabled.
+
+Before these changes, the paired [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52687159013/job/163066569423) and [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52687159013/job/163066569422) Metal tests on a4f9b0cb recorded p95 of 150.0 and 133.4 ms. They had five and two intervals above 250 ms respectively. High averaged 92.97 ms per frame, with 20.97 ms across the five recorded CPU phases. The remaining time includes work outside those phases and cannot be assigned to a particular GPU operation.
+
+Windows High and Ultra both passed the local trial 4 rides including GPS, at native preset scale with no diagnostic reduction. The late iPad Ultra ride used the three resident Ultra architecture textures. Safari stopped responding during its second launch. An isolated High retry finished late as well. Physical testing is paused. All tablet numbers remain diagnostic. Use new Metal runs for a decision on the changed revision.
+
 ## #466 merged test candidate | December 30, 2026
 
 **Release held.** The first iPad integration at 327f428f could not start a PR check because the release branch had advanced to dafac29b. GPT-6 Codex integrated the published East Jefferson and Serengeti changes into the draft and retained their existing delivery and rendering work. The game keeps the published final-pair rider snapshot API and tests both sets of fixed-step replays. Its render path keeps the early callback reservation and dormant point-light guard described below.

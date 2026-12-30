@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {installPatrolBounds} from './pilotBounds.ts';
+import {walkerSphere} from './jeffersonSphere.ts';
 
 // Normal checkout: node --test src/belle/pilotBounds.test.ts
 // For a staged tree BELLE_PILOT_ASSET_DIR can point at the original GLBs.
@@ -82,6 +83,64 @@ function triangle(){
  mesh.add(bone);mesh.bind(new T.Skeleton([bone]));mesh.updateMatrixWorld(true);
  return mesh;
 }
+for(const accelerated of [false,true])test('packed skinning preserves homogeneous bind coordinates, mixed weights and empty bounds'+(accelerated?' with walker acceleration':''),()=>{
+ const mesh=triangle(),bones=[mesh.skeleton.bones[0],new T.Bone(),new T.Bone(),new T.Bone()];
+ mesh.add(...bones.slice(1));mesh.bind(new T.Skeleton(bones));
+ mesh.geometry.setAttribute('skinIndex',new T.Uint8BufferAttribute([1,0,3,2, 3,2,1,0, 0,1,2,3],4));
+ mesh.geometry.setAttribute('skinWeight',new T.Float32BufferAttribute([.1,.1,.5,.3, .25,.5,.25,0, 0,0,0,0],4));
+ mesh.bindMatrix.set(1,0,0,.7, 0,.3,0,-.2, 0,0,1,.1, .02,-.05,.1,1);
+ mesh.bindMode=T.DetachedBindMode;
+ const restore=installPatrolBounds(mesh,accelerated?(...args)=>{
+  const ok=walkerSphere(...args);
+  assert.equal(ok,args[0].length>0&&typeof WebAssembly!=='undefined');
+  return ok;
+ }:undefined);
+ for(let i=0;i<9;i++){
+  bones.forEach((bone,j)=>{
+   bone.position.set(j-.1*i,.5*j,i-j);bone.rotation.set(i*.09,j*.04,.3);
+  });
+  mesh.updateMatrixWorld(true);
+  if(i===8){
+   mesh.geometry.setAttribute('position',new T.Float32BufferAttribute([],3));
+   mesh.geometry.setAttribute('skinIndex',new T.Uint8BufferAttribute([],4));
+   mesh.geometry.setAttribute('skinWeight',new T.Float32BufferAttribute([],4));
+  }
+  reset(mesh);T.SkinnedMesh.prototype.computeBoundingSphere.call(mesh);
+  const expected=mesh.boundingSphere;
+  reset(mesh);mesh.computeBoundingSphere();
+  assert.deepEqual(mesh.boundingSphere,expected);
+ }
+ restore();
+});
+for(const fallback of ['unavailable','palette too large'])test('packed walker sphere keeps the scalar result when '+fallback,()=>{
+ const mesh=triangle(),descriptor=Object.getOwnPropertyDescriptor(globalThis,'WebAssembly');
+ if(fallback==='palette too large'){
+  const bones=Array.from({length:257},()=>new T.Bone());
+  mesh.add(...bones);mesh.bind(new T.Skeleton(bones));mesh.updateMatrixWorld(true);
+ }
+ T.SkinnedMesh.prototype.computeBoundingSphere.call(mesh);
+ const expected=mesh.boundingSphere;reset(mesh);
+ let attempted=false;
+ const restore=installPatrolBounds(mesh,(...args)=>{
+  attempted=true;
+  const ok=walkerSphere(...args);assert.equal(ok,false);return ok;
+ });
+ try{
+  if(fallback==='unavailable'&&descriptor)Object.defineProperty(globalThis,'WebAssembly',{...descriptor,value:undefined});
+  mesh.computeBoundingSphere();
+  assert.ok(attempted);assert.deepEqual(mesh.boundingSphere,expected);
+ }finally{
+  if(descriptor)Object.defineProperty(globalThis,'WebAssembly',descriptor);
+  restore();
+ }
+});
+test('invalid weighted indices reject the walker kernel without publishing partial bounds',()=>{
+ const matrix=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(3,4,5),6),before=sphere.clone();
+ const positions=new Float32Array([1,2,3,4,5,6]),indices=new Uint8Array([0,255,0,0,255,0,0,0]);
+ const weights=new Float32Array([1,0,0,0,1,0,0,0]);
+ assert.equal(walkerSphere(positions,indices,weights,[matrix],1,matrix,matrix,sphere),false);
+ assert.deepEqual(sphere,before);
+});
 test('custom hooks, hidden parts, explicit recomputes and later edits retain native behavior',()=>{
  const root=new T.Group(),mesh=triangle(),other=triangle();
  root.add(mesh,other);mesh.visible=false;

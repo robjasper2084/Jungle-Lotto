@@ -8,6 +8,24 @@ import {fileURLToPath} from 'node:url';
 import {sourcePin,generatedTimingReceipt,buildInventory,sha256,gitBlob,RECEIPT as LEGACY_RECEIPT} from './sustained-trace-contract.mjs';
 
 export const FRAME_TARGET_RECEIPT='output/frame-targets/build-receipt.json';
+
+// Vite now emits main-*.js for both the HTML entry and the lazy game.
+// Demand three distinct, byte-verified responses, even when two names share a prefix.
+export function verifyConsumedFrameModules(html,modules,files){
+ const entries=[...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="(?:\.?\/)?(assets\/(?:index|main)-[\w-]+\.js)"[^>]*>/g)];
+ assert.equal(entries.length,1,'Expected exactly one game entry in the verified HTML');
+ const entry=entries[0][1];
+ const verified=modules.filter(row=>{
+  const expected=files.get(row.file);
+  return expected&&row.status===200&&row.bytes===expected.bytes&&row.sha256&&row.sha256===expected.sha256;
+ });
+ assert(verified.some(row=>row.file===entry),'Missing browser-consumed HTML entry');
+ for(const name of ['main','wintergarden']){
+  const format=new RegExp('^assets/'+name+'-[\\w-]+\\.js$');
+  assert(verified.some(row=>row.file!==entry&&format.test(row.file)),'Missing browser-consumed '+name+' module');
+ }
+ return entry;
+}
 const INPUTS='output/frame-targets/build-inputs.json';
 const ORIGINALS={
  wintergarden:{path:'scripts/wintergarden-browser.mjs',gitBlob:'119ac85ab3ab947add07d5fc13e632aa127466ff'},

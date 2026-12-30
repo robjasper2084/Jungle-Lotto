@@ -74,9 +74,12 @@ export function instrumentMain(source){
 
 export function instrumentPrograms(source){
  source=fresh(source);
- source=observeOne(source,['reflect.call(entry)',"timed(metrics,'reflectionCpuMs',()=>reflect.call(entry))"].map(call=>{
-  const anchor=call+';checkEntry(entry,receipt);';
-  return [anchor,anchor.replace('reflect.call(entry)','warmupDiagnostic.measure("explicitReflection",()=>reflect.call(entry))')];
+ // Preserve the link-checked helper and its debug-state restoration. The
+ // profiler still wraps exactly one reflection inside the existing timer.
+ const direct='reflect.call(entry)',linked='reflectLinkedWarmProgram(renderer,entry,reflect,eligible)';
+ source=observeOne(source,[[direct,false],[direct,true],[linked,true]].map(([call,timed])=>{
+  const anchor=(timed?"timed(metrics,'reflectionCpuMs',()=>"+call+")":call)+';checkEntry(entry,receipt);';
+  return [anchor,anchor.replace(call,'warmupDiagnostic.measure("explicitReflection",()=>'+call+')')];
  }));
  return prefix+source;
 }

@@ -68,12 +68,17 @@ test('texture owner observations preserve legacy and deferred aquatic preparatio
 test('receipt and legacy diagnostic calls preserve metrics and reject ambiguous sources',()=>{
  const current="timed(metrics,'reflectionCpuMs',()=>reflect.call(entry));checkEntry(entry,receipt);";
  const original='reflect.call(entry);checkEntry(entry,receipt);';
- for(const sample of [original,current]){
+ const linked=current.replace('reflect.call(entry)','reflectLinkedWarmProgram(renderer,entry,reflect,eligible)');
+ for(const sample of [original,current,linked]){
   const tagged=instrumentPrograms(sample);
   assert.equal(tagged.split('explicitReflection').length,2);
-  assert.equal(tagged.includes('reflectionCpuMs'),sample===current);
+  assert.equal(tagged.includes('reflectionCpuMs'),sample!==original);
+  assert.equal(tagged.includes('reflectLinkedWarmProgram(renderer,entry,reflect,eligible)'),sample===linked);
   assert.throws(()=>instrumentPrograms(sample+sample),/anchor/);
  }
+ assert.throws(()=>instrumentPrograms(linked+current),/anchor/);
+ assert.throws(()=>instrumentPrograms(linked.replace(',eligible)',',true)')),/anchor/);
+ assert.throws(()=>instrumentPrograms(linked.replace('checkEntry(entry,receipt);','')),/anchor/);
  assert.throws(()=>instrumentPrograms(current+original),/anchor/);
  assert.throws(()=>instrumentPrograms(current.replace('reflect.call','changed.call')),/anchor/);
  const tagged=instrumentWarmup(warmup);
