@@ -1,3 +1,4 @@
+import type {RidePad} from './islandController.ts';
 import {installOffshoreRig} from './offshoreRig.ts';
 import {fitRiverFinish} from './riverFinish.ts';
 import {installWaterViews,surfaceViews,viewIndex,type SurfaceView} from './waterCamera.ts';
@@ -225,14 +226,20 @@ export class BoatRide{
   this.trail.updateSub(dt,pose,speed,altitude,1-this.hooks.night()*.7,reduced,load,yawRate);
  }
  endSubWake(){this.trail.endSub();}
- update(dt:number,running:boolean,time:number,reduced=false){
+ padAction(action:'recover'|'mount'){
+  if(!this.riding||!this.hooks.allowed())return;
+  if(action==='mount')this.exit();
+  else if(this.kind==='race')this.boardRace();
+  else this.board(this.kind);
+ }
+ update(dt:number,running:boolean,time:number,reduced=false,pad?:RidePad){
   this.reduced=reduced;
   const weather=getWorldWeather(this.scene),frame=weather?.getSnapshot();running=running&&(frame?.running??true);
   this.prepareMooredWaterView();
   if(!this.riding){this.trail.update(dt,undefined,running,time,1-this.hooks.night()*.7);this.spray.update(dt,undefined,running,reduced);return;}
   const has=(a:string,b:string)=>this.keys.has(a)||this.keys.has(b);
   this.pad.d.hidden=!running&&!this.pad.d.querySelector('.helm-panel[open]');
-  const cmd=this.pad.read({throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft')),brake:this.keys.has('Space')},running);
+  const cmd=this.pad.read({throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+(pad?.throttle??0),steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft'))+(pad?.steer??0),brake:this.keys.has('Space')||!!pad?.primary},running);
   if(running)this.sim.advance(dt,cmd.throttle,cmd.steer,cmd.brake,time);
   else if(frame?.running)this.sim.settleWater(dt);
   const p=this.sim.pose,t=this.sim.telemetry,v=this.vessel, ski=this.kind==='jetski';

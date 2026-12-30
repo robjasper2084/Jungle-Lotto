@@ -1,3 +1,5 @@
+import {IslandController} from './islandController.ts';
+import './gamepad.css';
 import {nativeMapPaint} from './nativeMapPaint.ts';
 import {UnicycleLook,unicycleLookWeight,LOOK_FULL} from './unicycleLook.ts';
 import {preparationEpoch} from './gpuPreparationEpoch.ts';
@@ -183,7 +185,7 @@ function syncViewLabel(){const view=el<HTMLButtonElement>('view'),current=first?
 let hud:ReturnType<typeof createMobileHud>|undefined;let clearSimulationInput=()=>{},clearSwimmingInput=()=>{},swimmingWet=()=>false;
 let heroWater:ReturnType<typeof createHeroSwimming>|undefined;
 let pauseCompanionClock=()=>{};
-function clear(){clearSwimmingInput();gyro?.reset();gyroGameplay=false;coop?.clear();belleAudio.silence();trials?.suspend();race?.clear();fishing?.clear();heroWater?.clear();pauseCompanionClock();keys.clear();throttle=steer=0;hop=recover=mount=false;hover?.clear();boat?.clear();hud?.clear();cadillacDriveHud.clear();clearSimulationInput();}
+function clear(){islandPad?.clear();clearSwimmingInput();gyro?.reset();gyroGameplay=false;coop?.clear();belleAudio.silence();trials?.suspend();race?.clear();fishing?.clear();heroWater?.clear();pauseCompanionClock();keys.clear();throttle=steer=0;hop=recover=mount=false;hover?.clear();boat?.clear();hud?.clear();cadillacDriveHud.clear();clearSimulationInput();}
 let coop:CoopSession|undefined;
 let online:BelleOnlineRooms|undefined;let race:IslandRace|undefined;let trials:IslandTrials|undefined;
 
@@ -200,6 +202,26 @@ const cadillacDriveHud=createCadillacDriveHud(() => cadillac,blocked,belleAudio,
 let vr:BelleVR|undefined;let hover:HoverRide|undefined;
 let realLocation:RealLocationPanel|undefined;let locationFollowing=false;
 let wildlifeLocationPrivate=false;
+const islandPad=new IslandController({
+ action(action){
+  if(action==='pause'){el('pause').click();return;}
+  if(action==='menu'){el('tools-toggle').click();return;}
+  if(blocked()||photo?.active)return;
+  if(action==='guide'){el('map-open').click();return;}
+  if(action==='view'||action==='advancedView'){cycleView(action==='advancedView');return;}
+  if(action==='center'){cameraYaw=0;cameraPitch=.1;gyro?.reset();return;}
+  if(action==='recover'&&trials?.active){trials.restart();return;}
+  if(action==='mount'&&trials?.active)return;
+  if(hover?.riding){hover.padAction(action);return;}
+  if(boat?.riding){if(action!=='primary')boat.padAction(action);return;}
+  if(action==='primary'){
+   if(heroWater?.active)heroWater.command('surface');
+   else if(!cadillac?.riding)hop=true;
+  }else el(action).click();
+ },
+ look(yaw,pitch){cameraYaw+=yaw;cameraPitch=T.MathUtils.clamp(cameraPitch+pitch,-1.25,1.1);}
+});
+window.addEventListener('pagehide',event=>{if(event.persisted)islandPad.clear();else islandPad.dispose();});
 function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||ultraTexturePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
 function blocked(){return baseBlocked()||!!trials?.inputLocked;}
 // Capture fresh held controls during the countdown; only simulation remains locked.
@@ -207,7 +229,7 @@ function inputCaptureBlocked(){return baseBlocked()||!!trials?.inputCaptureLocke
 gyro=createGyroControls(()=>!gyroGameplay||!renderFocused||document.hidden||inputCaptureBlocked()||!expandedViews(),delta=>{cameraYaw+=delta.yaw;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+delta.pitch));});
 window.addEventListener('pagehide',event=>{gyro?.reset();gyroGameplay=false;if(!event.persisted)gyro?.dispose();});
 let cadillacTrunkReturnView=false;
-function clearCadillacInput(){keys.clear();throttle=steer=0;hop=recover=mount=false;hud?.clear();cadillacDriveHud.clear();}
+function clearCadillacInput(){islandPad?.clear();keys.clear();throttle=steer=0;hop=recover=mount=false;hud?.clear();cadillacDriveHud.clear();}
 const cadillacControls=new CadillacControls(el<HTMLDialogElement>('ride-menu'),canvas,{
  state:()=>{const access=cadillac?.accessSnapshot(),sport=cadillac?.road?.panels;return{
   sport:!!sport,pumps:cadillac?.variant==='hydraulic-cadillac',driver:cadillac?.frontOpen,passenger:sport?.controls.frontRight.open,roof:sport?.controls.roof.open,
@@ -1844,6 +1866,15 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
+  // Sample menu edges before low-rate title and pause paints. The existing
+  // VR, split-screen and race inputs retain sole ownership in their modes.
+  const padOff=!renderFocused||document.hidden||!!vr?.active||!!coop?.active||!!race?.active||
+   !!gallery.active||!!wintergarden?.active||!!seabreacherReview?.active||!!seabreacherLoading||
+   !!riverGallery||!!online?.inputBlocked||scenePreparing||ultraTexturePreparing||starting;
+  const padDialog=!padOff&&hasOpenDialog();
+  const padMenu=!padOff&&(!active||paused||padDialog);
+  if(padOff)islandPad.suspend();
+  else if(padMenu)islandPad.navigate(now,padDialog,paused);
   if(gallery.active){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();gyroGameplay=false;return;}
   if(!prepared&&pendingTitle){
    const title=pendingTitle;
@@ -1941,22 +1972,28 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   belleAudio.update(pairPose,{active:sounding,wheel:false},now);updateSpatialListener(false);natureAudio.update(pairPose.x,pairPose.z,false,sounding,world.sky.hour);
   startupMetrics.sample(performance.now()-cpuStart,Number(document.getElementById('coop-overlay')?.dataset.drawCalls??renderer.info.render.calls),renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!coop.paused);lastMeasurementEligible=measureFrame&&!coop.paused;return;
  }
- const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);if(heroWater?.active&&(cadillac?.riding||hover?.riding||boat?.riding||slide?.active||race?.active||coop?.active||vr?.active))heroWater.reset();const swimmingHandled=heroWater?.update(dt,{throttle:throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),run:keys.has('ShiftLeft')||!!hud?.running},active&&!blocked()&&renderFocused&&!document.hidden&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active)??false;let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!swimmingHandled&&!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){const walkingInput={throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),swimVertical:(swimmer?.vertical??0)+Number(keys.has('KeyQ'))-Number(keys.has('KeyE')),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running};
+ // Keep analogue values separate from persistent touch and keyboard state.
+ // A press is consumed once, on an eligible frame, even at a lower FPS cap.
+ const playerControl=!padOff&&!padMenu&&!inputCaptureBlocked()&&!photo?.active&&!slide?.active&&!sunsetPreview?.showcase;
+ if(!playerControl&&!padOff&&!padMenu)islandPad.suspend();
+ const pad=playerControl?islandPad.drive(dt):undefined;
+ const stickThrottle=throttle+(pad?.throttle??0),stickSteer=steer+(pad?.steer??0);
+ const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);if(heroWater?.active&&(cadillac?.riding||hover?.riding||boat?.riding||slide?.active||race?.active||coop?.active||vr?.active))heroWater.reset();const swimmingHandled=heroWater?.update(dt,{throttle:stickThrottle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:stickSteer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),run:keys.has('ShiftLeft')||!!hud?.running||!!pad?.boost},active&&!blocked()&&renderFocused&&!document.hidden&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active)??false;let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!swimmingHandled&&!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){const walkingInput={throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):stickThrottle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:stickSteer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),swimVertical:(swimmer?.vertical??0)+(pad?.lift??0)+Number(keys.has('KeyQ'))-Number(keys.has('KeyE')),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop')||!!pad?.primary,reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running||!!pad?.boost};
   const advanceRider=()=>swimmer?swimmer.advance(core,dt,walkingInput,canSwim()):core.advance(dt,walkingInput);
   pose=(probes?probes.advance(advanceRider):advanceRider()).pose;
   hop=recover=mount=false;}if(cadillac?.riding){
     if(!blocked()&&!photo?.active&&renderFocused){
       if(recover){cadillac.start();recover=false;snap=true;}
-      const forward=throttle+cadillacDriveHud.throttle+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
-      const turn=steer+cadillacDriveHud.steering+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+      const forward=stickThrottle+cadillacDriveHud.throttle+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
+      const turn=stickSteer+cadillacDriveHud.steering+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
       const touchBrake=!!hud?.held.has('brake');
-      const handbrake=keys.has('Space')||(touchBrake&&forward>.3);
+      const handbrake=keys.has('Space')||!!pad?.primary||(touchBrake&&forward>.3);
       cadillac.update(dt,{gas:Math.max(0,forward),brake:Math.max(-forward,touchBrake&&!handbrake?1:0),steer:turn,handbrake},world.sky.nightAmount.value,reduced,keys,cadillacDriveHud.hydraulicDirection);
       if(cadillac.exitReady){const exit=cadillac.sim.exitPoint();if(exit){jump(exit.x,exit.z,exit.heading);core.advance(1/60,{dismount:true,instantDismount:true});pose=core.current;}}
     }
     if(cadillac.riding){const p=cadillac.sim.pose;pose={...pose,x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,groundPitch:p.pitch,groundRoll:p.roll};}
   }
-  sunsetPreview?.sync();hover?.update(dt,!blocked()&&!photo?.active&&!sunsetPreview?.showcase,clock);boat?.update(dt,!blocked()&&!photo?.active,clock,reduced);world.boatWake(boat?.wake??null);world.waterVehicle(hover?.riding?hover.sim.pose:null);if(hover?.riding){const hp=hover.sim.pose;pose={...pose,x:hp.x,y:hp.y,z:hp.z,headingY:hp.heading,speed:hp.speed,groundPitch:hp.pitch,groundRoll:hp.roll};}if(boat?.riding){const bp=boat.sim.pose;pose={...pose,x:bp.x,y:bp.y,z:bp.z,headingY:bp.heading,speed:bp.speed};}const slidePose=slide?.update(dt,!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding);if(slidePose)pose=slidePose;if(slide?.active){hop=recover=mount=false;}const manualPose=pose;world.observeStagedActor?.(manualPose,first);const trialPose:TrialPose={x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:hover?.riding?'hoverbike':'onewheel',onFoot:!hover?.riding&&pose.footBlend>.05,pitch:hover?.riding?hover.sim.pose.pitch:pose.wheelPitch,roll:hover?.riding?hover.sim.pose.roll:pose.groundRoll*.25-pose.rollAngle};trials?.update(elapsed,trialPose,now);const simEnd=performance.now();
+  sunsetPreview?.sync();hover?.update(dt,!blocked()&&!photo?.active&&!sunsetPreview?.showcase,clock,pad);boat?.update(dt,!blocked()&&!photo?.active,clock,reduced,pad);world.boatWake(boat?.wake??null);world.waterVehicle(hover?.riding?hover.sim.pose:null);if(hover?.riding){const hp=hover.sim.pose;pose={...pose,x:hp.x,y:hp.y,z:hp.z,headingY:hp.heading,speed:hp.speed,groundPitch:hp.pitch,groundRoll:hp.roll};}if(boat?.riding){const bp=boat.sim.pose;pose={...pose,x:bp.x,y:bp.y,z:bp.z,headingY:bp.heading,speed:bp.speed};}const slidePose=slide?.update(dt,!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding);if(slidePose)pose=slidePose;if(slide?.active){hop=recover=mount=false;}const manualPose=pose;world.observeStagedActor?.(manualPose,first);const trialPose:TrialPose={x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:hover?.riding?'hoverbike':'onewheel',onFoot:!hover?.riding&&pose.footBlend>.05,pitch:hover?.riding?hover.sim.pose.pitch:pose.wheelPitch,roll:hover?.riding?hover.sim.pose.roll:pose.groundRoll*.25-pose.rollAngle};trials?.update(elapsed,trialPose,now);const simEnd=performance.now();
   // GPS affects only the local on-foot display. Simulated vehicle state,
   // online messages, progress and located diagnostics keep the manual pose.
   if(locationPoint){

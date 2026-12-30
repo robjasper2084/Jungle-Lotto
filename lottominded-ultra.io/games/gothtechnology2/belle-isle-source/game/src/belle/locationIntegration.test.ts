@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as T from 'three';
 import {LocationPresentation} from './locationPresentation.ts';
+import {IslandController} from './islandController.ts';
 import {roadContactPresentation} from './roadContactPresentation.ts';
 import {sceneFrameCap,rideFrameSlot} from './frameBudget.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
@@ -60,6 +61,10 @@ function frameClockFixture(){
   radio:{setTrunkSpeaker(frame:unknown){assert.equal(frame,null);},update(..._args:unknown[]){}},
   active:true,document:{hidden:false,querySelector:()=>null,getElementById:(_id:string):unknown=>null},vr:undefined,scenePreparing:false,ultraTexturePreparing:false,
   riverGallery:undefined,gyroGameplay:false,gyro:undefined,
+  race:undefined,starting:false,islandPad:new IslandController({
+   action(){assert.fail('Unexpected controller action without a gamepad');},
+   look(){assert.fail('Unexpected controller motion without a gamepad');}
+  }),
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{hour:8,nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
