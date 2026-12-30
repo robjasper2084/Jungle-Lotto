@@ -57,3 +57,25 @@ test('armored color and directional shadows read the same weighted pose and pres
  prepareArmoredSkin(scene);assert.equal(other.customDepthMaterial,custom);
  mesh.geometry.dispose();other.material.dispose();other.geometry.dispose();custom.dispose();
 });
+
+test('packed rider probes retain live weight edits and fall back to custom attribute readers',()=>{
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute([.25,-.4,1],3));
+ geometry.setAttribute('skinIndex',new T.Uint8BufferAttribute([0,1,0,0],4));
+ const weights=new T.Float32BufferAttribute([.625,.375,0,0],4);
+ geometry.setAttribute('skinWeight',weights);
+ const mesh=new T.SkinnedMesh(geometry),a=new T.Bone(),b=new T.Bone();
+ mesh.add(a);a.add(b);mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton([a,b]));
+ b.position.y=.51;a.rotation.x=.6;mesh.position.set(41,2,613);mesh.updateMatrixWorld(true);
+ const probes=new ContactVertices();
+ const compare=()=>{
+  const expected=mesh.getVertexPosition(0,new T.Vector3()).applyMatrix4(mesh.matrixWorld);
+  assert.deepEqual(probes.point(0,new T.Vector3()).toArray(),expected.toArray());
+ };
+ probes.setMesh(mesh);compare();
+ weights.setXYZW(0,.25,.75,0,0);compare();
+ const position=geometry.getAttribute('position');
+ position.getX=()=>5;
+ probes.setMesh(mesh);compare();
+ mesh.skeleton.dispose();
+});

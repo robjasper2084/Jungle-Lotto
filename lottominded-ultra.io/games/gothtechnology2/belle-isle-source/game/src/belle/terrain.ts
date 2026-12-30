@@ -1,10 +1,10 @@
-import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
+import {BOAT_CLUB,CLUB_PIERS,clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {makeSmallBridgePlan,SmallBridgeCollision} from './smallBridges.ts';
 import {FlightSolids,bridgeRay,type RockSupportCenter} from './flightCollision.ts';
 import {livingstone,livingstoneWidthAt} from './livingstoneDimensions.ts';
 import {waterfrontRails,pierDeck} from './waterfrontPlan.ts';
 
-import {activityFacilities,clockHillHeight} from './activitiesPlan.ts';
+import {activityFacilities,clockHillHeight,floralClock} from './activitiesPlan.ts';
 import {playgroundBlocked,playgroundRay} from './playgrounds.ts';
 import {YACHT,yachtBlocked,yachtRay,yachtFloor,yachtDeck} from './yachtClub.ts';
 import {lagoonBridges,lagoonBridgeBlocked,lagoonBridgeRay,type LagoonBridge} from './lagoonBridge.ts';
@@ -18,6 +18,20 @@ import {monumentSolids,rayMonument,type MonumentSolid} from './monumentCollision
 import type {TerrainSampler,GroundSample} from '../../runtime/ride-core/src/terrain.ts';
 import {districts,districtCollisionBuildings,districtHeight,greenwayHeight} from './detroitGround.ts';
 import {RoadContactSurface} from './roadContactSurface.ts';
+// Ground and normal queries run several times per physics step. Reject remote
+// decks in world space before rotating the sample into each local frame.
+// The radius of a rotated rectangle is bounded by the hypotenuse of its
+// furthest local extents. Include both extra browser-only marina fingers.
+const clubRadius=Math.max(75,...CLUB_PIERS.map(p=>1+Math.hypot(Math.abs(p.u)+p.width/2,Math.abs(p.v)+p.length/2)));
+const yachtRadius=Math.max(150,...YACHT.piers.map(p=>1+Math.hypot(Math.abs(p.u)+p.width/2,Math.max(Math.abs(p.start),Math.abs(p.end)))));
+const hillRadius=1+Math.hypot(floralClock.hillWidth,Math.abs(floralClock.hillOffset)+floralClock.hillDepth);
+function nearClub(x:number,z:number){return Math.abs(x-BOAT_CLUB.x)<=clubRadius&&Math.abs(z-BOAT_CLUB.z)<=clubRadius;}
+function nearYacht(x:number,z:number){return Math.abs(x-YACHT.center[0])<=yachtRadius&&Math.abs(z-YACHT.center[1])<=yachtRadius;}
+function nearStairs(a:AquariumLayout,x:number,z:number){
+ const s=a.stairs;if(!s)return false;
+ const radius=1+s.width/2+Math.max(Math.abs(s.outsideStart),Math.abs(s.insideEnd));
+ return Math.abs(x-a.center[0])<=radius&&Math.abs(z-a.center[1])<=radius;
+}
 export type Point=[number,number];
 export function inside(x:number,z:number,p:Point[]){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 export function segment(x:number,z:number,a:Point,b:Point){const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;return{t,d:Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)};}
@@ -158,8 +172,48 @@ export class ParkTerrain implements TerrainSampler{
  }const xs=b.points.map(p=>p[0]),zs=b.points.map(p=>p[1]);this.boxes.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),height:REFERENCE_HEIGHTS[b.id]??b.height,base:districtBuildings.has(b)?this.height(...b.points[0]):2,points:b.points});}}
  boxes:{minX:number;maxX:number;minZ:number;maxZ:number;height:number;base?:number;points?:Point[]}[]=[];
  bridge(x:number,z:number){const b=this.map.bridge,dx=b.b[0]-b.a[0],dz=b.b[1]-b.a[1],t=((x-b.a[0])*dx+(z-b.a[1])*dz)/(b.length*b.length),side=((x-b.a[0])*dz-(z-b.a[1])*dx)/b.length;return{t,side,active:t>=-1e-7&&t<=1+1e-7&&Math.abs(side)<=13.05};}
- height(x:number,z:number,referenceY?:number){const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;if(mainlandY!==undefined)return mainlandY;if(clubPierDeck(x,z))return .87;if(clubQuay(x,z))return 2;if(pierDeck(x,z))return 2.04;const clockRise=clockHillHeight(x,z)-2;const yacht=yachtFloor(x,z);if(yacht!==null)return yacht;if(this.map.aquarium){const floor=aquariumFloor(this.map.aquarium,x,z);if(floor!==null)return floor;}const b=this.bridge(x,z),s=b.t*this.map.bridge.length;if(b.active){if(referenceY!==undefined&&referenceY<4)return 2;return 6+4*Math.sin(Math.PI*b.t);}const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;}return beachHeight(this.beaches,x,z)+clockRise;}
- land(x:number,z:number,referenceY?:number,decks=this.deckSegments){if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;if(clubPierDeck(x,z)||clubQuay(x,z))return true;if(pierDeck(x,z))return true;if(yachtDeck(x,z))return true;const under=this.bridge(x,z).active&&referenceY!==undefined&&referenceY<4;if((this.bridge(x,z).active&&!under)||this.contains(x,z,this.map.mainland))return true;if(this.connectedMainland&&x<0&&districts.land.some(([outer,...holes])=>this.contains(x,z,outer)&&!holes.some(h=>this.contains(x,z,h))))return true;if(!under&&decks.some(s=>inBounds(s.bounds,x,z)&&segment(x,z,s.a,s.b).d<=s.radius))return true;return (this.contains(x,z,this.map.island)||(this.map.outerIslets||[]).some(i=>this.contains(x,z,i.points)))&&!this.map.water.some(w=>this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)));}
+ height(x:number,z:number,referenceY?:number){
+  const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;
+  if(mainlandY!==undefined)return mainlandY;
+  const club=nearClub(x,z);
+  if(club){
+   if(clubPierDeck(x,z))return .87;
+   if(clubQuay(x,z))return 2;
+  }
+  if(pierDeck(x,z))return 2.04;
+  if(club||nearYacht(x,z)){
+   const yacht=yachtFloor(x,z);if(yacht!==null)return yacht;
+  }
+  const aquarium=this.map.aquarium;
+  if(aquarium&&nearStairs(aquarium,x,z)){
+   const floor=aquariumFloor(aquarium,x,z);if(floor!==null)return floor;
+  }
+  const b=this.bridge(x,z),s=b.t*this.map.bridge.length;
+  if(b.active){
+   if(referenceY!==undefined&&referenceY<4)return 2;
+   return 6+4*Math.sin(Math.PI*b.t);
+  }
+  const clockRise=Math.abs(x-floralClock.center[0])<=hillRadius&&Math.abs(z-floralClock.center[1])<=hillRadius?clockHillHeight(x,z)-2:0;
+  if(s>=-180&&s<=this.map.bridge.length+110&&(s<0||s>this.map.bridge.length)){
+   const smooth=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+   const ramp=s<0?smooth((s+180)/180):1-smooth((s-this.map.bridge.length)/110);
+   return 2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25))+clockRise;
+  }
+  return beachHeight(this.beaches,x,z)+clockRise;
+ }
+ land(x:number,z:number,referenceY?:number,decks=this.deckSegments){
+  if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;
+  const bridge=this.bridge(x,z).active,under=bridge&&referenceY!==undefined&&referenceY<4;
+  if(bridge&&!under)return true;
+  const club=nearClub(x,z);
+  if(club&&(clubPierDeck(x,z)||clubQuay(x,z)))return true;
+  if(pierDeck(x,z))return true;
+  if((club||nearYacht(x,z))&&yachtDeck(x,z))return true;
+  if(this.contains(x,z,this.map.mainland))return true;
+  if(this.connectedMainland&&x<0&&districts.land.some(([outer,...holes])=>this.contains(x,z,outer)&&!holes.some(h=>this.contains(x,z,h))))return true;
+  if(!under&&decks.some(s=>inBounds(s.bounds,x,z)&&segment(x,z,s.a,s.b).d<=s.radius))return true;
+  return (this.contains(x,z,this.map.island)||(this.map.outerIslets||[]).some(i=>this.contains(x,z,i.points)))&&!this.map.water.some(w=>this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)));
+ }
  sampleGround(x:number,z:number,out:GroundSample,referenceY?:number){out.height=this.height(x,z,referenceY);const step=.3,dx=(this.height(x+step,z,referenceY)-this.height(x-step,z,referenceY))/(step*2),dz=(this.height(x,z+step,referenceY)-this.height(x,z-step,referenceY))/(step*2),n=Math.hypot(dx,1,dz);out.normal.x=-dx/n;out.normal.y=1/n;out.normal.z=-dz/n;out.surface='pavement';out.offCourse=!this.land(x,z,referenceY);if(this.connectedMainland&&!out.offCourse)this.pedestrianSupport?.sample(x,z,out.height,out);return out;}
  raycast(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number){if(Math.abs(d.y)<.00001)return null;let t=(this.height(o.x,o.z,o.y)-o.y)/d.y;for(let i=0;i<5;i++)t=(this.height(o.x+d.x*t,o.z+d.z*t,o.y)-o.y)/d.y;return t>=0&&t<=max?t:null;}
  raycastObstacle(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4){return this.obstacleRay(o,d,max,half,false);}

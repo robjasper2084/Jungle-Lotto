@@ -37,25 +37,28 @@ test('software OneWheel camera preparation holds the painted title and releases 
  assert(start>0&&end>start);
  const run=new Function('softwareStartup','choice','active','vr','scenePreparing','fail','appleTablet',`
   return (async()=>{
-   let resetFrameClock=false,held,called=0,error;
+   let resetFrameClock=false,held,called=0,error,walkerCalls=0,walkerHeld;
+   const districtPeople={async preloadLaunch(){
+    await Promise.resolve();walkerCalls++;walkerHeld=scenePreparing;
+   }};
    const renderer={},camera={},photo={async prepareCarriedCamera(){
     await Promise.resolve();called++;held=scenePreparing;if(fail)throw Error('camera');
    }};
    try{${main.slice(start,end)}}catch(e){error=e.message;}
-   return {held,scenePreparing,resetFrameClock,called,error};
+   return {held,scenePreparing,resetFrameClock,called,error,walkerCalls,walkerHeld};
   })();
  `);
  for(const fail of [false,true])for(const busy of [false,true]){
   assert.deepEqual(await run(false,{vehicle:'onewheel'},false,undefined,busy,fail,true),
-   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
+   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined,walkerCalls:1,walkerHeld:true});
   assert.deepEqual(await run(true,{vehicle:'onewheel'},false,undefined,busy,fail),
-   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
+   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined,walkerCalls:0,walkerHeld:undefined});
  }
  for(const [software,vehicle,water,active,xr] of [
   [false,'onewheel','',false,false],[true,'hoverbike','',false,false],[true,'onewheel','canoe',false,false],
   [true,'onewheel','',true,false],[true,'onewheel','',false,true]
  ] as const)assert.deepEqual(await run(software,{vehicle,water},active,{active:xr},false,false),
-  {held:false,scenePreparing:false,resetFrameClock:false,called:1,error:undefined});
+  {held:false,scenePreparing:false,resetFrameClock:false,called:1,error:undefined,walkerCalls:0,walkerHeld:undefined});
 });
 
 test('the frame policy reads the cached picker without searching the DOM',()=>{

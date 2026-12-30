@@ -30,6 +30,13 @@ test('build preloads only the emitted ride sheet and keeps the map low priority'
  ]);
 });
 
+test('Blender walkthrough omits game preloads while the game page requests both',()=>{
+ const plugin=build.plugins.find(p=>p.name==='belle-runtime-assets');
+ const bundle={'assets/ride-thumbnails-abc.webp':{}};
+ const links=path=>plugin.transformIndexHtml('',{bundle,path}).filter(tag=>tag.attrs.rel==='preload').map(tag=>tag.attrs.href);
+ assert.deepEqual(links('/preview/blender.html'),[]);
+ assert.deepEqual(links('/preview/index.html'),['./assets/ride-thumbnails-abc.webp','./belle/map.json']);
+});
 test('configuration loads the real preview media adapter alongside the asset plugin',()=>{
  const media=build.plugins.find(plugin=>plugin.name==='belle-preview-media-revalidation');
  assert.equal(typeof media.configurePreviewServer,'function');

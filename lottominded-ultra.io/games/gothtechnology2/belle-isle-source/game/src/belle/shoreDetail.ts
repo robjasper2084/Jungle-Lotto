@@ -11,6 +11,14 @@ type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibi
 type RockDrawSource={mesh:T.InstancedMesh;count:number;matrixVersion:number;colorVersion:number};
 type RockDraw={mesh?:T.InstancedMesh;previous:RockDrawSource[];sources:RockDrawSource[]};
 
+// A captured tile sphere encloses every shader-padded source sphere. The
+// ordinary visibility walk would keep the same entire stream in this case.
+function insideRockView(view:TreeCameraVisibility,bound:T.Sphere){
+ const margin=bound.radius+view.margin+.02;
+ for(const plane of view.frustum.planes)if(!(plane.distanceToPoint(bound.center)>margin))return false;
+ return true;
+}
+
 function markChangedRockRun(attribute:T.BufferAttribute,start:number,end:number){
  if(end<=start)return;
  // Preserve writes queued by another view before a context has uploaded them.
@@ -153,7 +161,11 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     const source=tile.mesh;
     tileWorldBound.copy(source.boundingSphere!).applyMatrix4(source.matrixWorld);
     if(!multipleViews&&!tileFrustum.intersectsSphere(tileWorldBound))continue;
-    tile.visibility?.render(camera,multipleViews,cameraView);
+    // A previous camera may have compacted the tile. Let the ordinary walk
+    // restore every missing matrix and colour before reusing a full buffer.
+    const complete=combine&&cameraView.canCull&&source.count===source.instanceMatrix.count&&
+     source.layers.mask===1&&!source.castShadow&&source.matrixWorld.equals(identity)&&insideRockView(cameraView,tileWorldBound);
+    if(!complete)tile.visibility?.render(camera,multipleViews,cameraView);
     if(!combine||!source.visible||source.material!==material||source.layers.mask!==1||
        source.castShadow||!source.matrixWorld.equals(identity)||!source.instanceColor)continue;
     // Camera compaction can leave a visible node with zero instances. Three

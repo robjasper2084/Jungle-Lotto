@@ -1,5 +1,64 @@
 import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
+import {localViewFrustum} from './localViewFrustum.ts';
+
+// These static, opaque bridge finishes use rigid vertex positions. The world
+// pass reorders indices later for its own span selection. Preserve this
+// reflection's original index order and share all GPU buffers, trimming only
+// contiguous ends proven outside the actual reflected view.
+const fixedFinishes=new Set([
+ 'MacArthur_Higgsfield_•_warm_limestone','MacArthur_MacArthur_galvanized_crash_barrier',
+ 'MacArthur_MacArthur_sidewalk_expansion_joints','MacArthur_Painted_steel_glazing_bars',
+ 'MacArthur_Patinated_bronze','MacArthur outer spandrel arches and cutwaters',
+]);
+function trimReflection(copy,name){
+ const source=copy.geometry,material=copy.material,position=source.attributes.position,index=source.index;
+ if(!fixedFinishes.has(name)||material?.constructor!==T.MeshStandardMaterial||material.transparent||
+    material.displacementMap||material.wireframe||source.groups.length||Object.keys(source.morphAttributes).length||
+    source.drawRange.start!==0||source.drawRange.count!==Infinity||!position?.isBufferAttribute||
+    position.itemSize!==3||!(position.array instanceof Float32Array)||position.normalized||
+    (index&&(!(index.array instanceof Uint16Array||index.array instanceof Uint32Array)||index.itemSize!==1||index.normalized)))return;
+ const size=index?index.count:position.count,step=384,runs=[],xyz=position.array,order=index?.array;
+ if(size<step*2||size%3)return;
+ for(let i=0;i<size;i+=step){
+  const box=new T.Box3(),end=Math.min(size,i+step);
+  const {min,max}=box;
+  for(let j=i;j<end;j++){
+   const offset=(order?order[j]:j)*3,x=xyz[offset],y=xyz[offset+1],z=xyz[offset+2];
+   min.x=Math.min(min.x,x);min.y=Math.min(min.y,y);min.z=Math.min(min.z,z);
+   max.x=Math.max(max.x,x);max.y=Math.max(max.y,y);max.z=Math.max(max.z,z);
+  }
+  runs.push(box.expandByScalar(.05));
+ }
+ const view=new T.BufferGeometry();
+ for(const [key,a] of Object.entries(source.attributes))view.setAttribute(key,a);
+ view.setIndex(index);view.boundingSphere=source.boundingSphere;view.boundingBox=source.boundingBox;
+ copy.geometry=view;
+ const pv=position.version,iv=index?.version,compile=material.onBeforeCompile;
+ copy.onBeforeRender=(_renderer,_scene,camera,geometry,m)=>{
+  view.setDrawRange(0,Infinity);
+  if(geometry!==view||m!==material||m.onBeforeCompile!==compile||m.displacementMap||m.wireframe||m.transparent||
+     view.attributes.position!==position||position.version!==pv||position.array!==xyz||
+     view.index!==index||index?.version!==iv||index?.array!==order)return;
+  const planes=localViewFrustum(camera,copy.matrixWorld).planes;
+  // Reflector replaces the near plane. Use only left, right, top and bottom.
+  let first=0,last=runs.length-1;
+  while(first<=last&&outside(runs[first],planes))first++;
+  if(first>last){view.setDrawRange(0,0);return;}
+  while(last>first&&outside(runs[last],planes))last--;
+  view.setDrawRange(first*step,Math.min(size,(last+1)*step)-first*step);
+ };
+ copy.onAfterRender=()=>view.setDrawRange(0,Infinity);
+}
+function outside(box,planes){
+ const {min,max}=box;
+ for(let i=0;i<4;i++){
+  const {normal:n,constant}=planes[i];
+  if(n.x*(n.x<0?min.x:max.x)+n.y*(n.y<0?min.y:max.y)+n.z*(n.z<0?min.z:max.z)+constant<0)return true;
+ }
+ return false;
+}
+
 // Reflection-only scene. Borrow the static arch meshes before spatial batching.
 // No land, shadows, whole-world update, nested water or game UI in this pass.
 export function spanMirror(world,bridge,r){
@@ -7,7 +66,8 @@ export function spanMirror(world,bridge,r){
  scene.add(sun,fill);bridge.updateWorldMatrix(true,true);
  bridge.traverse(o=>{
   if(!o.isMesh||!/^MacArthur[ _]/i.test(o.name)||/rail|lamp/i.test(o.name))return;
-  const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy)
+  const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);
+  trimReflection(copy,o.name);scene.add(copy);
  });
  const probe=world.userData.dayProbe;
  const u=world.userData.bridgeReflection={biMirror:{value:null},biUV:{value:new T.Matrix4()},biReflect:{value:0}};
