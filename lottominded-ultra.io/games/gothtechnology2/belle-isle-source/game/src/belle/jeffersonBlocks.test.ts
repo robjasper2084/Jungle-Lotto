@@ -1,3 +1,6 @@
+import * as T from 'three';
+import {prepareJeffersonShadow,jeffersonShadowRange} from './jeffersonShadowRange.ts';
+import {DirectionalShadowPlacement} from './directionalShadowPlacement.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync as read} from 'node:fs';
@@ -109,4 +112,43 @@ test('decode every shipped triangle and material, reject partial downloads',asyn
  assert.ok(finishes.has(31)&&finishes.has(32));
  await assert.rejects(decodeDistrict(new Uint8Array(16)),/Incomplete/);
  await assert.rejects(decodeDistrict(Uint8Array.from(asset('district.bin').subarray(0,256))));
+});
+
+test('the four stops keep every possible shadow caster in the real district at low and high sun',async()=>{
+ const blocks=await decodeDistrict(Uint8Array.from(asset('district.bin')));
+ const sun=new T.DirectionalLight(),place=new DirectionalShadowPlacement();
+ const f=new T.Frustum(),m=new T.Matrix4(),v=new T.Vector3(),material=new T.MeshStandardMaterial();
+ const scales=new Set<number>();
+ let saved=0;
+ for(const {g,x,y,z,scale} of blocks){
+  const tile=new T.Mesh(g,material);tile.position.set(x,y,z);tile.scale.setScalar(scale);
+  tile.updateMatrixWorld();prepareJeffersonShadow(tile);
+  const index=g.index!,positions=g.getAttribute('position');
+  for(const stop of districtStops)for(const direction of [[.4,.6,.55],[-.5,.32,-.24],[.1,.96,-.2]]){
+   place.update(sun,new T.Vector3(...direction).normalize(),stop.x,stop.z,2);
+   sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
+   const camera=sun.shadow.camera;
+   f.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+   if(!f.intersectsObject(tile))continue;
+   const range=jeffersonShadowRange(tile,g,camera);
+   if(!range)continue;
+   scales.add(scale);saved+=index.count-range.count;
+   assert.equal(range.start%3,0);assert.equal(range.count%3,0);
+   assert.ok(range.start+range.count<=index.count);
+   // Independent world-space check of all excluded triples, including wind.
+   const box=new T.Box3();
+   for(let i=0;i<index.count;){
+    if(i===range.start&&range.count>0){i+=range.count;continue;}
+    box.makeEmpty();
+    const end=Math.min(i+384,index.count);
+    for(;i<end;i++)box.expandByPoint(v.fromBufferAttribute(positions,index.getX(i)).applyMatrix4(tile.matrixWorld));
+    assert.ok(!f.intersectsBox(box.expandByScalar(.70)),stop.name);
+   }
+   assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  }
+  g.dispose();
+ }
+ material.dispose();sun.dispose();
+ assert.deepEqual(scales,new Set([1/256,1/4096]));
+ assert.ok(saved>0);
 });

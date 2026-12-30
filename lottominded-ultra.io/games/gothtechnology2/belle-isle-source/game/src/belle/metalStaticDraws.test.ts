@@ -19,13 +19,17 @@ test('garden entry follows the launch lane before all original bridge views',()=
 
 test('desktop Metal prelude covers the measured lane before the original garden and late spans',()=>{
  const a=[94.62,161.41],b=[433.59,773.67],spawn=[0,0];
- const [early,middle,garden]=bridgeMetalPrelude(a,b,spawn,26);
+ const [approach,entry,early,middle,garden]=bridgeMetalPrelude(a,b,spawn,26);
+ // The stalls are measured between callbacks. Reproduce the submitting
+ // callback rather than the later position that reports the frame gap.
+ assert(Math.hypot(approach.x-85.405,approach.z-154.261)<.05);
+ assert(Math.hypot(entry.x-139.176,entry.z-251.385)<.05);
  assert(Math.hypot(early.x-141,early.z-255)<1);
  assert(Math.hypot(middle.x-221.16,middle.z-399.47)<1);
  assert.deepEqual(garden,bridgeGardenEntry(a,b,spawn,26));
  const plan=bridgeGameplayWarmupPlan(a,b,spawn,26);
  assert.equal(plan.length,4);
- for(const stop of [early,middle]){
+ for(const stop of [approach,entry,early,middle]){
   assert.equal(stop.heading,plan[0].heading);
   assert(Math.abs((stop.x-garden.x)*Math.cos(stop.heading)-(stop.z-garden.z)*Math.sin(stop.heading))<1e-6);
  }

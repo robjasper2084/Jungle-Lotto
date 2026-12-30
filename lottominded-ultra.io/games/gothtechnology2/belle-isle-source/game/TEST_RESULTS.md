@@ -1,4 +1,14 @@
 # Belle Isle test evidence
+## East Jefferson shadows and bridge approach · draft · 2026-12-29
+
+GPT-6 Codex checked the [#479 Metal report](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52651028284/job/162940331277) from the same tree as production merge `dafac29b`. High recorded 1,116 frames at 133.3 ms p95, with two intervals over 250 ms and no request failures. Submission took 1,020.9 ms near X85.4 Z154.3 and 300.9 ms near X139.2 Z251.4 immediately before those gaps. This identifies where the stalls happened. The report does not establish a shader or GPU cause.
+
+- The draft adds those views to the desktop Metal loading sequence and retains all earlier views. The touch and Safari plans stay unchanged. Check launch time on the next native run.
+- The warm sun pass can omit only the ends of the original index buffer that fall outside the light, with 0.70 m of wind clearance on both district grids. The original draw range is restored synchronously. An independent world-space check of 1,392 sampled shadow views excluded 26,100,934 of 101,797,058 district shadow triangles. Repeated bearings at the four stops use the same light placements. These counts do not measure frame rate.
+- In the isolated district comparison, eight 800 × 496 Chromium SwiftShader pairs across four stops matched pixel for pixel using 1,536 and 2,048 shadow maps. The software test explicitly enabled the draw hook that normally runs on hardware. The complete scene and native hardware still require validation.
+- The release fixture loaded the pinned street assets. The gallery, bar, green stage, podcast studio and cellar each produced a distinct screenshot under reduced motion and keyboard seeking. TypeScript, production build and 64 focused tests passed. The full suite passed 3,552 with 4 skipped.
+- Performance is unverified for this draft. Require 90 seconds in each native iPad preset and another desktop Metal run, p95 at most 50 ms and zero intervals over 250 ms. Check gallery entry, exit and every district stop.
+
 ## Explore Detroit · East Jefferson delivery on Pages · 2026-12-29
 
 GPT-6 Codex reviewed the previous Pages assembly failure on #478. Job 162301160438 measured 1,025.8 MiB against the 1,024 MiB limit. This change uses the existing first-party asset delivery path for nine files on the street and in the separate Blender tour. The source revision is f3110240. Direct binary requests use the same resolver as the Three.js loaders. Authoring and loopback builds retain the local copies.

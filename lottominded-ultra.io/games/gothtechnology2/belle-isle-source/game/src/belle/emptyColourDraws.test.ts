@@ -1,3 +1,4 @@
+import {prepareJeffersonShadow} from './jeffersonShadowRange.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -180,4 +181,49 @@ test('near-tree shadow draws use only a conservative prefix and restore counts e
  geometry.attributes.position.needsUpdate=true;submit();
  assert.deepEqual(counts.slice(-5),[4,4,4,4,4]);
  stop();target.dispose();geometry.dispose();mesh.dispose();depth.dispose();f.material.dispose();f.geometry.dispose();
+});
+
+test('district shadow ranges preserve grazing pennants, both grid scales and the full draw on exceptions',()=>{
+ for(const scale of [1/256,1/4096]){
+  const f=setup();f.release!();
+  const sun=new T.DirectionalLight();sun.castShadow=true;f.scene.add(sun);
+  const target=new T.WebGLRenderTarget(2,2);sun.shadow.map=target;f.env.target=target;
+  const depth=new T.MeshDepthMaterial(),camera=sun.shadow.camera;
+  Object.assign(f.renderer,{shadowMap:{type:T.PCFShadowMap}});
+  camera.position.set(0,0,10);camera.updateMatrixWorld();
+  const g=new T.BufferGeometry(),tile=new T.Mesh(g,f.material);
+  const positions=[-7,5.6,0,7].flatMap(x=>[Math.round(x/scale),0,0]);
+  g.setAttribute('position',new T.Int16BufferAttribute(positions,3));
+  g.setAttribute('districtFinish',new T.Uint8BufferAttribute([1,1,1,1],1));
+  g.setAttribute('districtVisibility',new T.Uint8BufferAttribute([1,1,1,1],1,true));
+  const step=3*128;
+  g.setIndex(Array.from({length:step*3+3},(_,i)=>Math.floor(i/step)));
+  tile.castShadow=true;tile.scale.setScalar(scale);tile.updateMatrixWorld();
+  let fail=false;
+  const draws:number[][]=[];
+  f.renderer.renderBufferDirect=()=>{
+   draws.push([g.drawRange.start,g.drawRange.count]);
+   if(fail)throw Error('depth failure');
+  };
+  const stop=skipEmptyColourDraws(f.renderer,f.scene,()=>false,()=>f.env.playing)!;
+  const submit=()=>f.renderer.renderBufferDirect(camera,null!,g,depth,tile,null!);
+  submit();prepareJeffersonShadow(tile);submit();
+  assert.deepEqual(draws,[[0,Infinity],[step,step*2]]);
+  fail=true;assert.throws(submit,/depth failure/);fail=false;
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  camera.position.x=7;camera.updateMatrixWorld();submit();
+  assert.deepEqual(draws.at(-1),[step,step*2+3]);
+  camera.position.x=100;camera.updateMatrixWorld();submit();
+  assert.equal(draws.length,4);
+  f.env.program.currentProgram=null;submit();f.env.program.currentProgram={};
+  f.env.xr=true;submit();f.env.xr=false;
+  f.env.playing=false;submit();f.env.playing=true;
+  tile.customDepthMaterial=depth;submit();tile.customDepthMaterial=undefined;
+  camera.projectionMatrix.elements[1]=NaN;submit();camera.updateProjectionMatrix();
+  g.setDrawRange(3,12);submit();g.setDrawRange(0,Infinity);
+  g.index!.needsUpdate=true;submit();prepareJeffersonShadow(tile);
+  g.attributes.position.needsUpdate=true;submit();
+  assert.deepEqual(draws.slice(4),[[0,Infinity],[0,Infinity],[0,Infinity],[0,Infinity],[0,Infinity],[3,12],[0,Infinity],[0,Infinity]]);
+  stop();target.dispose();g.dispose();depth.dispose();f.material.dispose();f.geometry.dispose();
+ }
 });

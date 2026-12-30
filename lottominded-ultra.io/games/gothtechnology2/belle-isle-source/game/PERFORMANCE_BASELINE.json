@@ -1,4 +1,60 @@
 {
+  "eastJeffersonShadows20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "draft": true,
+    "parent": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+    "parentRiverJob": 162940331277,
+    "parentTree": "4f46cc04ff008ac5e43db31cfdc96c127b48b6e5",
+    "parentHighMetal": {
+      "frames": 1116,
+      "p95Ms": 133.3,
+      "over250ms": 2,
+      "failedRequests": 0,
+      "maximumMs": 1017.1,
+      "priorSubmitMs": [
+        1020.9,
+        300.9
+      ]
+    },
+    "desktopPreparationMetresFromDeck": [
+      -10.72,
+      100.3
+    ],
+    "shadowTrial": {
+      "samples": 1392,
+      "sourceTriangles": 101797058,
+      "excludedTriangles": 26100934,
+      "submissionScope": "Sampled East Jefferson district shadow passes only. Guide bearings repeat light placements. Not a frame time estimate."
+    },
+    "isolatedWebGL": {
+      "backend": "Chromium SwiftShader",
+      "width": 800,
+      "height": 496,
+      "shadowWidths": [
+        1536,
+        2048
+      ],
+      "pairedFrames": 8,
+      "changedPixels": 0,
+      "trianglesBefore": 3801160,
+      "trianglesAfter": 3393160
+    },
+    "tsCheck": true,
+    "productionBuild": true,
+    "focusedPassed": 64,
+    "fullSuite": {
+      "pass": 3552,
+      "fail": 0,
+      "skipped": 4,
+      "cancelled": 0
+    },
+    "nativeIPadHigh": null,
+    "nativeIPadUltra": null,
+    "nativeMetal": null,
+    "targetP95Ms": 50,
+    "maxIntervalsOver250ms": 0
+  },
   "eastJeffersonPagesDelivery20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",

@@ -31,7 +31,10 @@ export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch
 export function bridgeMetalPrelude(a:readonly number[],b:readonly number[],launch:readonly number[],width:number,touch=false){
  const lane=bridgeLane(a,b,launch,width);
  if(touch)return [lane.at(.391)];
- return [lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
+ // In the #479 desktop trace the 1,021 ms and 301 ms submissions began
+ // 10.72 m before the deck and 100.30 m along it. Keep the original
+ // lighting views, including the one 4.65 m past the second submission.
+ return [lane.at(-10.72/lane.length),lane.at(.1433),lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
 }
 
 /** The camera alone can leave the real rider hundreds of metres behind it.
