@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {fromBridgeGrid} from './jeffersonBlocks.ts';
+import {configureAssetDelivery} from './assetDelivery.ts';
 import {assembleStudio} from './studioScene.ts';
 
 const host=document.querySelector<HTMLElement>('#studio')!;
@@ -12,6 +13,8 @@ async function open(){
   const {studioTour}=await import('./studioTour.ts');
   waiting.remove();await studioTour(host);return;
  }
+ // The studio runs in its own document and never uses the game's skyline.
+ configureAssetDelivery(false);
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,innerWidth/innerHeight,.076,14500);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(devicePixelRatio);

@@ -1,4 +1,12 @@
 # Belle Isle test evidence
+## Explore Detroit · East Jefferson delivery on Pages · 2026-12-29
+
+GPT-6 Codex reviewed the previous Pages assembly failure on #478. Job 162301160438 measured 1,025.8 MiB against the 1,024 MiB limit. This change uses the existing first-party asset delivery path for nine files on the street and in the separate Blender tour. The source revision is f3110240. Direct binary requests use the same resolver as the Three.js loaders. Authoring and loopback builds retain the local copies.
+
+- The production build using all nine Pages options and the parent media revision passed, as did TypeScript and 105 focused tests. The packaging rehearsal verified the hashes of the nine local source files before removing 29,549,797 duplicate bytes from a temporary artifact. The game alone went from 341,421,262 bytes to 113,271,253 bytes including the existing shared assets. The release stamp found all five required features. Only hosted assembly measures total site size.
+- The physical parent test verified 2,687 source inputs and both asset groups. The automation handshake timed out and a second attempt failed to open Safari before High started. Neither preset has a new performance measurement. The separate v10 launcher passed 49 offline tests. No device, native desktop or performance clearance is inferred.
+- The requested release precedes the remaining frame time fixes. Both native 90-second rides still need p95 at or below 50 ms with zero intervals over 250 ms. Verify gallery entry, return, the four district visits and desktop Metal separately.
+
 ## East Jefferson frame pacing · draft · 2026-12-29
 
 GPT-6 Codex reviewed the physical iPad report from 4c80d27c. Both native rides exceeded 90 seconds with no intervals above 250 ms. High reached 83 ms p95 and 160 ms maximum. Ultra reached 88 ms p95 and 144 ms maximum. Both missed 50 ms. High verified automatic entry, return and four block visits. Ultra opened the door after 2.413 seconds. A Safari inspection timeout left the live interior, return and block visits unverified.

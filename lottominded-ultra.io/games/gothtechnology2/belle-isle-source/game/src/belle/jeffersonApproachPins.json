@@ -1,0 +1,51 @@
+{
+  "commit": "f3110240fc79491f7e2ea5ecc1498ccc9c63486b",
+  "base": "https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/f3110240fc79491f7e2ea5ecc1498ccc9c63486b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/",
+  "files": [
+    {
+      "path": "belle/approach/Jefferson_Sky.hdr",
+      "bytes": 1379419,
+      "sha256": "e29722398eda8c8d8b45e195520e1b9d9698ddba6f85adae4457021ee5a145ca"
+    },
+    {
+      "path": "belle/approach/ashlar.webp",
+      "bytes": 1688678,
+      "sha256": "573d44172b987fa5e5dea9badc8d6292c13f562e071f1ae17a295eab49965c75"
+    },
+    {
+      "path": "belle/approach/brick.webp",
+      "bytes": 1501950,
+      "sha256": "bb7246f28db1dd1fc4594dab335ec3467c9178435ec94754cffa03d81c6afbe3"
+    },
+    {
+      "path": "belle/approach/concrete.webp",
+      "bytes": 220474,
+      "sha256": "98d145299af4054a61935ae958f37f7735ddca151a145cb2dbd220a40cc57982"
+    },
+    {
+      "path": "belle/approach/district.bin",
+      "bytes": 4327881,
+      "sha256": "d15ee45d72545f4a55dbf175df7aebe376bb1e387c28b4c780c416957153e070"
+    },
+    {
+      "path": "belle/approach/honey.webp",
+      "bytes": 293134,
+      "sha256": "90575259db2fe0217d00ad84c40a6c523e914a4933c498e3e6ad621a50b2629b"
+    },
+    {
+      "path": "belle/approach/mural.webp",
+      "bytes": 1316308,
+      "sha256": "c0ead3cd6a4429efc1f97f3d905b168c621bad199a581544dce8ba45c6949e8f"
+    },
+    {
+      "path": "belle/approach/rest.bin",
+      "bytes": 11805899,
+      "sha256": "35eea6f054a90a552424d6af63cd94902e9785f3eb3307496d989da4a2f7f525"
+    },
+    {
+      "path": "belle/approach/textures.bin",
+      "bytes": 7016054,
+      "sha256": "6997ebdbf08b7f575b7849fb10428d767c51df3e402270b5a9e50a482ba38f6e"
+    }
+  ]
+}

@@ -228,7 +228,7 @@ export function frontageMaterial(maps:readonly T.Texture[]){
 export function preloadJeffersonAssets(){
  const path='./belle/approach/';
  const loader=new T.TextureLoader();
- const bytes=fetch(path+'district.bin').then(async r=>{
+ const bytes=fetch(T.DefaultLoadingManager.resolveURL(path+'district.bin')).then(async r=>{
   if(!r.ok)throw Error('Jefferson district unavailable ('+r.status+')');
   return new Uint8Array(await r.arrayBuffer());
  });

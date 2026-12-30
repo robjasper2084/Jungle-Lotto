@@ -25,7 +25,7 @@ function split<A>(data:Uint8Array){
  },end(){if(offset!==data.length)throw Error('Unexpected Jefferson scene length');}};
 }
 async function fetchBytes(name:string){
- const r=await fetch(path+name);
+ const r=await fetch(T.DefaultLoadingManager.resolveURL(path+name));
  if(!r.ok)throw Error(name+' unavailable ('+r.status+')');
  return new Uint8Array(await r.arrayBuffer());
 }

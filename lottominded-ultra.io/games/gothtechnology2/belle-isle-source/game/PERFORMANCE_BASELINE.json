@@ -1,4 +1,23 @@
 {
+  "eastJeffersonPagesDelivery20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "f3110240fc79491f7e2ea5ecc1498ccc9c63486b",
+    "earlierPagesJob": 162301160438,
+    "earlierSiteMiB": 1025.8,
+    "limitMiB": 1024,
+    "focusedPassed": 105,
+    "localGameBeforeSharingBytes": 341421262,
+    "localGameAfterSharingBytes": 113271253,
+    "additionalSharedFiles": 9,
+    "additionalSharedBytes": 29549797,
+    "hostedSizeMeasured": false,
+    "physicalParent": "Source and assets verified. Safari failed to start either ride.",
+    "nativeHighP95Ms": null,
+    "nativeUltraP95Ms": null,
+    "desktopMetalCertified": false,
+    "performanceCleared": false
+  },
   "eastJeffersonTabletPacing20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",
