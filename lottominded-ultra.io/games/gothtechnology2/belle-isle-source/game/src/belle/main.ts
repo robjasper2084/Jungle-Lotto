@@ -433,6 +433,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const districtPeople=installJeffersonWalkers(scene,terrain);
  window.addEventListener('pagehide',e=>{if(!e.persisted)districtPeople.dispose();});
  if(blockProbe)Object.defineProperty(window,'__belleBlocksProof',{value:jeffersonDistrict.proof,configurable:true});
+ // Read only when a manual tester asks. No GPU queries or frame callbacks.
+ let launchStep='title';
+ if(blockProbe)Object.defineProperty(window,'__belleLaunchState',{configurable:true,value:()=>({
+  step:launchStep,appleTablet,requested:graphics.value,effective:world.quality.effective,
+  ultra:world.quality.ultraActive,width:canvas.width,height:canvas.height,
+  programs:renderer.info.programs?.length??0,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,
+ })});
  if(blockProbe)Object.defineProperty(window,"__belleStudioWarmups",{value:()=>rideShadowWarmupReceipts(renderer),configurable:true});
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
@@ -573,6 +580,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  window.addEventListener('pagehide',event=>{if(!event.persisted)stopWatchingDisplay();});
  el('settings').addEventListener('toggle',syncResolutionStatus);
  if(world.quality.ultraActive)await prepareUltraSelection();
+ const titleQuality=graphics.value;
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
@@ -598,11 +606,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // These are view choices only; mutate the shared rider after acquiring the GPU lane.
     const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;
     const touchLanding=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===505&&z===912;
-    const softwareLaunch=softwareStartup&&!fullLaunchDraw&&!active&&(warmCrossing||rider!==hero.root);
+    // The title can have a different shadow and material layout. Prime the
+    // selected software tier before its first depth draw, once at handoff.
+    const softwareLaunch=softwareStartup&&!fullLaunchDraw&&!active&&
+     (warmCrossing||rider!==hero.root||(primeGameplay&&graphics.value!==titleQuality));
     selectDrawPools ||= softwareLaunch;
     if(selectDrawPools){
      // These loaders use the same preparation lane. Complete them before
      // acquiring it, so no nested queue acquisition can hold up the view.
+     if(blockProbe)launchStep='berths and district art';
      if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
      else await world.prepareNearbyBerths(x,z,view);
      await world.prepareDetroitArt(x,z,view);
@@ -659,10 +671,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        const traffic=bridgeGameplayDraws(scene);
        // The first two pedestrians on the bridge paid for cold shaders,
        // texture uploads and skinned draws in the 6291c54f iPad trace.
+       if(blockProbe)launchStep='traffic and pedestrian textures';
        const walkers=districtPeople.stageLaunch(x,y,z,heading);
        restoreWalkers=walkers.restore;
        traffic.push(...walkers.meshes);
        for(const mesh of traffic)await warmObjectTextures(renderer,mesh);
+       if(blockProbe)launchStep='traffic and pedestrian programs';
        if(traffic.length)await warmTrafficPrograms(renderer,traffic,view,scene,true);
       }
       if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
@@ -685,6 +699,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       }
       await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
      }
+     if(blockProbe)launchStep='ride lighting';
      if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene);
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
@@ -1589,12 +1604,15 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    scenePreparing=true;resetFrameClock=true;clear();
    // The linear capture reuses the same scene. Keep its tablet scheduling
    // and hidden-water upload policy consistent with the display warmup.
-   const land=world.quality.ultraActive&&!startup.choice.water;
-   const softwareLand=softwareStartup&&!startup.choice.water;
-   const tablet=appleTablet?{releaseLandCapture:land,deferEmpty:land?world.aquaticPools:undefined,
-    submerged:land?world.riverExploration?.submergedMaterials:undefined}:softwareStartup?{
-     deferEmpty:softwareLand?world.aquaticPools:undefined,
-     submerged:softwareLand?world.riverExploration?.submergedMaterials:undefined}:undefined;
+   // Automatic can paint the title before High or Ultra resizes the display.
+   // Drop the *new* capture after linking on every iPad land start. A live
+   // water view retains its target, and the first dive uses the current DPR.
+   const dry=!startup.choice.water;
+   const tablet=appleTablet||softwareStartup?{
+    releaseLandCapture:appleTablet&&dry,
+    deferEmpty:dry?world.aquaticPools:undefined,
+    submerged:dry?world.riverExploration?.submergedMaterials:undefined,
+   }:undefined;
    try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started,tablet);}
    finally{scenePreparing=wasPreparing;resetFrameClock=true;}
   });
@@ -1626,7 +1644,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  status('Warming up island lighting');
  // The two water launch warmups below still upload every map. Leave land
  // launches free of hidden fish/plant uploads during peak shader linking.
- if((softwareStartup||(appleTablet&&world.quality.ultraActive))&&!startup.choice.water)
+ if((softwareStartup||appleTablet)&&!startup.choice.water)
   await sceneWarmup.prepare(undefined,undefined,world.aquaticPools,world.riverExploration?.submergedMaterials);
  else await sceneWarmup.prepare();
  if(!deferRiver){if(heroOptics?.preparationRoot)status('Preparing river reflections');await ensureRiverOptics(riverWarmupStarted);}
@@ -1656,6 +1674,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   // Decode the exact deferred actor concurrently with existing ride-selector
   // work, only for the native OneWheel path whose cold variants were measured.
   const bridgeUnicyclist=appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
+  if(blockProbe)launchStep='camera and pedestrians';
   status('Preparing handheld camera shaders');
   // Software and iPad renderers already have a complete title frame. Starting the
   // wheel invalidates the paused title revision, so a full island redraw can
@@ -1689,6 +1708,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }else if(choice.water){
   world.contactVehicle(null);
  }else if(choice.vehicle==='onewheel'){
+  if(blockProbe)launchStep='ride view';
   status('Preparing the ride view');
   const pose=core.current;
   world.sky.preview(false);
@@ -1706,6 +1726,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   await hover!.selectVehicle(choice,scene);
   await hover!.prepare(scene,true);
  }
+ if(blockProbe)launchStep='handoff';
  startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){rideWater(choice.water,choice.camera==='fpp');finishRideStart()}else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
  let savedFirst=false,savedQuality='automatic';
  const restoreScreen=()=>{
@@ -1941,7 +1962,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
   if(!prepared&&!graphicsGuard.check(gameGl))return;
-  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
+  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();if(blockProbe)launchStep='ready';
    activities?.refreshAvailability();
    trials?.refreshAvailability();
    coop?.refreshAvailability();

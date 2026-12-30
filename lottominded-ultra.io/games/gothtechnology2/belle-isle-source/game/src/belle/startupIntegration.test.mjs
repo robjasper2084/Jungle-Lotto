@@ -200,7 +200,7 @@ test('authored Flight V2 preparation is opt-in and the original ride preparation
 });
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
-function preparationViewFixture({quality="high",car=false,appleMetal=true,boatClubWarmup,warmCrossing=false,ipad=false,appleTouchGpu=false,softwareStartup=false,active=false,primeMetalStation=false,primeGameplay=true}={}){
+function preparationViewFixture({quality="high",titleQuality=quality,car=false,appleMetal=true,boatClubWarmup,warmCrossing=false,ipad=false,appleTouchGpu=false,softwareStartup=false,active=false,primeMetalStation=false,primeGameplay=true}={}){
  const main=read('main.ts');
  let source=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  // Execute the production closure. Only its dynamic module import is replaced
@@ -238,7 +238,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   for(const joint of walkJoints){const bone=new T.Bone();bone.name=joint;rig.add(bone);}
   return rig;
  }));
- const context={T,view,renderer,scene,rider,districtPeople,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
+ const context={blockProbe:true,launchStep:"initial",titleQuality,T,view,renderer,scene,rider,districtPeople,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
   async warmObjectTextures(r,object){assert.equal(owner,'view');assert.equal(r,renderer);events.push('upload:'+object.name);},
   primeGameplay,appleMetal,desktopMetal:appleMetal&&!ipad,warmCrossing,ipad,appleTouchGpu,active,primeMetalStation,forceFlightRoot:false,softwareStartup,startup:{choice:{camera:'tpp'}},clock:7,
   boatClubWarmup,trafficDraws:undefined,stagedJetson:undefined,berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
@@ -478,5 +478,20 @@ test('iPad High prepares patrol programs on return from berth after the model lo
    }else assert(!steps.includes('road-patrol'));
    f.assertRestored();
   }
+ }
+});
+
+test('a new software quality at One Wheel handoff gets its own covered preflight before depth',async()=>{
+ for(const [softwareStartup,titleQuality,quality,active,expected] of [
+  [true,'automatic','high',false,true],[true,'automatic','ultra',false,true],
+  [true,'high','high',false,false],[true,'automatic','high',true,false],
+  [false,'automatic','high',false,false],
+ ]){
+  const f=preparationViewFixture({appleMetal:false,primeGameplay:true,softwareStartup,titleQuality,quality,active});
+  await f.prepare(0,4,0,.51,true,false);
+  const prepare=f.events.indexOf('covered-software');
+  assert.equal(prepare>=0,expected);
+  if(expected)assert(f.events.indexOf('world')<prepare&&prepare<f.events.indexOf('warmup'));
+  f.assertRestored();
  }
 });

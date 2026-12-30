@@ -1,4 +1,67 @@
 {
+  "eastJeffersonIPadLaunch20261230": {
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "draft": true,
+    "parent": "f8d7f4ceb094cdbe779085fba2f63269732fc464",
+    "liveCommit": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+    "livePhysicalSafari": {
+      "menuSeconds": 107.422,
+      "completedTitleWarmups": 6,
+      "titlePrograms": 598,
+      "initial": "automatic/60/preset",
+      "requested": "high/60/native",
+      "failedAt": "One Wheel startup",
+      "error": "WebGL context lost during GPU preparation",
+      "timedRides": 0,
+      "highP95Ms": null,
+      "ultraP95Ms": null,
+      "causeConfirmed": false
+    },
+    "candidate": {
+      "sourcePatchSha256": "04cc8c64a7b616a7ce6c642df99b932f9a32d6fc3a8baa3c89fe16ed68f9859a",
+      "typeCheck": true,
+      "pagesBuild": true,
+      "focusedTestsPassed": 420,
+      "chromiumSoftwareHighLaunch": true,
+      "highLaunchBuffer": [
+        1007,
+        630
+      ],
+      "softwareClickToHandoffSeconds": 12.196,
+      "shallowWaterQuality": "automatic",
+      "shallowWaterGpuFence": true,
+      "captureComparison": {
+        "graphics": "Chromium SwiftShader WebGL2",
+        "titleSize": [
+          1194,
+          740
+        ],
+        "oldMenuLiveObjects": {
+          "Texture": 2,
+          "Renderbuffer": 2,
+          "Framebuffer": 2
+        },
+        "draftMenuLiveObjects": {
+          "Texture": 0,
+          "Renderbuffer": 0,
+          "Framebuffer": 0
+        },
+        "underwaterSize": [
+          2388,
+          1480
+        ],
+        "samples": 4,
+        "pixelDifferences": 0,
+        "glErrors": 0
+      },
+      "softwareDeadlineMs": 45000,
+      "gpuFenceMs": 3000,
+      "physicalIPadRetested": false,
+      "desktopMetalRetested": false,
+      "performanceAcceptance": false
+    }
+  },
   "eastJeffersonSoftwareStartup20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
@@ -283,4 +284,39 @@ test('water readiness coalesces launches, retries failure and invalidates on con
  first.abort();assert.throws(()=>warm(first.signal,5));
  await warm(second.signal,6);
  assert.deepEqual(calls,[1,2,6]);
+});
+
+test('iPad land preparation frees a temporary capture even before the Automatic to native switch',async t=>{
+ mockAnimationFrame(t);
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const start=main.indexOf('const warmRiver=riverPreparationOnce('),end=main.indexOf('const ensureRiverOptics=',start);
+ assert(start>=0&&end>start);
+ // Exercise the game wiring as well as the real linear/post warmup and release.
+ const setup=new Function('world','appleTablet','softwareStartup','startup','heroOptics','scene','camera','renderer',
+  'riverPreparationOnce','prepareDetroitRiverPost',
+  'let scenePreparing=false,resetFrameClock=false;const clear=()=>{};'+main.slice(start,end)+'return warmRiver;');
+ for(const preset of ['automatic','high','ultra'])for(const [tablet,software,water] of [
+  [true,false,''],[true,false,'red'],[false,true,''],[false,false,''],
+ ] as const){
+  let freed=0;
+  const {f,renderer,phases}=compileFixture(t,target=>target?.addEventListener('dispose',()=>freed++));
+  const pools=new Set(),submerged=new Set();
+  const world={quality:{ultraActive:preset==='ultra'},aquaticPools:pools,riverExploration:{submergedMaterials:submerged},
+   prepareScene:(run:()=>Promise<void>)=>run()};
+  let observed;
+  const run=setup(world,tablet,software,{choice:{water}},f.effect,f.scene,f.camera,renderer,riverPreparationOnce,
+   (...args:Parameters<typeof prepareDetroitRiverPost>)=>{observed=args[6];return prepareDetroitRiverPost(...args);});
+  await run(new AbortController().signal,performance.now());
+  assert.equal(phases.length,2);assert.equal(renderer.getRenderTarget(),null);
+  assert.equal(freed,Number(tablet&&!water));
+  if(tablet||software)assert.deepEqual(observed,{releaseLandCapture:tablet&&!water,deferEmpty:water?undefined:pools,submerged:water?undefined:submerged});
+  else assert.equal(observed,undefined);
+  if(tablet&&!water)f.renderer.getDrawingBufferSize=out=>out.set(2388,1480);
+  const {capture,post}=f.draw();assert(capture&&post);
+  if(tablet&&!water){
+   assert.notEqual(capture,phases[0].target);
+   assert.deepEqual([capture.width,capture.height,capture.samples,capture.texture.type],[2388,1480,4,T.HalfFloatType]);
+   assert.equal(capture.depthTexture!.type,T.UnsignedIntType);
+  }else assert.equal(capture,phases[0].target);
+ }
 });

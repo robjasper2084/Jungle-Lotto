@@ -12,7 +12,7 @@ import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts'
 import {verifyWarmDrawPrograms,newWarmProgramDiagnostics} from './landmarkPrograms.ts';
 
 type WarmupPass={stage:'depth'|'screen';nested:boolean;target:string;wallMs:number;calls:number|null;triangles:number|null};
-type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string};
+type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];phase:'depth'|'screen'|'programs'|'fence';status:'preparing'|'complete'|'failed';error?:string};
 const warmupReceipts=new WeakMap<WebGLRenderer,WarmupReceipt[]>();
 export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},passes:receipt.passes.map(pass=>({...pass}))}));}
 function retainWarmupReceipt(renderer:WebGLRenderer,receipt:WarmupReceipt){const rows=warmupReceipts.get(renderer)??[];rows.push(receipt);if(rows.length>32)rows.shift();warmupReceipts.set(renderer,rows);}
@@ -80,7 +80,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
  if(!light&&!launchView)return;
- const receipt:WarmupReceipt={x,z,view:launchView?.position.toArray()??null,fullLaunchDraw,forceAuthoredRoot,depthWallMs:0,screenWallMs:0,programWallMs:0,programs:newWarmProgramDiagnostics(),programsBefore:renderer.info?.programs?.length??0,programsAfter:0,fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0,passCount:0,passes:[],status:'preparing'};
+ const receipt:WarmupReceipt={x,z,view:launchView?.position.toArray()??null,fullLaunchDraw,forceAuthoredRoot,depthWallMs:0,screenWallMs:0,programWallMs:0,programs:newWarmProgramDiagnostics(),programsBefore:renderer.info?.programs?.length??0,programsAfter:0,fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0,passCount:0,passes:[],phase:'depth',status:'preparing'};
  try{
  const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const queued=launchView&&prelinkViews.get(launchView);
@@ -186,7 +186,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    // A render target uses different color output state from the screen.
    // Scratch views only need to warm shaders and vertex bindings. The actual
    // launch view can also exercise full-viewport rasterization and resolve.
-   stage='screen';renderer.renderBufferDirect=draw;
+   stage='screen';receipt.phase='screen';renderer.renderBufferDirect=draw;
    renderer.setRenderTarget(null);
    if(prelink){
     // Smooth has no depth traversal. Limit that case to the selected model.
@@ -243,8 +243,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
   target?.dispose();
  }
- receipt.programsAfter=renderer.info?.programs?.length??0;
+ receipt.phase='programs';receipt.programsAfter=renderer.info?.programs?.length??0;
  if(renderer.info?.programs?.length){const started=performance.now();try{await verifyWarmDrawPrograms(renderer,epoch,receipt.programs);}finally{receipt.programWallMs=performance.now()-started;}}
+ receipt.phase='fence';
  await waitForWarmupGpu(renderer,epoch,x,z,fullLaunchDraw,!!launchView,undefined,receipt);
  receipt.status='complete';
  }catch(error){

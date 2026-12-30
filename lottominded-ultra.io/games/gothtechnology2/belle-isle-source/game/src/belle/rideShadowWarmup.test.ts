@@ -471,6 +471,8 @@ for(const [scenario,title] of [
    assert.equal(error.message,'Graphics warmup GPU completion timed out');
    const receipt=JSON.parse(error.stack!.split('\nGPU warmup ')[1]);
    assert.deepEqual(receipt,{x:421,z:628,fullLaunchDraw:false,launchView:true,polls:2,elapsedMs:3001});
+   const failure=rideShadowWarmupReceipts(renderer as unknown as WebGLRenderer).at(-1)!;
+   assert.equal(failure.status,'failed');assert.equal(failure.phase,'fence');
    return true;
   });
  }

@@ -1,6 +1,6 @@
 import {takePatrolDraw} from './stagePatrol.ts';
 import {Vector4,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
-import {GpuFrameGate} from './gpuFramePacing.ts';
+import {GpuFrameGate,gpuFramePacingDiagnostics} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
 // A successful covered software pass may leave the shadow target cold.
@@ -27,14 +27,26 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   assertPreparationEpoch(renderer,epoch);
   if(performance.now()>=deadline)throw Error('Covered pipeline preparation timed out');
  };
+ // Selecting a new tier can enqueue a full title redraw. Wait for the
+ // animation loop's existing display fence before submitting the first
+ // software sample. The same 45 s clock covers this wait. Never consume
+ // that fence here or change the 3 s limit for a submitted batch.
+ if(!tablet)while(gpuFramePacingDiagnostics(renderer)?.pendingCallbacks){
+  check();
+  await new Promise<void>(done=>setTimeout(done,12));
+ }
+ check();
  const stageColour=takePatrolDraw(view);
  // Ease into the first cold software pipelines with 1, 2 and 4 draws.
- // Keep steady-state slices at four, and keep the 3 s fence per slice.
+ // Each slice traverses the whole scene. After the first 63 bindings, grow
+ // only on fast completions, then back off on a cold batch. Keep each 3 s
+ // fence, the absolute deadline and the final full validation unchanged.
  // The tablet has already prelinked the station. Group its covered draws
  // to avoid traversing the island for every eight objects on native Metal.
- let end=Infinity;
+ let end=Infinity,softwareSize=4;
  for(let offset=0;offset<end;){
-  const size=tablet?32:Math.min(4,offset+1);
+  const size=tablet?32:Math.min(softwareSize,offset+1);
+  const batchStarted=performance.now();
   check();
   const draw=renderer.renderBufferDirect,previous=renderer.getRenderTarget();
   const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
@@ -95,6 +107,11 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
    }
   }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
   offset+=size;
+  if(!tablet&&offset>=63){
+   const elapsed=performance.now()-batchStarted;
+   if(elapsed<200)softwareSize=Math.min(12,softwareSize+4);
+   else if(elapsed>=400)softwareSize=4;
+  }
  }
  if(!tablet)covered.set(view,epoch);
 }
