@@ -26,6 +26,7 @@ jobs:
       - name: Check test and build exact candidate
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: |
+          node --test scripts/summarize-ci-evidence.test.mjs
           npm ci
           npm run check
           npm test
@@ -68,6 +69,7 @@ jobs:
           npm ci
           npx playwright install chrome
       - name: Hold real input and sample 90-second foreground ride
+        id: ride
         timeout-minutes: 28
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
@@ -78,6 +80,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
           node scripts/sustained-ride-profile.mjs
+      - name: Summarize the original ride report
+        if: ${{ !cancelled() && (steps.ride.outcome == 'success' || steps.ride.outcome == 'failure') }}
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          REPORT_DIR: output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}
+        run: |
+          node scripts/summarize-ci-evidence.mjs "$REPORT_DIR/report.json" > "$RUNNER_TEMP/ride-summary.json"
+          mv "$RUNNER_TEMP/ride-summary.json" "$REPORT_DIR/summary.json"
       - name: Archive actual full or diagnostic evidence separately
         if: always()
         uses: actions/upload-artifact@v4
