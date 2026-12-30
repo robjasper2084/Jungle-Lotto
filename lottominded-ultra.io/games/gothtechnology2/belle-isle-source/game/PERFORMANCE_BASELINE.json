@@ -1,4 +1,154 @@
 {
+  "fourAgentLocal20261230": {
+    "pr": 466,
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "release": "HOLD",
+    "scope": "Local review by four agents. No network mutations to the repository, hosted tests or release. iPad paused.",
+    "requirements": {
+      "durationSeconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false
+    },
+    "official": {
+      "head": "cd47238602e796bfe40d6fedd8fa67f8e7ead089",
+      "testMerge": "eb76f43316610102f0ec5a7cef7005f1052146a7",
+      "runId": 52821092699,
+      "ultra": {
+        "jobId": 163514840494,
+        "artifactId": 18273514025,
+        "artifactSha256": "03e825347ca68ac8a3578749f29e95d4a74e00e0b74473a2c35e36c34ee536bf",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "requestedSeconds": 90,
+        "heldSeconds": 90.011,
+        "frames": 934,
+        "p95Ms": 150.0,
+        "maxMs": 249.1,
+        "over50Ms": 909,
+        "over250Ms": 0,
+        "accepted": false
+      },
+      "high": {
+        "jobId": 163514840642,
+        "stateAtReview": "cancelled",
+        "p95Ms": null,
+        "createdAt": "2026-12-30T19:27:45Z",
+        "completedAt": "2026-12-30T20:50:29Z",
+        "secondsWithoutRunner": 4964,
+        "runnerId": 0,
+        "runnerLabel": "macos-15",
+        "stepCount": 0,
+        "artifact": false,
+        "logAvailable": false,
+        "bridgeTrace": "skipped",
+        "reason": "GitHub reported repeated failure to acquire a hosted runner and posted macOS arm64 capacity notices.",
+        "additionalRunAnnotation": "Internal server error",
+        "correlationId": "97b03138-f35b-4907-bc81-6172d707c4d5",
+        "source": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699"
+      }
+    },
+    "localBase": "13bf3c6ae72327c85986b21486bbfc3d05a8f5ce",
+    "patchSha256": {
+      "01_Bridge_vertices.patch": "e3964ec32de558f3fe06e13b2bdf5e97537c2df05fa3b2d913d3331e37e4efb1",
+      "02_Chooser_wheel.patch": "298e156dd4ae3a50160e86189e76b240fbbb5d0306ddde586c2d2e5af6693fe7",
+      "03_Software_startup.patch": "3685c7788169c020fa557f57e4ee8f8bee72400e2185d5ca9f3ae090db46fd81",
+      "Belle_466_Metal_Queue_cd472386.patch": "869ad71e61c519b989f356ead869d0073266a81bf112a051cd23b927f2ce5b1c"
+    },
+    "localMetalMs": null,
+    "tests": {
+      "node": "24.24.0",
+      "typeScript": "pass",
+      "npmTest": {
+        "tests": 3765,
+        "pass": 3761,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "finalFocused": {
+        "tests": 33,
+        "pass": 33,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "queue": 6,
+      "queueConditions": 128,
+      "roundTrip": "passed",
+      "driverGitBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+    },
+    "build": {
+      "productionFlags": 8,
+      "files": 350,
+      "bytes": 346695816,
+      "nonCodeFilesMatchingHosted": 317,
+      "cinematicBuild": "pass"
+    },
+    "localWebGL": {
+      "renderer": "Chromium 140 Linux SwiftShader",
+      "samples": 4,
+      "bridge": {
+        "parts": 2,
+        "beforeUnique": 79776,
+        "afterUnique": 65803,
+        "trianglesRemoved": 0,
+        "equalPixelAndShadowPairs": 14,
+        "displayPixelsCompared": 23247000,
+        "shadowTexelsCompared": 45875200,
+        "routeModel": {
+          "positions": 100,
+          "projectedDrawRanges": 363,
+          "retainedTriangles": 3519063,
+          "summedDistinctIndicesBefore": 7038985,
+          "summedDistinctIndicesAfter": 5806468,
+          "hardwareCounter": false
+        }
+      },
+      "isolatedStartup": {
+        "pairsMatched": 8,
+        "viewport": [
+          1440,
+          960
+        ],
+        "hiddenTrianglesBefore": 644693,
+        "hiddenTrianglesAfter": 38,
+        "completeTrianglesBoth": 644693,
+        "callsBoth": 40,
+        "fencesBoth": 24
+      },
+      "chooser": {
+        "browserCasesPassed": 3,
+        "modelsPerCase": 7,
+        "delayTestsPassed": 9
+      }
+    },
+    "queue": {
+      "adopted": false,
+      "runnerTimeSavedMs": null,
+      "macJobsAfterPresetsAndTrace": 48,
+      "linuxJobsIndependentOfMetal": 19,
+      "originalSteps": 219,
+      "manualRoutes": 15,
+      "needsHostedValidation": true
+    },
+    "reviewedAtDetroit": "2026-12-30T15:52-05:00",
+    "desktopStartup": {
+      "platform": "Linux Chromium 140 headless SwiftShader",
+      "viewport": [
+        1440,
+        960
+      ],
+      "deadlineMs": 180000,
+      "skipReadyMs": 94003.9,
+      "shortReadyMs": 118826.7,
+      "fullMovieVerified": false,
+      "hostedRetest": false,
+      "earlyFailedAttempts": 3
+    }
+  },
   "riverShadowAndMirror20261230": {
     "pr": 466,
     "date": "2026-12-30",

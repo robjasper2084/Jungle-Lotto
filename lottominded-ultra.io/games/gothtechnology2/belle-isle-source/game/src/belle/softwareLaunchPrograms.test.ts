@@ -126,3 +126,49 @@ for(const fail of [false,true])test('one real instance primes only a covered tab
   }
  }finally{mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();}
 });
+
+for(const mode of ['ordinary','failed','wireframe','subclass','morph','short','different geometry'] as const)
+test('software preflight samples only an ordinary covered binding and retains the complete launch draw, '+mode,async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),other=new PerspectiveCamera(),actor=new Group();
+ class SpecialMesh extends Mesh<BoxGeometry,MeshBasicMaterial>{}
+ const material=new MeshBasicMaterial({wireframe:mode==='wireframe'}),geometry=new BoxGeometry(1,1,1,16,16,16);
+ const mesh=mode==='subclass'?new SpecialMesh(geometry,material):new Mesh(geometry,material);
+ if(mode==='morph')mesh.morphTargetInfluences=[.25];
+ const buffer=mode==='different geometry'?geometry.clone():geometry;
+ const initial={start:3,count:mode==='short'?7:3000},group={start:9,count:1800,materialIndex:0};
+ buffer.setDrawRange(initial.start,initial.count);
+ let fences=0,clipped=false;
+ const visits:number[][]=[];
+ const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,deleteSync:()=>fences++};
+ const draw:WebGLRenderer['renderBufferDirect']=(camera,world,g,m,o,part)=>{
+  assert.equal(world,scene);assert.equal(g,buffer);assert.equal(m,material);assert.equal(o,mesh);assert.equal(part,group);
+  assert(clipped);
+  visits.push([g.drawRange.start,g.drawRange.count]);
+  if(camera===view&&mode==='failed')throw Error('binding error');
+ };
+ const renderer={shadowMap:{enabled:false,autoUpdate:true,needsUpdate:false},autoClear:true,getContext:()=>gl,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>clipped,setScissor(){},setScissorTest:(v:boolean)=>{clipped=v;},
+  renderBufferDirect:draw,render(){
+   this.renderBufferDirect(view,scene,buffer,material,mesh,group);
+   this.renderBufferDirect(other,scene,buffer,material,mesh,group);
+  }};
+ const actual=renderer as unknown as WebGLRenderer;
+ const original=[initial.start,initial.count];
+ try{
+  const task=prepareCoveredLaunchPrograms(actual,scene,actor,view);
+  if(mode==='failed'){
+   await assert.rejects(task,/binding error/);assert.deepEqual(visits,[[9,3]]);assert.equal(fences,0);
+  }else{
+   await task;
+   assert.deepEqual(visits,[mode==='ordinary'?[9,3]:original,original]);
+   assert.equal(fences,1);
+   const {warmRideShadows}=await import('./rideShadowWarmup.ts');
+   await warmRideShadows(actual,scene,actor,0,0,view,false,false,true);
+   assert.deepEqual(visits.slice(2),[original,original]);
+   assert.equal(fences,3);
+  }
+  assert.equal(clipped,false);assert.equal(renderer.renderBufferDirect,draw);
+  assert.deepEqual(buffer.drawRange,initial);
+ }finally{if(buffer!==geometry)buffer.dispose();geometry.dispose();material.dispose();}
+});

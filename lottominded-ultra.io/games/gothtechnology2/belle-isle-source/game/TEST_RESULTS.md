@@ -1,5 +1,32 @@
 # Belle Isle test evidence
 
+## #466 local GPU, startup and test review · December 30, 2026
+
+**Hold release.** GPT-6 Codex · Four agents · 2026-12-30 15:52 Detroit
+
+[Ultra on cd472386](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163514840494) recorded 150.0 ms p95, 249.1 ms maximum and zero gaps over 250 ms. The 90.011 s hold produced 934 intervals, including 909 above 50 ms. [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163514840642) was cancelled at 3:50:29 PM Detroit time after 82 minutes 44 seconds without a runner. It ran zero steps and produced no timing, log or artifact. The conditional trace was skipped. The [run annotations](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699) describe repeated failure to acquire a hosted runner, limited macOS arm64 capacity and a separate internal server error. The local patches have no native Metal measurement. The existing job, iPad pause and release requirements remain intact.
+
+### Local results
+
+- TypeScript passed. The full suite passed 3,761 tests with zero failures and four existing skips. These were one Windows path spelling case and three optional CPU benchmarks. All 33 final focused checks passed, including five native verification tests, nine wheel tests, three bridge tests and 16 software startup tests.
+- The eight-flag build produced 350 files totaling 346,695,816 bytes. Hashes matched the hosted build for all 75 models and buffers, 150 images and textures, 24 data files and 68 other non-code files. Changed code and derived filenames were expected. Both production and cinematic builds succeeded.
+- Two MacArthur finishes now reference 65,803 distinct vertex records instead of 79,776. Every one of 119,664 indexed corners retained its exact position, normal and zero UV for each of two asset encodings. The 17.5% figure concerns those two meshes only. The test did not measure Metal execution time.
+- Fourteen isolated SwiftShader comparisons matched color, shadow depth, triangle counts and draw counts at High and Ultra dimensions. The comparison included 23,247,000 display pixels and 45,875,200 shadow texels. A separate model of 100 slow Ultra positions retained 3,519,063 triangles across 363 positive camera and shadow ranges.
+- Eight additional local WebGL pairs matched the next full image, all 644,693 visible-pass triangle submissions, 40 draw calls and 24 fences across the views. The hidden binding probe went from 644,693 triangles to 38. Its one-pixel scissor and complete subsequent draw are intact.
+- The chooser passed three isolated browser cases using the main desktop baseline, the candidate desktop and an emulated phone viewport. Each loaded all seven models with zero failed requests. The original game menu is unchanged.
+- Six scheduling checks and 128 local condition cases passed. The experimental patch preserves all 219 existing steps and 15 manual routes. It gives both presets and the conditional trace precedence over 48 secondary Mac jobs. Nineteen Linux jobs remain independent of those Mac checks. Required status names and runner behavior still need hosted verification.
+
+### Desktop startup diagnostics
+
+These are independent, cold, local Linux Chromium 140 sessions with SwiftShader at 1440 × 960. Both used the original 180-second welcome limit with no failed requests or page errors.
+
+| Local opening | Welcome ready | Responses | Ride view preparation | Weather |
+| --- | ---: | ---: | ---: | ---: |
+| Skip scenes | 94.0 s | 254 | 35.9 s | 18.5 ms |
+| Built-in short reel, no Skip input | 118.8 s | 309 | 36.9 s | 16.1 ms |
+
+Three earlier runs crashed. The default movie encountered two remote delivery errors. A full offline reel also crashed, and a Skip attempt was killed by signal 9 at river reflections after 218 successful responses. After the other tests stopped and duplicate temporary builds moved out of memory, the two checks above reached the welcome screen. The evidence cannot establish the exact cause of the crashes or isolate a startup speedup. The hosted full opening still needs verification. No hardware timing conclusions follow from these tests.
+
 ## #466 Desktop PCF shadows and MacArthur reflections | December 30, 2026
 
 **Hold release.** At 2:59 PM Detroit time the [parent build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163506755344) passed 3,758 tests and five driver checks with four skips. The [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163514840642) and [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163514840494) jobs for cd472386 at merge eb76f433 were waiting for Macs. All three [warmup builds](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092941) passed the unchanged 33 diagnostic checks. Leave the old fd74139d observer patch unapplied.

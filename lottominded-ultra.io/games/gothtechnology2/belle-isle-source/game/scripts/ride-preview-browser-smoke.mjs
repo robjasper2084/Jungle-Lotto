@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createServer} from 'vite';
+import {scrollToRide} from './ride-preview-scroll.mjs';
 import {transform} from 'esbuild';
 const game=resolve(import.meta.dirname,'..'),out=resolve(game,process.env.BELLE_PREVIEW_OUTPUT||'output/ride-preview');
 const require=createRequire(import.meta.url);
@@ -73,13 +74,6 @@ const modelPath=url=>/\.(?:glb|glb\.gz)(?:\?|$)/.test(url)?new URL(url).pathname
 async function capture(page,record,name){if(record.baseline)await page.waitForFunction(()=>window.__previewEvidence.drawCalls>Math.max(0,...window.__previewEvidence.ready.map(item=>item.drawCalls)));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const gpu=await page.locator('.ride-preview-canvas').evaluate(componentFence);assert(gpu.completedAt>=gpu.submittedAt&&gpu.paintOpportunities===2);const file=record.name+'-'+name+'.png',bytes=await page.screenshot({path:resolve(out,file)});record.captures.push({file,sha256:hash(bytes),bytes:bytes.length,gpu});return bytes;}
 async function visibleVehicles(page){return page.locator('.ride-preview-slot').evaluateAll(slots=>{const picker=document.querySelector('.cinema-ride-picker').getBoundingClientRect();return slots.flatMap(slot=>{const r=slot.getBoundingClientRect();return Math.min(picker.bottom,innerHeight,r.bottom)>Math.max(picker.top,0,r.top)&&Math.min(picker.right,innerWidth,r.right)>Math.max(picker.left,0,r.left)?[slot.closest('label').querySelector('input').value]:[];});});}
 async function waitReady(page,vehicle,timeout=45000){await page.waitForFunction(vehicle=>document.querySelector('input[value="'+vehicle+'"]')?.closest('label')?.classList.contains('preview-ready'),vehicle,{timeout});}
-async function scrollToRide(page,vehicle){
- for(let attempt=0;attempt<12;attempt++){const bounds=await page.locator('input[value="'+vehicle+'"]').evaluate(input=>{const card=input.closest('label').getBoundingClientRect(),picker=document.querySelector('.cinema-ride-picker').getBoundingClientRect();return{card:{top:card.top,bottom:card.bottom},picker:{left:picker.left,right:picker.right,top:picker.top,bottom:picker.bottom},center:(card.top+card.bottom)/2};});
-  if(bounds.center>bounds.picker.top+15&&bounds.center<bounds.picker.bottom-15)return;
-  await page.mouse.move((bounds.picker.left+bounds.picker.right)/2,(bounds.picker.top+bounds.picker.bottom)/2);await page.mouse.wheel(0,bounds.center<bounds.picker.top?-180:180);await page.waitForTimeout(80);
- }
- throw Error('Native scrolling did not reveal '+vehicle);
-}
 async function runCase(name,viewport,mobile,base=false){
  const record={name,viewport,mobile,baseline:base,passed:false,requests:[],errors:[],failedRequests:[],captures:[],metrics:{}};report.cases.push(record);
  const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(45000);

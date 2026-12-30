@@ -1,5 +1,5 @@
 import {takePatrolDraw} from './stagePatrol.ts';
-import {Vector4,type Camera,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {Mesh,Vector4,type Camera,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
@@ -68,11 +68,13 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
      const slot=index++;
      if(slot<offset||slot>=offset+size)return;
      bindings++;
-     // Only the tablet's covered 1x1 preflight needs a binding here. A
-     // scissor limits fragments, but the entire vertex range still runs.
-     // Exercise this group's real pipeline with its first triangle, then
-     // restore the shared geometry before any later hook or full draw.
-     if(tablet&&geometry&&object&&'isMesh' in object&&!('isBatchedMesh' in object)&&
+     // A 1x1 scissor still runs the entire vertex range. On software GL
+     // prime only the first triangle of an ordinary mesh. The subsequent
+     // launch pass still submits every original vertex and instance.
+     const ordinary=!tablet&&object instanceof Mesh&&Object.getPrototypeOf(object)===Mesh.prototype&&
+      geometry===object.geometry&&geometry.isBufferGeometry&&!('isInstancedBufferGeometry' in geometry)&&
+      !object.morphTargetInfluences;
+     if((tablet||ordinary)&&geometry&&object&&'isMesh' in object&&!('isBatchedMesh' in object)&&
         !('wireframe' in material&&material.wireframe)){
       const {start,count}=geometry.drawRange;
       const first=Math.max(start,group?.start??start);
