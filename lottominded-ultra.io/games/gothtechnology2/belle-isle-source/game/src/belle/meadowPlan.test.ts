@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
+import {warmRideShadows} from './rideShadowWarmup.ts';
 import {addMeadow,withSpareMeadowBuffers} from './meadow.ts';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
@@ -177,6 +178,26 @@ test('covered desktop launch prepares only spare zero-count meadow tiles, even a
  const failure=Error('covered screen draw failed');
  assert.throws(()=>withSpareMeadowBuffers(scene,()=>{verify();throw failure;}),e=>e===failure);
  assert.equal(calls,2);assert.deepEqual(state(),before);
+ // Exercise the actual covered launch path, including a failed display draw.
+ const view=new T.PerspectiveCamera(),rider=new T.Group();
+ let throws=false,fences=0,screenCalls=0;
+ const renderer={
+  shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:T.Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+  getContext:()=>({isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  render(){
+   screenCalls++;
+   if(view.userData.prepareMeadowPool)verify();else assert.deepEqual(state(),before);
+   if(throws)throw failure;
+  }
+ } as unknown as T.WebGLRenderer;
+ const warm=()=>warmRideShadows(renderer,scene,rider,0,0,view,true,false,false,true);
+ await warm();
+ view.userData.prepareMeadowPool=true;
+ await warm();assert.deepEqual(state(),before);
+ throws=true;await assert.rejects(warm(),e=>e===failure);
+ assert.deepEqual(state(),before);assert.equal(screenCalls,3);assert.equal(fences,2);
+ assert.equal(calls,4);
  meadow.update(2,0,0);
  for(const m of spare)assert(m.visible&&m.frustumCulled&&m.count>0);
 });

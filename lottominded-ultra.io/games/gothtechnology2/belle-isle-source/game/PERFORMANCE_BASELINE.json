@@ -1,4 +1,167 @@
 {
+  "riverAttachmentsMetal20261230": {
+    "pr": 466,
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "decision": "HOLD",
+    "gameSourceTree": "0a48c1760f6013a18e44261a9df064a613907696",
+    "hypothesis": "On desktop Metal the directional PCF shadow pass samples only depth and the MacArthur reflection samples only colour. Let the driver skip storing the other attachment on return to the display. A hint may save nothing depending on the driver.",
+    "criteria": {
+      "foregroundSeconds": 90,
+      "p95Ms": 50,
+      "over250": 0,
+      "presets": [
+        "high",
+        "ultra"
+      ],
+      "originalDriver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "graphics": "Preserve resolution, antialiasing, shader quality, geometry, lighting, foliage, shadows, water, reflections, collisions, controls and update rates."
+    },
+    "parentSnapshotUTC": "2026-12-30T16:39Z",
+    "parent": "fd74139d6a3605c5eea025c7d2591cc232f741f5",
+    "testMerge": "8ed1988b977c9c5079cc4c1bd998678d9e72a306",
+    "parentWorkflowRun": 52782265462,
+    "parentBuildJob": 163373891676,
+    "parentRides": {
+      "high": {
+        "job": 163377916079,
+        "status": "queued",
+        "conclusion": null,
+        "measurement": null
+      },
+      "ultra": {
+        "job": 163377916259,
+        "status": "queued",
+        "conclusion": null,
+        "measurement": null
+      }
+    },
+    "parentDiagnostic": null,
+    "startupChecks": {
+      "failedWarmupSourceRun": 52782265809,
+      "duplicateColourDrawSourceSites": 2,
+      "actualCallsPerScreenView": 1,
+      "diagnosticSuiteBefore": {
+        "pass": 2,
+        "fail": 31
+      },
+      "diagnosticSuiteAfter": {
+        "pass": 33,
+        "fail": 0
+      },
+      "diagnosticScriptsUnmodified": true,
+      "softwareReviewJob": 163373892527,
+      "softwareReviewOutcome": "Ubuntu SwiftShader timed out preparing river optics before the ride. No native sample."
+    },
+    "isolatedWebGL": {
+      "platform": "Chromium SwiftShader, real Jefferson meshes and MacArthur reflector. Isolated views, not a gameplay time.",
+      "comparison": {
+        "districtHigh": {
+          "pairs": 4,
+          "pixels": 5184000,
+          "invalidations": 4,
+          "differingChannels": 0,
+          "trianglesPerVariant": 847544
+        },
+        "districtUltra": {
+          "pairs": 4,
+          "pixels": 8100000,
+          "invalidations": 4,
+          "differingChannels": 0,
+          "trianglesPerVariant": 847544
+        },
+        "mirrorHigh": {
+          "pairs": 11,
+          "pixels": 3244032,
+          "invalidations": 11,
+          "differingChannels": 0,
+          "trianglesPerVariant": 1158512
+        },
+        "mirrorUltra": {
+          "pairs": 11,
+          "pixels": 12976128,
+          "invalidations": 11,
+          "differingChannels": 0,
+          "trianglesPerVariant": 1158512
+        }
+      },
+      "overwrittenScratchAttachments": {
+        "districtHigh": {
+          "pairs": 4,
+          "pixels": 5184000,
+          "invalidations": 4,
+          "differingChannels": 0,
+          "trianglesPerVariant": 847544
+        },
+        "districtUltra": {
+          "pairs": 4,
+          "pixels": 8100000,
+          "invalidations": 4,
+          "differingChannels": 0,
+          "trianglesPerVariant": 847544
+        },
+        "mirrorHigh": {
+          "pairs": 11,
+          "pixels": 3244032,
+          "invalidations": 11,
+          "differingChannels": 0,
+          "trianglesPerVariant": 1158512
+        },
+        "mirrorUltra": {
+          "pairs": 11,
+          "pixels": 12976128,
+          "invalidations": 11,
+          "differingChannels": 0,
+          "trianglesPerVariant": 1158512
+        }
+      },
+      "sameFrameAndFollowingFrameDifferences": 0
+    },
+    "nativePerformance": {
+      "high": null,
+      "ultra": null
+    },
+    "iPadTest": "paused",
+    "releaseQualified": false,
+    "local": {
+      "typeCheck": true,
+      "focused": {
+        "pass": 120,
+        "fail": 0,
+        "skipped": 0,
+        "tests": 120
+      },
+      "npmTest": {
+        "pass": 3758,
+        "fail": 0,
+        "skipped": 4,
+        "tests": 3762
+      },
+      "hostedAssetComparison": {
+        "geometry": {
+          "source": 71,
+          "candidate": 71,
+          "matched": 71,
+          "changed": [],
+          "extra": []
+        },
+        "textures": {
+          "source": 150,
+          "candidate": 150,
+          "matched": 150,
+          "changed": [],
+          "extra": []
+        },
+        "entry": {
+          "file": "dist/assets/main-ReRPC4co.js",
+          "sha256": "c17edafc5d49e87e4ef6aa9c7c50a97b3c47077bcdc442ffab609a5735c77401"
+        },
+        "files": 350,
+        "driver": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+      },
+      "note": "Five processes exited in the first parallel trial and two in a four-core rerun. The combined source passed with a three-core affinity mask. Focused checks overlap the full suite."
+    }
+  },
   "metalDesktopQueueAndGrass20261230": {
     "pr": 466,
     "date": "2026-12-30",

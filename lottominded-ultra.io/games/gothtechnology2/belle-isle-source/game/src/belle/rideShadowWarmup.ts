@@ -2,7 +2,7 @@ import {drawCoveredBinding,prepareCoveredLaunchPrograms,takeCoveredLaunch} from 
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
-import {withSpareMeadowBuffers} from './meadow.ts';
+import {stageSpareMeadowBuffers} from './meadow.ts';
 import {renderCoveredScreenWarmup} from './berthLampView.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
@@ -249,10 +249,13 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       if(view===launchView&&world===scene&&++submitted%16===0)gl.flush();
      };
     }
-    if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
-    else if(desktopMetal&&fullLaunchDraw&&launchView.userData?.prepareMeadowPool===true){
-     withSpareMeadowBuffers(scene,()=>renderCoveredScreenWarmup(renderer,scene,launchView));
-    }else renderCoveredScreenWarmup(renderer,scene,launchView);
+    // Stage only the spare buffers around the same covered colour pass.
+    const restoreMeadow=desktopMetal&&fullLaunchDraw&&launchView.userData?.prepareMeadowPool===true
+     ?stageSpareMeadowBuffers(scene):undefined;
+    try{
+     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+     else renderCoveredScreenWarmup(renderer,scene,launchView);
+    }finally{restoreMeadow?.();}
    }finally{restore?.();}
   }
  }finally{

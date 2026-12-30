@@ -1,5 +1,22 @@
 # Belle Isle test evidence
 
+## #466 Desktop shadow and reflection storage | December 30, 2026
+
+**Hold release.** The [Detroit River run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265462) covers fd74139d at test merge 8ed1988b. Both presets require a 90-second native ride, p95 at most 50 ms and no interval over 250 ms. Parent jobs are shown as of 11:39 a.m. Detroit time. The follow-up still needs its own Metal measurements.
+
+| Parent ride | State | p95 (ms) | Peak (ms) | Over 250 ms |
+| --- | --- | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265462/job/163377916079) | queued | — | — | — |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265462/job/163377916259) | queued | — | — | — |
+
+The previous 5a1bd2f4 bridge trace was cancelled before it got a runner and supplied no timing. The [warmup diagnostics](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265809) rejected two source locations for the same covered colour draw. The final desktop view now stages unused meadow buffers and restores them around one draw, including on exceptions. The unchanged diagnostic suite went from 2 passing and 31 failing to all 33 passing. The separate [Linux software review](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265628/job/163373892527) timed out preparing river optics. Its original deadline remains in force.
+
+On desktop Metal, allow the driver to discard just the unused colour attachment of the directional PCF map and the private depth buffer of the bridge mirror. Keep the sampled shadow depth and reflection colour. This applies only when the recognised single-sample target returns to the display. Actual savings depend on the driver.
+
+In isolated SwiftShader checks, 8 Jefferson views and 22 bridge captures matched across 29,504,160 output pixels and texels. Each pair exercised the new call and retained the same triangle count. Overwriting the unused data after the call produced identical output both immediately and on the next render, including reuse of the previous shadow map. These checks cover the selected views only. The earlier shoreline reservation experiment was dropped because a full covered startup already resized those batches before motion.
+
+TypeScript and the production build passed. The focused checks passed 120 tests. The full suite passed 3,758 tests with 4 skipped after limiting concurrency. Five processes exited on the first run. Two exited during a four-core rerun. All completed with a three-core limit. All 71 geometry files and 150 textures matched the hosted build, and the original timing driver is unchanged. iPad testing remains paused.
+
 ## #466 Desktop launch and frame scheduling | December 30, 2026
 
 **Hold release.** Both native Metal rides require 50 ms p95 or better and zero gaps above 250 ms. The original 90-second driver tested 5a1bd2f4 at merge 61c45529. The previous pair ran on 721ba981 at merge ef29c4bf. The routes covered different distances, so individual changes cannot be credited with the timing differences.

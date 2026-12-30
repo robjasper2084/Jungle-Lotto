@@ -10,8 +10,9 @@ const meadowTiles=new WeakSet<T.InstancedMesh>();
 /** On the last covered desktop view, let Three allocate the spare tiles'
  * matrix, colour and wind buffers. r185 uploads before the draw and skips
  * drawElementsInstanced when count is zero. Keep all live tiles as-is. */
-export function withSpareMeadowBuffers(scene:T.Scene,draw:()=>void){
+export function stageSpareMeadowBuffers(scene:T.Scene){
  const spare:T.InstancedMesh[]=[];
+ const restore=()=>{for(const mesh of spare){mesh.visible=false;mesh.frustumCulled=true;}};
  try{
   for(const mesh of scene.children){
    if(!(mesh instanceof T.InstancedMesh)||!meadowTiles.has(mesh)||mesh.visible||
@@ -19,10 +20,13 @@ export function withSpareMeadowBuffers(scene:T.Scene,draw:()=>void){
    spare.push(mesh);
    mesh.frustumCulled=false;mesh.visible=true;
   }
-  draw();
- }finally{
-  for(const mesh of spare){mesh.visible=false;mesh.frustumCulled=true;}
- }
+  return restore;
+ }catch(error){restore();throw error;}
+}
+
+export function withSpareMeadowBuffers(scene:T.Scene,draw:()=>void){
+ const restore=stageSpareMeadowBuffers(scene);
+ try{draw();}finally{restore();}
 }
 
 const tabletFlightMeadow={tufts:3400,radius:33};
