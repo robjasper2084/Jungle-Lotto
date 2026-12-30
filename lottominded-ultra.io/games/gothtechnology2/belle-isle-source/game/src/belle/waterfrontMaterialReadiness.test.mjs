@@ -1,7 +1,8 @@
 import joinedWarmup from '../../scripts/tablet-joined-warmup-source-projection-20261227.json' with {type:'json'};
 import tabletWarmup from '../../scripts/tablet-warmup-source-projection-20261227.json' with {type:'json'};
-import {reviewedBridgeSource,reviewedJoinedWarmupSource,reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {terrainParent,reviewedBridgeSource,reviewedJoinedWarmupSource,reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
+import jeffersonTerrain from '../../scripts/jefferson-terrain-source-projection-20261229.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -588,6 +589,28 @@ test('only the four reviewed tablet warmup edits reconstruct the Safari release 
   assert.deepEqual(reviewedTabletWarmupSource(file,changed),changed);
   assert.deepEqual(reviewedSafariSource(file,changed),changed);
   assert.deepEqual(reviewedProductionSource(file,changed),changed);
+ }
+});
+
+test('Jefferson contact bounds project only the exact reviewed terrain to its unmodified parent',async()=>{
+ const file='src/belle/terrain.ts',raw=terrainParent(file,await readFile(new URL('./terrain.ts',import.meta.url)),'jefferson'),saved=Buffer.from(raw);
+ assert.equal(collisionSourceBlob(raw),'17aa6cc0a7b7588c9f88238fa9a5f9d166ac1f31');
+ const parent=reviewedUltraWorldSource(file,raw);
+ assert.equal(collisionSourceBlob(parent),'cd9dfde54ce7295293045639f7c731c76d0a53f0');
+ assert.deepEqual(raw,saved);
+ assert.deepEqual(reviewedUltraWorldSource(file,parent),parent);
+ assert.deepEqual(reviewedUltraWorldSource('src/belle/world.ts',raw),raw);
+ assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,parent));
+ const changes=[Buffer.concat([raw,Buffer.from('\n')]),raw.subarray(0,raw.length-1)];
+ for(const {offset,length} of jeffersonTerrain.edits){
+  for(const i of [offset,offset+length-1]){
+   const mutation=Buffer.from(raw);mutation[i]^=1;changes.push(mutation);
+  }
+ }
+ for(const changed of changes){
+  assert.deepEqual(reviewedUltraWorldSource(file,changed),changed);
+  assert.deepEqual(reviewedProductionSource(file,changed),changed);
+  assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed wildlife source/);
  }
 });
 

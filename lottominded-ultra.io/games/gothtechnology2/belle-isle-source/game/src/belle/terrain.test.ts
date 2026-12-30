@@ -1,4 +1,7 @@
-import {clockHillHeight} from './activitiesPlan.ts';
+import {clockHillHeight,clockWorld,floralClock} from './activitiesPlan.ts';
+import {YACHT,yachtFloor,yachtWorld} from './yachtClub.ts';
+import {clubWorld,CLUB_PIERS} from './boatClubPlan.ts';
+import {aquariumFloor,aquariumWorld} from './aquarium.ts';
 import {BufferGeometry,Float32BufferAttribute} from 'three';
 import {RoadContactSurface} from './roadContactSurface.ts';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
@@ -57,4 +60,32 @@ test('cached terrain queries preserve island, water and footbridge boundaries',(
  const legacy=(x:number,z:number,y:number)=>{const under=terrain.bridge(x,z).active&&y<4;if((terrain.bridge(x,z).active&&!under)||inside(x,z,data.mainland))return true;if(!under&&terrain.decks.some(r=>r.points.slice(1).some((p,i)=>segment(x,z,r.points[i],p).d<=r.width*.5)))return true;return(inside(x,z,data.island)||(data.outerIslets||[]).some(i=>inside(x,z,i.points)))&&!data.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)));};
  // Exclude the independently modelled Yacht Club decks, then compare exact legacy boundaries.
  for(let x=-250;x<4500;x+=79)for(let z=-1800;z<2200;z+=83){if(x>2100&&x<2500&&z>-400&&z<50)continue;for(const y of[2,8])assert.equal(terrain.land(x,z,y),legacy(x,z,y),[x,z,y].join(','));}
+});
+
+test('distant-deck rejection retains rotated club and marina edges, aquarium stairs and clock slopes',()=>{
+ for(const pier of CLUB_PIERS){
+  for(const off of [-.4999,0,.4999]){
+   const {x,z}=clubWorld(pier.u+off*pier.width,pier.v+off*pier.length);
+   assert.equal(terrain.height(x,z),.87);assert.ok(terrain.land(x,z));
+  }
+ }
+ for(const pier of YACHT.piers){
+  for(const v of [pier.start-.001,pier.end+.001]){
+   const {x,z}=yachtWorld(pier.u,v);
+   assert.ok(terrain.land(x,z));assert.equal(terrain.height(x,z),yachtFloor(x,z));
+  }
+ }
+ const aquarium=data.aquarium!,stairs=aquarium.stairs!;
+ for(const v of [stairs.outsideStart+.001,stairs.landingStart,stairs.insideEnd-.001]){
+  const {x,z}=aquariumWorld(aquarium,stairs.width/2-.001,v);
+  assert.equal(terrain.height(x,z),aquariumFloor(aquarium,x,z));
+ }
+ for(const v of [0,floralClock.hillOffset+floralClock.hillDepth-.01]){
+  const [x,z]=clockWorld(0,v),b=terrain.bridge(x,z);
+  // The hill overlays the island approach, not a flat two-metre base.
+  const smooth=(n:number)=>{const a=Math.max(0,Math.min(1,n));return a*a*(3-2*a);};
+  const ramp=1-smooth((b.t*data.bridge.length-data.bridge.length)/110);
+  const base=2+4*ramp*(1-smooth((Math.abs(b.side)-13)/25));
+  assert.equal(terrain.height(x,z),base+(clockHillHeight(x,z)-2));
+ }
 });

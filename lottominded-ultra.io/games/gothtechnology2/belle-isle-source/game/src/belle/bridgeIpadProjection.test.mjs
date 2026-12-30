@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import bridge from '../../scripts/bridge-ipad-source-projection-20261230.json' with {type:'json'};
-import {reviewedBridgeSource} from './ultraWorldSourceProjection.test-support.ts';
+import terrain from '../../scripts/bridge-jefferson-terrain-projection.json' with {type:'json'};
+import {terrainParent,reviewedBridgeSource} from './ultraWorldSourceProjection.test-support.ts';
 import {collisionSourceBlob,historicalCollisionSource,historicalReplayInputs} from './stagedLandmarkCollisionSource.test-support.ts';
 
 const pins={
@@ -47,7 +48,7 @@ test('only the seven archived inputs changed by the bridge work are projected',(
 });
 for(const [file,[candidate,prior,count]] of Object.entries(pins)){
  test('exact bridge source and historical replay for '+file,async()=>{
-  const live=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(live);
+  const live=terrainParent(file,await readFile(new URL('../../'+file,import.meta.url)),'bridge'),saved=Buffer.from(live);
   const pin=bridge.inputs[file];
   assert.equal(collisionSourceBlob(live),candidate);
   assert.equal(pin.integratedBlob,candidate);
@@ -82,7 +83,10 @@ test('new tablet suites are required exactly once in the archived runner compari
  const source=await readFile(new URL('../../run-tests.mjs',import.meta.url),'utf8');
  const previous=source.slice(0,source.indexOf(",'src/belle/riderQueries.test.ts'"))+
   source.slice(source.indexOf("],{stdio:'inherit'}"));
- assert.equal(collisionSourceBlob(Buffer.from(previous)),'0bb0501164827b954291100633d2c503e6592fbb');
+ assert.equal(collisionSourceBlob(Buffer.from(previous.replace(",'src/belle/serengetiBlock.test.ts','src/belle/serengetiExterior.test.ts'",''))),'0bb0501164827b954291100633d2c503e6592fbb');
+ for(const suite of ['serengetiBlock','serengetiExterior','bridgeTrafficDraws']){
+  assert.equal(source.split("'src/belle/"+suite+".test."+(suite==='bridgeTrafficDraws'?'mjs':'ts')+"'").length,2);
+ }
  const tail=source.slice(previous.indexOf("],{stdio:'inherit'}"),source.indexOf("],{stdio:'inherit'}"));
  const added=tail.match(/,'[^']+'/g);
  assert.equal(added.length,17);
@@ -90,6 +94,24 @@ test('new tablet suites are required exactly once in the archived runner compari
  for(const token of added){
   for(const edit of ['',token+token,",'replacement.test.ts'"]){
    assert.throws(()=>projectRecoveryRunner(source.replace(token,edit)));
+  }
+ }
+});
+
+test('integrated Jefferson and Cadillac contact work reproduces both reviewed terrain files',async()=>{
+ const file='src/belle/terrain.ts',bytes=await readFile(new URL('./terrain.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(bytes),'3bf6798701e2a8dda4949b79c6edaedd70815510');
+ for(const [side,hash] of Object.entries({bridge:'61a546a0a623ca82689ecf249ea95044a073df52',jefferson:'17aa6cc0a7b7588c9f88238fa9a5f9d166ac1f31'})){
+  const parent=terrainParent(file,bytes,side);
+  assert.equal(collisionSourceBlob(parent),hash);
+  assert.deepEqual(historicalCollisionSource(file,bytes),historicalCollisionSource(file,parent));
+  assert.strictEqual(terrainParent(file,parent,side),parent);
+  for(const {offset,length} of terrain[side].edits){
+   for(const i of [offset-1,offset,offset+length-1,offset+length]){
+    if(i<0||i>=bytes.length)continue;
+    const changed=Buffer.from(bytes);changed[i]^=1;
+    assert.strictEqual(terrainParent(file,changed,side),changed);
+   }
   }
  }
 });

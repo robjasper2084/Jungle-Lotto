@@ -1,3 +1,4 @@
+import {DISTRICT_EXTERIORS} from './jeffersonBlockIds.ts';
 import {districts} from './detroitGround.ts';
 import {inside,segment,type ParkTerrain,type Point} from './terrain.ts';
 
@@ -20,6 +21,7 @@ export function planDetroitProps(terrain:ParkTerrain){
  }
  // Camera-mapped background architecture uses the long street-facing edges of existing blocks.
  for(const b of districts.buildings.filter(b=>b.height>10&&b.height<40).filter((_,i)=>i%9===0)){
+  if(DISTRICT_EXTERIORS.has(b.id))continue;
   const r=b.points;const a=r[0],c=r[1];if(!c||Math.hypot(a[0]-c[0],a[1]-c[1])<6)continue;
   const x=(a[0]+c[0])/2,z=(a[1]+c[1])/2;if(nearRoad(x,z))continue;
   place('CityFacade',x,z,Math.atan2(c[0]-a[0],c[1]-a[1]),Math.min(1.15,b.height/17));

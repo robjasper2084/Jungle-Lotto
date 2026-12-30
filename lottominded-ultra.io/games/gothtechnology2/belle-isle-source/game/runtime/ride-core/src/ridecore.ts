@@ -12,14 +12,14 @@ export class RideCore {
   readonly controller:RideController;
   readonly current:RidePose=createPose();readonly previous:RidePose=createPose();readonly renderPose:RidePose=createPose();
   profile:RiderProfile;
+  // Only hosts whose synchronous terrain callbacks never inspect public
+  // poses mid-step can opt into publishing just the final interpolation pair.
+  private readonly framePosesOnly:boolean;
   private accumulator=0;
   private pending={hop:false,reset:false,trick:0,dismount:false,recover:false};
   private down={hop:false,reset:false,trick:0,dismount:false,recover:false};
-  /** Only opt in when the host and its terrain consume the public snapshots
-   * between advances. Callbacks reading the poses during step() stay eager. */
-  private readonly frameSnapshots:boolean;
-  constructor(terrain:TerrainSampler,options:{profile?:RiderProfile;spawn?:RideSpawn;frameSnapshots?:boolean}={}){
-    this.frameSnapshots=options.frameSnapshots===true;
+  constructor(terrain:TerrainSampler,options:{profile?:RiderProfile;spawn?:RideSpawn;framePosesOnly?:boolean}={}){
+    this.framePosesOnly=options.framePosesOnly===true;
     this.profile=options.profile??HUMAN_PROFILE;
     this.controller=new RideController(terrain,options.spawn?{spawn:options.spawn}:undefined);
     this.setProfile(this.profile);this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
@@ -29,7 +29,7 @@ export class RideCore {
     this.profile=profile;this.controller.wheelScale=profile.wheelScale;
     this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
   }
-  private capture(target=this.current){this.controller.writePose(target);if(!this.profile.footDownStop)target.stopFoot=0;}
+  private capture(out=this.current){this.controller.writePose(out);if(!this.profile.footDownStop)out.stopFoot=0;}
   reset(spawn?:RideSpawn){
     this.controller.reset(spawn);this.accumulator=0;this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};
     this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
@@ -55,23 +55,24 @@ export class RideCore {
     const droppedSeconds=Math.max(0,seconds-.25);this.accumulator+=Math.min(seconds,.25);
     const events:RideEvent[]=[];let steps=0;
     while(this.accumulator+1e-10>=STEP&&steps<30){
-      // Keep exactly the same fixed steps and events. The final pair of
-      // adjacent snapshots is sufficient for the host's interpolation.
-      const next=Math.max(0,this.accumulator-STEP);
-      const publish=!this.frameSnapshots||steps===29||next+1e-10<STEP;
+      // Step and collect all events at 120 Hz. The last iteration uses the
+      // exact same accumulator calculation and cap as the loop condition.
+      const remaining=Math.max(0,this.accumulator-STEP);
+      const publish=!this.framePosesOnly||steps===29||remaining+1e-10<STEP;
       if(publish){
-        if(this.frameSnapshots&&steps>0)this.capture(this.previous);
+        if(this.framePosesOnly&&steps>0)this.capture(this.previous);
         else copyPose(this.current,this.previous);
       }
       const crashed=this.controller.crashed;
       this.controller.step(STEP,{...actions,...this.pending});
-      this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};if(publish)this.capture();
+      this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};
+      if(publish)this.capture();
       // A blocked recovery may relocate to the last safe point across a barrier.
       if(publish&&crashed&&!this.controller.crashed)copyPose(this.current,this.previous);
       if(this.controller.tricks.event||this.controller.tricks.award)events.push({type:'trick',message:this.controller.tricks.event,points:this.controller.tricks.award});
       if(this.controller.touchedDown)events.push({type:'landing',impact:this.controller.lastLandingImpact,quality:this.controller.lastLandingQuality});
       if(!crashed&&this.controller.crashed)events.push({type:'crash',reason:this.controller.crashCause});
-      this.accumulator=next;steps++;
+      this.accumulator=remaining;steps++;
     }
     lerpPose(this.previous,this.current,this.accumulator/STEP,this.renderPose);
     return {pose:this.renderPose,events,steps,droppedSeconds};

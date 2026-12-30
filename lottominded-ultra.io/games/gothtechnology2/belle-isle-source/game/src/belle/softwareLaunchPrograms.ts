@@ -46,13 +46,13 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   if(performance.now()>=deadline)throw Error('Covered pipeline preparation timed out');
  };
  const stageColour=takePatrolDraw(view);
- // Match the eight-draw software launch slices. Larger cold batches can
- // exceed the original fence window on the small-phone cinematic view.
+ // Ease into the first cold software pipelines with 1, 2 and 4 draws.
+ // Keep steady-state slices at four, and keep the 3 s fence per slice.
  // The tablet has already prelinked the station. Group its covered draws
  // to avoid traversing the island for every eight objects on native Metal.
- const size=tablet?32:8;
  let end=Infinity,batches=0,bindings=0,avoidedInstances=0;
- for(let offset=0;offset<end;offset+=size){
+ for(let offset=0;offset<end;){
+  const size=tablet?32:Math.min(4,offset+1);
   check();
   batches++;
   const draw=renderer.renderBufferDirect,previous=renderer.getRenderTarget();
@@ -83,6 +83,14 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
        finally{if(end-first>3)geometry.setDrawRange(start,count);}
        return;
       }
+     }else if(tablet&&geometry?.isBufferGeometry&&object?.isObject3D&&material?.isMaterial&&
+        ('isPoints' in object||'isLine' in object)&&!('isBatchedMesh' in object)&&!('wireframe' in material&&material.wireframe)){
+      const {start,count}=geometry.drawRange;
+      const first=Math.max(start,group?.start??start);
+      const end=Math.min(start+count,group?group.start+group.count:Infinity);
+      geometry.setDrawRange(first,Math.max(0,Math.min('isPoints' in object?1:2,end-first)));
+      try{return draw.call(this,camera,world,geometry,material,object,group);}
+      finally{geometry.setDrawRange(start,count);}
      }
     }
     draw.call(this,camera,world,geometry,material,object,group);
@@ -118,6 +126,7 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     await new Promise<void>(done=>setTimeout(done,12));
    }
   }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
+  offset+=size;
  }
  if(!tablet)covered.set(view,epoch);
  return {batches,bindings,avoidedInstances};

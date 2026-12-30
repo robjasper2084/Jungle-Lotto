@@ -229,3 +229,30 @@ test('shader link and reflection scopes are separate while the original aggregat
  assert.deepEqual(copyRenderSubmissionFrame(f),f);
  probe.dispose();
 });
+
+test('identical clock ticks retain every boundary, zero-time draw and nested query',()=>{
+  let tick=10,reads=0;
+  const gl={
+    getUniformLocation(){tick++;},
+    getProgramParameter(_p:unknown,_kind:number){gl.getUniformLocation();},
+    drawElements(){},
+  };
+  const renderer={getContext:()=>gl,renderBufferDirect(advance:boolean){
+    gl.drawElements();
+    if(advance)gl.getProgramParameter({},0x8b82);
+  }};
+  const probe=installRenderSubmissionProbe(renderer,{},()=>{reads++;return tick;});
+  probe.beginFrame(true);
+  renderer.renderBufferDirect(false);
+  renderer.renderBufferDirect(true);
+  gl.drawElements();
+  const frame=probe.finishFrame()!;
+  assert.equal(reads,14);
+  assert.equal(frame.invalidObservations,0);
+  assert.deepEqual(frame.topDirectDraws.map(row=>row.cpuMs),[1,0]);
+  assert.deepEqual(frame.operations.draw,{calls:3,cpuMs:0,maxCpuMs:0,outsideDirectCalls:1,outsideDirectCpuMs:0});
+  assert.deepEqual(frame.operations.programStatus,{calls:2,cpuMs:1,maxCpuMs:1,outsideDirectCalls:0,outsideDirectCpuMs:0});
+  assert.equal(frame.shaderQueries?.linkStatus.cpuMs,1);
+  assert.equal(frame.shaderQueries?.uniformReflection.cpuMs,1);
+  probe.dispose();
+});
