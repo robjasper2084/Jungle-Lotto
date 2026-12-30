@@ -1,5 +1,17 @@
 # Belle Isle test evidence
 
+## #466 Jefferson pavement and hidden water | December 30, 2026
+
+**Hold release until the native High and Ultra rides both pass.** On test merge ef29c4bf, [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800280) measured 115.7 ms p95 over 1,399 frames with two gaps above 250 ms. Its 268.2 ms Jefferson interval at X64/Z116 followed 135.7 ms of submission CPU time. The 266.4 ms interval near X540/Z976 followed 5.6 ms of submission CPU time. [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800250) measured 168.2 ms p95 with two such gaps and spent 375 of 889 frames above 100 ms. Two rare stalls alone cannot explain that result.
+
+A 360 × 225 visibility probe used simplified materials and real geometry. At the approach 48 m before the span the rolling river covered about 76% of the frame before mainland terrain drew over most of it. The later asphalt occupied about 51% of the screen. These are coverage estimates, not GPU timings.
+
+On the desktop Metal approach, draw the queued pavement depth before the water. Keep all colour draws in their original order and reuse the same camera, vertex shader, material and index range. The bridge and mainland asphalt have distinct material instances. A first implementation with a shared-material assumption never executed the extra draw and was rejected. The revised test covers separate instances, changed hooks, secondary cameras and restoration on error.
+
+Five local 1440 × 900 comparisons of the ground, deck, water, sky and pavement passes with 4× MSAA confirmed the additional draw ran. Each replayed between 22,461 and 26,358 triangles. All 6,480,000 pixels matched with and without the extra draw. One on-span control produced no mainland draw and also matched. The additional vertex and submission cost may offset fragment savings. SwiftShader cannot establish the Metal result.
+
+Strict type checking, 159 targeted tests and the flagged production build passed. The final full suite passed 3,752 with no failures. One Windows-specific test and three optional CPU benchmarks were skipped. No change to the original driver, quality controls or release limits. No iPad run.
+
 ## #466 Jefferson launch preparation | December 30, 2026
 
 **Hold release.** The [Ultra ride on the previous test merge](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800250) recorded 168.2 ms p95 and two intervals above 250 ms. The largest was 330.5 ms near X303/Z547 on MacArthur Bridge. The other was 299.3 ms near X68/Z122 on Jefferson. The preceding callbacks spent about 34 ms and 32 ms respectively in measured CPU phases. The pauses and sustained cost both need a fresh native check. Paired High was still queued when this record was prepared.

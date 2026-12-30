@@ -458,7 +458,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  // Overlap only the tablet's required district transfers with island startup.
  const jeffersonAssets=appleTablet?preloadJeffersonAssets():undefined;
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
- if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge);
+ if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge,desktopMetal);
  const galleryBlock=installSerengetiBlock(scene,terrain);
  status('Setting up East Jefferson');
  const blockProbe=new URLSearchParams(location.search).get('profile')==='manual';

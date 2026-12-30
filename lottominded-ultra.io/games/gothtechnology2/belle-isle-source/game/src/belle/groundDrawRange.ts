@@ -31,6 +31,13 @@ export function orderPavementIndices(indices:number[],position:T.BufferAttribute
  return ranges;
 }
 
+// An early depth draw must use the colour pass's exact current index range.
+// Only expose our own selector while both original hooks are still installed.
+const pavementSelectors=new WeakMap<T.Mesh,(camera:T.Camera)=>boolean>();
+export function selectPavementDepth(mesh:T.Mesh,camera:T.Camera){
+ return pavementSelectors.get(mesh)?.(camera)===true;
+}
+
 /** Trim the two ends of a large static index buffer for each camera. Any
  * offscreen geometry between visible runs is left in the single draw. */
 export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
@@ -52,6 +59,15 @@ export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
   g.setDrawRange(0,Infinity);
   after.apply(this,args);
  };
+ if(mesh.name==='Joined island pavement · asphalt'&&before===T.Object3D.prototype.onBeforeRender&&
+    after===T.Object3D.prototype.onAfterRender){
+  const setup=mesh.onBeforeRender,restore=mesh.onAfterRender;
+  pavementSelectors.set(mesh,camera=>{
+   if(mesh.geometry!==g||mesh.onBeforeRender!==setup||mesh.onAfterRender!==restore||
+      !g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity)return false;
+   select(camera);return true;
+  });
+ }
  if(mesh.castShadow){
   const beforeShadow=mesh.onBeforeShadow,afterShadow=mesh.onAfterShadow;
   mesh.onBeforeShadow=function(...args){beforeShadow.apply(this,args);select(args[3]);};
