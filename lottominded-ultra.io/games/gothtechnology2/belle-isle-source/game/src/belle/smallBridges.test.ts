@@ -7,6 +7,18 @@ import {addSmallBridges} from './smallBridgeScene.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const terrain=new ParkTerrain(map),plan=terrain.smallBridges.plan;
+test('a cached empty cell cannot hide rail hits across the padded endpoint',()=>{
+ const collision=new SmallBridgeCollision({links:[],notes:[],parts:[
+  {id:'edge',a:[8,32.25],b:[12,32.25],width:.2,bottom:2,top:3.5,kind:'rail',style:'iron'}
+ ]});
+ const o={x:10,y:3,z:31},d={x:0,y:0,z:1};
+ assert.equal(collision.blocked(o.x,o.z,.2),false);
+ assert.equal(collision.ray(o,d,.5,.2),null);
+ assert.equal(collision.blocked(10,31.99,.2),true);
+ assert.equal(collision.ray(o,d,1,.2),collision.ray(o,d,2,.2));
+ assert.ok(collision.ray(o,d,1,.2)!==null);
+ assert.equal(collision.ray({...o,y:4},d,2,.2),null);
+});
 const minimal=(roads:ParkMap['roads'])=>({roads} as ParkMap);
 const way=(id:string,points:[number,number][],width=4,foot=false)=>({id,name:id,points,width,foot,bridge:true,surface:'concrete'});
 test('all 59 existing small bridge and raised-path ways gain structures, without duplicating dedicated bridges',()=>{

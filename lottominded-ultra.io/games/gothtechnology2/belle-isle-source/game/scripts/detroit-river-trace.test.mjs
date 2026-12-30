@@ -52,3 +52,42 @@ test('diagnostics require valid coverage and never substitute current work for a
  p.submissionInstrumentation.atFinish.installed=false;assert.throws(summary);
  p.submissionInstrumentation.atFinish.installed=true;receipt.primary=0;assert.throws(summary);
 });
+
+// The probe only observes a subset of callbacks. A timed-out poll cannot
+// delay, replace or suppress the following requestAnimationFrame callback.
+test('queue sampling never waits or flushes and releases pending sync on trusted stop',async()=>{
+ const {installQueueSample,queueSummary}=await import('./detroit-river-trace.mjs');
+ const {runInNewContext}=await import('node:vm');
+ const events={},raf=new Map(),timers=new Map(),deleted=[],polls=[];
+ let id=0,now=1,report;
+ const gl={ALREADY_SIGNALED:1,CONDITION_SATISFIED:2,TIMEOUT_EXPIRED:3,SYNC_GPU_COMMANDS_COMPLETE:4,
+  fenceSync(type,flags){assert.equal(type,4);assert.equal(flags,0);return {id:++id};},
+  clientWaitSync(sync,flags,timeout){polls.push([sync.id,flags,timeout]);return polls.length===3?2:3;},
+  deleteSync(sync){deleted.push(sync.id);}
+ };
+ const env={navigator:{},performance:{now:()=>now},document:{querySelector:()=>({getContext:()=>gl})},
+  window:{addEventListener:(k,cb)=>events[k]=cb,belleTraceQueue:result=>report=result},
+  requestAnimationFrame:cb=>{raf.set(++id,cb);return id;},cancelAnimationFrame:n=>raf.delete(n),
+  setTimeout:cb=>{timers.set(++id,cb);return id;},clearTimeout:n=>timers.delete(n)};
+ runInNewContext('('+installQueueSample.toString()+')()',env);
+ function tick(){
+  now+=80;
+  for(const [i,cb] of [...raf]){raf.delete(i);cb(now);}
+  for(const [i,cb] of [...timers]){timers.delete(i);cb();}
+ }
+ const key={isTrusted:true,code:'KeyW'};
+ events.keydown({...key,isTrusted:false});assert.equal(raf.size,1);
+ events.keydown(key);events.keydown({...key,repeat:true});assert.equal(raf.size,2);
+ for(let i=0;i<36;i++)tick();
+ events.keyup({...key,isTrusted:false});assert.equal(report,undefined);
+ events.keyup(key);events.keyup(key);
+ assert.equal(raf.size+timers.size,0);
+ assert.equal(deleted.length,3);assert.equal(new Set(deleted).size,3);
+ assert.equal(polls.length,4);assert(polls.every(([,flags,ns])=>!flags&&!ns));
+ const s=queueSummary(report);
+ assert.equal(s.frames,36);assert.equal(s.sampled,3);
+ assert.equal(s.firstTask.pending,2);assert.equal(s.firstTask.ready,1);
+ assert.equal(s.nextFrame.pending,1);assert.equal(s.pendingIntervalsMs.p95,80);
+ assert.equal(s.readyIntervalsMs.p95,null);
+ assert.equal(queueSummary(null).status,'missing');
+});

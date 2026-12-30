@@ -27,7 +27,7 @@ export class FallenSupport {
  private armAnatomy=new Map<Object3D,AnatomicalLimb>();
  private handle:Vector3;
  // Numeric cell keys avoid allocating a coordinate string for every probe.
- private groundCache=new Map<number,Map<number,ReturnType<typeof createGroundSample>>>();
+ private groundCache=new Map<number|string,ReturnType<typeof createGroundSample>>();
  private contactVertices=new ContactVertices();
  private point=new Vector3();
  constructor(probes:Probe[],rig:Rig){
@@ -152,12 +152,15 @@ export class FallenSupport {
    this.contactVertices.setMesh(mesh);
    for(const i of indices){this.contactVertices.point(i,p);
     let height=floor;
-    if(terrain){const x=Math.round(p.x/.35)*.35,z=Math.round(p.z/.35)*.35;
-     let ground=this.groundCache.get(x)?.get(z);
+    if(terrain){const iCell=Math.round(p.x/.35),jCell=Math.round(p.z/.35),x=iCell*.35,z=jCell*.35;
+     // Inside the park both signed cell indices fit 16 bits. Outliers
+     // retain the original, untruncated world coordinate key.
+     const key=iCell>=-32768&&iCell<=32767&&jCell>=-32768&&jCell<=32767
+      ?(iCell<<16)|(jCell&65535):x+','+z;
+     let ground=this.groundCache.get(key);
      if(!ground){
       ground=terrain.sampleGround(x,z,createGroundSample(),floor);
-      // A sampler may reenter support and clear the cache; read its column again.
-      let column=this.groundCache.get(x);if(!column)this.groundCache.set(x,column=new Map());column.set(z,ground);
+      this.groundCache.set(key,ground);
      }
      height=ground.height;if(ground.normal.y>.2)height-=(ground.normal.x*(p.x-x)+ground.normal.z*(p.z-z))/ground.normal.y;
     }
@@ -190,11 +193,16 @@ export class FallenSupport {
    target.y+=(isLeg?.085:.075)*scale+.025;
    target.lerpVectors(current,target,weight);
    if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);
-   rig.rider.updateMatrixWorld(true);
+   // The torso and other limbs are current after the pelvis lift. Only this
+   // chain moved, including the fingers or toes sampled by the contact probes.
+   limb.upper.updateMatrixWorld(true);
    // Fit the actual boot/glove thickness, not just its ankle/wrist joint.
    const correction=this.lift((isLeg?this.shins:this.limbs).get(limb.foot)??[],floor,terrain,.03);
-   if(correction>0){target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*weight;if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);}
-   rig.rider.updateMatrixWorld(true);
+   if(correction>0){
+    target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*weight;
+    if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);
+    limb.upper.updateMatrixWorld(true);
+   }
   }
  }
  /** Fit the support after silhouette clearance, so a boot cannot lift a planted

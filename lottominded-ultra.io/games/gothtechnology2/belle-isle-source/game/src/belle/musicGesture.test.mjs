@@ -47,3 +47,59 @@ test('mute and disposal cannot be undone by unrelated gestures',async()=>{
 test('an explicitly selected next track waits silently in a menu and plays on resume',async()=>{
  const f=fixture();f.player.unlock();await flush();f.player.next();const src=f.audio.src;f.player.unlock();await flush();assert.equal(f.audio.plays,1);assert.equal(src,'./audio/swoop/track-02.mp3');f.player.setActive(true);await flush();assert.equal(f.audio.plays,2);assert.equal(f.audio.src,src);assert.equal(f.audio.volume,.34);
 });
+
+test('iPad zero-duration end reloads the selected track once and preserves normal completion',async()=>{
+ const f=fixture();f.player.setActive(true);f.player.unlock();await flush();
+ const original=f.audio.src;
+ Object.assign(f.audio,{ended:true,duration:0,currentTime:0});
+ f.events.get('ended')();await flush();
+ assert.equal(f.player.selected,'track-01');assert.equal(f.audio.src,original);
+ assert.equal(f.audio.loads,1);assert.equal(f.audio.plays,2);
+ assert.equal(f.creates,1);assert.equal(f.audio.volume,.34);
+ Object.assign(f.audio,{ended:true,duration:193,currentTime:193});
+ f.events.get('ended')();await flush();
+ assert.equal(f.player.selected,'track-02');assert.equal(f.audio.plays,3);
+});
+test('repeated zero-duration ends block without a playlist loop, and paused events are inert',async()=>{
+ const f=fixture();f.player.setActive(true);f.player.unlock();await flush();
+ Object.assign(f.audio,{ended:true,duration:0,currentTime:0});
+ f.events.get('ended')();await flush();f.events.get('ended')();await flush();
+ assert.equal(f.audio.plays,2);assert.equal(f.audio.loads,1);assert.equal(f.player.selected,'track-01');
+ assert.equal(f.player.state.blocked,true);
+ f.player.setActive(false);f.events.get('ended')();await flush();
+ assert.equal(f.audio.plays,2);
+ f.player.configure(true,.34,'track-02');f.player.setActive(true);await flush();
+ f.events.get('ended')();await flush();
+ assert.equal(f.audio.plays,4);assert.equal(f.player.selected,'track-02');
+});
+test('zero-end recovery cannot resume paused or disposed audio through an old play promise',async()=>{
+ for(const action of ['pause','dispose']){
+  const f=fixture();f.player.setActive(true);f.player.unlock();await flush();
+  let release;
+  f.audio.queue.push(new Promise(resolve=>{release=resolve;}));
+  Object.assign(f.audio,{ended:true,duration:0,currentTime:0});
+  f.events.get('ended')();assert.equal(f.player.selected,'track-01');
+  if(action==='pause')f.player.setActive(false);else f.player.dispose();
+  release();await flush();assert.equal(f.player.state.playing,false);assert.equal(f.audio.volume,0);
+ }
+});
+
+test('Safari fractional millisecond ends retry once, even if either clock is already zero',async()=>{
+ for(const [duration,currentTime] of [[0.000074375,0.000074375],[0,0.000074375],[0.000074375,0]]){
+  const f=fixture();f.player.setActive(true);f.player.unlock();await flush();
+  Object.assign(f.audio,{ended:true,duration,currentTime});
+  f.events.get('ended')();await flush();
+  assert.equal(f.player.selected,'track-01');assert.equal(f.audio.loads,1);assert.equal(f.audio.plays,2);
+  f.events.get('ended')();await flush();assert(f.player.state.blocked);assert.equal(f.audio.plays,2);
+  f.player.unlock();await flush();assert(f.player.state.playing);assert.equal(f.audio.plays,3);
+  f.player.dispose();
+ }
+});
+test('valid playback and nonzero length endings never take the sub-millisecond retry',async()=>{
+ for(const [duration,currentTime] of [[.001,.001],[.01,0],[192.88,192.88],[0,.2],[NaN,0],[0,-.2]]){
+  const f=fixture();f.player.setActive(true);f.player.unlock();await flush();
+  Object.assign(f.audio,{ended:true,duration,currentTime});
+  f.events.get('ended')();await flush();
+  assert.equal(f.player.selected,'track-02');f.player.dispose();
+ }
+});

@@ -18,3 +18,21 @@ export function treeCardWeight(distance:number,range:{start:number;end:number},h
  if(distance>=horizon)return 0;
  return Math.max(0,Math.min(1,(distance-range.start)/(range.end-range.start)));
 }
+
+/** The card positions never change. Keep the six-metre selection cadence;
+ * only request a GPU copy when at least one stored Float32 value changes.
+ * Do not clear previous requests: an earlier view may still need its upload. */
+export function refreshCardWeights(values:Float32Array,plants:readonly {x:number;z:number}[],
+ x:number,z:number,range:{start:number;end:number},horizon:number){
+ const lo=range.start**2-1,hi=range.end**2+1,edge=horizon**2;
+ let changed=false;
+ for(let i=0;i<plants.length;i++){
+  const p=plants[i],distance2=(p.x-x)**2+(p.z-z)**2;
+  // These game radii are 80..2100 metres or Infinity. Leave a 1 m^2 band
+  // at the limits to preserve even the original sqrt boundary rounding.
+  const value=distance2<lo||distance2>edge+1?0:distance2>hi&&distance2<edge-1?1:
+   Math.fround(treeCardWeight(Math.sqrt(distance2),range,horizon));
+  if(values[i]!==value){values[i]=value;changed=true;}
+ }
+ return changed;
+}

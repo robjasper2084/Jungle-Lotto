@@ -1,5 +1,613 @@
 # Belle Isle test evidence
 
+## #466 paired desktop Metal candidate | December 30, 2026
+
+**Hold release.** GPT-6 Codex prepared the 61-file iPad follow-up against the exact tree of 18c98513. This includes the Cadillac clearance, patrol display, music and shader preparation fixes. The separate One Wheel and bridge worker experiments remain research. Their results below are historical.
+
+On the earlier desktop build, the trace measured a mean 73.2 ms between one callback returning and the next starting. The production game will reserve the following browser frame before the current draw on desktop Apple Metal when WebXR is absent. It uses the original browser clock and still draws each eligible view. A driver-side animation observer is already active during measurement, so the change may have little effect. Physics still runs every fixed step. Like the iPad build, desktop Metal now publishes only the two terminal rider poses needed by interpolation.
+
+On the four-light road shader, skip the point-light loop only when all four unshadowed lights are exactly black and retain their authored range and decay. Even one nonzero channel restores all four original iterations in order. The isolated r185 shader comparison on Windows with ANGLE D3D11 and RTX 3080 matched every RGBA pixel across 192 pairs of 1440 by 900 images. Two other variants changed output and were rejected. Dark-light median GPU times fell on the controlled fixtures. Tail timings varied, and one fixture regressed from 66.944 to 100.992 microseconds at p95. Only the native run can establish the full ride result.
+
+Strict TypeScript passed. The 44-file game suite passed 516 tests. The dedicated lighting and quality checks passed 187 tests. Archived replay and rider tests caught an extra test registration that changed a pinned historical runner. The runner now verifies all 17 additions exactly once and reproduces the same original hash. Negative controls cover missing, duplicate and replaced registrations.
+
+High uses the original, pinned 90-second desktop script. Ultra uses the same script with just the desktop preset changed in a temporary sibling. Both jobs check the actual renderer and settings at both ends. Ultra needs all three resident surface textures. Use p95 at most 50 ms with zero intervals over 250 ms. Keep all graphics flags, resolution policies, lighting, shadows, reflections, foliage and collision checks. The separate diagnostic samples a fence once per 12 browser frames during trusted input, without flushing or waiting for it to signal. A pending fence is evidence of unfinished prior commands at the observation point. It does not identify a particular slow draw or measure presentation.
+
+Archived tests reverse only 35 reviewed edit ranges in seven exact files. Both the updated and preceding files must recover the original archived hashes. The native build and live collision tests use the updated files directly. Results from December 29 below belong to earlier trees.
+
+## #466 desktop Metal on December 29, 2026
+
+**Hold release.** The [original 90-second High test](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52413130751/job/162933029910) ran on macOS 15 with ANGLE Metal reporting an Apple Paravirtual device. The 1440 by 900 test measured **135.2 ms p95** against a 50 ms ceiling. One frame interval exceeded 250 ms. The limit is zero. The driver reported 1,078 frames, 89.58 seconds moving and 933.38 m covered. Median frame time was 83.3 ms and p99 was 183.0 ms. The synthetic GPS regression passed.
+
+The [build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52413130751/job/162928517194) checked out merge `44c1576c` of head `18c98513` and base `64310cae`. It retained all production detail flags and the pinned driver. The test logs counted 3,561 passes and four skips across 15 test summaries. The native job downloaded the same build digest. Earlier attempts 4 and 5 each ended without an assigned macOS runner, with zero executed steps. Only attempt 6 produced the measurements below. This job did not exercise Ultra or the separate iPad candidates.
+
+| MacArthur Bridge gap ending at X, Z | Interval (ms) | Prior render submission CPU (ms) | Prior world update CPU (ms) |
+| --- | ---: | ---: | ---: |
+| 238.33, 430.48 | 250.3 | 12.1 | 3.2 |
+| 229.13, 413.86 | 249.1 | 14.0 | 1.2 |
+| 187.70, 339.04 | 230.0 | 86.8 | 9.9 |
+| 299.43, 540.84 | 225.4 | 41.5 | 6.7 |
+
+CPU submission p95 was 23.3 ms. World update p95 was 4.7 ms. The five recorded CPU phases in the callback before the longest gap totalled 17.4 ms. These values do not identify the source of the rest of that interval or establish GPU completion. The previous callback at X187.24, Z338.21 contained the largest single submission of 86.8 ms.
+
+The [supplemental bridge trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52413130751/job/162939126537) used the same build digest on another macOS 15 runner. It recorded 920 accepted callbacks at 150.0 ms p95 with the extra instrumentation. The average elapsed time inside the callback wrapper was 24.4 ms. The average gap from the preceding callback exit to the next entry was 73.2 ms, about 75% of the combined observed time. No program compile, link or status queries were recorded in the measured ride. The gap covers any browser scheduling, presentation and driver delays. The trace does not separate those causes. No association was available for the longest traced interval. These supplemental readings cannot replace the original acceptance result.
+
+See `metal466Attempt6_20261229` in PERFORMANCE_BASELINE.json for the job identifiers and recorded metrics.
+
+## #466 covered bridge landing views on the M1 iPad | 2026-12-29
+
+**Release held.** Both native presets must reach 50 ms p95 over at least 90 active seconds with zero intervals above 250 ms and welcome within 180 seconds. The iPad results cannot certify desktop Metal.
+
+The preceding supplemental view removed three first-use uploads in the Loop Canal area, but the lily pool stayed out of view. R83 adds two views 120 m and 234 m after the end of the authored bridge, following the bounded launch lane. Both run on the existing covered path after graphics selection. The original approach and garden views, spawn restoration, player input, flight and vehicle paths, render settings, scene contents and deadlines remain intact. No experimental timing hooks are present in the game.
+
+The canal scene's real pre-render filter selected no lilies at the later view even though the distance-only check selected the pool. The earlier view was chosen from the overlap observed with both camera positions and lane limits. The new lane test runs alongside the previous checks. The 44-file suite passed all 516 tests with no skips. Strict TypeScript passed. All 61 source and test files replayed on the pinned merge. Relative to R82, only the tablet warmup plan and its test changed. The build contains 335 files with 311 unchanged non-script, non-HTML assets.
+
+| Requested | Welcome or failure (s) | Active (s) | Median (ms) | p95 (ms) | Max (ms) | Over 250 ms | Submit p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 207.677 | 91.237 | 58 | 91 | 182 | 0 | 36 |
+| Ultra | 121.417 failed | - | - | - | - | - | - |
+| Ultra | 204.553 | 91.06 | 72 | 107 | 209 | 0 | 46 |
+
+The High ride covered 1,243 m at 2388 by 1480. Its two added views took 142 ms and 374 ms after welcome with no additional shader programs in either view. All 12 gaps over 100 ms were available in the report. None ended within one metre of the four prior Z coordinates 858.459, 929.205, 963.361 or 970.025. The same windows in the preceding High playback diagnostic contained 183, 185, 177 and 177 ms gaps. Different runs have different observer loads and thermal histories. Absence in a window means no recorded interval over 100 ms there. It does not mean a 50 ms pass.
+
+The High ride still had a 154 ms interval near Z8, 120 ms near Z974 and 172 ms near Z1040. The longest interval was 182 ms near spawn and 1,325 of 1,437 intervals exceeded 50 ms. World update p95 was 10 ms. Submission and world timing are CPU wall clocks. They cannot measure completion of the corresponding GPU work. The first Ultra request failed at 121.417 seconds during tablet shader submission in Automatic before preset selection or either new view. The test retained the failed launch.
+
+Ultra retried on the same build and covered 1,088 m at 2388 by 1480 with concrete, limestone and brick resident. Its two added views took 187 ms and 460 ms with no new programs. All 1,177 frame intervals exceeded 50 ms. The recorder retained 100 out of 137 intervals over 100 ms. The retained entries end before the four targeted windows, and the shorter ride does not establish traversal of all four. No claim of Ultra clearance at those locations is supported. The Ultra maximum was 209 ms at Jefferson X4.466/Z8.066. World update p95 was 12 ms.
+
+Both attempted presets kept scale 1, pixel ratio 2, 60 FPS cap and the original graphics quality. Both completed rides missed the 180-second welcome deadline and are diagnostic only. R83 records timing with the ordinary game entry and without extra audio or WebGL observers. R82 provided the separate active playback check. Different test order, device load, battery level and ride distance prevent attributing the whole-route p95 change to the added preparation. No desktop Metal qualification or release.
+
+See the bridgeLandingM120261229 entry in PERFORMANCE_BASELINE.json for the build hashes, observed intervals and sample counts.
+
+## #466 Cadillac clearance and Safari callback timing on the M1 iPad | 2026-12-29
+
+**Release held.** Both native presets must reach 50 ms p95 over 90 active seconds, with zero intervals above 250 ms and welcome within 180 seconds. The physical iPad checks do not certify desktop Metal. The latest native desktop job on the PR head was cancelled.
+
+### Uninstrumented game with its built-in ride recorder
+
+All completed rides used the One Wheel route, trusted forward input, 60 FPS cap and a 2388 × 1480 buffer at scale 1. The shared High environment is intentional in WorldQuality. Ultra also requires its own active flag and three resident architecture textures. The recorder checked the build marker at both ends. A failed launch has no ride. A late welcome makes the ride diagnostic only.
+
+| Build | Requested | Welcome or failure (s) | Active (s) | Median (ms) | p95 (ms) | Max (ms) | Over 250 ms | Submission p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R79 | High | 166.803 failed | — | — | — | — | — | — |
+| R79 | High | 226.979 | 91.062 | 95 | 136 | 275 | 1 | 59 |
+| R79 | Ultra | 133.883 failed | — | — | — | — | — | — |
+| R80 | Ultra | 216.831 | 91.112 | 99 | 144 | 324 | 1 | 62 |
+| R80 | High | 93.202 failed | — | — | — | — | — | — |
+| R80 | High | 230.912 | 91.016 | 96 | 139 | 288 | 1 | 61 |
+
+The first R79 attempt exhausted the shared 90-second graphics preparation deadline during river capture. R79 Ultra and the first R80 High attempt lost the WebGL context during rider shadow preparation in Automatic, before preset selection. R80 ran Ultra first in separate Safari sessions. All launch failures are retained. The tests did not establish whether device temperature, GPU memory or compiler state caused the timing variation.
+
+### Trunk timing in separate High diagnostics
+
+The traffic Cadillac moved its trunk while the driver was hundreds of metres away. Every recorded opening and closing used 168 sample points. The timing hooks measure synchronous game work and pair that callback with the interval to the following one. These extra builds intentionally fail the standard build marker check. The changes to the recorder and graphics probes are absent from the field builds.
+
+| Build | Action | Rider X | Rider Z | Sweep (ms) | Toggle (ms) | World (ms) | Following interval (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| R78 | Open | 89.743 | 162.097 | 40 | 75 | 81 | 129 |
+| R78 | Close | 226.209 | 408.587 | 41 | 41 | 44 | 113 |
+| R79 | Open | 68.536 | 123.793 | 51 | 51 | 58 | 119 |
+| R79 | Close | 176.726 | 319.209 | 52 | 52 | 57 | 118 |
+| R80 | Open | 44.314 | 80.041 | 19 | 19 | 34 | 132 |
+| R80 | Close | 122.559 | 221.371 | 16 | 17 | 24 | 102 |
+
+R78's two largest world updates coincided with the two toggles. The R79 opening near Jefferson took 51 ms in a 119 ms interval. The 104 ms MacArthur interval near X308/Z556 had no toggle, 4 ms of traffic, 39 ms of submission and 51 ms from the end observer to the next callback. That gap includes any remaining application work, browser scheduling and possible GPU delay. It does not identify GPU completion. Both recordings contain long intervals away from the toggles. The built-in recorder lists at most 100 slow frames, so an absent coordinate in a long run cannot establish a pass.
+
+R79 uses the covered launch to prepare the existing Cadillac body indices and exercise clearance only for an already requested actor. The parking decision and live checks remain in place. R80 also proves whether the current obstacles can reach a four-metre half-extent around the parked car. Every point still checks height. Every padded point or short segment outside the proof uses the normal queries. The ordinary ray test also handles lengths at or above its first land sample of 0.2 m. The proof is discarded at the end of that one synchronous motion. Populated cells, changed scenery and custom terrain methods retain live checks.
+
+### Verification
+
+Strict TypeScript and 431 tests passed, including all 121 focused tests. The geometry replay compared 1,800 panel movements at 200 positions, including 600 partial motions and 636 blocked results. It also checked 61,600 point and short-ray results. All matched. The Windows CPU replay used the actual silver Cadillac model and bay with mapped lamps, trees and rocks. In forward then reverse order, warm sweep medians were 3.548 and 3.655 ms on R78, 2.060 and 2.177 ms on R79, and 0.393 and 0.394 ms on R80. Windows timings do not predict a physical iPad frame budget.
+
+The R78 rebuild matched all 335 asset hashes. The R80 patch applied to the pinned merge and reproduced all 59 source and test files. The build preserved all non-script and non-HTML asset hashes. The test harness restored missing local fixtures, including the uncompressed landmark model verified against the parent Git tree. Test assertions, gameplay, collision sampling, native output, lighting, detail and shader deadlines remain intact.
+
+
+### Remaining stalls and submission study
+
+All 887 High and all 865 Ultra R80 field intervals exceeded 50 ms. Both slowest intervals ended at X4.466/Z8.066 on Jefferson. The respective world-update maxima fell to 32 and 28 ms. The large early interval in the separate R80 High probe was 290 ms, with 210 ms after the callback's end observer. Its first timer reading was 190 ms after the observer, including fence insertion. A zero-timeout poll was still pending at that reading. A fence observes earlier GPU work, not the cause of a delayed browser task.
+
+In the same supplemental ride, both trunk checks used the new footprint proof. Opening and closing together consumed 36 ms, down from 116 ms in the first R78 diagnostic. The two R80 actions occurred before the bridge window. Neither action coincided with the worst intervals in the X66/Z119 or X308/Z556 windows. The code never removes distant actors or disables the trunk.
+
+Between Z280 and Z680 an independent probe permitted identical repeats of the 400-byte batch index texture for an 83-part mapped facility batch. Six groups of four 19-frame blocks alternated native and repeat conditions in ABBA order. All 456 frames were aligned to the following callback. Controls issued eight color uploads and measured 130 ms p95. The repeat condition issued 228 and measured 131 ms. Post-observer gaps were 61 ms p95 in both groups. This does not support adding redundant uploads. No probe operates in the normal game.
+
+### Music checks
+
+The private test page scoped its audio overrides to the test document. It used the unmodified R80 entry for the two full soundtrack-off rides. Neither requested a soundtrack file, and both retained the native drawing buffer and original non-music settings. High measured 90 ms p95 and a 188 ms Jefferson stall at X4.466/Z8.066. Ultra measured 104 ms p95 and a 208 ms stall at the same position. The welcome times were 204.617 and 188.602 seconds respectively. Neither ride passed. Test order, temperature and warmup differed between these and earlier rides. Cross-run differences do not establish a music penalty.
+
+For comparisons within a single diagnostic, the game used its existing music switch from second 6 through second 86. Twenty four-second blocks alternate in groups of ABBA and BAAB. Playback advances only count with an unpaused and unmuted element, available data and a running audio output. Pause samples require no media clock advancement. The steady analysis excludes the first 500 ms of each block and intervals crossing block boundaries. The recorded evidence also includes all transitions and counts. No device output volume was changed.
+
+| Mode | Verified playing frames | Playing p95 (ms) | Verified paused frames | Paused p95 (ms) | Actual switches | Longest switch interval (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 427 | 105 | 439 | 107 | 14 | 128 |
+| Ultra | 444 | 102 | 464 | 99 | 14 | 119 |
+
+The High comparison had 14 switch intervals and seven resumptions. The median time from a resume action to the playing event was 10 ms. Both queued microtasks completed within 1 ms of the observer at Z7.586, while the next timer task took 145 ms. No probe fence was inserted in this ride. Exact attribution of that delay remains open.
+
+In the High comparison the player's first local track received an ended event within 470 ms of forward input. The second started within 722 ms. The first file reports 192.88 seconds in ffprobe. Four isolated three-second iPad starts used the same player and verified MP3 assets, two with the ordinary audio connection order and two connected first. All four stayed on track 01. None produced a media error or an ended event. The isolated helper had two unclassified HTTP 404 responses. Its four two-byte probes and four full track responses succeeded. The R80 uninstrumented High server also recorded an interrupted track 01 range and two completed responses for that track. The tests confirm media state, not speaker output or continuous playback through an entire song.
+
+The separate audio, buffering, gesture, vehicle sound and radio suites passed all 79 tests after restoring the verified station fixture. No test media or audio instrumentation is included in the game changes.
+
+### iPad track recovery
+
+The R80 Ultra comparison caught a native end event before the game handled it. Track 01 reported 192.914 seconds and entered playback 412 ms after forward input. At 421 ms the media reported an end with both duration and position zero, despite 17.685 seconds of buffered content. In the two music-off rides the early Jefferson gap still appeared without any music request. In the alternating Ultra ride the timer queued at Z7.586 ran 117 ms after both microtasks returned. No consistent playback penalty of the size needed to explain the missed budget appeared in either comparison.
+
+R81 changes only the music player and its tests relative to R80. A track with a positive catalog duration gets one reload if the active player receives an end signal with ended true, duration zero and position zero. A second zero end stops automatic recovery, with the existing manual retry and next controls available. Normal completion advances as before. Pauses and disposal invalidate pending play promises. Three regression tests failed on the original player and passed after the change. All 82 audio tests passed, and the combined suite passed 513 tests with no skips. Strict TypeScript passed. The combined patch replayed all 61 game and test changes against the pinned merge. No audio assets were changed.
+
+An additional Ultra run with a faulty test page is excluded from playback and performance comparisons. The observer referenced an uninitialized collection before calling the native player. It logged no music requests. The corrected observer restores the same local media tracking used by the alternating tests and forwards playback even if tracking fails. A local mock checked native play forwarding and collection of the final media clock.
+
+The iPad also ran four isolated three-second player tests through the game audio bus. Two were ordinary starts. Two deliberately injected a synthetic zero-duration end into the real media element after playback began. Both injections produced a second playing event on track 01 and advanced more than 1.9 seconds after recovery. All six media probes and six full range responses succeeded. The test page also logged two unidentified HTTP 404 responses. A separate local mock confirmed that a manual retry can request playback after two failed starts. The single automatic reload allowance remains exhausted until the user changes tracks. Those tests have no 3D workload.
+
+### Repeated route gaps
+
+The two rides with no soundtrack requests and the two alternating music diagnostics also reached repeated gaps later on the route. Their positions are measured at the callback after the gap. The peaks below are the largest recorded intervals within one metre of the Z values 8.066, 858.459 and 929.205 m respectively. Repetition at the same place warrants checking the prior frame's draw and upload work. It cannot identify the cause.
+
+| R80 preset | Test | Z8 (ms) | Z858 (ms) | Z929 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| High | off | 188 | 193 | 164 |
+| High | mixed | 231 | 237 | 209 |
+| Ultra | off | 208 | 201 | 198 |
+| Ultra | mixed | 188 | 209 | 195 |
+
+In the retained R78 High upload trace, the calls before the intervals at Z858.46, Z929.21 and Z970.03 allocated 58,480, 14,808 and 24,600 buffer bytes respectively. The first signature matches a distant fragrant water lily with 1,302 vertices and 80 instance slots. Running the game's fish geometry and actual school plan reproduced both remaining signatures on the distant yellow perch (144 slots) and emerald shiner (288). The larger 267,360-byte allocation at Z962.53 also included a geometry signature matching the distant belted kingfisher. None of these callbacks linked a shader. The earlier Z8 stall in that trace had no buffer allocation. A separate offline test of a covered view 234 m beyond the bridge end selected both fish species and distant lilies at each lane limit and the original offset, in both first- and third-person camera positions. Pool selection alone does not demonstrate real upload timing.
+
+### R81 physical playback retest
+
+The private test page observed native media events and the built-in ride recorder. These runs are diagnostic only. The game entry, native rendering settings and frame limits were unchanged. The final media time comes from the player clock on key release.
+
+| Preset | Welcome or failure (s) | Active (s) | p95 (ms) | Max (ms) | Over 250 ms | Final track | Media time (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| Ultra | 162.116 failed | - | - | - | - | - | - |
+| High | 159.046 failed | - | - | - | - | - | - |
+| High | 183.555 | 91.059 | 101 | 188 | 0 | track-02.mp3 | 90.005 |
+
+The first Ultra and High launches exhausted the shared 90-second preparation budget during river optics, before the ride began. The first valid High recording then caught a skip even though both clock readings rounded to zero milliseconds. Its played range was 0.000074375 seconds and Safari reported the end at 459 ms. The next song ran to 90 seconds. An interrupted transfer for track 01 was recorded. The order of cause and effect between the interrupted transfer and the premature end is unresolved.
+
+### R82 sub-millisecond recovery
+
+The held version accepts only a native ended state, two nonnegative clocks each strictly below one millisecond and a catalog duration of at least a second. The cap stays at one automatic reload per track selection. Measurements now retain fractional seconds. A regression reproducing 74.375 microseconds advanced to the next track on R81 and stayed on the selected track on R82. The new boundary test protects longer and invalid readings. The 44-file suite passed all 515 tests with no skips, including both new tests. Strict TypeScript reported zero errors across 948 project files. All 61 changed source and test files replayed on the pinned base, and all non-script, non-HTML assets remained byte-identical.
+
+### R82 physical playback retest
+
+The private test page observed native media events and the built-in ride recorder. These runs are diagnostic only. The game entry, native rendering settings and frame limits were unchanged. The final media time comes from the player clock on key release.
+
+| Preset | Welcome or failure (s) | Active (s) | p95 (ms) | Max (ms) | Over 250 ms | Final track | Media time (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| High | 181.744 | 91.218 | 95 | 195 | 0 | track-01.mp3 | 90.016 |
+| Ultra | 191.087 | 91.194 | 91 | 192 | 0 | track-01.mp3 | 89.943 |
+
+Both iPad rides caught a real premature end. High reported a duration and position of 70 microseconds and returned to playing the same track in 327 ms. Ultra reported 68.708 microseconds and returned in 340 ms. The first track remained selected and the audio clock advanced to about 90 seconds with a running audio context in both cases. The High server recorded one interrupted response for the first track, followed by a completed reload. Ultra also requested the same track twice. This verifies recovery on both presets for the observed ride lengths. It does not confirm speaker output or a complete song transition.
+
+**Hold #466.** The music retry worked and the measured trunk checks were shorter. Both native graphics settings missed the welcome and p95 requirements. Neither exceeded 250 ms during the latest two playback rides. The clean R80 rides still had one such interval each. The four alternating playback conditions missed the budget by similar margins. Turning music off is unsupported as a frame-time fix.
+
+### Separate camera experiment
+
+A test build added one private covered camera 234 m beyond the end of the bridge. The normal rider view and the game clock were left alone. This was a separate High diagnostic with buffer allocation and draw observers. The supplemental camera is absent from R82. Seven offline checks passed for that proposed view. Markers and timing instrumentation disqualify the experiment for certification.
+
+The welcome screen took 187.537 seconds. The added camera then took 419 ms. The 91.640-second High ride recorded 92 ms p95 and a maximum of 216 ms with no interval above 250 ms. Three locations showed lower peaks and zero new buffer allocation in a one-metre Z window. The numbers compare different rides and include monitoring overhead. They do not imply a comparable change to the full ride.
+
+| Approximate Z | Previous High interval (ms) | Probe interval (ms) | Buffer bytes on preceding probe callback |
+| ---: | ---: | ---: | ---: |
+| 8 | 185 | 172 | 0 |
+| 858 | 183 | 179 | 58,480 |
+| 929 | 185 | 59 | 0 |
+| 963 | 177 | 58 | 0 |
+| 970 | 177 | 57 | 0 |
+
+The fish, kingfisher and timber perches drew in preparation. The fragrant water lilies were within range of the added camera but outside its forward view. Their first allocation remained at Z857.35. A subsequent offline render-selection check using the actual canal scene hook reproduced this difference. A different 17,520-byte upload at Z1040.27 preceded a 173 ms gap. No buffer upload occurred in the callback immediately preceding the Jefferson gap. In the two R82 music rides, 1,307 of 1,348 High and 1,322 of 1,403 Ultra intervals exceeded 50 ms. Reducing isolated gaps cannot bring that distribution inside the frame budget.
+
+See the bridgePanelM120261229 entry in PERFORMANCE_BASELINE.json for timings, probe hashes, launch failures and sample counts.
+
+## #466 Jefferson and MacArthur approach tests on the M1 iPad | 2026-12-29
+
+**Release held.** Neither revision met the 50 ms p95 limit. R78 had no intervals over 250 ms and missed the 180-second welcome limit on both presets. The launch and frame limits, graphics controls, simulation, route and input duration are unchanged. These physical Safari checks do not certify desktop Metal. The last native desktop job for this head was cancelled.
+
+### Full route without supplemental hooks
+
+The iPad13,4 ran at 2388 × 1480 and 60 FPS cap with trusted forward input, adaptive scale 1 and the requested preset throughout. Ultra retained all three resident architecture textures. The in-game profiler confirmed the build marker at both ends of each ride. Each row covers more than 90 active seconds. An asterisk marks a late start and makes that ride diagnostic only.
+
+| Revision | Preset | Welcome (s) | Distance (m) | Median (ms) | p95 (ms) | Max (ms) | Over 250 ms | Jefferson (ms) | MacArthur (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R77 | Ultra | 177.633 | 1243 | 58 | 90 | 201 | 0 | — | — |
+| R77 | High | 212.551* | 1243 | 61 | 92 | 200 | 0 | — | — |
+| R78 | High | 229.119* | 1175 | 66 | 100 | 222 | 0 | 205, 111 | 104 |
+| R78 | Ultra | 228.308* | 1221 | 64 | 96 | 223 | 0 | 203 | — |
+
+The final two columns list only gaps **above 100 ms** ending within ±4 m X and ±7 m Z of X66/Z119 and X308/Z556. A dash means no such recorded gap. Each ride had fewer than 100 slow intervals, so the recorder did not truncate that list. Gaps end at callback entry. The work in the previous callback is the relevant comparison.
+
+R74 previously measured 82 ms p95 on both presets with 157 ms peaks. Runs differed in start order, elapsed time, observed battery level, route distance and startup cost. Device temperature and compiler cache state were not controlled. No overall speedup is demonstrated. On R78, 1,266 of 1,269 High intervals and 1,303 of 1,317 Ultra intervals exceeded 50 ms. Fixing a handful of large gaps cannot meet the p95 goal.
+
+### Evidence and changes
+
+A supplemental High trace of R74 found the first Jefferson blackbird draw at X65.45/Z118.21. The 385,296 bytes submitted to bufferData match the four geometry attributes and both instance buffers. The callback took 32 ms, then 95 ms passed before the next callback. No shader linked there. At X309.57/Z559.16 the Sunset Point garden appeared. Triangles rose from 1,336,447 to 2,357,585 and bufferData totaled 4,957,784 bytes. This transition followed the original X308 report and cannot explain an earlier gap by itself.
+
+The same trace recorded 370 ms after X267.40/Z482.99 and 144 ms two callbacks later. The new buffer totals of 3,072 and 6,816 bytes match the actual Jetson rotor blur and motor haze. A replay of the observed time steps on the aircraft model reproduced both effects in that order. The trace measures CPU submission and callback timing. It does not measure the exact GPU completion time.
+
+R77 added two covered preparation views after quality selection and exposed the dormant motor draws only during covered patrol preparation. Its expanded suite found a changed function signature. R78 restores the existing interface, explicitly prelinks the haze shader, and calculates pilot bounds using double-precision bone products once per mesh query. First live bounds still use the real flight pose. The wider preparation camera is private and restores its field of view. The measured garden position depends on the current start lane.
+
+The two additional views on R78 took 0.173 and 1.735 seconds on High, 0.178 and 1.821 seconds on Ultra, after the welcome screen. Before that screen the X399/Z708 preparation alone added 101 programs. The private file server logged one interrupted audio response for track-01.mp3 and three completed responses for that file. No HTTP 4xx or 5xx was recorded. Playback continuity was not independently established.
+
+### Checks
+
+The local R74 rebuild matched all 335 original asset hashes. The R78 source patch applied cleanly to the pinned test snapshot. Both candidate builds preserved all non-JavaScript media hashes. Strict TypeScript and 342 targeted tests passed on R78 with zero skipped. The pilot tests covered 122 skinned meshes in 18 poses, with 2,196 exact bounding sphere and frustum comparisons. A separate 166-frame CPU replay of the Jetson model preserved rotor matrices, motor data and visibility for normal and reduced motion. These checks do not constitute a whole-game pixel comparison.
+
+### Follow-up trace and remaining risk
+
+The first R78 observer run stopped during tablet shader submission at 125.5 seconds. On retry, WebGL observers attached at trusted forward input. The welcome screen took 221.6 seconds. High completed the diagnostic at 100 ms p95 with a 210 ms maximum. Both station traces use separate, instrumented scripts with a custom marker that fails the normal build identity check. They are supplemental only. The clean route runs used the original identity checks and no observer overlay.
+
+The retry recorded the blackbird, maple leaves, rotor blur and motor haze drawing during preparation. At the first live blackbird draw the observer recorded zero new bufferData bytes. At the first live garden draw it recorded 1,038,048 bytes. Across X309–313, bufferData totaled 1,083,168 bytes compared with 6,196,600 in the original diagnostic. The two runs had different frame rates and camera samples. The autonomous aircraft never became visible during the retry, so the live rotor activation spike still needs an on-device comparison.
+
+The latest 210 ms interval began after the callback at X62.09/Z112.15. The callback itself took 184 ms including 138 ms of world and activity work. No new buffers or shader links were recorded in that callback. An earlier trace showed the same pattern at a different location. The two largest world updates in each trace occurred about 13 and 29 seconds after forward input, roughly 16.2 seconds apart. The repeated timing points to another cause alongside location-based uploads.
+
+A CPU replay of roadFlow on the shipped map with ParkTerrain placed the ambient Cadillac in its bay at 13.1 simulation seconds. Its opening and departing thresholds are 0.9 and 17 seconds after parking, 16.1 seconds apart. An independent CPU replay using the silver car model measured 19.48 ms for its first trunk opening sweep and 8.43 ms for closing on Windows. This is a timing hypothesis. The iPad trace did not measure that function directly, the replay clocks have different origins and neither result establishes the cause. Preserve all clearance checks. The trace also had 240 gaps of 34 ms or longer outside the recorded callbacks. The underlying GPU and Safari work remains unresolved.
+
+See `bridgeStationM120261229` in PERFORMANCE_BASELINE.json for the build and report hashes, startup stages, frame measurements, failed checks and observation limits.
+
+## #466 full One Wheel renderer in an iPad worker | 2026-12-29
+
+**Release held.** GPT-6 Codex tested a dedicated Safari worker against the original R74 game bundle. Both full route presets must meet 50 ms p95, zero frames above 250 ms and the original 180 second welcome limit. Native desktop Metal job 162258673914 remains cancelled. The test adapter lives outside production in `scripts/onewheel-worker-study`.
+
+### Matched game files and physical results
+
+The prior uninstrumented R74 runs measured 82 ms p95 each and 157 ms maximum. Median intervals were 53 ms High and 52 ms Ultra. The worker owns the live Three renderer, simulation, scene, camera, WebGL 2 context and both map canvases. The page sends input, decodes images and updates selected HUD fields. All 335 game files were checked against the R74 manifest. This is the original full world with One Wheel physics, lighting, traffic and Detroit River rendering. The HUD and media interfaces are experimental.
+
+The first two rows use the initial worker mirror. The last two use only the DOM lookup cache, in reverse order. Welcome and duration are seconds, distance is metres and times in the final six columns are milliseconds except the count of intervals above 250. Input measures page callback to worker receipt, excluding display latency.
+
+| Preset | Welcome | Duration | Distance | Frames | Median | p95 | Maximum | Above 250 | Submission p95 | Input p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 175.396 | 91.10 | 1243.0 | 1569 | 58 | 80 | 184 | 0 | 42 | 58 |
+| Ultra | 180.170 | 91.12 | 1108.5 | 1213 | 78 | 102 | 235 | 0 | 56 | 80 |
+| Ultra | 193.933 | 91.21 | 962.1 | 1050 | 89 | 118 | 408 | 2 | 64 | 88 |
+| High | 213.626 | 91.06 | 945.4 | 1030 | 90 | 119 | 283 | 1 | 64 | 87 |
+
+All four runs kept the iPad13,4 in landscape at 2388 × 1480, native scale, automatic antialiasing, enabled shadows, 60 FPS cap and no diagnostic quality reduction. Both Ultra captures kept concrete, limestone and brick resident. The game reported unchanged capture settings, continuous foreground input, no dropped recorder samples and a MacArthur Bridge crossing. Each ride retained the original in-game manual recorder. The actual key events on the page were trusted. The worker received separate forwarded events. The verification checked both sets of counts and durations.
+
+### What the timings show
+
+The first High worker test recorded 80 ms p95, but its median rose to 58 ms from 53. Its five CPU measurements averaged 50.40 ms in total compared with 35.60 ms in the earlier field run. The remaining mean interval fell from 20.25 to 7.66 ms. Ultra recorded 102 ms p95 and a 78 ms median. Its CPU timers averaged 66.10 ms compared with 35.13 ms, with the remaining interval falling from 20.43 to 9.02 ms. Those residuals include scheduling and any unmeasured work. They are not GPU timings.
+
+
+The cached mirror reuses results for selected document queries until membership changes. Eight alternating Windows measurements of 160 rounds of seven lookups each recorded matching hits and median totals of 68.26 ms without and 7.82 ms with the cache. This small test did not predict the outcome in the game. The cached Ultra run spent 408 ms on a frame interval at the Jefferson approach near X66/Z119 and 313 ms on the bridge near X309/Z557. High recorded a 283 ms interval on the bridge near X307/Z555. The two bridge stalls occurred within four metres of each other. The diagnostics measured 42 and 52 ms CPU submission times in the reporting callbacks. These times alone cannot account for the preceding intervals. Target X308/Z556 for further profiling. The recorder observed the crossing on both cached rides, but Ultra covered 962.1 m and High 945.4 m, short of the study's separate 1,000 m distance comparison. Their scenery exposure differed from the earlier rides. Each configuration ran once per preset. Neither thermal state nor shader cache state was controlled. Do not attribute the difference solely to the selector cache.
+
+### Texture and compatibility verification
+
+The original worker-side image conversion changed 1,341,441 pixels across foliage and sand. The corrected page uses native image decoding and passes RGBA data to the worker during asset loading. Two corrected physical texture tests each matched the native reference across 9,874,086 pixel positions on 13 samples from 12 real files, including the full mip chains. The two independent native references also matched. Each test read 29,622,258 pixels in total. No resolution, shader, texture, shadow or reflection setting was reduced. These checks cover a sample of texture uploads, not final-frame parity.
+
+Initial attempts exposed page-only audio construction, a screen orientation listener, missing pinned image URLs and menu animation calls. These incomplete attempts are excluded from frame comparisons. The diagnostic now forwards these operations to the page and checks missing images, context health and preset state. Eight offline interface and graphics checks passed before the cache test. Query invalidation and map checks also passed. Ten corrupted input controls were rejected.
+
+This experiment is isolated from the live entry. The page mirrors selected HUD values and maps and owns HTML media elements. Full Web Audio, menus, accessibility, touch and other vehicle behavior have not been qualified. Bridge rendering still needs less CPU submission work, and the full display path requires independent verification. Do not deploy or merge on this evidence. See `oneWheelWorkerM120261229` in PERFORMANCE_BASELINE.json for hashes, failed checks, counts and timings.
+
+## #466 M1 Safari worker rendering and sampled full rides | 2026-12-29
+
+**Release held.** The R74 game measured 82 ms p95 on High and Ultra in the latest observer-free pair. The limit is 50 ms with zero intervals over 250 ms. This study changes no gameplay, settings, quality options or release gates. Native desktop Metal certification remains outstanding.
+
+### Bridge comparison
+
+The M1 iPad rendered the same 2388 × 1480 scene on the page and in a dedicated worker. The worker owned its WebGL 2 context, model, shaders and shadows. Timed moving draws sent just a camera position. The table gives p95 milliseconds between consecutive starts and consecutive CPU receipts, including callbacks that found the worker busy.
+
+| Additional simulated CPU work | Preset | Page starts | Worker starts | Page receipts | Worker receipts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| None | High | 14 | 17 | 15 | 12 |
+| None | Ultra | 14 | 17 | 15 | 13 |
+| 10 ms | High | 25 | 12 | 25 | 12 |
+| 10 ms | Ultra | 25 | 12 | 25 | 12 |
+
+Each condition pooled 190 intervals within two ordered blocks. The worker helped when CPU tasks could run concurrently. Without extra work it delayed p95 starts, with 33 busy callbacks on High and 38 on Ultra. Receipts measure the return to the page. GPU fences ran at block boundaries only. This leaves display latency unmeasured.
+
+The test used the landmark model, deck, landing, all seven embedded images and refreshed shadows at 1536 or 2048. It excluded the full sky, river, rider, traffic, HUD and additional Ultra textures. Draw and triangle counts matched at every moving index. Before and after timing, the two renderers matched across 56,547,840 pixels at three distinct poses with one repeated. The four-pose command replay also matched. Its 9 ms p95 starts exclude live command encoding. The complete comparison covered 2,304 timed frames. See `scripts/bridge-worker-study` for the reproducible checks.
+
+### Full-game transport diagnostic
+
+The additional rides ran the same R74 build with 335 files verified. All drawing stayed on the page. Every 19 to 25 callbacks a recorder tried sending one WebGL packet to a worker for validation. The table reports the instrumented frame intervals and the successful packets. Packet bytes include array inputs only. Reply latency includes scheduling on both threads. All times are milliseconds except welcome and ride duration.
+
+| Tier | Welcome, s | Ride, s | p95 | Peak | Over 250 | Valid packets | Median calls | p95 bytes | p95 send | p95 reply |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ultra | 173.493 | 91.14 | 84 | 191 | 0 | 70/75 | 4,420.0 | 2,450,392 | 3 | 40 |
+| High | 207.474 | 91.33 | 96 | 212 | 0 | 58/63 | 4,461.5 | 1,688,872 | 3 | 10 |
+
+High missed the original 180-second startup deadline. Island lighting, river reflections and rider shadows took 45.807, 34.157 and 56.287 seconds on High versus 30.388, 23.700 and 46.715 seconds on Ultra. These three phases account for 35.448 seconds of difference before packet sampling began. The diagnostic cannot establish why the phases varied.
+
+Of 138 attempts, 128 packets passed structure and array checks. Five on each tier failed capture. The failures include buffer, program and vertex-array creation, vertex-array deletion and ImageData. They all executed natively. The High sample at 11.070 seconds included program creation during play. A 57 ms observed callback cannot identify the time spent compiling. No native draw was replaced. Reply delays are neither pure transfer time nor GPU measurements.
+
+### Shader preparation follow-up
+
+In both the R74 field pair and the two packet diagnostics the covered X399/Z708 bridge view prepared 372 objects. Its program inventory grew by 101 each time. Prelinking took 0.815 seconds on High and 0.776 on Ultra in the earlier pair. In the packet diagnostic it took 18.935 and 12.867 seconds respectively, before packet recording. The source files match. The reports do not establish driver cache state, contention or thermal conditions.
+
+A separate High run observed existing WebGL shader calls without installing the packet recorder. The welcome screen appeared at 179.904 seconds. The same 372-object view added 102 programs and spent 21.272 seconds prelinking. The 180-second gate stayed unchanged. The instrumented ride lasted 91.272 seconds. All 1,178 recorded frame intervals exceeded 50 ms, with a median of 72 ms, p95 of 106 ms, maximum of 244 ms and zero intervals over 250 ms. Median CPU time in render submission was 38 ms and p95 was 46 ms. This capture includes observer overhead.
+
+The ride created five programs. Two were depth variants, one with a double-sided map and one instanced. Three were shader materials, including EquirectangularToCubeUV and PMREMGGXConvolution. None appeared at precisely the time of the earlier packet rejection. Across those five programs the measured synchronous calls totaled 17 ms. The largest individual info-log query took 5 ms. This cannot explain the sustained frame deficit on its own. The probe omits GPU execution and any deferred work outside those calls.
+
+There were 40,719 parallel completion checks and 39,970 returned pending. The programs created during rider shadow preparation had 67 info-log queries totaling 2.026 seconds, with one at 1.238 seconds. Calls on existing handles stay in their original creation group. The group totals are not wall times for the whole phase. Preserve compile and link verification. The evidence favors investigating queue readiness and avoiding synchronous first access to unfinished programs during setup.
+
+Use a worker-owned scene with small state messages for further testing. Copying observed WebGL calls has incomplete coverage and requires moving thousands of operations per packet. Check the original settings, all passes, image parity, startup, input and end-to-end ride timings before changing the game. Desktop Metal job 162258673914 was cancelled without a runner.
+
+GPT-6 Codex checked 862 poses and shadow transforms per tier on Windows. Three recorder tests and a shader observer test passed. The portable analyzer reproduced the measured intervals and rejected three negative controls. The rebuilt probe matches the running code apart from bundler path comments, and the live sampler matches byte for byte. See `bridgeWorkerM120261229` in PERFORMANCE_BASELINE.json for input hashes, stage timings and counts.
+
+## #466 native M1 bridge trials and patrol display uploads | 2026-12-29
+
+**Release held.** The final field rides both measured 82 ms p95 against a 50 ms ceiling. Each peaked at 157 ms and had zero intervals above 250 ms. Only the frame budget failed on the final pair. Changing the patrol display reduced a small submission cost. There was no overall p95 improvement over R71.
+
+The paired iPad13,4 ran Safari at native 2388 × 1480, with scale 1, a 60 FPS cap and all graphics options retained. The game implements Ultra using the High environment with Ultra active. Its architecture textures were resident. Each test used trusted forward input for at least 90 seconds, crossed MacArthur Bridge and recorded roughly 1,243 metres. The welcome limit remained 180 seconds. The two presets ran sequentially, Ultra first, with no extra GL observers in the field measurements. The results include every accepted frame, including the approach and stationary time after the collision.
+
+| Build | Preset | Welcome, s | Recorded, s | Median, ms | p95, ms | Max, ms | Over 250 ms | Submission p95, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R71 | Ultra | 89.060 | 91.24 | 53 | 82 | 232 | 0 | 29 |
+| R71 | High | 88.020 | 91.23 | 52 | 82 | 186 | 0 | 29 |
+| R72 | Ultra | 158.313 | 91.47 | 52 | 82 | 257 | 1 | 28 |
+| R72 | High | 90.293 | 91.13 | 56 | 87 | 185 | 0 | 34 |
+| R73 | Ultra | 91.124 | 92.21 | 52 | 82 | 143 | 0 | 29 |
+| R73 | High | 89.181 | 91.20 | 55 | 86 | 218 | 0 | 41 |
+| R74 | Ultra | 89.142 | 91.00 | 52 | 82 | 157 | 0 | 29 |
+| R74 | High | 88.527 | 91.03 | 53 | 82 | 157 | 0 | 29 |
+
+The first R72 launch spent 22.741 seconds preparing lighting, 22.854 on river reflections and 40.249 on rider shadows. The next launch used 3.440, 2.227 and 11.551 seconds. The first launch's three phases account for 68.690 seconds of the 69.253 second increase compared with R71 Ultra. The reports contain no direct evidence of cache misses. R72 Ultra also recorded a 257 ms interval at X203/Z367. R74 peaked at X237/Z428 on Ultra and X240/Z434 on High. The submission readings of 27 and 25 ms describe the current callback, while the frame interval ends at its start. They cannot explain the earlier delay or establish when the GPU or compositor finished.
+
+### Candidate changes
+
+* R72 keeps the original vegetation order and cutoffs while looking up nearby plant slots. The Windows comparison covered 655 positions and 17,729 draw slots. Only newly merged rigid leaves with fixed local transforms reuse their local matrix. In a separate Jetson replay 23 leaves avoided 2,760 compositions over 120 traversals while their world transforms matched.
+* R72 also extends the earlier verified-link optimization to the station shader path. The explicit link check and error handling stay in place. The short synchronous scope can suppress advisory warnings from successful shaders. Custom reporters, failure diagnostics and deadlines remain intact.
+* R73 packs the two ground-cell indices into one integer when both fit signed 16 bits. Coordinates outside that range use a separate key. No samples persist across poses. The five-rig comparison matched all 1,240 poses, 1,860,012 sampled vertices and 16,718 terrain requests. In 17 alternating Windows rounds, whole settled-pose CPU time fell from 1.480 to 1.369 ms and moving fall or recovery time fell from 1.558 to 1.455 ms. Those are local CPU tests.
+* R74 snapshots only changed traffic Mach-E display pixels on iPad. It reuses the texture, preserves the original 512 × 256 canvas, and permanently reverts to the canvas for an individual display if a read fails. Player cabins keep their original path. A different trial with willReadFrequently changed 107,670 of 2,621,440 source and uploaded pixels. That trial was rejected.
+
+### Separate physical diagnostics
+
+The exact R74 display implementation matched all 10,616,832 framebuffer pixels, including the initial blank display, plus 2,621,440 separately checked source pixels. In 80 alternating updates with a repeated control, update plus render submission measured 4 ms p95 for each control and 2 ms for ImageData. With readback it measured 7 and 5 ms respectively. The typed array experiment also passed in isolation. ImageData kept the original texture type and allowed a simpler fallback.
+
+The additional observer-enabled Ultra rides measured 82 ms p95 on R71 and 103 ms on R74. Across 1,618 and 1,224 recorded frames, total CPU time observed in texture uploads was 99 and 26 ms. The largest upload took 12 and 2 ms respectively. The dashboard appeared among the most expensive draws in 10 and 0 of the 100 highest render-time samples. These diagnostic lists are truncated. The dashboard’s absence from the second list cannot establish how many times it drew. Average time in direct draw submissions rose from 14.1 to 22.4 ms per observed frame, while total callback time averaged 37.1 and 52.6 ms. These two runs are not interchangeable with uninstrumented ride measurements.
+
+A small worker using a transferred canvas drew the expected WebGL 2 color, kept antialiasing, exposed multi-draw and delivered four animation callbacks on this iPad. This establishes basic support only. The game still renders on its existing thread. Frame logs show recurring time between callbacks. Route replay places the Jetson patrol visibility threshold near this stretch for one plausible flight time. No timestamp ties its first visible frame to the spike. The next experiment should compare end-to-end main-thread and worker completion for identical bridge render commands, including transfer and presentation time, before changing the render loop.
+
+### Checks and limitations
+
+GPT-6 Codex ran strict TypeScript and 475 focused tests with the optional CPU benchmarks. The final 13 patrol checks also passed after refining the texture identity assertions. Windows staging initially ran out of memory before device access. Buffered copying and verification at 128 KiB preserved the hashes of all 335 files. One track-01.mp3 transfer was interrupted during each of the R73 and R74 ride pairs. Three other transfers for that asset completed during each pair. The final supplemental trace had two interruptions on the same asset. The logs do not establish whether playback was affected.
+
+On Windows RTX 3080 D3D11, R72 High and supplemental Ultra passed at 16.8 ms p95, as did R73 High. Their GPS checks passed. The R73 Ultra process stopped progressing after the GPS follow screenshot and was stopped without a final report. R74 Windows Ultra recorded 16.8 ms p95, 50.0 ms maximum and 0 intervals above 250 ms. Both the ride and the GPS retry passed with zero reported errors or failed requests. R74 Windows High was not rerun. Some Windows end images showed one long pause in the broader session counter outside the controlled timing report. Its exact timing is unknown.
+
+R74 production entry SHA-256 7ad4ebbece19bc2e9b380991099705a5d2b182b5d3e6f28d616c6a3c7dbaf3af. The cumulative patch was applied and reverse-checked against verified original files. See bridgeNativeTrialsM120261229 in PERFORMANCE_BASELINE.json for per-run hashes, settings, diagnostics and limitations. GitHub job 162258673914 for desktop Metal on the unchanged PR was cancelled without a runner. These local tests cannot certify desktop Metal. No branch or deployment was updated.
+
+## #466 verified link diagnostics and arm transforms | 2026-12-29
+
+**Release held.** The target is 50 ms p95 or better on both iPad presets with no interval above 250 ms, a welcome time within 180 seconds and unchanged graphics. No iPad ride was recorded on this build. The paired device disappeared from USB while recovering from the preceding 10% cutoff. Its last observed level was 14%. The last completed High ride was 110 ms p95 on the earlier build. Ultra timed out in island lighting on that build. A later Ultra retry stopped for battery protection. Those observations remain separate from the current Windows results.
+
+In the joined tablet lighting and river-capture paths, Three r185 normally reads one program log and two shader logs on first use. A successful completion poll and link verification already precede reflection. During that one synchronous reflection, the candidate avoids the duplicate status and log work if no custom error handler is installed. It restores the previous debug flag on return or exception. This can suppress warnings for successfully linked programs on the eligible path. Failed links still read the program log and fail preparation. Shader sources, the complete reflection sweep, epoch validation and application deadlines are unchanged.
+
+Two paired Windows Ultra probes at 2388 by 1480 simulated the tablet renderer path. The first control reached welcome in 30.975 seconds and the trial in 29.465. With order reversed, the trial took 29.136 seconds and the control 31.494. The same 717 programs linked, with 48,932 uniform and 2,164 attribute lookups in each run. Log queries fell from 2,151 to 942. These are instrumented desktop times and cannot establish an iPad speedup. Only nine repeated vertex stages were still live before the first control reached welcome. No shader object cache was introduced.
+
+The arm calculation now reads the three joint positions from one standard chain refresh. The five-rig replay matched all 1,240 poses, 1,860,012 contact vertices and 16,718 terrain samples against the preceding runtime. A desktop riding pose averaged 699.125 matrix multiplications, down from 749.125. One CPU sample measured 0.302 and 0.277 ms respectively. Recovery timing was slightly slower in the same sample.
+
+Strict TypeScript and all 355 focused tests passed, including the optional CPU benchmarks and seven checks for diagnostic scope, failed links, reflection errors, custom hooks, existing debug settings, desktop and synchronous fallback. Two separate full-rig replay checks passed.
+
+Both Windows RTX 3080 D3D11 rides at 1440 by 900 completed the original 90-second test with trusted forward input and passing GPS checks. Both recorded 16.8 ms p95, no interval above 250 ms, no errors and no failed requests. High peaked at 49.9 ms and supplemental Ultra at 50.0 ms. P95 CPU submission was 11.7 and 8.9 ms respectively. The broader gameplay counters in both end images showed one long pause. Their exact times are unknown. The controlled recorder starts in Settings and ends on trusted key release, before the screen capture.
+
+Production entry SHA-256 `4ee8a28e2fa531326e05d0052cb5d13bdb2fdcdf8e374bf4e46babb8875e58de`. See bridgeVerifiedLinkM120261229 in PERFORMANCE_BASELINE.json. Desktop Metal job 162258673914 on the unchanged PR was cancelled without a runner. Neither the PR branch nor the live site changed.
+
+## #466 island shader queue and Ultra retry | 2026-12-29
+
+**Release held.** The preceding Ultra attempt failed during island lighting. This follow-up checks the rest of the first queue rotation before taking an idle delay after eight pending results. Each task still checks at most eight programs. The existing queue thresholds, link checks, reflection, 45-second submission deadline, 90-second hard deadline and 180-second welcome requirement remain unchanged. No graphics settings or draw operations changed.
+
+The physical M1 iPad retry began at 13% on USB. Its battery guard stopped the test at 10% in the lighting stage, before quality selection or timed gameplay. The last startup sample was at 101.357 seconds. This incomplete attempt supplies no Ultra timing or evidence that the timeout was fixed. The preceding High ride measured 110 ms p95 on the parent build. The follow-up did not get a High iPad run. Neither tier is approved for release.
+
+All five new regressions failed on the prior queue and passed on the follow-up. In the out-of-order fixture, the first 24 shaders were still pending while later shaders were ready. The old path waited three times for 12 ms before reaching them. The new path yielded between tasks without those waits. The other cases cover a completely pending first pass, a late link failure, context loss and deadline expiry. Strict TypeScript passed. All 347 focused tests passed, including optional CPU benchmarks, with zero skips.
+
+Across 72 simulated schedules with 1,280 drawables and 400 shader wrappers, the same four schedules reached a deadline on both versions. For the 68 completed pairs, 20 improved, 20 regressed and 28 were unchanged to the nearest millisecond. The median change was zero, ranging from a 35 ms loss to a 55 ms saving. The simulation provides no evidence of a general device speedup.
+
+Both 90-second Windows D3D11 rides at 1440 by 900 passed at 16.8 ms p95. High peaked at 50.0 ms and supplemental Ultra at 49.9 ms. CPU submission reached 9.4 and 8.6 ms p95, respectively. The timed reports show no intervals above 250 ms, no errors, no failed requests and passing GPS checks. The broader on-screen stall counters show zero on High and one on Ultra. That cumulative Ultra pause remains unexplained. Windows does not establish iPad performance.
+
+`ede0df5d12a4981087a76c8a55f6647e62815a320b2e507f458cdfc486ec242f` is the production entry SHA-256. The bridgeLightingQueueM120261229 record in PERFORMANCE_BASELINE.json contains the evidence. No branch or release changed. The current PR’s native desktop Metal job was cancelled before a runner started.
+
+## #466 rider transforms and tablet shader warmup | 2026-12-29
+
+**Release held.** Both native iPad tiers must reach 50 ms p95 or better with no interval above 250 ms. The welcome deadline stays at 180 seconds. A late start remains a failure even if a ride can be recorded.
+
+High reached welcome in 209.577 seconds. The subsequent 91.254-second ride is diagnostic only. All 1,128 recorded intervals exceeded 50 ms. The median was 75 ms and p95 was 110 ms. The one interval above 250 ms reached 299 ms near X309/Z558 on MacArthur Bridge. Its render submission reading was 39 ms. High stayed at 2388 by 1480, scale 1 with the 60 FPS cap, trusted forward input and no lost context. It reached 1,041 m, short of the previous 1,243 m run. The earlier High p95 was 90 ms. P95 CPU submission increased from 35 to 50 ms, even as p95 draws fell from 481 to 474. Differing preparation times, coverage and power conditions limit attribution.
+
+Lighting took 37.756 s, river reflections took 33.138 s and rider shadows took 64.387 s. The bridge preparation at X399/Z708 added the same 101 programs and rendered 403 calls and 1,196,392 triangles. Its prelink time was 22.439 s, compared with 14.418 s in the preceding High test. There is no measured device improvement to recommend for release.
+
+The Ultra attempt stopped at 136.366 seconds during island lighting, before graphics selection and before the ride. It reported the original tablet shader submission timeout. No Ultra frame time exists for this build. The previous 105 ms Ultra result belongs to the earlier build. The server saw no HTTP errors. Battery went from 15% at High start to 12% when the Ultra attempt stopped.
+
+The rider solver reads matrices already refreshed by the child’s world query. Adapters and noncontiguous chains retain independent queries. The desktop replay covered 1,240 poses on five rigs, including falls and recovery. It matched 1,860,012 contact vertices and 16,718 terrain queries. Riding matrix multiplication counts fell from 1,280.125 to 749.125 per pose. Desktop timings varied with host load. They do not predict Safari performance.
+
+On tablet startup, the final parallel compiler queue wait now uses part of its existing sleep time to inspect completed programs. Each slice has an 8 ms budget. One synchronous reflection can overrun that budget. Link success, identity, context lifetime, the final sweep and the original deadlines remain mandatory. In 48 simulated schedules this ranged from 4.5 ms slower to 1,746.1 ms faster. A separate Windows probe recorded 717 program links and 672 distinct ordered pairs of shader sources and attribute bindings. The first repetition arrived at 36.6 seconds, after welcome at 31.7 seconds. No shader stages or link checks were removed.
+
+The additional pane optimization remains experimental. A separate Windows trial included that cache and preserved the number of pane draws. It changed private Three.js program state for a small CPU saving in simulation. The tested production build excludes the cache. Windows sample distributions differed in triangle counts and timings, so the trial cannot isolate an improvement.
+
+In the older diagnostic M1 ride, 254 of 1,612 intervals had more than 33 ms after the last application timestamp. Of 253 consecutive separations between these events, 236 were five, six or eight frames apart. A descriptive subset with gaps of at most 33 ms still measured 60 ms p95. The complete ride remains 84 ms p95. The estimated number of draws between events varied across the three groups when matched to Windows route positions. These observations do not identify a fixed command limit or the cause of the browser delays.
+
+The test copy initially lacked two shipped GLBs. After restoring them, the rider test detected that the getter spy missed cached parent reads. The test harness now records each cached quaternion before inversion and compares count, ordering and values with the original eager getter. Assertions and tolerances are unchanged. Strict TypeScript passed. On Windows, 342 tests passed with zero skips, including both opt-in CPU benchmarks.
+
+Windows D3D11, RTX 3080, 1440 by 900, original 90-second forward-input test. Both tiers passed GPS and the recorded frame budget with no request failures. High measured 16.8 ms p95, 49.9 ms maximum and 11.6 ms p95 CPU submission. Supplemental Ultra measured 16.8 ms p95, 50.0 ms maximum and 9.7 ms p95 CPU submission. Neither recorder logged an interval above 250 ms. The cumulative on-screen counter in the High end image showed one long stall and Ultra showed zero. The counter starts with gameplay, while the recorder starts in Settings and stops at trusted key release before the screenshot. The exact time of the High stall is unknown. Both end images show the rider falling at the same tree after the automated straight-line ride.
+
+Desktop Metal job 162258673914 on the existing PR was cancelled without a runner. The held candidate has no desktop Metal result. No PR branch, release gate or live deployment changed.
+
+Production entry SHA-256 `c6a776421a868a391cdee13c0b6cd681aa89240d4c8de7eaeed7b723818ab33f`. See the bridgeRiderWarmupM120261229 record in PERFORMANCE_BASELINE.json.
+
+## #466 Ultra frame submission study | 2026-12-29
+
+**Supplemental only.** The experiment used the posted callback path with an explicit WebGL flush after every complete draw in the treatment group. It did not add a wait or a partial frame flush. A second set of timestamps covered loading the ground cover and cherry models. The build passed strict TypeScript and 12 focused tests. The game code in the held commit excludes all of these probes.
+
+The Ultra recorder measured 143 ms p95 and 4 intervals above 250 ms. The welcome time was 211.764 seconds. Compare only adjacent frames inside each complete block. Across 18 pairs of 32-frame blocks, the recorded completion intervals measured 124 ms p95 without an added flush and 121 ms p95 with one. The average treatment change was -0.201 ms. The full interval across all trusted callbacks, including transitions, measured 123 ms p95. These are CPU wall times and do not measure display scanout. The observed average completion change had a descriptive resampling interval from -2.034 to +1.310 ms. The comparison does not isolate a reliable advantage. Both the posted schedule and the extra flush remain excluded. The trial misses the 50 ms target.
+
+Ground-cover load and parse took 281 ms and cherry load and parse took 593 ms. Another 4.713 seconds elapsed before the meadow builder started. The long ground-cover delay on the preceding Ultra launch did not repeat. This time lighting took 36.730 seconds, river reflections took 36.780 seconds and rider shadows took 65.783 seconds. Those three phases account for 139.293 seconds of startup. The 180-second deadline stayed in force.
+
+See `bridgePostFlushObservation20261229` in PERFORMANCE_BASELINE.json for the diagnostic record.
+
+## #466 map visibility and native frame scheduling | 2026-12-29
+
+**Release held.** The M1 Safari target remains 50 ms p95 with no intervals over 250 ms. The 180-second welcome limit, original shader deadlines, trusted input, scene detail and 60 FPS cap stayed unchanged. A late start fails even if the ride completes.
+
+High reached welcome in 178.083 seconds. The 91.05-second profile measured 58 ms median, 90 ms p95, 198 ms maximum and 0 intervals above 250 ms. Submission cost 35 ms p95 on the CPU clock. Failed checks were frameBudget.
+
+Ultra reached welcome in 242.021 seconds. The 91.26-second profile measured 71 ms median, 105 ms p95, 248 ms maximum and 0 intervals above 250 ms. Submission cost 46 ms p95 on the CPU clock. Failed checks were frameBudget, welcomeWithin180s.
+
+This trial removes the R62 texture-unit experiment after its matched comparison showed no speedup. It keeps the original browser frame schedule. When the solo HUD hides the legacy map, the game retains the latest pose and paints the map as soon as it has a visible box. The reference map and the visible update cadence are unchanged.
+
+A separate M1 Ultra experiment moved each full frame to a message task posted from its original animation callback. It measured 85 ms p95 in the built-in recorder. Independent start-to-start and completion-to-completion measurements were worse at 103 and 106 ms p95. During trusted input, 173 delayed tasks had to run inside a later animation callback. Although the median browser interval was 41 ms, the delay from the browser callback to work starting reached 69 ms p95. The trial was rejected. It passed 104 focused tests. Its code and timing probes are absent from this candidate.
+
+The current High launch took 30.784 seconds preparing lighting, 25.157 seconds for river reflections and 48.593 seconds for rider shadows. At X399/Z708 the High station spent 14.418 seconds preparing programs, compared with 0.795 seconds on the earlier R62 High run. Both added 101 programs and recorded 403 calls and 1,196,392 triangles. These repeated counts do not establish the cause of the timing variation.
+
+Ultra started late and is diagnostic only. It spent 52.154 seconds in the ground-cover stage, compared with 5.904 seconds on High. The reported cherry download took 1.055 seconds. Safari omitted the ground-cover request from the filtered resource list, and this stage also covers fauna, canals and geology. The exact source of this delay is unresolved. Ultra then spent 33.317 seconds on lighting, 28.524 on river reflections and 58.168 on rider shadows. Both rides crossed the bridge with the original 2388 by 1480 output at scale 1. High covered 1,243 m and Ultra 1,098 m on the same forward input. Its shorter distance and the changing preparation times limit comparisons with earlier tests. The preceding R62 build had measured 83 ms p95 on both tiers. The new build failed to improve that result. The test server logged an interrupted audio range response for the first track. The observations do not establish an audio cause.
+
+The isolated test copy initially lacked the map, vehicle manifest and HUD stylesheet. After restoring the original fixtures, strict TypeScript and 240 targeted tests passed with no skipped tests. A Chrome component fixture used the game CSS and the native 420 by 420 canvas. It observed zero draws for 350 hidden requests and zero differing pixels across 25 visible and restored comparisons, covering 4,410,000 pixels with synthetic map markers. This covers repaint behavior. It does not establish whole-scene pixel parity or fewer frame stalls.
+
+Windows D3D11 on the RTX 3080 passed both 90-second 1440 by 900 rides and GPS checks with no failed requests or intervals above 250 ms. High measured 16.8 ms p95 and 50.1 ms maximum. Ultra measured 16.8 ms p95 and 50.0 ms maximum. Windows Ultra was supplemental. The existing native desktop Metal job on the active PR was cancelled with no runner. The PR head, release requirements and live build are unchanged.
+
+Production entry SHA-256 `6a0ce85721a8b3600ce7915657e192416704797a3cbf1b104a0fdff3e08d1af0`. See `bridgeMapRestoreM120261229` in PERFORMANCE_BASELINE.json for hashes and individual checks.
+
+## #466 M1 callback and GPU observation | 2026-12-29
+
+**Diagnostic only. Release held.** This separate Ultra test used the same full-resolution route as the preceding experiment. It recorded 84 ms p95 and 0 intervals above 250 ms. GPU completion was sampled on four of every 13 callbacks. A fence was placed after application work. The test used nonblocking polls in a posted task, on timers and at the next game callback without forcing a flush. Timers can themselves be delayed. The time a poll first saw a finished fence is an upper bound on when the work finished.
+
+On the bridge from Z350 to Z820, the 395 intervals without added probes measured 85 ms p95. The 176 sampled intervals measured 85 ms p95. Both groups share a single instrumented session. Across this section, work after rendering inside the game took 2 ms p95. Application work from entry to end took 43 ms p95. The gap from the last clock reading in an unprobed callback to the next entry took 46 ms p95. Of 290 unprobed bridge intervals above 50 ms, 288 crossed the limit after that clock reading.
+
+Among 30 sampled bridge intervals with at least 33 ms between callbacks after game work, 30 fences had signalled on an earlier poll, 0 were first observed complete at the next callback, and 0 were still pending then. In 29 of those 30 cases the first successful poll ended in the same millisecond as the next callback entry. In one it ended 1 ms earlier. Delayed timers leave the actual completion time uncertain. A fence covers previously submitted GL work. It cannot measure the compositor, display scanout or the cause of a late browser callback.
+
+The gap also appeared on frames without a HUD refresh. Those unprobed intervals measured 46 ms p95 from the last clock reading to the next entry. The measurements place most threshold crossings between callbacks but cannot attribute them to a specific browser or GPU operation.
+
+See `bridgeDiagnosticM120261229` in PERFORMANCE_BASELINE.json for independent probe and HUD counts, timings and hashes. The clock and fence code is excluded from the candidate.
+
+
+## #466 tablet textures, vegetation and river preparation | 2026-12-29
+
+**Release held.** Both full M1 Safari rides measured 83 ms p95 against 50 ms. Only the frame budget failed. Each native 2388 by 1480 ride kept scale 1, a 60 FPS cap, the original One Wheel input and the complete route. The 180-second welcome deadline, shader timeouts and stall limits stayed in effect. Ultra retained the concrete, brick and limestone 4K assets.
+
+| M1 iPad | Welcome | Active | Distance | Frames over 50 ms | P95 | Maximum | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 125.079 s | 91.004 s | 1,243 m | 1,067 of 1,613 | 83 ms | 158 ms | 0 |
+| Ultra | 88.302 s | 91.146 s | 1,243 m | 1,077 of 1,608 | 83 ms | 189 ms | 0 |
+
+The preceding build measured 101 ms on High and 112 ms on its completed Ultra retry. The earlier 357190b9 measured 82 and 96 ms. Start order, device state and driver caches were uncontrolled. The difference between runs cannot be attributed to a particular change. Both new rides measured 29 ms p95 for CPU-side render submission, including possible driver waits. Across the whole run the mean time outside the tracked CPU phases was 20.3 ms on High and 20.4 ms on Ultra. That residual includes browser scheduling and is not a GPU timer. No callbacks were skipped for a pending fence or context loss.
+
+High peaked on the bridge at X253/Z458. Ultra peaked on Jefferson at the start. The rider shadow phase took about 12.36 seconds on both launches. The time labelled loading rocks, grass and flowers varied from 40.502 seconds on the High launch to 5.785 on the Ultra launch. This spans multiple tasks including fauna, canals and geology. The High cherry model transfer took 420 ms. The production record excludes small resources and cannot isolate the reason for that delay. The local server observed two interrupted first-track audio responses and two completed responses for that track with range requests. No causal link to the frame times was established.
+
+The tablet river preparation change increases the number of outstanding shader links only for the linear world pass with parallel compilation. All checks, final rendering passes and fallback limits remain. In 12 simulated delayed-compiler scenarios the queue needed fewer completion polls. All 225 links were checked and reflected in all 18 simulations. Full meadow cells now use contiguous copies and tree card buffers avoid unchanged uploads. A replay matched 574,689,408 bytes of meadow data. Each tree replay matched 853,332 float values. On High, upload requests fell from 816 to 657 in the replay, and on Ultra from 816 to 709. Those component costs are too small to account for the remaining gap.
+
+The guarded sampler trial reserves unused texture units on already warmed Three r185 tablet materials. It leaves the last implicit unit free and retains the default path for uncertain layouts. In 36 RTX 3080 test views with and without shadows, all 18,432,000 pixels matched. A separate instrumented Windows tablet simulation averaged 601.75 texture binds per sampled frame on the control and 491.32 with the guard. The mean draw count was 453.75 in both runs. Mean submission time moved from 9.226 to 10.540 ms and GPU time from 9.338 to 9.992 ms. The smaller bind count alone does not establish a speedup.
+
+TypeScript and 653 targeted checks passed, including the separately enabled benchmarks. The cumulative 30-file patch applied and passed a reverse check against the verified source. The full Windows D3D11 RTX 3080 rides at 1440 by 900 passed GPS checks with no failed requests or intervals over 250 ms. High measured 16.8 ms p95 and 50.1 ms maximum. Ultra measured 16.8 ms p95 and 50.0 ms maximum. The Windows Ultra ride is supplementary. The separate GitHub native desktop Metal job for the active PR was cancelled without a runner. These results do not certify desktop Metal.
+
+A separate, instrumented M1 Ultra ride alternated reserved and original texture units in four-frame blocks. Each eight-frame pair reversed the previous order. Both groups used the same observation wrapper. The diagnostic used 201 complete pairs with a following time sample. Original and reserved p95 intervals were 83 and 83 ms. Mean interval change was +0.07 ms with a descriptive 95% resampling range of -0.63 to +0.72 ms. Mean render submission change was +0.29 ms. Positive means slower. This single ride does not establish a release improvement.
+
+In the instrumented bridge section from Z350 to Z820, 404 of 571 intervals between observed frame starts exceeded 50 ms. In 4 cases the CPU clock was already past 50 ms when rendering returned. Submission measured 31 ms p95. The interval from the observed frame start through render return measured 42 ms p95. The extra observation work is excluded from the production candidate. See the supplemental results for the startup markers and resource timestamps. They describe only this launch.
+
+The diagnostic executed every one of 1,618 animation callbacks. There were no pending-fence skips, context losses, hidden intervals or focus losses. Of the 404 bridge misses, 400 crossed 50 ms between the end of the rendering work and the next observed frame start. This portion reached 46 ms p95. It includes HUD work, browser presentation, scheduling and possible driver waits. The captured timestamps do not distinguish them. Do not promote the reserved texture units on these results. Further measurement should separate time from submission to callback exit, time until the next animation callback and nonblocking GPU completion. Keep event and update rates unchanged.
+
+On this extra launch the ground-cover load and parse took 292 ms and the cherry load and parse took 446 ms. Another 4,975 ms elapsed between returning from the nature builder and entering the meadow builder. The earlier long delay did not recur. No transfer or decoding fault can be inferred from this launch. The paired diagnostic changes were kept separate from the game code.
+
+Production entry SHA-256 `a4adb67f4d6da55a39cdc0a4f14eff6c91ec175dae9bea5f6bd5d93567b2e4d7`. See `bridgeSubmissionRiver20261229` in PERFORMANCE_BASELINE.json for run hashes and individual checks.
+
+## #466 M1 pose publication and vehicle headlamp trial | 2026-12-28
+
+**Experimental build held.** The physical M1 still exceeds the 50 ms p95 gate. The tests retained the 180-second startup limit, both native quality options, the 60 FPS cap and the original 90-second route. Late starts only provide diagnostic timing. No desktop Metal result is available for these changes.
+
+High reached the welcome screen in 206.651 seconds and recorded 101 ms p95, 230 ms maximum and 0 intervals over 250 ms. Render submission took 42 ms p95. Failed checks were frameBudget, welcomeWithin180s.
+
+The Ultra start failed at 180.5 seconds during Preparing river reflections. No ride measurement. Island could not load. Graphics preparation deadline expired during river optics.
+
+Ultra reached the welcome screen in 220.153 seconds and recorded 112 ms p95, 276 ms maximum and 2 intervals over 250 ms. Render submission took 48 ms p95. Failed checks were frameBudget, noLongStalls, welcomeWithin180s.
+
+These tests used the original shader queue. The first Ultra attempt exceeded the river optics deadline before tier selection. The Ultra retry retained the concrete, limestone and brick textures at 4K and recorded a 276 ms bridge gap near X307/Z555 and a 268 ms Jefferson approach gap near X66/Z119. Both completed rides retained native 2388 by 1480 output at scale 1. The local server saw two interrupted audio responses and subsequent range requests on the Ultra retry. The observations do not establish an audio cause. At X399/Z708 the High view spent 20.833 seconds preparing GPU programs, versus 0.797 seconds in the earlier High-first test of 478f67cb. Both views added 101 programs and made 403 calls for 1,196,392 triangles. The identical counts do not explain the time difference. Preloading and the measured ride are separate. The earlier 357190b9 also ran faster on High. Device and driver conditions remain uncontrolled.
+
+This build retained the entire 120 Hz physics loop on the iPad, publishing the last adjacent pose pair for interpolation. In Windows replay all 73,578 steps across 9,000 callbacks matched the previous build. The uniform cache only holds a fixed camera-space position while the single guarded vehicle lamp is dark. With the light on it immediately resumes the ordinary updates. The shader and the light object are unchanged. In 36 RTX 3080 views there were no differences across 18,432,000 compared pixels. Position writes during the blackout test went from 14 to zero, with 15 active writes in both runs. These isolated results do not establish an iPad improvement.
+
+TypeScript and 640 targeted checks passed on Windows including three optional benchmarks. Fifteen rider checks initially lacked the hoverbike fixture. The isolated test copy was restored from the verified game and all 281 checks in that group passed on rerun. A separate underwater test needed the original swimmer stylesheet in the isolated copy. With its repository hash verified, all 34 river checks passed. Both Windows rides passed GPS and the active measurement limit. High measured 16.8 ms p95 with a 49.9 ms maximum and 0 intervals over 250 ms. Ultra measured 16.8 ms p95 with a 50.0 ms maximum and 0 intervals over 250 ms.
+
+A separate 24/12 queue trial recorded 93 ms p95 on Ultra with a late welcome. Both subsequent High starts timed out before quality selection. That queue change was dropped. A separate end-of-frame depth discard fixture matched 36,864,000 desktop pixels with antialiasing both on and off. The change was excluded from the candidate and tested separately on the iPad.
+
+During independent M1 profiling, the renderer asked WebGL2 to discard only the finished canvas depth after all views. It retained the full color output and never invalidated shadow maps. The test alternated four frames per condition and reversed order for each pair. The instrumented build used the full shader queue and the pose change, without the new vehicle light cache. The paired analysis counts only eight-frame blocks with a following timestamp. All frames remain in the original ride reports. Positive deltas mean slower frames. The bootstrap describes variability on one route and device.
+
+High had 169 complete pairs. The average change in callback interval was -0.12 ms. The original and modified blocks measured 93 and 92 ms p95. A descriptive bootstrap of adjacent pairs placed the mean change between -1.47 and +1.12 ms at 95%. Ultra had 122 complete pairs. The average change in callback interval was -0.17 ms. The original and modified blocks measured 129 and 125 ms p95. A descriptive bootstrap of adjacent pairs placed the mean change between -2.99 and +2.51 ms at 95%.
+
+On High, 262 of 1355 complete intervals already exceeded 50 ms by the end of draw submission. From Z350 to Z820, the 95th percentile was 56 ms through submission. The renderer alone measured 42 ms p95. On Ultra, 979 of 980 complete intervals already exceeded 50 ms by the end of draw submission. From Z350 to Z820, the 95th percentile was 70 ms through submission. The renderer alone measured 53 ms p95. CPU-side wall time can include driver waits. These measurements are separate from GPU execution time and are ineligible for release.
+
+The full diagnostic rides measured 93 ms p95 on High, with no intervals over 250 ms, and 128 ms on Ultra, with four such intervals. Ultra first stopped once during river optics and once during lighting. Its completed run reached the welcome screen late at 214.472 seconds. It peaked at 406 ms near X65/Z118. Full-resolution checks, motion and bridge traversal passed on both diagnostic rides. The gain changed sign with test order. Exclude the discard hint. In the Ultra diagnostic, submission alone took 57 ms p95 before allowing for any other work. These measurements cannot establish whether the main source of the delay is CPU execution or driver backpressure.
+
+Production entry SHA-256 `4920c2eb1f05aa610f192414777f8679e97b5f42af7e5f5b0d0881c0d664551c`. See `bridgePoseAndLampTrial20261228` in PERFORMANCE_BASELINE.json for run hashes and individual checks.
+
+## #466 render submissions and iPad callback scheduling | 2026-12-28
+
+**Release on hold.** The M1 continued to miss 50 ms on the MacArthur Bridge ride. The full ride on High measured 82 ms p95 with a maximum of 156 ms. The first Ultra attempt lost the WebGL context during automatic startup before tier selection. The new Safari session started late at 205.37 seconds, then measured 96 ms p95 with a maximum of 214 ms on Ultra. Both completed rides used native 2388 by 1480 output at scale 1, 60 cap, and had zero gaps above 250 ms. High started in 173.413 seconds. The local media server saw aborted range requests followed by a partial-content seek. Keep that observation separate from the ride timing.
+
+The build reserves the next browser callback earlier on non-XR iPad, reuses settled contact transforms, updates only changed spans in the Jetson pilot indices, indexes repeated fence positions, and stabilizes light positions only in the zero-emission guard. No changes to resolution, assets, quality options, visibility policy, collision coverage or test limits.
+
+TypeScript and 513 targeted tests passed, including the three optional cases on rerun. The Windows High and Ultra 90-second rides each measured 16.8 ms p95, 49.9 ms maximum and zero intervals over 250 ms. The GPS checks passed. Separate RTX 3080 comparisons found zero changed pixels in 36,864,000 samples across two focused fixtures. These comparisons do not establish whole-scene Apple equivalence.
+
+On 3,000 recorded pilot views the index upload payload fell from 212,479,548 to 87,459,588 bytes. The 50 fence tiles retained all 62,268 line segments. The 28-frame Ultra sample averaged 18.29 point-position writes per frame, down from 366.29. Submission CPU averaged 9.67 ms versus 9.47 ms in that desktop sample, so there is no measured submission speedup. A later texture unit trial increased in-scene binds and is excluded.
+
+Production entry SHA-256 `6a85d44201d4146ffeb3fbecc7d302febabf6df526db5c6675a69bcd8c0a9e83`. See `bridgeSubmission20261228` in PERFORMANCE_BASELINE.json for run hashes and individual checks.
+
+## #466 prepare the Jetson pilot on the covered bridge approach | 2026-12-28
+
+**Release on hold.** GPT-6 Codex tested the M1 startup correction and this follow-up against 18c98513 at 44c1576c. The tablet previously linked the Jetson programs at the first approach without a matching draw. Queue the real actor in the existing covered Apple GPU view at X223/Z406, then restore position and visibility before the same GPU fence. The route, first-appearance radius, deadlines, shadows, textures, reflections, vegetation, collision and input logic remain unchanged.
+
+An earlier trial retained the pilot's idle visibility spheres and changed a batch's first-flight triangle order. Exclude those results. The correction restores previously uncomputed skinned spheres, including on a render failure. With the real pilot GLB, the first animated bounds and ordered batch indices now match an unstaged actor. On the RTX 3080, twelve isolated animated pilot views, including four near the frame edge, gave no differences across 6,144,000 pixels. This is not a full-scene iPad pixel test.
+
+TypeScript and 209 focused checks passed with zero skips. The isolated test copy needed original map, vehicle, script and landmark fixtures. Supplied the missing files and checked the four landmark and map blobs against the PR. The new approach test failed on the original launch path before the fix. Desktop and software warmup calls keep their original behavior.
+
+### M1 iPad readout
+
+Both 90-second rides verified 335 files, the build identity, foreground motion, bridge traversal, native 2388 by 1480, a 60 fps cap and scale 1. Ultra ran first with all three architecture sets loaded. The earlier excluded trial ran High first. These observations do not isolate a speed change from device conditions. The 50 ms p95 limit remains unchanged.
+
+| Tier | Welcome s | Active s | Movement s | Metres | p95 ms | Max ms | Over 250 ms | CPU submission p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ultra | 88.205 | 91.028 | 90.331 | 1243.02 | 97 | 154 | 0 | 43 |
+| High | 104.970 | 91.135 | 90.840 | 1164.94 | 101 | 233 | 0 | 43 |
+
+The server recorded one interrupted response during the paired ride. The observer originally removed a prefix twice, so the file is unknown. The in-game resource entries all recorded decoded bytes. No general claim about every transfer follows from those entries.
+
+### Supplemental timing
+
+A separate M1 High diagnostic of the shader correction alone recorded 1,284 complete intervals. In 234 intervals, at least 32 ms elapsed after the recorder ran. For 118 of those long gaps with a queued task, the median time to that task was 2 ms and the median time from the task until the next frame was 47 ms. This measures scheduling, not GPU execution. None of the observers or test-only timing code is included in the game.
+
+### Windows regression checks
+
+Chrome D3D11 on RTX 3080, 1440 by 900, 90-second drive and simulated GPS checks. Used the original High driver and a separate Ultra run with its own output location and Ultra selected. Each loaded the same entry bytes as the corrected iPad candidate.
+
+| Preset | Frame p95 ms | Max ms | Over 250 ms | Request failures | Errors | GPS | Passed |
+|---|---:|---:|---:|---:|---:|---|---|
+| High | 16.8 | 50.1 | 0 | 0 | 0 | Pass | Yes |
+| Ultra | 16.8 | 50.2 | 0 | 0 | 0 | Pass | Yes |
+
+The desktop run cannot certify iPad or macOS Metal. The original Mac job 162154342851 was cancelled before a runner was assigned. Only the Mac job was requested again using the completed build. The draft branch and production remain unchanged.
+
+A separate High diagnostic placed zero-wait completion checks after submission on 368 frames. The 828 unprobed intervals measured 104 ms p95 versus 107 ms with the observer. Through the end of recording work alone, 560 of the 828 unprobed frames exceeded 50 ms, with p95 at 63 ms. The 368 probes reported completion by the next callback. Among 82 sampled post-submission gaps of at least 32 ms, only one observed completion at least 10 ms before that callback. Sparse polling and late timer callbacks prevent a precise split between GPU work and scheduling. These are diagnostic observations, separate from the paired acceptance checks.
+
+In the earlier submission diagnostic on the same shader-only build, 784 frames used the normal command order. Between Z440 and Z750, CPU time in the renderer averaged 26.66 ms. Work after the shadow pass accounted for 15.61 ms, shadow submission 2.31 ms, matrix updates 2.61 ms, camera setup and scene hooks 3.14 ms, and selection through the start of shadows 2.96 ms. These are elapsed CPU-side measurements including any driver waits. The device delivered a different overall frame rate in each diagnostic, so the studies cannot be combined into a single timeline.
+
+### Same build with partial media responses
+
+A separate diagnostic identified an interrupted response to the first in-game radio track. The local test server had sent full files for partial media requests. Added single byte range support to the local harness, kept the private prefix and file checks, and passed 13 transport checks on synthetic bytes. The game and the production hosting configuration are unchanged. The subsequent pair repeated the same entry and patch hashes, with High first.
+
+| Tier | Welcome s | Active s | Movement s | Metres | p95 ms | Max ms | Over 250 ms | CPU submission p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| High | 86.245 | 91.256 | 76.901 | 1243.02 | 83 | 195 | 0 | 29 |
+| Ultra | 103.249 | 90.993 | 90.567 | 1075.44 | 108 | 236 | 0 | 47 |
+
+The local server recorded 9 partial responses and 1 interrupted responses during this pair. Neither run met 50 ms. Differences in test order and device conditions prevent attributing a timing change to media delivery alone.
+
+One response for the second radio track was interrupted. Four other responses for that track and four for the first track completed. The counts include partial requests, so they do not establish uninterrupted playback. Neither device pair recorded an in-game resource with a zero decoded byte count. The Mac and iPad gates remain open.
+
+## #466 M1 iPad shadow compiler correction | 2026-12-28
+
+**Hold for frame time.** GPT-6 Codex tested from 18c98513 at test merge 44c1576c. The first stock pair gave 83 ms p95 on each tier, with one interval above 250 ms each. The local launcher sent patch-only fields for the unmodified build, so the in-game marker failed. Both runs are excluded. Two retries after correcting the launcher stopped while preparing island lighting. The Metal translation of the PCF shader required an integer lvalue for the sample index and could not accept the original literals.
+
+On iPad, after the precision check, specialize the integer arguments in both five-tap shadow patterns for Three r185. Keep the original floating point expressions, rotation, tap order and filtering. The desktop game path stays unchanged. The new test was registered in the suite after the runs. Seven graphics tests passed. An isolated RTX 3080 comparison of both shaders in 44 park facility views gave 88 matching image pairs with zero changes in 32,440,320 pixels. This comparison covers the Windows shader output only.
+
+### Physical M1 rides
+
+Both local builds used all production flags and verified 335 files. The in-game build marker matched at both ends of all four rides. Each drove One wheel forward for 90 seconds in foreground Safari at 2388 by 1480 with a 60 fps cap and scale 1. Ultra kept all three Ultra architecture sets loaded. No supplemental GL observers were active. Each ride passed all checks except the 50 ms p95 requirement. The maximum allowed number of intervals above 250 ms remains zero.
+
+| Patch | Preset | Welcome s | Motion s | Metres | Frame p95 ms | Max ms | Over 250 ms | CPU render submission p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Shader correction | High | 162.504 | 89.385 | 1243.02 | 91 | 187 | 0 | 39 |
+| Shader correction | Ultra | 96.876 | 90.684 | 1242.60 | 94 | 201 | 0 | 40 |
+| Combined trial | High | 94.020 | 90.661 | 1120.19 | 103 | 213 | 0 | 43 |
+| Combined trial | Ultra | 102.575 | 90.536 | 1110.65 | 104 | 228 | 0 | 44 |
+
+During the first corrected High startup, the rider shadow, river reflection and island lighting messages were shown for about 42.5, 26.0 and 22.8 seconds. On the next three starts the rider shadow stage took about 12.5 to 13.3 seconds. Labels include other work performed during those intervals. Both corrected builds had no zero decoded byte entries among recorded in-game resources.
+
+The combined trial also separated facility draw indices by pass and batched seven compatible rider depth draws. TypeScript and 80 focused checks passed. A separate Windows trace showed integer texture uploads fell from 1.45 to 0.03 per moving frame, with about six fewer draw calls. The tablet did not show an improvement. Because the rides were consecutive, this does not establish which change caused the slowdown. The combined trial is excluded from this fix. Per-build hashes and metrics are in PERFORMANCE_BASELINE.json. No Mac Metal pass or production release is claimed.
+
+### Scheduling diagnostic
+
+A separate High run alternated groups of four frames with and without an explicit flush after the shadow pass. Across 196 paired groups, the early flush added a mean of 4.88 ms per frame. It was excluded. A 528 ms interval coincided with submitted draws rising from 428 to 567 near Z464. The submission itself took 209 ms and the gap until the next update was about 304 ms. The timestamp after submission includes browser scheduling and other work. It is not an isolated GPU timer. The diagnostic server also recorded one interrupted response with no identified game asset. No recorded in-game resource had a zero decoded size.
+
 ## #466 renderer correction and archived routes | 2026-12-28
 
 The [previous build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52410297183/job/162120398717) stopped at 14 historical collision tests and one Safari source check. The Mac ride was skipped. GPT-6 Codex restored sunsetGarden.ts byte for byte to 737dd584. The historical recordings, source projections, expected hashes, workflow and acceptance driver are unchanged.

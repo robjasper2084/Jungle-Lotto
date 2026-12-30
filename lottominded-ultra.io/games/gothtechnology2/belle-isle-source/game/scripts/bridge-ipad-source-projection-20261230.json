@@ -1,0 +1,256 @@
+{
+  "inputs": {
+    "src/belle/facilityPlan.ts": {
+      "integratedBlob": "257b7a114cc8a8865f3ba54d306c444d4842c199",
+      "previousBlob": "4db3f2e071c7034723f4ee576b61abcaac7eedad",
+      "edits": [
+        {
+          "offset": 4333,
+          "length": 841,
+          "currentText": " /** Prove that none of the padded footprint cells contains a solid. */\n emptyFootprint(x:number,z:number,r:number){\n  if(!(Math.abs(x)<100000&&Math.abs(z)<100000&&r>=0&&r<=32))return false;\n  for(let i=Math.floor((x-r)/32);i<=Math.floor((x+r)/32);i++)\n   for(let j=Math.floor((z-r)/32);j<=Math.floor((z+r)/32);j++)\n    if(this.cells.has(i+','+j))return false;\n  return true;\n }\n // Consecutive samples of a swept panel often fit one empty cell. Cache\n // only its key, checking the live grid again even for a repeated query.\n private lastEmpty={col:NaN,row:NaN,key:''};\n private stillEmpty(minX:number,minZ:number,maxX:number,maxZ:number){\n  const cell=this.lastEmpty;\n  return Math.floor(minX/32)===cell.col&&Math.floor(minZ/32)===cell.row&&\n   Math.floor(maxX/32)===cell.col&&Math.floor(maxZ/32)===cell.row&&!this.cells.has(cell.key);\n }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5212,
+          "length": 72,
+          "currentText": "  if(this.stillEmpty(x-margin,z-margin,x+margin,z+margin))return false;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5470,
+          "length": 150,
+          "currentText": "    const key=col+','+row,solids=this.cells.get(key);\n    if(!solids){this.lastEmpty.col=col;this.lastEmpty.row=row;this.lastEmpty.key=key;continue;}\n",
+          "previousText": "    const solids=this.cells.get(col+','+row);\n    if(!solids)continue;\n"
+        },
+        {
+          "offset": 5746,
+          "length": 310,
+          "currentText": " ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){\n  const x=o.x+d.x*max,z=o.z+d.z*max;\n  if(this.stillEmpty(Math.min(o.x,x)-half,Math.min(o.z,z)-half,Math.max(o.x,x)+half,Math.max(o.z,z)+half))return null;\n  let hit=max+1;for(const s of this.query(o.x,o.z,x,z,half)){\n",
+          "previousText": " ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){let hit=max+1;for(const s of this.query(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){\n"
+        }
+      ]
+    },
+    "src/belle/flightCollision.ts": {
+      "integratedBlob": "8fb7c43ca85b78fd9b75d00926875577065b885d",
+      "previousBlob": "8b73c99b0b98a0af646eabe5141ff0fcca2799b3",
+      "edits": [
+        {
+          "offset": 801,
+          "length": 568,
+          "currentText": " /** The ray grid indexes centers and pads its visited cells by three metres.\n  * Keep the full slab test unless every cylinder is separated in X or Z. */\n emptyFootprint(x:number,z:number,r:number){\n  if(!(Math.abs(x)<100000&&Math.abs(z)<100000&&r>=0&&r<=32))return false;\n  for(let i=Math.floor((x-r-3)/32);i<=Math.floor((x+r+3)/32);i++)\n   for(let j=Math.floor((z-r-3)/32);j<=Math.floor((z+r+3)/32);j++)\n    for(const s of this.cells.get(i+','+j)??[])\n     if(!(s.radius>=0&&(Math.abs(x-s.x)>r+s.radius||Math.abs(z-s.z)>r+s.radius)))return false;\n  return true;\n }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3990,
+          "length": 450,
+          "currentText": " const {a:start,b:end}=map.bridge;\n // Projecting the original expanded slab on either world axis adds at\n // most (max + radius) + (13 + max + radius) beyond each endpoint.\n const pad=14+2*(radius+max);\n if(radius>=0&&max>=0&&(Math.abs(end[0]-start[0])>1||Math.abs(end[1]-start[1])>1)&&\n   (o.x<Math.min(start[0],end[0])-pad||o.x>Math.max(start[0],end[0])+pad||\n    o.z<Math.min(start[1],end[1])-pad||o.z>Math.max(start[1],end[1])+pad))return null;\n",
+          "previousText": ""
+        }
+      ]
+    },
+    "src/belle/playgrounds.ts": {
+      "integratedBlob": "60b8451f8e24ed8634baed7f631d73661f9f3150",
+      "previousBlob": "6ae5ec1f398f2c16515d0167053a8bdeddfef477",
+      "edits": [
+        {
+          "offset": 687,
+          "length": 357,
+          "currentText": "function farFromPlayground(x:number,z:number,center:number[],reach:number){\n const dx=x-center[0],dz=z-center[1];\n return Math.abs(dx)>reach+1||Math.abs(dz)>reach+1||Math.hypot(dx,dz)>reach;\n}\nexport function outsidePlaygrounds(x:number,z:number,r:number){\n return groups.every(({site})=>Math.abs(x-site.center[0])>60+r||Math.abs(z-site.center[1])>60+r);\n}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 1107,
+          "length": 92,
+          "currentText": " for(const group of groups){if(farFromPlayground(x,z,group.site.center,60+margin))continue;\n",
+          "previousText": " for(const group of groups){if(Math.hypot(x-group.site.center[0],z-group.site.center[1])>60+margin)continue;\n"
+        },
+        {
+          "offset": 1479,
+          "length": 98,
+          "currentText": " for(const group of groups){if(farFromPlayground(o.x,o.z,group.site.center,max+60+half))continue;\n",
+          "previousText": " for(const group of groups){if(Math.hypot(o.x-group.site.center[0],o.z-group.site.center[1])>max+60+half)continue;\n"
+        }
+      ]
+    },
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "8411e5a3e2eec8d1ee9b61a80359355b03f93e5b",
+      "previousBlob": "1808e0a41e21859fd5c242a08082a17bd8f2fc48",
+      "edits": [
+        {
+          "offset": 332,
+          "length": 206,
+          "currentText": "import {verifyWarmDrawPrograms,reflectLinkedWarmProgram,type StationPrograms,assertWarmProgramIdentity,hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';\n",
+          "previousText": "import {verifyWarmDrawPrograms,assertWarmProgramIdentity,hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';\n"
+        },
+        {
+          "offset": 539,
+          "length": 158,
+          "currentText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'debug'|'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;\n",
+          "previousText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;\n"
+        },
+        {
+          "offset": 2988,
+          "length": 166,
+          "currentText": "function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void,station?:{epoch:AbortSignal;renderer:Compiler;submitted:StationPrograms}){\n",
+          "previousText": "function tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void,station=false){\n"
+        },
+        {
+          "offset": 3295,
+          "length": 225,
+          "currentText": " // Keep completed, newly submitted wrappers available while the final\n // station links drain. No reflection is put ahead of another batch.\n const submitted=station?.submitted;\n const ready:WebGLProgram[]=[];\n let cursor=0;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3832,
+          "length": 249,
+          "currentText": "   const entry=programs[j] as unknown as LandmarkProgram,handle=entry.program;\n   if(!handle)continue;\n   pending.add(handle);\n   if(submitted&&pipeline&&typeof entry.getUniforms==='function')submitted.set(handle,{entry,reflect:entry.getUniforms});\n",
+          "previousText": "   const handle=(programs[j] as unknown as LandmarkProgram).program;\n   if(handle)pending.add(handle);\n"
+        },
+        {
+          "offset": 4975,
+          "length": 60,
+          "currentText": "    if(pipeline&&submitted?.has(handle))ready.push(handle);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5300,
+          "length": 1119,
+          "currentText": "    // Spend only the existing poll wait (one 8 ms slice at most) on\n    // already-complete handles. The final inventory still checks every\n    // wrapper, including changed handles and any unprocessed tail.\n    let remaining=delay;\n    if(final&&station&&parallel&&cursor<ready.length){\n     const startWait=performance.now(),stop=startWait+Math.min(8,delay);\n     while(cursor<ready.length&&performance.now()<stop){\n      const handle=ready[cursor++],{entry,reflect}=station.submitted.get(handle)!;\n      const current=()=>{check();assertWarmProgramIdentity(entry,handle,reflect);};\n      current();\n      if(hasVerifiedWarmProgram(station.epoch,entry,handle))continue;\n      const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);\n      current();\n      if(!linked)throw Error('Landmark shader failed to link');\n      reflectLinkedWarmProgram(station.renderer,entry,reflect,true);current();\n      rememberVerifiedWarmProgram(station.epoch,entry,handle,reflect);\n     }\n     remaining=Math.max(1,Math.ceil(startWait+delay-performance.now()));\n    }\n    await new Promise(resolve=>setTimeout(resolve,remaining));\n",
+          "previousText": "    await new Promise(resolve=>setTimeout(resolve,delay));\n"
+        },
+        {
+          "offset": 6570,
+          "length": 145,
+          "currentText": "async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scene,prime?:TabletPrime,submitted?:StationPrograms){\n",
+          "previousText": "async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scene,prime?:TabletPrime){\n"
+        },
+        {
+          "offset": 7375,
+          "length": 62,
+          "currentText": " },submitted?{epoch,renderer,submitted}:undefined):undefined;\n",
+          "previousText": " },!prime):undefined;\n"
+        },
+        {
+          "offset": 9858,
+          "length": 192,
+          "currentText": "  const submitted:StationPrograms=new Map();\n  await submitTabletBatches(renderer,meshes,camera,scene,undefined,submitted);\n  await verifyWarmDrawPrograms(renderer,epoch,undefined,submitted);\n",
+          "previousText": "  await submitTabletBatches(renderer,meshes,camera,scene);\n  await verifyWarmDrawPrograms(renderer,epoch);\n"
+        },
+        {
+          "offset": 10671,
+          "length": 274,
+          "currentText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime,checkSubmission:()=>void=checkDeadline,joinedIsland=false,parallelCapture=false){\n",
+          "previousText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false,prime?:TabletPrime,checkSubmission:()=>void=checkDeadline,joinedIsland=false){\n"
+        },
+        {
+          "offset": 13905,
+          "length": 173,
+          "currentText": "  reflectLinkedWarmProgram(renderer,entry,reflect,!!(tablet&&extension&&(joinedIsland||parallelCapture)));\n  checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n",
+          "previousText": "  reflect.call(entry);checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n"
+        },
+        {
+          "offset": 14742,
+          "length": 214,
+          "currentText": "  // the full tablet world passes with parallel status queries can pipeline\n  // this much work. A program stays in inventory after leaving the queue.\n  const pipeline=!!extension&&(joinedIsland||parallelCapture);\n",
+          "previousText": "  // the joined island with parallel status queries can pipeline this much\n  // work. A program stays in inventory even after it leaves this queue.\n  const pipeline=!!extension&&joinedIsland;\n"
+        },
+        {
+          "offset": 15074,
+          "length": 271,
+          "currentText": "  // A slow first group is not proof the rest of the joined lighting\n  // queue is blocked. Visit at most one rotation in short tasks before\n  // sleeping. Keep the normal delay on subsequent no-progress polls.\n  let unexamined=pipeline&&joinedIsland?outstanding.size:0;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 15676,
+          "length": 229,
+          "currentText": "    if(unexamined)unexamined--;\n    // Linear capture can finish ready wrappers while other links run.\n    // Avoid paying for the same KHR/link status again on the final sweep.\n    const defer=pipeline&&joinedIsland&&reflected;\n",
+          "previousText": "    const defer=pipeline&&reflected;\n"
+        },
+        {
+          "offset": 16706,
+          "length": 49,
+          "currentText": "    else if(unexamined)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 22301,
+          "length": 153,
+          "currentText": " prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet,pass?:'river-capture'){\n",
+          "previousText": " prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet){\n"
+        },
+        {
+          "offset": 27013,
+          "length": 211,
+          "currentText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime,checkSubmission,!!queued,!model&&tablet&&pass==='river-capture'),cancel.signal);\n",
+          "previousText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,tablet,prime,checkSubmission,!!queued),cancel.signal);\n"
+        }
+      ]
+    },
+    "src/belle/smallBridges.ts": {
+      "integratedBlob": "a8f86886086a4bdd640b41a53320e0ac87171810",
+      "previousBlob": "82e117da474c9098543099ca54c3279d50a58a27",
+      "edits": [
+        {
+          "offset": 6388,
+          "length": 897,
+          "currentText": " /** Prove that none of the padded footprint cells contains a solid. */\n emptyFootprint(x:number,z:number,r:number){\n  if(!(Math.abs(x)<100000&&Math.abs(z)<100000&&r>=0&&r<=32))return false;\n  for(let i=Math.floor((x-r)/this.cell);i<=Math.floor((x+r)/this.cell);i++)\n   for(let j=Math.floor((z-r)/this.cell);j<=Math.floor((z+r)/this.cell);j++)\n    if(this.grid.has(i+','+j))return false;\n  return true;\n }\n // Reuse the key of an empty cell for nearby samples. Only skip the Set\n // and part tests if the whole padded query still lies in that empty cell.\n private lastEmpty={col:NaN,row:NaN,key:''};\n private stillEmpty(minX:number,minZ:number,maxX:number,maxZ:number){\n  const cell=this.lastEmpty;\n  return Math.floor(minX/this.cell)===cell.col&&Math.floor(minZ/this.cell)===cell.row&&\n   Math.floor(maxX/this.cell)===cell.col&&Math.floor(maxZ/this.cell)===cell.row&&!this.grid.has(cell.key);\n }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 7419,
+          "length": 72,
+          "currentText": "  if(this.stillEmpty(x-margin,z-margin,x+margin,z+margin))return false;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 7898,
+          "length": 147,
+          "currentText": "    const key=col+','+row,parts=this.grid.get(key);\n    if(!parts){this.lastEmpty.col=col;this.lastEmpty.row=row;this.lastEmpty.key=key;continue;}\n",
+          "previousText": "    const parts=this.grid.get(col+','+row);\n    if(!parts)continue;\n"
+        },
+        {
+          "offset": 8365,
+          "length": 301,
+          "currentText": "  const x=o.x+d.x*max,z=o.z+d.z*max;\n  if(this.stillEmpty(Math.min(o.x,x)-half,Math.min(o.z,z)-half,Math.max(o.x,x)+half,Math.max(o.z,z)+half))return null;\n  let hit=max+1;for(const p of this.nearby(o.x,o.z,x,z,half)){const t=hitBox(p,o,d,max,half);if(t!==null&&t<hit)hit=t;}return hit<=max?hit:null;\n",
+          "previousText": "  let hit=max+1;for(const p of this.nearby(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){const t=hitBox(p,o,d,max,half);if(t!==null&&t<hit)hit=t;}return hit<=max?hit:null;\n"
+        }
+      ]
+    },
+    "src/belle/terrain.ts": {
+      "integratedBlob": "61a546a0a623ca82689ecf249ea95044a073df52",
+      "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
+      "edits": [
+        {
+          "offset": 427,
+          "length": 181,
+          "currentText": "import {outsidePlaygrounds,playgroundBlocked,playgroundRay} from './playgrounds.ts';\nimport {YACHT,outsideMarinas,yachtBlocked,yachtRay,yachtFloor,yachtDeck} from './yachtClub.ts';\n",
+          "previousText": "import {playgroundBlocked,playgroundRay} from './playgrounds.ts';\nimport {YACHT,yachtBlocked,yachtRay,yachtFloor,yachtDeck} from './yachtClub.ts';\n"
+        },
+        {
+          "offset": 8169,
+          "length": 3201,
+          "currentText": " /** Prove an empty four-metre half-extent for a single synchronous panel\n  * motion. Each tested point and segment must still fit, padding included.\n  * The caller checks the ground separately and keeps all rays >= 0.2 m\n  * (the first land sample) on the normal path. Never persist this result. */\n emptyPanelFootprint(x:number,z:number){\n  const native=ParkTerrain.prototype;\n  if(Object.getPrototypeOf(this)!==native||this.height!==native.height||this.bridge!==native.bridge||\n     this.footprintClearance!==native.footprintClearance||this.obstructed!==native.obstructed||\n     this.raycastObstacle!==native.raycastObstacle||this.obstacleRay!==native.obstacleRay||\n     this.boulderBlocked!==native.boulderBlocked||this.land!==native.land||\n     !(Math.abs(x)<100000&&Math.abs(z)<100000))return false;\n  // A half-metre of slack beyond the padded points covers rounding in\n  // the short ray endpoints, including the squared-distance tests.\n  const r=4.5,bridge=this.map.bridge;\n  if(!(Math.abs(bridge.b[0]-bridge.a[0])>1||Math.abs(bridge.b[1]-bridge.a[1])>1))return false;\n  if(x>=Math.min(bridge.a[0],bridge.b[0])-32&&x<=Math.max(bridge.a[0],bridge.b[0])+32&&\n     z>=Math.min(bridge.a[1],bridge.b[1])-32&&z<=Math.max(bridge.a[1],bridge.b[1])+32)return false;\n  // Building tests reject beyond 65 m plus the ray length. For points\n  // allow the rotated walls, outlying signs, and twice the swept margin.\n  for(const site of [this.map.aquarium,this.map.dossin,this.map.conservatory])\n   if(site&&!(Math.abs(site.center[0]-x)>100||Math.abs(site.center[1]-z)>100))return false;\n  if(!outsidePlaygrounds(x,z,10)||!outsideMarinas(x,z,10))return false;\n  for(const rail of this.lagoonRails){\n   const b=rail.bounds;\n   if(!b||!(b.minX>x+16||b.maxX<x-16||b.minZ>z+16||b.maxZ<z-16))return false;\n  }\n  for(const m of this.monuments)if(!(m.radius>=0&&(Math.abs(x-m.x)>r+m.radius||Math.abs(z-m.z)>r+m.radius)))return false;\n  for(const b of this.boxes)if(!(b.minX>x+r||b.maxX<x-r||b.minZ>z+r||b.maxZ<z-r))return false;\n  for(const grid of [this.facilities,this.activityCollision]){\n   const proto=FacilityCollision.prototype;\n   if(Object.getPrototypeOf(grid)!==proto||grid.blocked!==proto.blocked||grid.ray!==proto.ray||\n      grid.emptyFootprint!==proto.emptyFootprint||!grid.emptyFootprint(x,z,r))return false;\n  }\n  const small=this.smallBridges,sp=SmallBridgeCollision.prototype,flight=this.flightSolids,fp=FlightSolids.prototype;\n  if(Object.getPrototypeOf(small)!==sp||small.blocked!==sp.blocked||small.ray!==sp.ray||\n     small.emptyFootprint!==sp.emptyFootprint||!small.emptyFootprint(x,z,r)||\n     Object.getPrototypeOf(flight)!==fp||flight.ray!==fp.ray||\n     flight.emptyFootprint!==fp.emptyFootprint||!flight.emptyFootprint(x,z,r))return false;\n  // For a margin below one metre the original point query visits exactly\n  // the surrounding one-cell ring. Check all cells the box can touch.\n  for(let i=Math.floor((x-r)/32)-1;i<=Math.floor((x+r)/32)+1;i++)\n   for(let j=Math.floor((z-r)/32)-1;j<=Math.floor((z+r)/32)+1;j++)\n    for(const p of this.boulderCells.get(i+','+j)??[])\n     if(!(p.radius>=0&&(Math.abs(x-p.x)>r+p.radius||Math.abs(z-p.z)>r+p.radius)))return false;\n  return true;\n }\n",
+          "previousText": ""
+        }
+      ]
+    },
+    "src/belle/yachtClub.ts": {
+      "integratedBlob": "07629f80d4b0fdc53fac05ecbb62a92e66b36e3f",
+      "previousBlob": "b1ee99f6e412471f3857f519bd85cb27b2ce0b9a",
+      "edits": [
+        {
+          "offset": 2843,
+          "length": 285,
+          "currentText": "/** Include both remote finger piers, even outside the Yacht Club walls. */\nexport function outsideMarinas(x:number,z:number,r:number){\n return (Math.abs(x-BOAT_CLUB.x)>75+r||Math.abs(z-BOAT_CLUB.z)>75+r)&&\n  (Math.abs(x-layout.center[0])>150+r||Math.abs(z-layout.center[1])>150+r);\n}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 4001,
+          "length": 621,
+          "currentText": "export function yachtRay(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4,flight=false){if(!finger(o.x,o.z)&&(Math.abs(o.x-layout.center[0])>76+max||Math.abs(o.z-layout.center[1])>76+max||Math.hypot(o.x-layout.center[0],o.z-layout.center[1])>75+max))return null;const steps=Math.max(1,Math.ceil(max/.08));for(let i=0;i<=steps;i++){const t=max*i/steps,x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;const local=yachtLocal(x,z);if(yachtBlocked(x,z,half,y)||(flight&&y>9.4&&((y<14&&yachtInside(x,z))||(y<20&&local.u>-14-half&&local.u< -half&&local.v> -11-half&&local.v<3+half))))return t;}return null;}\n",
+          "previousText": "export function yachtRay(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4,flight=false){if(!finger(o.x,o.z)&&Math.hypot(o.x-layout.center[0],o.z-layout.center[1])>75+max)return null;const steps=Math.max(1,Math.ceil(max/.08));for(let i=0;i<=steps;i++){const t=max*i/steps,x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;const local=yachtLocal(x,z);if(yachtBlocked(x,z,half,y)||(flight&&y>9.4&&((y<14&&yachtInside(x,z))||(y<20&&local.u>-14-half&&local.u< -half&&local.v> -11-half&&local.v<3+half))))return t;}return null;}\n"
+        }
+      ]
+    }
+  }
+}

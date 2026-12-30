@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import fixture from './terrainBoundsSourceProjection.test-support.json' with {type:'json'};
+import {reviewedBridgeSource} from './ultraWorldSourceProjection.test-support.ts';
 import {reviewedProductionSource,reviewedTerrainBoundsSource} from './productionSourceProjection.test-support.ts';
 import {collisionSourceBlob,historicalCollisionSource,historicalReplayInputs} from './stagedLandmarkCollisionSource.test-support.ts';
 
@@ -17,7 +18,7 @@ test('terrain bounds have exactly four pinned parent sources',()=>{
 });
 for(const [file,parent] of Object.entries(parents)){
  test('only the exact terrain bounds edit restores '+file,async()=>{
-  const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const raw=reviewedBridgeSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   const pin=fixture.inputs[file];
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
   assert.equal(pin.previousBlob,parent);

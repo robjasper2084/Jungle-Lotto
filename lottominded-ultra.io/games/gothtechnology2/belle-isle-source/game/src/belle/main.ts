@@ -1,3 +1,4 @@
+import {nativeMapPaint} from './nativeMapPaint.ts';
 import {UnicycleLook,unicycleLookWeight,LOOK_FULL} from './unicycleLook.ts';
 import {preparationEpoch} from './gpuPreparationEpoch.ts';
 import {forestClearings} from './forestDeer.ts';
@@ -37,7 +38,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,rideShadowWarmupReceipts,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {tabletBridgeWarmupPlan,bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -390,9 +391,9 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  const desktopD3D11=!aaDevice.coarsePointer&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName);
  if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu||desktopD3D11)installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
- // The native Metal desktop and iPad canvas paths use browser pacing. On iPad
- // a per-frame WebGL fence can stall submission even with an empty queue.
- if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal||(ipad&&appleTouchGpu)?'browser':'fence'});
+ // Reserve the next desktop Metal or iPad frame before drawing. WebXR
+ // stays on Three's scheduler and both native paths retain browser pacing.
+ if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal||(ipad&&appleTouchGpu)?'browser':'fence',earlyWindow:desktopMetal||(ipad&&appleTouchGpu)?window:undefined});
  msaaSamples=canvasSamples(gameGl);
  surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
  syncAaStatus();
@@ -400,7 +401,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  // Limit obstacle candidates to this simulation advance. Long casts still
  // consult the full terrain and the next advance sees newly loaded objects.
  const probes=desktopMetal||(ipad&&appleTouchGpu)?riderQueries(terrain):undefined;
- const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
+ const core=new RideCore(probes?.sampler??terrain,{frameSnapshots:desktopMetal||(ipad&&appleTouchGpu),spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
  // The ordinary build never imports its model/placement modules.
  const ecologyModule=import.meta.env.VITE_JEFFERSON_ECOLOGY_PREVIEW==='1'?await import('./jeffersonEcology.ts'):undefined;
@@ -637,7 +638,12 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
        const [car,aircraft]=await Promise.all([preloadBridgeCadillac(scene),preloadBridgePatrol(scene,clock)]);
        await warmTrafficPrograms(renderer,bridgeGameplayDraws(scene,aircraft,car),view,scene);
       }
-      if(primeGameplay&&ipad&&appleTouchGpu&&rider===hero.root&&!fullLaunchDraw){
+      if(primeGameplay&&ipad&&appleTouchGpu&&rider===hero.root&&!fullLaunchDraw&&!view.userData.tabletCrossing){
+       // Use the already requested ambient model. Preparing its open-body
+       // indices and exercising clearance here leaves the live parking
+       // schedule intact. The toggle still tests every moving sample.
+       const car=scene.userData.roadFleetVehicles?.find((v:{kind:string})=>v.kind==='cadillac');
+       if(scene.userData.roadFleetEnabled&&(car?.actor||car?.actorLoading))await preloadBridgeCadillac(scene);
        // The welcome preview may run on Automatic. After the player picks
        // High or Ultra, compile the live Chrysler and Mach-E exteriors with
        // the launch lights even when neither is in the camera frustum.
@@ -650,6 +656,10 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
        const aircraft=await preloadBridgePatrol(scene,clock);
        if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
        if(primeMetalStation)stagedJetson=aircraft;
+       // Prepare the patrol's vertex bindings and color draw during the
+       // covered approach. Leave the pilot's culling and depth order to
+       // the first animated flight, as they were without this warmup.
+       else if(aircraft&&fullLaunchDraw&&x===223&&z===406)queuePatrolDraw(view,aircraft,{restorePilotBounds:true,primeMotors:true});
       }
       // The road patrol first loads at the five-spotlight berth. Prepare it
       // there and again when restoring the one-spotlight launch camera.
@@ -841,6 +851,19 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
     for(const station of bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)){
      await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,true);
     }
+   }
+   if(primeGameplay&&appleTablet&&rider===hero.root&&world.quality.effective==='high'&&!SUNSET_REFERENCE){
+    // The welcome preview can use Automatic. Bind the actual bird instances,
+    // bridge shadow casters and first garden rows after selecting High/Ultra.
+    // This camera is private. Only the covered one-pixel views use this FOV.
+    const fov=view.fov;
+    stageGardenPackets(view);
+    try{
+     view.userData.tabletCrossing=true;view.fov=62;view.updateProjectionMatrix();
+     for(const station of tabletBridgeWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)){
+      await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,false);
+     }
+    }finally{delete view.userData.tabletCrossing;view.fov=fov;view.updateProjectionMatrix();}
    }
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
     // A species can first enter the near draw pool on the first view refresh.
@@ -1427,6 +1450,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }
  zoomNative(0);zoomIn.onclick=()=>zoomNative(1);zoomOut.onclick=()=>zoomNative(-1);
  minimap.addEventListener('wheel',e=>{if(e.deltaY){e.preventDefault();zoomNative(-Math.sign(e.deltaY));}},{passive:false});
+ const paintOverview=nativeMapPaint(minimap,drawMap);
  const mapLayer=document.createElement('canvas');mapLayer.width=minimap.width;mapLayer.height=minimap.height;
  const baseCtx=mapLayer.getContext('2d')!;
  let mapLayerOpacity=-1;
@@ -1870,7 +1894,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
      displayedFps=Math.round(fpsWindowFrames/fpsWindowSeconds);
      fpsWindowFrames=0;fpsWindowSeconds=0;
     }
-    cadillacControls.refresh();cadillacDriveHud.refresh();firstRide.update(manualPose.x,manualPose.z,destination,active&&!locationFollowing&&!paused&&!vr?.active&&!coop?.active&&!race?.active&&!trials?.active);syncViewLabel();refreshSkySettings();drawMap(pose.x,pose.z,pose.headingY);el('speed').innerHTML=speedMph(pose.speed)+' <small>MPH</small>';hud?.mode(pose.footBlend>.5);syncTrialControls();el<HTMLButtonElement>('hop').disabled=locationFollowing||!!slide?.active;
+    cadillacControls.refresh();cadillacDriveHud.refresh();firstRide.update(manualPose.x,manualPose.z,destination,active&&!locationFollowing&&!paused&&!vr?.active&&!coop?.active&&!race?.active&&!trials?.active);syncViewLabel();refreshSkySettings();paintOverview(pose.x,pose.z,pose.headingY,!online?.sessionActive&&!coop?.active&&!race?.active&&!trials?.active);el('speed').innerHTML=speedMph(pose.speed)+' <small>MPH</small>';hud?.mode(pose.footBlend>.5);syncTrialControls();el<HTMLButtonElement>('hop').disabled=locationFollowing||!!slide?.active;
     const doorButton=el('hop');if(cadillac?.riding){el('ride-mode').textContent=cadillac.label+' · '+cadillac.sim.gear;el('mount-label').textContent='Exit';el('mount').setAttribute('aria-label','Exit parked Cadillac (F)');doorButton.querySelector('span')!.textContent=cadillac.hydraulics?'Hydraulics':'Door';doorButton.setAttribute('aria-label',cadillac.hydraulics?'Cadillac hydraulics controls':'Open or close parked driver door (E)');el('hint').textContent=cadillac.hydraulics?'WASD drive · S brake/reverse · Keypad 8/2 raise/lower · Hydraulics for more · V view':'WASD drive · S brake/reverse · E driver door · T trunk · 1/2 rear doors · C trunk view · V view';el('hover-enter').setAttribute('disabled','');}else if(/driver door|Cadillac hydraulics/.test(doorButton.getAttribute('aria-label')??'')){doorButton.querySelector('span')!.textContent='Hop';doorButton.setAttribute('aria-label','Hop (Space)');}
     const nearest=destinations.reduce((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)<Math.hypot(b.x-pose.x,b.z-pose.z)?a:b);el('place').textContent=yachtRoom(pose.x,pose.z)||(data.dossin&&dossinRoom(data.dossin,pose.x,pose.z))||(data.aquarium&&(aquariumRoom(data.aquarium,pose.x,pose.z)||(Math.hypot(pose.x-aquariumWorld(data.aquarium,0,-38).x,pose.z-aquariumWorld(data.aquarium,0,-38).z)<13?'Aquarium · North entrance':null)))||(data.conservatory&&greenhouseRoom(data.conservatory,pose.x,pose.z))||(data.conservatory&&Math.hypot(pose.x-data.conservatory.center[0],pose.z-data.conservatory.center[1])<35?'Conservatory · West entrance':Math.hypot(pose.x,pose.z)<210?'Jefferson Avenue · Bridge approach':terrain.bridge(pose.x,pose.z).active?'MacArthur Bridge':(districtName(pose.x,pose.z)??beachPlace(pose.x,pose.z)??nearest.name));if(!locationFollowing)profilePlace=el('place').textContent||'';const districtLabel=districtName(pose.x,pose.z);el('district-title').textContent=districtLabel?.startsWith('Elmwood')?'ELMWOOD':districtLabel?.startsWith('Downtown')?'DOWNTOWN DETROIT':districtLabel?'SWOOP DETROIT':'BELLE ISLE';el('destination').textContent=destination?destination.name+' · '+Math.round(Math.hypot(destination.x-pose.x,destination.z-pose.z))+' m':destinations.length+' places · Greater Detroit guide';referenceHud?.update(pose,active&&!sunsetPreview?.showcase&&!photo?.active&&!vr?.active&&!race?.active&&!coop?.active,destination??undefined,el('place').textContent||'',!!trials?.active);const flightPanelFactor=flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active);document.body.style.setProperty('--belle-flight-hud-alpha',(.87*flightPanelFactor).toFixed(3));const s=samples.slice().sort((a,b)=>a-b),diagnostic=el('profile');Object.assign(diagnostic.dataset,{quality:graphics.value,effectiveQuality:world.quality.effective,adaptiveScale:String(world.quality.scale),frameCap:String(cap),activeFrames:String(activeFrames),stalledFrames:String(stalledFrames),severeFrames:String(severeFrames),longestFrameMs:longestFrameMs.toFixed(1),pixelRatio:renderer.getPixelRatio().toFixed(3),programs:String(renderer.info.programs?.length??0),sampleCount:String(s.length),frameP50Ms:s.length?s[Math.floor(s.length*.50)].toFixed(2):'',frameP95Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(2):'',frameP99Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.99))].toFixed(2):'',drawCalls:String(renderer.info.render.calls),triangles:String(renderer.info.render.triangles),textures:String(renderer.info.memory.textures),geometries:String(renderer.info.memory.geometries)});diagnostic.textContent=displayedFps===undefined?'':displayedFps+' FPS · '+renderer.info.render.calls+' draws · '+(world.quality.ultraActive?'ultra':world.quality.effective)+' · '+stalledFrames+' long stalls'+(rideProfile?.shortStatus?' · '+rideProfile.shortStatus:'');}
   // A clock reset deliberately renders with zero simulation time. It is a

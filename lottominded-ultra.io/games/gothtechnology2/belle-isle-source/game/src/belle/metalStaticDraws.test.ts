@@ -4,7 +4,7 @@ import * as T from 'three';
 import {addIslandUtilityAccess} from './livingIsland.ts';
 import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {tabletBridgeWarmupPlan,bridgeGardenEntry,bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
 import {primeMetalIsland} from './metalIslandPrime.ts';
 
 test('garden entry follows the launch lane before all original bridge views',()=>{
@@ -103,4 +103,39 @@ test('Metal architecture retains material identity, model coordinates, visibilit
  palette.endView();
  assert.deepEqual(sources.map(s=>s.visible),[true,false,true,true,true]);
  palette.dispose();
+});
+
+test('tablet approach and garden select the first live pools on the same lane',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],spawn=[0,0];
+ const [bank,garden]=tabletBridgeWarmupPlan(a,b,spawn,26);
+ assert(Math.hypot(bank.x-66,bank.z-119)<1);
+ assert(Math.hypot(bank.x-182.743,bank.z-138.782)<120);
+ assert(Math.hypot(garden.x+20,garden.z-1450)<950);
+ assert(Math.hypot(garden.x-309.57,garden.z-559.16)<1);
+ assert.equal(bank.heading,garden.heading);
+ assert.throws(()=>tabletBridgeWarmupPlan(a,a,spawn,26),/Invalid bridge/);
+});
+
+test('tablet landing view covers the first distant schools on each lane',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length;
+ for(const side of [-6.5,0,6.5]){
+  const [,,canal,station]=tabletBridgeWarmupPlan(a,b,[a[0]+side*dz,a[1]-side*dx],26);
+  assert(canal);
+  assert(Math.abs((canal.x-b[0])*dx+(canal.z-b[1])*dz-120)<1e-6);
+  assert(Math.abs((canal.x-b[0])*dz-(canal.z-b[1])*dx-side)<1e-6);
+  assert(station);
+  assert(Math.abs((station.x-b[0])*dx+(station.z-b[1])*dz-234)<1e-6);
+  assert(Math.abs((station.x-b[0])*dz-(station.z-b[1])*dx-side)<1e-6);
+  for(const offset of [0,4.8]){
+   const x=station.x-offset*dx,z=station.z-offset*dz;
+   for(const [sx,sz]of [[530.83,1050.54],[560.99,1089.42]]){
+    const d=Math.hypot(sx-x,sz-z);
+    assert(d>65&&d<125);
+   }
+   const cx=435.497-canal.x+offset*dx,cz=975.292-canal.z+offset*dz;
+   assert(Math.hypot(cx,cz)<130);
+   assert(cx*dx+cz*dz>0);
+  }
+ }
 });

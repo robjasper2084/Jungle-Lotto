@@ -8,7 +8,7 @@ import {applyOnFootRider,applyKimodoRiding} from '../../../../ride-core/src/onFo
 import {invalidateAnimatedShadow} from '../../../../ride-core/src/shadowBudget.ts';
 import {wheelPickupTiming} from '../../../../ride-core/src/wheelPickupTiming.ts';
 import {FingerPose} from '../../../../ride-core/src/fingerPose.ts';
-import {solveLimb as solve} from '../../../../ride-core/src/limbIK.ts';
+import {solveLimb as solve,readUpdatedWorldQuaternion,jointPositions} from '../../../../ride-core/src/limbIK.ts';
 import {ArmorKeychain} from '../armorKeychain.ts';
 import {HelmetSkinDecal} from '../helmetSkin.ts';
 import * as T from 'three';
@@ -27,7 +27,10 @@ const v=()=>new T.Vector3(),q=()=>new T.Quaternion();
 function rotateWorld(bone:T.Object3D|undefined,axis:T.Vector3,angle:number){
   if(!bone)return;
   const w=bone.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(axis,angle));
-  bone.quaternion.copy(bone.parent!.getWorldQuaternion(q()).invert().multiply(w));
+  // The query above updated the parent path, and no rotations have changed yet.
+  const parent=bone.getWorldQuaternion===T.Object3D.prototype.getWorldQuaternion&&bone.updateWorldMatrix===T.Object3D.prototype.updateWorldMatrix
+    ?readUpdatedWorldQuaternion(bone.parent!):bone.parent!.getWorldQuaternion(q());
+  bone.quaternion.copy(parent.invert().multiply(w));
   // Following world queries refresh their own ancestor paths. Publish all
   // descendants in the completed pose's root update instead of traversing
   // both legs and every finger after each small torso rotation.
@@ -279,7 +282,7 @@ export class ThreeRiderView {
     for(let i=0;i<this.arms.length;i++){
       const l=this.arms[i],offset=motion.hands[i];
       // Apparent gravity and arm inertia own the hang, independently of the torso hinge.
-      const shoulder=l.upper.getWorldPosition(v()),elbow=l.knee.getWorldPosition(v()),hand=l.foot.getWorldPosition(v());
+      const {a:shoulder,b:elbow,c:hand}=jointPositions(l);
       const length=shoulder.distanceTo(elbow)+elbow.distanceTo(hand),worldUp=new T.Vector3(0,1,0);
       const down=new T.Vector3(Math.sin(motion.armBank),-1,Math.sin(motion.armSwing)).normalize().transformDirection(this.root.matrixWorld);
       const target=shoulder.clone().addScaledVector(down,length*.98).addScaledVector(worldUp,offset.y)

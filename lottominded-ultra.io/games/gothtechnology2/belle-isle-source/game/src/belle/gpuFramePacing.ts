@@ -4,7 +4,11 @@ import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 
 export type GpuFrameCapacity=1|2|3;
 export type GpuFramePacingMode='fence'|'browser';
-export interface GpuFramePacingOptions {capacity?:GpuFrameCapacity;mode?:GpuFramePacingMode;}
+export interface GpuFramePacingOptions {
+ capacity?:GpuFrameCapacity;mode?:GpuFramePacingMode;
+ /** Only for a fresh desktop Metal or iPad canvas without WebXR, before setAnimationLoop. */
+ earlyWindow?:Pick<Window,'requestAnimationFrame'|'cancelAnimationFrame'|'navigator'>;
+}
 /** Only the positively identified native ANGLE Metal canvas path is eligible.
  * Software backends and other Apple descriptions keep their existing policy. */
 export function nativeAppleMetalRenderer(description:unknown):boolean {
@@ -61,6 +65,43 @@ export class GpuFrameGate {
 }
 
 type Renderer=Pick<WebGLRenderer,'getContext'|'setAnimationLoop'|'xr'|'info'|'dispose'|'domElement'>;
+/** Three r185 normally requests the next window frame after returning from the
+ * entire draw. Reserve it at entry on the opted-in non-XR canvas instead.
+ * There is just one live rAF and its timestamp is the only clock. A generation
+ * owns its reservation so a stopped loop cannot revive a replacement loop.
+ */
+function reserveBrowserFrames(host:AnimationFrameProvider){
+ let body:FrameRequestCallback|undefined,tick:FrameRequestCallback|undefined;
+ let pending:number|undefined;
+ function stop(){
+  const id=pending;
+  pending=body=tick=undefined;
+  if(id!==undefined)host.cancelAnimationFrame(id);
+ }
+ function start(callback:FrameRequestCallback){
+  body=callback;
+  if(tick)return; // Replacing a live callback retains the existing reservation.
+  const deliver:FrameRequestCallback=now=>{
+   if(tick!==deliver||!body)return;
+   const current=body;
+   pending=undefined;
+   try{
+    // Even a failure to reserve the following frame must not eat this one.
+    try{pending=host.requestAnimationFrame(deliver);}
+    finally{current(now);}
+   }catch(error){
+    // A failed frame must not keep retrying on its pre-booked callback.
+    if(tick===deliver)stop();
+    throw error;
+   }
+  };
+  tick=deliver;
+  try{pending=host.requestAnimationFrame(deliver);}
+  catch(error){stop();throw error;}
+ }
+ return {start,stop};
+}
+
 const installed=new WeakMap<object,()=>void>();
 const loopBindings=new WeakMap<object,{probe?:ManualLoopProbe}>();
 export interface LoopProbeBinding {
@@ -135,11 +176,19 @@ export function installGpuFramePacing(target:object,options:GpuFramePacingOption
  const resetContext=()=>{gate?.forgetLostContext();endPending();};
  renderer.domElement?.addEventListener('webglcontextlost',resetContext);
  renderer.domElement?.addEventListener('webglcontextrestored',resetContext);
+ const host=options.earlyWindow;
+ const early=mode==='browser'&&host&&!host.navigator.xr&&!renderer.xr.isPresenting&&
+  typeof host.requestAnimationFrame==='function'&&typeof host.cancelAnimationFrame==='function'
+  ?reserveBrowserFrames(host):undefined;
  let stopped=false,loopActive=false;
- const set:Renderer['setAnimationLoop']=callback=>{
+ const set:Renderer['setAnimationLoop']=value=>{
+  if(stopped)return;
+  // Three's window callback supplies only the timestamp. Only WebXR
+  // supplies the second argument required in the renderer's XR typings.
+  const callback=value as ((now:number,frame?:XRFrame)=>void)|null;
   loopActive=callback!==null;
-  if(!callback){gate?.clear();endPending();originalSet.call(renderer,null);return;}
-  originalSet.call(renderer,(now,frame)=>{
+  if(!callback){early?.stop();gate?.clear();endPending();originalSet.call(renderer,null);return;}
+  const dispatch=(now:number,frame?:XRFrame)=>{
    if(stopped||!loopActive)return;
    observed.animationCallbacks++;
    const probe=loopBinding.probe,loop=observeLoop(probe,value=>value.beginCallback(observed.animationCallbacks,now));
@@ -177,10 +226,12 @@ export function installGpuFramePacing(target:object,options:GpuFramePacingOption
     }}
     outcome=didRender===false?'no-draw':'executed';
    }finally{observeLoop(probe,value=>value.finishCallback(loop,outcome));}
-  });
+  };
+  if(early)early.start(dispatch);
+  else originalSet.call(renderer,dispatch);
  };
  const cleanup=()=>{
-  if(stopped)return;stopped=true;loopActive=false;gate?.clear();endPending();observed.installed=false;installed.delete(candidate);
+  if(stopped)return;stopped=true;loopActive=false;early?.stop();gate?.clear();endPending();observed.installed=false;installed.delete(candidate);
   renderer.domElement?.removeEventListener('webglcontextlost',resetContext);
   renderer.domElement?.removeEventListener('webglcontextrestored',resetContext);
   observeLoop(loopBinding.probe,value=>value.cancelCallback());loopBinding.probe=undefined;loopBindings.delete(candidate);

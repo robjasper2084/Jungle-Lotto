@@ -26,7 +26,10 @@ export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:Ri
   const restore=optics.prepareCapture(renderer,tablet?.releaseLandCapture);
   try{
    checkDeadline();
-   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal,tablet?.deferEmpty,tablet?.submerged,!!tablet);
+   // This second world pass selects linear capture programs. Allow the same
+   // bounded link overlap as the display world on parallel tablet drivers.
+   // The small display post below still uses its ordinary queue.
+   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal,tablet?.deferEmpty,tablet?.submerged,!!tablet,'river-capture');
   }finally{restore();}
   checkDeadline();
   await new SceneWarmup(renderer,optics.preparationRoot,optics.preparationCamera,busy).prepare(undefined,cancel.signal,undefined,undefined,!!tablet);

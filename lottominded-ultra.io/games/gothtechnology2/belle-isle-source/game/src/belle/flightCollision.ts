@@ -11,6 +11,16 @@ export class FlightSolids {
  add(s:Solid,gate?:{open:number}){
   if(gate)this.gates.set(s,gate);
   const k=Math.floor(s.x/32)+','+Math.floor(s.z/32);const a=this.cells.get(k)||[];a.push(s);this.cells.set(k,a);}
+ /** The ray grid indexes centers and pads its visited cells by three metres.
+  * Keep the full slab test unless every cylinder is separated in X or Z. */
+ emptyFootprint(x:number,z:number,r:number){
+  if(!(Math.abs(x)<100000&&Math.abs(z)<100000&&r>=0&&r<=32))return false;
+  for(let i=Math.floor((x-r-3)/32);i<=Math.floor((x+r+3)/32);i++)
+   for(let j=Math.floor((z-r-3)/32);j<=Math.floor((z+r+3)/32);j++)
+    for(const s of this.cells.get(i+','+j)??[])
+     if(!(s.radius>=0&&(Math.abs(x-s.x)>r+s.radius||Math.abs(z-s.z)>r+s.radius)))return false;
+  return true;
+ }
  ray(o:Vec,d:Vec,max:number,half:number,supportRocks?:readonly RockSupportCenter[]|boolean){let hit=max+1;
   const walkRocks=supportRocks===true;if(typeof supportRocks==='boolean')supportRocks=undefined;
   const end={x:o.x+d.x*max,z:o.z+d.z*max};
@@ -40,6 +50,13 @@ export function bridgeSolid(map:ParkMap,p:Vec,radius=0){const b=bridgeDeck(map,p
 }
 export function bridgeRay(map:ParkMap,o:Vec,d:Vec,max:number,radius:number){
  // Tight broad phase keeps distant bridge checks out of tree/urban flight.
+ const {a:start,b:end}=map.bridge;
+ // Projecting the original expanded slab on either world axis adds at
+ // most (max + radius) + (13 + max + radius) beyond each endpoint.
+ const pad=14+2*(radius+max);
+ if(radius>=0&&max>=0&&(Math.abs(end[0]-start[0])>1||Math.abs(end[1]-start[1])>1)&&
+   (o.x<Math.min(start[0],end[0])-pad||o.x>Math.max(start[0],end[0])+pad||
+    o.z<Math.min(start[1],end[1])-pad||o.z>Math.max(start[1],end[1])+pad))return null;
  const a=bridgeDeck(map,o.x,o.z);if(Math.abs(a.side)>13+radius+max||a.s < -max-radius||a.s>a.length+max+radius)return null;
  // The crowned deck rises by at most 4*pi/length per horizontal metre.
  // For a ray wholly inside both railings, even its lowest point may be

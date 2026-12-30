@@ -24,6 +24,15 @@ export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch
  return bridgeLane(a,b,launch,width).at(.653);
 }
 
+/** The native tablet exposes the riverbank birds just before the deck.
+ * The first Sunset Point draw uses a different mask from the later landing.
+ * Separate island views keep the near canal lilies in the forward frustum
+ * and bind both distant fish schools and the kingfisher before riding. */
+export function tabletBridgeWarmupPlan(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+ const lane=bridgeLane(a,b,launch,width);
+ return [lane.at(-51/lane.length),lane.at(.646),lane.at(1+120/lane.length),lane.at(1+234/lane.length)];
+}
+
 /** The camera alone can leave the real rider hundreds of metres behind it.
  * Stage only its render root under the loading screen, preserving its pose
  * and hierarchy. Never move the RideCore, traffic actor or collision state.

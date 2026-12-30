@@ -9,10 +9,10 @@ import {facilityPlan,type FacilitySite} from './facilityPlan.ts';
 import {segment,type Point,type ParkMap} from './terrain.ts';
 export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  const plan=facilityPlan(map),wood=new T.MeshStandardMaterial({color:0x6c5b40,roughness:.88}),stone=new T.MeshStandardMaterial({color:0xa3a297,roughness:.92}),roof=new T.MeshStandardMaterial({color:0x425047,roughness:.84,side:T.DoubleSide}),iron=new T.MeshStandardMaterial({color:0x303b39,metalness:.55,roughness:.52}),galvanized=new T.MeshStandardMaterial({color:0x929c98,metalness:.65,roughness:.48});
- const tiles=new Map<string,{x:number;z:number;groups:Map<T.Material,T.BufferGeometry[]>;lines:number[]}>(),batches:{object:T.Object3D;x:number;z:number}[]=[];let triangles=0;
+ const tiles=new Map<string,{x:number;z:number;groups:Map<T.Material,T.BufferGeometry[]>;lines:number[];lineIndices:number[]}>(),batches:{object:T.Object3D;x:number;z:number}[]=[];let triangles=0;
  type FacilityTile={x:number;z:number;instance:number;bounds:T.Sphere;visible?:boolean};
  const tileGroups:{mesh:T.BatchedMesh;tiles:FacilityTile[]}[]=[];
- const tile=(x:number,z:number)=>{const key=Math.floor(x/96)+','+Math.floor(z/96);if(!tiles.has(key))tiles.set(key,{x:Math.floor(x/96)*96+48,z:Math.floor(z/96)*96+48,groups:new Map(),lines:[]});return tiles.get(key)!;};
+ const tile=(x:number,z:number)=>{const key=Math.floor(x/96)+','+Math.floor(z/96);if(!tiles.has(key))tiles.set(key,{x:Math.floor(x/96)*96+48,z:Math.floor(z/96)*96+48,groups:new Map(),lines:[],lineIndices:[]});return tiles.get(key)!;};
  const add=(g:T.BufferGeometry,m:T.Material,x:number,z:number)=>{
   const groups=tile(x,z).groups;
   if(!groups.has(m))groups.set(m,[]);
@@ -61,7 +61,28 @@ export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  }
  for(const f of map.facilities?.fences||[]){const length=Math.hypot(f.b[0]-f.a[0],f.b[1]-f.a[1]),n=Math.max(1,Math.ceil(length/2.7)),lerp=(t:number):Point=>[T.MathUtils.lerp(f.a[0],f.b[0],t),T.MathUtils.lerp(f.a[1],f.b[1],t)];if(f.style==='stone'){bar(f.a,f.b,2+f.height/2,f.height,.34,stone);continue;}const m=f.style==='iron'?iron:galvanized;
   for(let j=0;j<=n;j++)box(lerp(j/n),2+f.height/2,.06,f.height+.06,.06,0,m);for(const h of [.2,f.height])bar(f.a,f.b,2+h,.035,.035,m);
-  if(f.style==='iron'){const count=Math.ceil(length/.22);for(let j=1;j<count;j++)box(lerp(j/count),2+f.height/2,.022,f.height,.022,0,iron);}else{const line=tile(...lerp(.5)).lines;const count=Math.ceil(length/.35),step=length/count;for(let j=0;j<count;j++){const p=lerp(j/count),q=lerp(Math.min(1,(j+1)/count));for(let y=.18;y<f.height-.12;y+=.35){const top=Math.min(f.height,y+step);line.push(p[0],2+y,p[1],q[0],2+top,q[1],p[0],2+top,p[1],q[0],2+y,q[1]);}}}
+  if(f.style==='iron'){const count=Math.ceil(length/.22);for(let j=1;j<count;j++)box(lerp(j/count),2+f.height/2,.022,f.height,.022,0,iron);}else{
+   const {lines,lineIndices}=tile(...lerp(.5));
+   const count=Math.ceil(length/.35);
+   if(!count)continue;
+   const step=length/count;
+   // Adjacent panels have the same endpoints at their common post. Keep
+   // separate row heights (the clipped top can differ from the next row)
+   // and emit the original two diagonals in the original order.
+   let previous=lines.length/3;
+   for(let j=0;j<=count;j++){
+    const point=lerp(j/count),column=lines.length/3;
+    for(let y=.18;y<f.height-.12;y+=.35){
+     const top=Math.min(f.height,y+step),right=lines.length/3;
+     lines.push(point[0],2+y,point[1],point[0],2+top,point[1]);
+     if(j>0){
+      const left=previous+(right-column);
+      lineIndices.push(left,right+1,left+1,right);
+     }
+    }
+    previous=column;
+   }
+  }
  }
  for(const g of map.facilities?.gates||[]){const n:Point=[-Math.sin(g.yaw),Math.cos(g.yaw)],d:Point=[Math.cos(g.yaw),Math.sin(g.yaw)];for(const side of [-1,1]){const a:Point=[g.p[0]+n[0]*g.width*.5*side,g.p[1]+n[1]*g.width*.5*side],b:Point=[a[0]+d[0]*2.2,a[1]+d[1]*2.2];box(a,2.6,.14,1.2,.14,0,iron);for(const h of [.3,1.05])bar(a,b,2+h,.07,.07,iron);box(b,2.67,.055,.75,.055,0,iron);for(let j=1;j<6;j++)box([a[0]+d[0]*j*.35,a[1]+d[1]*j*.35],2.67,.03,.75,.03,0,iron);}}
  const materials=new Map<string,{material:T.Material;parts:{g:T.BufferGeometry;x:number;z:number}[]}>();
@@ -82,6 +103,7 @@ export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
   }
   if(t.lines.length){
    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(t.lines,3));
+   g.setIndex(t.lineIndices);
    const lines=new T.LineSegments(g,new T.LineBasicMaterial({color:0x777f77}));lines.name='Mapped chain-link fence';scene.add(cacheStaticLocalTransform(lines));batches.push({object:lines,x:t.x,z:t.z});
   }
  }

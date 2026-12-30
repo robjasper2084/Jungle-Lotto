@@ -6,7 +6,94 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export function observeDesktop(browser){
+// Injected on the separate trace page only. Never let the probe pace the game.
+// A fence covers *all* prior commands. A ready result bounds completion; neither
+// timer delay nor a pending result measures the duration of an individual draw.
+export function installQueueSample(){
+ const sample={status:'waiting',frames:0,rows:[],xrAvailable:!!navigator.xr};
+ let gl=null,active=false,done=false,frame=0,pending=null,task,post;
+ function release(){
+  if(pending?.sync){try{gl.deleteSync(pending.sync);}catch{}}
+  pending=null;
+  clearTimeout(task);
+ }
+ function finish(reason){
+  if(done)return;
+  done=true;active=false;
+  cancelAnimationFrame(frame);
+  release();
+  sample.status=reason;
+  void window.belleTraceQueue(sample);
+ }
+ function poll(row,stage){
+  if(!pending||pending.row!==row)return;
+  const at=performance.now();
+  let state;
+  try{state=gl.clientWaitSync(pending.sync,0,0);}catch{finish('poll failed');return;}
+  const waited=performance.now()-at;
+  const ready=state===gl.ALREADY_SIGNALED||state===gl.CONDITION_SATISFIED;
+  const result=ready?'ready':state===gl.TIMEOUT_EXPIRED?'pending':'error';
+  row[stage]={afterMs:at-row.insertedMs,pollMs:waited,result};
+  if(result==='error')finish('wait failed');
+  else if(ready||stage==='nextFrame')release();
+ }
+ // Registered before the scene starts. The tail observer begins on trusted
+ // input after the game's own loop. Only pair distinct, increasing timestamps.
+ function before(stamp){
+  if(done)return;
+  frame=requestAnimationFrame(before);
+  if(pending&&stamp>pending.row.stamp){
+   pending.row.intervalMs=stamp-pending.row.stamp;
+   poll(pending.row,'nextFrame');
+  }
+ }
+ function tail(stamp){
+  if(!active)return;
+  post=requestAnimationFrame(tail);
+  if(++sample.frames%12||pending||sample.rows.length>=500)return;
+  const row={stamp,tailMs:performance.now()};
+  sample.rows.push(row);
+  let sync;
+  try{sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);}catch{}
+  if(!sync){finish('no sync');return;}
+  row.insertedMs=performance.now();
+  pending={row,sync};
+  task=setTimeout(()=>poll(row,'firstTask'),0);
+ }
+ frame=requestAnimationFrame(before);
+ window.addEventListener('keydown',event=>{
+  if(event.code!=='KeyW'||!event.isTrusted||event.repeat||active||done)return;
+  gl=document.querySelector('#game')?.getContext('webgl2');
+  if(!gl){finish('no webgl2');return;}
+  active=true;
+  post=requestAnimationFrame(tail);
+ },true);
+ window.addEventListener('keyup',event=>{
+  if(event.code!=='KeyW'||!event.isTrusted||!active)return;
+  cancelAnimationFrame(post);
+  finish('stopped');
+ },true);
+}
+export function queueSummary(sample){
+ if(!sample)return {status:'missing'};
+ const stats=values=>{
+  const ordered=values.filter(Number.isFinite).sort((a,b)=>a-b);
+  const q=f=>ordered.length?ordered[Math.ceil(ordered.length*f)-1]:null;
+  return {n:ordered.length,p50:q(.5),p95:q(.95),max:q(1)};
+ };
+ const rows=sample.rows;
+ const stage=key=>{
+  const polls=rows.map(r=>r[key]).filter(Boolean);
+  return {count:polls.length,pending:polls.filter(p=>p.result==='pending').length,
+   ready:polls.filter(p=>p.result==='ready').length,delayMs:stats(polls.map(p=>p.afterMs)),pollMs:stats(polls.map(p=>p.pollMs))};
+ };
+ return {status:sample.status,xrAvailable:sample.xrAvailable,frames:sample.frames,sampled:rows.length,
+  insertCpuMs:stats(rows.map(r=>r.insertedMs-r.tailMs)),firstTask:stage('firstTask'),nextFrame:stage('nextFrame'),
+  pendingIntervalsMs:stats(rows.filter(r=>r.nextFrame?.result==='pending').map(r=>r.intervalMs)),
+  readyIntervalsMs:stats(rows.filter(r=>r.nextFrame?.result==='ready').map(r=>r.intervalMs))};
+}
+
+export function observeDesktop(browser,onSample){
  const seen={primary:0,gps:0};
  const newPage=browser.newPage.bind(browser),newContext=browser.newContext.bind(browser);
  let original;
@@ -15,6 +102,10 @@ export function observeDesktop(browser){
   if(!options?.viewport)return page; // WebGL probe
   assert.deepEqual(options.viewport,{width:1440,height:900});
   assert.equal(options.deviceScaleFactor,1);
+  if(onSample){
+   await page.exposeFunction('belleTraceQueue',onSample);
+   await page.addInitScript(installQueueSample);
+  }
   const goto=page.goto.bind(page);
   page.goto=async(url,opts)=>{
    assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/\?profile=1&locationPerf=1$/);
@@ -84,10 +175,10 @@ async function run(){
  assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),'c722b5810a7693e5ece72ed00b4401e7cde7267a');
  const {chromium}=createRequire(resolve(game,'../../package.json'))('@playwright/test');
  const launch=chromium.launch.bind(chromium);
- let seen;
+ let seen,queue;
  chromium.launch=async options=>{
   const browser=await launch(options);
-  seen=observeDesktop(browser);
+  seen=observeDesktop(browser,sample=>{queue=sample;});
   return browser;
  };
  // The unchanged harness owns all controls, timing, GPS checks and exit status.
@@ -95,6 +186,10 @@ async function run(){
  const report=JSON.parse(readFileSync(resolve(output,'report.json'),'utf8'));
  const summary=summarize(report,seen,process.env.GITHUB_SHA);
  writeFileSync(resolve(output,'diagnostic-only.json'),JSON.stringify(summary,null,2)+'\n');
+ const bounds=queueSummary(queue);
+ writeFileSync(resolve(output,'queue-observations.json'),JSON.stringify({bounds,queue},null,2)+'\n');
+ console.log('Supplemental queue bounds',JSON.stringify(bounds));
+ console.log('Supplemental scheduler',JSON.stringify({longTasks:report.browserSchedulerProbe?.longTasks,cpu:report.cdpCpuProbe}));
  console.log('Supplemental callback coverage',JSON.stringify(summary.loopCoverage));
  console.log('Supplemental callback totals',JSON.stringify(summary.callbacks));
  console.log('Supplemental operations',JSON.stringify(report.profile.submissionDiagnostics.operations));

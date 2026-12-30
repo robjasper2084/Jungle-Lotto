@@ -100,3 +100,46 @@ test('cell streaming preserves ordered matrices, colors and wind data through pa
   for(const [key,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);
  }
 });
+
+test('population cap streams a partial final cell, then clears and refills empty tiles',async()=>{
+ const saved=['matchMedia','document','fetch'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)] as const);
+ try{
+  // Eleven nearer rough cells leave 36 slots for the lone cell in the last tile.
+  const cells=[[-2,0,2,1],[0,-2,2,1],[2,2,2,1]];
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)cells.push([x,z,2,1]);
+  Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:false})});
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{getElementById:()=>null}});
+  globalThis.fetch=async()=>new Response(JSON.stringify({version:1,cellSize:MEADOW_CELL,cells}));
+  const scene=new T.Scene(),garden=await addMeadow(scene);
+  const meshes=scene.children as T.InstancedMesh[];
+  const attrs=(m:T.InstancedMesh)=>[m.instanceMatrix,m.instanceColor!,m.geometry.attributes.meadowWindPhase as T.InstancedBufferAttribute];
+  const cap=meadowBudget.smooth.tufts,tail=cap-11*124;
+  const clipped=()=>{
+   assert.equal(garden.stats.tufts,cap);
+   assert.equal(meshes.reduce((sum,m)=>sum+(m.visible?m.count:0),0),cap);
+   const matches=meshes.filter(m=>m.visible&&m.count===tail);
+   assert.equal(matches.length,1);return matches[0];
+  };
+  const prefix=(mesh:T.InstancedMesh)=>attrs(mesh).map(a=>a.array.slice(0,tail*a.itemSize));
+  garden.setQuality('smooth');garden.update(0,0,0);
+  const mesh=clipped(),savedPrefix=prefix(mesh);
+  for(const a of attrs(mesh))a.clearUpdateRanges();
+  garden.setQuality('high');garden.update(1,0,0);
+  assert.equal(garden.stats.tufts,12*124);
+  assert.equal(mesh.count,124);assert.deepEqual(prefix(mesh),savedPrefix);
+  for(const a of attrs(mesh)){
+   assert.deepEqual(a.updateRanges,[{start:tail*a.itemSize,count:(124-tail)*a.itemSize}]);
+   a.clearUpdateRanges();
+  }
+  garden.setQuality('smooth');garden.update(2,0,0);
+  assert.equal(clipped(),mesh);assert.deepEqual(prefix(mesh),savedPrefix);
+  for(const a of attrs(mesh))assert.deepEqual(a.updateRanges,[]);
+  garden.update(3,500,500);
+  assert.equal(garden.stats.tufts,0);
+  for(const m of meshes){assert.equal(m.count,0);assert.equal(m.visible,false);}
+  garden.update(4,0,0);
+  assert.deepEqual(prefix(clipped()),savedPrefix);
+ }finally{
+  for(const [key,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);
+ }
+});

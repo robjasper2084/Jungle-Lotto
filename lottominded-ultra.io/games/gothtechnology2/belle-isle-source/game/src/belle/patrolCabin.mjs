@@ -8,10 +8,14 @@ const sides=[-1,1];
 
 // One screen texture also supplies the instrument cluster and the smaller
 // radio head. Only change pixels when a nearby vehicle's readout changes.
-function patrolDisplays(b,base){
+function patrolDisplays(b,base,traffic){
  const canvas=document.createElement('canvas');
  canvas.width=512;canvas.height=256;
  const c=canvas.getContext('2d');
+ // Keep the original canvas rasterizer. Only snapshot a changed traffic
+ // readout on iPad, avoiding a synchronous canvas upload during a draw.
+ let snapshot=traffic&&typeof navigator!=='undefined'&&navigator.maxTouchPoints>1&&
+  (/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel')&&typeof c.getImageData==='function';
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
  map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  function screen(x,y,z,w,h,x0,y0,x1,y1){
@@ -63,6 +67,12 @@ function patrolDisplays(b,base){
   text(String(mph).padStart(2,'0'),404,v.gear?26:49,23);text('MPH',407,v.gear?40:65,12);
   c.fillStyle='#7ee6df';c.fillRect(322,103,188,55);
   text('DPD   DISPATCH',329,129,20,'#092229');text('RX    BELLE ISLE',329,149,14,'#16424a');
+  if(snapshot){
+   // Retain the same texture and its latest pixels for context restoration.
+   // On a restricted canvas return to the original upload path for good.
+   try{map.image=c.getImageData(0,0,canvas.width,canvas.height);}
+   catch{snapshot=false;map.image=canvas;}
+  }
   map.needsUpdate=true;
  }
  return {mesh,update};
@@ -209,7 +219,7 @@ export function patrolCabin(b,screenBatch,base,H,batch){
  rail([[.645,head-.17,.09],[.24,seatY+.103,.155]],.024,0x0b121a);
  const shell=new T.Mesh(b.finish(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.65}));
  shell.name='Patrol cabin • driver, seating, dashboard and console';
- const screens=patrolDisplays(screenBatch,base);
+ const screens=patrolDisplays(screenBatch,base,!batch);
  if(!batch)return {shell,...screens};
  const part=(source,name,origin=new T.Vector3())=>{
   const g=source.finish().translate(-origin.x,-origin.y,-origin.z);

@@ -246,7 +246,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
    assert.equal(owner,'view');events.push('traffic-programs');
    if(tablet){assert.equal(camera,view);assert.equal(target,scene);events.push('tablet:'+meshes.map(m=>m.name).join(','));}
   },
-  queuePatrolDraw(camera,root){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
+  queuePatrolDraw(camera,root,options){if(options?.restorePilotBounds===true)events.push('restore-pilot-bounds');assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
   async prepareCoveredLaunchPrograms(r,s,root,camera){assert.equal(owner,'view');assert.equal(r,renderer);assert.equal(s,scene);assert.equal(root,rider);assert.equal(camera,view);events.push('covered-software');},
   waterfowlWarmupBody(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('waterfowl');return plumage;},
   async warmRideShadows(...args){
@@ -271,6 +271,26 @@ for(const quality of ['high','ultra'])test('iPad '+quality+' prepares the actual
  f.scene.userData.roadFleetEnabled=false;
  await f.prepare(0,2,0,.51,true,false);
  assert.equal(f.events.filter(e=>e.startsWith('upload:')).length,2);
+});
+
+for(const quality of ['high','ultra'])test('iPad '+quality+' primes the requested ambient trunk during covered launch only',async()=>{
+ for(const state of [{actor:{}},{actorLoading:Promise.resolve()},{}]){
+  const f=preparationViewFixture({quality,ipad:true,appleTouchGpu:true,appleMetal:false});
+  f.scene.userData.roadFleetEnabled=true;
+  f.scene.userData.roadFleetVehicles=[{kind:'chrysler',actor:{}},{kind:'cadillac',...state}];
+  await f.prepare(0,2,0,.51,true,false);
+  const calls=f.events.filter(e=>e==='cadillac').length;
+  assert.equal(calls,state.actor||state.actorLoading?1:0);
+  if(calls){
+   assert(f.events.indexOf('world')<f.events.indexOf('cadillac'));
+   assert(f.events.indexOf('cadillac')<f.events.indexOf('warmup'));
+  }
+  f.assertRestored();
+  f.scene.userData.roadFleetEnabled=false;
+  await f.prepare(0,2,0,.51,true,false);
+  assert.equal(f.events.filter(e=>e==='cadillac').length,calls);
+  f.assertRestored();
+ }
 });
 
 test('actual prepareView awaits prerequisites before staging and owns the lane through fence completion and restoration',async()=>{
@@ -448,5 +468,21 @@ test('iPad High prepares patrol programs on return from berth after the model lo
    }else assert(!steps.includes('road-patrol'));
    f.assertRestored();
   }
+ }
+});
+
+test('the first covered Apple GPU bridge view also submits the actual patrol after linking',async()=>{
+ for(const quality of ['automatic','high','ultra']){
+  const f=preparationViewFixture({quality,appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
+  await f.prepare(223,12,406,.51,true,true);
+  const select=f.events.indexOf('patrol'),link=f.events.indexOf('traffic-programs',select),stage=f.events.indexOf('queue-patrol');
+  assert(select>f.events.indexOf('view:start')&&link>select&&stage>link&&stage<f.events.indexOf('warmup'));
+  assert.equal(f.events.filter(e=>e==='restore-pilot-bounds').length,1);
+  assert.equal(f.events.filter(e=>e==='queue-patrol').length,1);
+  f.assertRestored();
+  await f.prepare(399,12,708,.51,true,true);
+  await f.prepare(0,12,0,.51,true,false);
+  assert.equal(f.events.filter(e=>e==='queue-patrol').length,1);
+  f.assertRestored();
  }
 });

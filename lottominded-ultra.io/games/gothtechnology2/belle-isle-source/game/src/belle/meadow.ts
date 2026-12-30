@@ -20,7 +20,8 @@ function seedMeadowCell([cx,cz,ground,zone]:MeadowCell,size:number,dummy:T.Objec
   dummy.updateMatrix();dummy.matrix.toArray(matrices,i*16);
   const x=matrices[i*16+12],z=matrices[i*16+14];
   const gust=x*.17+z*.11,ripple=z*.43;
-  windPhases.set([Math.sin(gust),Math.cos(gust),Math.sin(ripple),Math.cos(ripple)],i*4);
+  windPhases[i*4]=Math.sin(gust);windPhases[i*4+1]=Math.cos(gust);
+  windPhases[i*4+2]=Math.sin(ripple);windPhases[i*4+3]=Math.cos(ripple);
   color.setHSL(.20+meadowRandom(cx,cz,i*5+4)*.035,.18+patch*.13,.61+heightSeed*.22).toArray(colors,i*3);
   points[i*2]=px;points[i*2+1]=pz;
  }
@@ -145,12 +146,32 @@ export async function addMeadow(scene:T.Scene){
    const firstInCell=mesh.count;
    const radius=plan.cellSize*.5;
    const allInside=Math.hypot(Math.abs(cx*plan.cellSize-x)+radius,Math.abs(cz*plan.cellSize-z)+radius)<=budget.radius;
+   if(allInside){
+    // A full cell is a contiguous prefix even when the population limit
+    // cuts off the final cell. The upload already spans first through last
+    // changed slot, so copying identical interior values is safe.
+    const n=Math.min(source.count,budget.tufts-count),seeds=tile.seeds;
+    let first=0,limit=n;
+    while(first<n&&seeds[firstInCell+first]===seedBase+first)first++;
+    if(first<n){
+     while(seeds[firstInCell+limit-1]===seedBase+limit-1)limit--;
+     const dest=firstInCell+first;
+     for(let j=first;j<limit;j++)seeds[firstInCell+j]=seedBase+j;
+     tile.firstDirty=Math.min(tile.firstDirty,dest);tile.endDirty=firstInCell+limit;
+     mesh.instanceMatrix.array.set(source.matrices.subarray(first*16,limit*16),dest*16);
+     mesh.instanceColor!.array.set(source.colors.subarray(first*3,limit*3),dest*3);
+     tile.windPhase.array.set(source.windPhases.subarray(first*4,limit*4),dest*4);
+    }
+    mesh.count+=n;count+=n;
+    tile.rows.push({box:source.box,end:mesh.count});
+    continue;
+   }
    // Copy consecutive changed tufts together. A clipped or unchanged tuft
    // ends a run, as does reaching the per-view population limit.
    let from=-1;
    for(let i=0;;i++){
     const done=i===source.count||count>=budget.tufts;
-    const inside=!done&&(allInside||Math.hypot(source.points[i*2]-x,source.points[i*2+1]-z)<=budget.radius);
+    const inside=!done&&Math.hypot(source.points[i*2]-x,source.points[i*2+1]-z)<=budget.radius;
     const slot=mesh.count;
     if(inside&&tile.seeds[slot]!==seedBase+i){
      if(from<0)from=i;

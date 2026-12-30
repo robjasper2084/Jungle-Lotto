@@ -660,3 +660,167 @@ for(const parallel of [true,false])for(const perBatch of [10,21])test('station e
  const all=programs.map(x=>x.program);
  assert.deepEqual(reflection,all);assert.deepEqual([...new Set(links)].sort((a,b)=>a-b),all);
 });
+
+for(const mode of ['ready','changed','expired','lost','link','reflection'] as const)test('station uses the final KHR wait for completed variants only, '+mode,async t=>{
+ const objects=Array.from({length:97},()=>new Group()),programs:{program:number;getUniforms:()=>void}[]=[];
+ let now=0,groups=0,lost=false,released=false,early=0;
+ const linked:number[]=[],reflected:number[]=[];
+ t.mock.method(performance,'now',()=>now);
+ const timer=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',((fn:()=>void,delay:number)=>{
+  if(delay>0)released=true;
+  return timer(fn,0);
+ }) as typeof setTimeout);
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,isContextLost:()=>lost,flush(){},
+  getProgramParameter(id:number,key:number){
+   if(key===1)return id<=4||released;
+   assert(id<=4||released);linked.push(id);
+   return mode!=='link'||id!==1;
+  }};
+ const renderer={info:{programs},getContext:()=>gl,compile(){
+  if(++groups!==1)return;
+  for(let id=1;id<=16;id++)programs.push({program:id,getUniforms(){
+   assert.equal(groups,3);assert(linked.includes(id));reflected.push(id);
+   if(!released)early++;
+   if(mode==='changed')this.getUniforms=()=>{};
+   if(mode==='expired')now=45000;
+   if(mode==='lost')lost=true;
+   if(mode==='reflection')throw Error('reflection rejected');
+  }});
+ }};
+ const run=()=>warmTrafficPrograms(renderer as unknown as import('three').WebGLRenderer,objects,new PerspectiveCamera(),new Scene(),true);
+ if(mode==='ready'){
+  await run();assert.equal(early,4);
+  assert.deepEqual(linked,programs.map(p=>p.program));
+  assert.deepEqual(reflected,linked);
+ }else{
+  await assert.rejects(run(),mode==='changed'?/changed/:mode==='expired'?/tablet shader submission/:mode==='lost'?/context lost/i:mode==='link'?/failed to link/:/reflection rejected/);
+  assert.equal(released,false);
+  assert.deepEqual(reflected,mode==='link'?[]:[1]);
+ }
+});
+
+for(const trial of ['tail','misses','bad-link','lost','deadline'] as const)test('joined lighting inspects the first outstanding rotation before backing off, '+trial,async t=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ scene.add(...Array.from({length:70},()=>new Mesh()));
+ type Handle={id:number};
+ const programs:{program:Handle;getUniforms():void}[]=[],links=new Set<number>(),reflections=new Set<number>();
+ const turns:number[][]=[[]],sleeps:number[]=[];
+ let batches=0,clock=0,lost=false,probes=0;
+ t.mock.method(performance,'now',()=>clock);
+ const timer=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',((fn:()=>void,ms:number)=>{
+  if(ms>=45000)return timer(fn,ms);
+  if(ms===12)sleeps.push(probes);
+  turns.push([]);clock+=ms;
+  return timer(fn,0);
+ }) as typeof setTimeout);
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,flush(){},isContextLost:()=>lost,
+  getProgramInfoLog:()=>'failed late lighting shader',
+  getProgramParameter({id}:Handle,key:number){
+   if(key===2){links.add(id);return !(trial==='bad-link'&&id===24);}
+   if(batches===1){
+    probes++;turns.at(-1)!.push(id);
+    if(trial==='lost'&&id===10)lost=true;
+    if(trial==='deadline'&&id===10)clock=45000;
+    if(trial==='misses')return sleeps.length>0;
+    return id>=24;
+   }
+   return true;
+  }};
+ const renderer={info:{programs},getContext:()=>gl,shadowMap:{enabled:true},compile(batch:Group){
+  batches++;
+  batch.traverse(()=>{
+   const id=programs.length;
+   programs.push({program:{id},getUniforms(){assert.ok(links.has(id));assert.ok(!reflections.has(id));reflections.add(id);}});
+  });
+ }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warm.primeIsland(true,true);
+ if(trial==='lost'||trial==='deadline'||trial==='bad-link'){
+  await assert.rejects(warm.prepare(),trial==='lost'?/lost/i:trial==='deadline'?/too long/i:/failed late lighting shader/);
+  assert.equal(batches,1);
+ }else{
+  await warm.prepare();assert.equal(batches,2);
+  assert.equal(links.size,70);assert.equal(reflections.size,70);
+ }
+ assert.ok(turns.every(turn=>turn.length<=8));
+ if(trial==='misses')assert.deepEqual(sleeps,[64]);
+ else assert.deepEqual(sleeps,[]);
+});
+
+for(const mode of ['linked','bad link','throw','custom handler','already disabled','desktop','sync'] as const)
+test('tablet first use only elides redundant logs on an explicitly linked program, '+mode,async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();scene.add(new Mesh());
+ let links=0,reflections=0,infoLogs=0,failing=mode==='throw'||mode==='bad link';
+ const handler=mode==='custom handler'?()=>{}:null;
+ const debug={checkShaderErrors:mode!=='already disabled',onShaderError:handler};
+ const before={...debug},seen:boolean[]=[];
+ const gl={LINK_STATUS:2,getExtension:()=>mode==='sync'?null:{COMPLETION_STATUS_KHR:1},isContextLost:()=>false,
+  flush(){},getProgramInfoLog(){infoLogs++;return 'bad island shader';},
+  getProgramParameter(_:object,key:number){if(key===2){links++;return mode!=='bad link'||!failing;}return true;}};
+ const programs:{program:object;getUniforms():void}[]=[];
+ const renderer={debug,info:{programs},getContext:()=>gl,shadowMap:{enabled:true},compile(){
+  assert.deepEqual(debug,before);
+  if(!programs.length)programs.push({program:{},getUniforms(){
+   assert.ok(links>0);reflections++;seen.push(debug.checkShaderErrors);
+   if(failing)throw Error('reflection failed');
+  }});
+ }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ if(mode!=='desktop')await warm.primeIsland(true,true);
+ if(failing){
+  await assert.rejects(warm.prepare(),mode==='bad link'?/bad island shader/:/reflection failed/);
+  assert.deepEqual(debug,before);assert.equal(reflections,mode==='throw'?1:0);
+  failing=false;
+ }
+ await warm.prepare();assert.deepEqual(debug,before);
+ assert.equal(infoLogs,mode==='bad link'?1:0);
+ assert.equal(reflections,mode==='throw'?2:1);
+ assert.ok(links>=reflections);
+ assert.deepEqual(seen,Array(reflections).fill(['custom handler','desktop','sync'].includes(mode)));
+});
+
+for(const mode of ['ready','custom','disabled','sync','desktop','small','link','early failure','late failure','lost'] as const)
+test('station diagnostics are scoped to confirmed tablet batch links, '+mode,async t=>{
+ const debug={checkShaderErrors:mode!=='disabled',onShaderError:mode==='custom'?()=>{}:null};
+ const initial={...debug},linked=new Set<number>(),seen=new Map<number,boolean>();
+ const programs:{program:number;getUniforms:()=>void}[]=[];
+ let groups=0,released=mode==='desktop'||mode==='small'||mode==='sync',lost=false;
+ const timer=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',((fn:()=>void,delay:number)=>{
+  assert.deepEqual(debug,initial);
+  if(delay>0)released=true;
+  return timer(fn,0);
+ }) as typeof setTimeout);
+ const add=(id:number)=>programs.push({program:id,getUniforms(){
+  assert.ok(linked.has(id));assert.equal(seen.has(id),false);seen.set(id,debug.checkShaderErrors);
+  if(mode==='ready'&&id===1)assert.equal(released,false);
+  if(mode==='lost'&&id===1)lost=true;
+  if(mode==='early failure'&&id===1||mode==='late failure'&&id===16)throw Error('reflection rejected');
+ }});
+ add(100); // Existing wrapper is not part of the staged batch.
+ const gl={getExtension:()=>mode==='sync'?null:{COMPLETION_STATUS_KHR:1},LINK_STATUS:2,isContextLost:()=>lost,flush(){},
+  getProgramParameter(id:number,key:number){
+   assert.deepEqual(debug,initial);
+   if(key===1)return id<=4||released;
+   assert.ok(id<=4||released);linked.add(id);
+   return mode!=='link'||id!==16;
+  }};
+ const renderer={debug,info:{programs},getContext:()=>gl,compile(){
+  if(++groups===1)for(let id=1;id<=16;id++)add(id);
+ }};
+ const meshes=Array.from({length:mode==='small'?12:97},()=>new Group());
+ const run=()=>warmTrafficPrograms(renderer as unknown as import('three').WebGLRenderer,meshes,new PerspectiveCamera(),new Scene(),mode!=='desktop');
+ if(mode==='link'||mode==='early failure'||mode==='late failure'||mode==='lost'){
+  await assert.rejects(run(),mode==='link'?/failed to link/:mode==='lost'?/context lost/i:/reflection rejected/);
+  if(mode==='link')assert.equal(seen.has(16),false);
+ }else{
+  await run();assert.equal(seen.size,17);assert.equal(linked.size,17);
+ }
+ assert.deepEqual(debug,initial);
+ for(const [id,enabled] of seen){
+  const eligible=id!==100&&!['desktop','small','sync','custom'].includes(mode);
+  assert.equal(enabled,eligible?false:initial.checkShaderErrors);
+ }
+});

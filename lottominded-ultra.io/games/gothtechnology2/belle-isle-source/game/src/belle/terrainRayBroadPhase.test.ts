@@ -172,7 +172,7 @@ test('parked panel queries preserve a fence hit across a cell boundary',()=>{
 test('panel footprint rejects only unreachable landmarks and rail slabs',()=>{
  const terrain=new ParkTerrain(map,true);
  const centers=[[651.777,1236.503],[100000,100000],...terrain.lagoonRails.map(b=>b.a)];
- for(const building of [map.aquarium,map.dossin])if(building)centers.push(building.center);
+ for(const building of [map.aquarium,map.dossin,map.conservatory])if(building)centers.push(building.center);
  for(const [x,z] of centers){
   const scoped=panelSweepQueries(terrain,x,z,6);
   for(const dx of [-5.8,-2,0,2,5.8])for(const dz of [-4,0,4])for(const half of [0,.1,.8]){

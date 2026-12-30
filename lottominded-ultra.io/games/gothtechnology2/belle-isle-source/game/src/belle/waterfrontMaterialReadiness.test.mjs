@@ -1,6 +1,6 @@
 import joinedWarmup from '../../scripts/tablet-joined-warmup-source-projection-20261227.json' with {type:'json'};
 import tabletWarmup from '../../scripts/tablet-warmup-source-projection-20261227.json' with {type:'json'};
-import {reviewedJoinedWarmupSource,reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedBridgeSource,reviewedJoinedWarmupSource,reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -525,7 +525,7 @@ test('joined island preparation and tablet task dispatch restore only the two re
   assert.equal(pin.previousBlob,parent,file);
   assert.equal(parent,(tabletWarmup.inputs[file]??safariProjectionInputs[file]).integratedBlob,file);
   assert.equal(pin.edits.length,count,file);
-  const current=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(current);
+  const current=reviewedBridgeSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(current);
   assert.equal(collisionSourceBlob(current),integrated,file);
   const restored=reviewedJoinedWarmupSource(file,current);
   assert.equal(collisionSourceBlob(restored),parent,file);

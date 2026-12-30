@@ -1,4 +1,4 @@
-import {reviewedUltraWorldSource} from './ultraWorldSourceProjection.test-support.ts';
+import {reviewedUltraWorldSource,reviewedBridgeSource} from './ultraWorldSourceProjection.test-support.ts';
 /** Exact test-only reverse projection of known production additions.
  * No application or native evidence path imports this module. Each input and
  * reconstructed output is pinned; an unreviewed edit is returned unchanged so
@@ -59,7 +59,7 @@ export function reviewedWarmupOwnerSource(file:string,bytes:Buffer):Buffer{
 }
 const terrainBoundsInputs:Readonly<Partial<Record<string,Projection>>>=terrainBounds.inputs;
 export function reviewedTerrainBoundsSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,terrainBoundsInputs[file]);
+ return reverseExact(file,reviewedBridgeSource(file,bytes),terrainBoundsInputs[file]);
 }
 export function reviewedProductionSource(file:string,bytes:Buffer):Buffer{
  // Restore the four bounds checks before the older aquarium flight and club projections.
