@@ -57,17 +57,30 @@ function trimReflection(copy,name){
      !group&&m.onBeforeRender===T.Material.prototype.onBeforeRender&&last-first>minGap){
    // Every gap large enough to split must include a probe. Only walk the
    // neighbours of a rejected probe, verifying every block before omitting it.
-   let previous=first;
-   while(previous+minGap<last){
-    const probe=previous+minGap;
+   let previous=first,stride=minGap,shortest=0;
+   while(previous+stride<last){
+    const probe=previous+stride;
     if(!outside(runs[probe],planes)){previous=probe;continue;}
     let left=probe,right=probe+1;
     while(left>previous+1&&outside(runs[left-1],planes))left--;
     while(right<last&&outside(runs[right],planes))right++;
-    if(right-left>=minGap){
+    if(right-left>=stride){
+     // A long clipped interval can come after all three slots filled.
+     // Evict the shortest, keeping the other pairs in triangle order.
+     if(gapCount===gaps.length){
+      gaps.copyWithin(shortest,shortest+2);
+      gapCount-=2;
+     }
      gaps[gapCount++]=left*step;
      gaps[gapCount++]=right*step;
-     if(gapCount===gaps.length)break;
+     if(gapCount===gaps.length){
+      shortest=0;
+      for(let i=2;i<gapCount;i+=2){
+       if(gaps[i+1]-gaps[i]<=gaps[shortest+1]-gaps[shortest])shortest=i;
+      }
+      // Ties retain the earlier range. Shorter gaps no longer need probes.
+      stride=1+(gaps[shortest+1]-gaps[shortest])/step;
+     }
     }
     previous=right;
    }

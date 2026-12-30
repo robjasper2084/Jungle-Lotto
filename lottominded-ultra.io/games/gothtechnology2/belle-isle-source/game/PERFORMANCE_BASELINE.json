@@ -1,4 +1,245 @@
 {
+  "riverShadowAndMirror20261230": {
+    "pr": 466,
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "decision": "HOLD",
+    "gameSourceTree": "4654719ebea467af2fec55d1c93e41a7bfda5584",
+    "hypothesis": "Prefer the three largest completely clipped reflection gaps within the same draw limit. PCF reads only the directional depth texture. Suppressing unused colour writes to the same target could save fragment work during rendering. The existing store hint may already cover some or all of the cost.",
+    "criteria": {
+      "foregroundSeconds": 90,
+      "p95Ms": 50,
+      "over250": 0,
+      "presets": [
+        "high",
+        "ultra"
+      ],
+      "originalDriver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "graphics": "Preserve resolution, antialiasing, shader quality, geometry, lighting, foliage, shadows, water, reflections, collisions, controls and update rates."
+    },
+    "testedParent": "cd47238602e796bfe40d6fedd8fa67f8e7ead089",
+    "testMerge": "eb76f43316610102f0ec5a7cef7005f1052146a7",
+    "asOfUTC": "2026-12-30T19:59:16Z",
+    "parentWorkflowRun": 52821092699,
+    "parentBuild": {
+      "job": 163506755344,
+      "passed": 3758,
+      "skipped": 4,
+      "driverChecksPassed": 5,
+      "artifact": 18271680625,
+      "digest": "sha256:954fa6c50fb73dc61fc702b87c44239cac6a83ab9cbbf245d7cb81223e122f74"
+    },
+    "parentRides": {
+      "high": {
+        "job": 163514840642,
+        "status": "queued",
+        "measurement": null
+      },
+      "ultra": {
+        "job": 163514840494,
+        "status": "queued",
+        "measurement": null
+      }
+    },
+    "warmup": {
+      "run": 52821092941,
+      "buildsPassed": [
+        163506755439,
+        163506755985,
+        163506756172
+      ],
+      "originalChecksPerBuild": 33,
+      "nativeAcceptance": false
+    },
+    "earlierRiverRun": {
+      "id": 52782265462,
+      "head": "fd74139d6a3605c5eea025c7d2591cc232f741f5",
+      "merge": "8ed1988b977c9c5079cc4c1bd998678d9e72a306",
+      "high": {
+        "job": 163377916079,
+        "status": "cancelled",
+        "steps": 0,
+        "measurement": null
+      },
+      "ultra": {
+        "job": 163377916259,
+        "status": "failure",
+        "artifact": 18260511106,
+        "digest": "sha256:7ccd1903bb6c39e16fd3d5e83799819ea8c1986ece02c092e9826f40ac3da838",
+        "frames": 1059,
+        "p50Ms": 83.3,
+        "p95Ms": 132.3,
+        "p99Ms": 150.5,
+        "maxMs": 187.5,
+        "over50": 1011,
+        "over250": 0,
+        "renderSubmitP95Ms": 23,
+        "gpsPassed": true
+      }
+    },
+    "isolatedWebGL": {
+      "renderer": "Chromium 140 SwiftShader",
+      "samples": 4,
+      "scope": "Five MacArthur finishes and instanced seasonal maple trunks and leaves, moving caster and custom depth control. Seven frames per order per size. Final frame disables optimisation.",
+      "reference": "cd472386",
+      "cacheOrders": [
+        "maple before river storage",
+        "river storage before maple"
+      ],
+      "shadowMapSizes": {
+        "1536": {
+          "pairs": 14,
+          "masked": 92,
+          "passThru": 14,
+          "display": 18144000,
+          "depth": 33030144,
+          "cacheCopies": 6,
+          "failures": 2,
+          "casters": 122
+        },
+        "2048": {
+          "pairs": 14,
+          "masked": 92,
+          "passThru": 14,
+          "display": 28350000,
+          "depth": 58720256,
+          "cacheCopies": 6,
+          "failures": 2,
+          "casters": 122
+        }
+      },
+      "pixelsDifferent": 0,
+      "depthTexelsDifferent": 0,
+      "drawCountDifferent": 0,
+      "triangleCountDifferent": 0,
+      "depthReadback": "RGBA8 with the four bytes of floatBitsToUint(texelFetch(...).x), nearest sampler, compare disabled only for readback",
+      "displayReadback": "RGBA8 from the default buffer",
+      "hashComparison": "SHA-256 per frame",
+      "timingClaim": false
+    },
+    "local": {
+      "suite": {
+        "pass": 3761,
+        "fail": 0,
+        "skipped": 4
+      },
+      "focusedPassed": 165,
+      "tsc": "pass",
+      "productionBuild": "pass",
+      "nativeGuardPassed": 5,
+      "flags": {
+        "BELLE_PAGES_DISTRICT_ASSETS": 1,
+        "VITE_POLYHAVEN_ROCK_PREVIEW": 1,
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW": 1,
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW": 1,
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": 1,
+        "VITE_STAGED_BELLE_ARCHITECTURE": 1,
+        "VITE_BELLE_WILDLIFE_PREVIEW": 1,
+        "VITE_BELLE_RIVER_REALISM": 1
+      },
+      "releaseAssetRef": "eb76f43316610102f0ec5a7cef7005f1052146a7",
+      "assetComparison": {
+        "modelsAndBuffers": 75,
+        "texturesAndImages": 150,
+        "manifestsAndData": 24,
+        "other": 68
+      },
+      "hostedFiles": 350,
+      "builtFiles": 350,
+      "assetHashScheme": "SHA-256 of the sorted UTF-8 paths, each followed by NUL and the raw SHA-256 of that file",
+      "matchedHashes": {
+        "modelsAndBuffers": "dcff9c80969f4bb113e1e4ef5725dbfd41c1834d7b73c31a1bb94b1cef6bbb26",
+        "texturesAndImages": "387a1b3b333ae61724913b6ec187c16d573aa77fb605a4ea95fc1fcca12dcc98",
+        "manifestsAndData": "955e539867b406c5fd12040551f4bd9452a49b73e92046890afff62f5bda384d"
+      }
+    },
+    "reflection": {
+      "isolatedSwiftShader": "Original MacArthur GLB and spandrels with Three Reflector, active storage handling and a 60 degree perspective camera",
+      "independentSelectorChecks": {
+        "seededCases": 32000,
+        "cutoffTies": 5717,
+        "scaledExhaustiveCases": 65536,
+        "mismatches": 0
+      },
+      "resultByWidth": {
+        "768": {
+          "pairs": 21,
+          "nonemptyPairs": 20,
+          "fewerTriangles": 8,
+          "callsPerVersion": 258,
+          "baselineTriangles": 1377144,
+          "candidateTriangles": 1276568,
+          "equalHalfFloatTexels": 6193152
+        },
+        "1536": {
+          "pairs": 21,
+          "nonemptyPairs": 20,
+          "fewerTriangles": 8,
+          "callsPerVersion": 258,
+          "baselineTriangles": 1377144,
+          "candidateTriangles": 1276568,
+          "equalHalfFloatTexels": 24772608
+        }
+      },
+      "regressionFailedBefore": true,
+      "originalFixture": "raw source",
+      "candidateBlob": "ab26632ad76ddce6616a27f33b4510bdfb664375",
+      "testsBlob": "7ca2940a780d476b016df40f811a35e53dc9a609",
+      "viewsWithChangedPixels": 0,
+      "x303z547TrianglesPerVersion": 70408,
+      "x308z556TrianglesPerVersion": 69416,
+      "timingClaim": false
+    },
+    "reducedDiagnostic": {
+      "job": 163510863075,
+      "artifact": 18271202352,
+      "mode": "diagnostic",
+      "fullScene": false,
+      "frames": 2284,
+      "over250ms": 2,
+      "p95Ms": 84.1,
+      "maxMs": 383.8,
+      "maxAt": [
+        302.87,
+        547.06
+      ],
+      "sample": 896,
+      "priorCpuPhasesMs": 7.4,
+      "nearbyFullUltra": {
+        "job": 163102800250,
+        "artifact": 18222116805,
+        "sha256": "54dd004d81239f589d04d8ceef96d2b31b26eb2b5ea398abc09a0fe5772b2c14",
+        "position": [
+          302.723,
+          546.789
+        ],
+        "intervalMs": 330.5,
+        "separationMetres": 0.31
+      },
+      "acceptance": false
+    },
+    "independentChecks": {
+      "chooserBaselineJob": 163506755966,
+      "chooserFailedBeforeCandidate": true,
+      "localChooser": {
+        "baseline": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+        "firstComparison": "Both desktop cases passed and the phone viewport browser crashed at Cadillac.",
+        "repeatPassed": [
+          "baseline-desktop",
+          "candidate-desktop",
+          "candidate-phone"
+        ],
+        "hostedResultUnchanged": true
+      },
+      "cinematicDesktopJob": 163506756091,
+      "welcomeTimeoutSeconds": 180,
+      "traceHttpSuccess": 261,
+      "traceHttpFailures": 0
+    },
+    "nativeQualification": null,
+    "releasePerformanceVerified": false,
+    "physicalIPad": "paused"
+  },
   "riverAttachmentsMetal20261230": {
     "pr": 466,
     "date": "2026-12-30",

@@ -1,5 +1,35 @@
 # Belle Isle test evidence
 
+## #466 Desktop PCF shadows and MacArthur reflections | December 30, 2026
+
+**Hold release.** At 2:59 PM Detroit time the [parent build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163506755344) passed 3,758 tests and five driver checks with four skips. The [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163514840642) and [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/job/163514840494) jobs for cd472386 at merge eb76f433 were waiting for Macs. All three [warmup builds](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092941) passed the unchanged 33 diagnostic checks. Leave the old fd74139d observer patch unapplied.
+
+On [fd74139d](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265462), High ended cancelled with zero steps. Ultra recorded 1,059 frames, p95 132.3 ms, peak 187.5 ms and zero intervals over 250 ms. Of those intervals, 1,011 exceeded 50 ms. CPU time submitting draws reached 23 ms p95. Neither that timer nor the difference between percentiles measures GPU duration.
+
+The new experiment keeps the stock depth shader and depth writes. For the single desktop sun it masks only the unused colour writes to a validated PCF map. Custom depth materials retain their original path. Colour state returns before changing targets and on errors. The previous store hint may already remove some of the cost. Only the original 90-second Metal runs can establish the effect on gameplay.
+
+| Isolated Chromium SwiftShader check | Pairs | Matching display pixels | Matching shadow texels | Draws with colour masked |
+| --- | ---: | ---: | ---: | ---: |
+| High dimensions, 1440 × 900 and 1536² | 14 | 18,144,000 | 33,030,144 | 92 |
+| Ultra dimensions, 1800 × 1125 and 2048² | 14 | 28,350,000 | 58,720,256 | 92 |
+
+The comparison used the five original MacArthur finishes, instanced maple trunks and leaves, a moving caster and a custom depth control with 4× MSAA. Both maple cache installation orders exercised cache creation, a hit, a failed depth copy and recovery. Each sequence ended with an unmodified frame. SHA-256 matched for every display and depth readback. The draw, vertex and triangle totals also matched. These isolated comparisons cover the specified views only.
+
+The reflection pass previously stopped looking after three large offscreen intervals. It now keeps the three largest proven gaps and submits the remaining triangles in their original order. The new regression failed on the parent and all 13 bridge tests passed with the raw source GLB. An independent comparison against an exhaustive selector passed 32,000 seeded layouts at the production stride, including 5,717 cutoff ties. All 65,536 layouts at the scaled two-block threshold also matched. The same geometry was exercised with Three Reflector, the spandrels and the storage changes active at both sizes.
+
+| Mirror | Pairs | Draws per version | Triangles before | Triangles after | Matching RGBA16F texels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 768 × 384 | 21 | 258 | 1,377,144 | 1,276,568 | 6,193,152 |
+| 1536 × 768 | 21 | 258 | 1,377,144 | 1,276,568 | 24,772,608 |
+
+Twenty views at each size contained nonzero texels. The last contained only the clear value. Eight views at each size submitted fewer triangles. The 7.3% reduction applies only to these sampled reflection draws. Neither X303/Z547 nor X308/Z556 saved triangles.
+
+A [reduced-scene diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092746/job/163510863075) on eb76f433 reached 84.1 ms p95 with two gaps over 250 ms. Its worst interval of 383.8 ms near X303/Z547 followed 7.4 ms in the five recorded CPU phases. Its scene reduction excludes it from acceptance. The previous [full Ultra profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800250) had a 330.5 ms interval at X302.72/Z546.79, just 0.31 m from the diagnostic sample. This recurrence warrants checking the transition, but the intervening fd74139d run had no intervals over 250 ms. The cause remains open.
+
+Type checking, 165 focused tests including five driver guards and the eight-flag production build passed. After restoring the missing bridge material source manifest to the local test checkout, the clean shadow-only and combined runs each passed 3,761 tests with four skipped. Against [the hosted parent artifact](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092699/artifacts/18271680625), all 75 model and binary buffer files, 150 images and textures, and 24 data and manifest files were byte-identical. This comparison used the parent merge as the asset URL reference. The code and its generated filenames changed.
+
+The separate [ride chooser](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092921/job/163506755966) stopped on the main-branch baseline before reaching the candidate because scrolling did not reveal Jetson. A local comparison passed both desktop cases and then the browser crashed in the phone viewport. A separate local run with the same controls passed all three cases. The hosted failure remains open. The [desktop cinematic review](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52821092698/job/163506756091) timed out at the welcome screen after 180 seconds despite 261 successful HTTP responses. Neither check yields a ride timing. Keep the original High and Ultra p95 limit of 50 ms, zero intervals above 250 ms and all graphics and gameplay checks. Physical iPad testing stays paused.
+
 ## #466 Desktop shadow and reflection storage | December 30, 2026
 
 **Hold release.** The [Detroit River run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52782265462) covers fd74139d at test merge 8ed1988b. Both presets require a 90-second native ride, p95 at most 50 ms and no interval over 250 ms. Parent jobs are shown as of 11:39 a.m. Detroit time. The follow-up still needs its own Metal measurements.

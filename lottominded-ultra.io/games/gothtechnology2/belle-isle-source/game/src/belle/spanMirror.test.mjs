@@ -162,3 +162,35 @@ test('a failed extra reflection draw always restores its private range',()=>{
  assert.deepEqual(copy.geometry.drawRange,{start:0,count:Infinity});
  assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
 });
+
+test('limited reflection splits omit the three largest clipped intervals in source order, preferring earlier ties',()=>{
+ // One in-view block separates each pair of offscreen intervals. End with
+ // a partial block so the last split must retain the final triangle.
+ for(const sizes of [[64,65,66,240],[180,64,81,68,98,80],[63,64,64,64,64],[67,65,66,82,66,84,68,99,70]]){
+  const root=new T.Group(),g=new T.BufferGeometry(),m=new T.MeshStandardMaterial();
+  const step=96,blocks=sizes.reduce((sum,n)=>sum+n+1,0);
+  const pos=new T.Float32BufferAttribute(new Float32Array((blocks*step+3)*3),3);
+  const gaps=[];
+  let at=0;
+  for(const n of sizes){
+   const start=at+step,end=start+n*step;
+   for(;at<end;at++)pos.setXYZ(at,200+(at%3)*.1,6+(at%2)*.1,at<start?445:250);
+   gaps.push({start,end});
+  }
+  for(;at<pos.count;at++)pos.setXYZ(at,200+(at%3)*.1,6+(at%2)*.1,445);
+  g.setAttribute('position',pos);
+  const mesh=new T.Mesh(g,m);mesh.name='MacArthur_Patinated_bronze';root.add(mesh);
+  const {renderer,draw}=harness(root),camera=new T.PerspectiveCamera(60,1,.08,22000);
+  camera.position.set(200,10,350);camera.lookAt(200,6,445);
+  const chosen=gaps.filter(gap=>gap.end-gap.start>=64*step)
+   .sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,3).sort((a,b)=>a.start-b.start);
+  const expected=[];let start=0;
+  for(const gap of chosen){expected.push({start,count:gap.start-start});start=gap.end;}
+  expected.push({start,count:pos.count-start});
+  const ranges=[];
+  renderer.renderBufferDirect=(_camera,_scene,geometry)=>ranges.push({...geometry.drawRange});
+  assert.equal(draw(camera,true,obj=>ranges.push({...obj.geometry.drawRange})),1);
+  assert.deepEqual(ranges,expected);
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+ }
+});
