@@ -1,4 +1,251 @@
 {
+  "metal466AfterF740f92d": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "requirements": {
+      "desktopMetal": true,
+      "durationSeconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false,
+      "iPad": "paused"
+    },
+    "officialParent": {
+      "head": "f740f92db57ec8dfe1f72f4f457a2494751878ef",
+      "merge": "0559312bd56374bbe71e64c7697f5081fcbfe630",
+      "run": 52838397784,
+      "attempt": 1,
+      "buildArtifact": 18277625869,
+      "buildDigest": "sha256:4e8132cd5da7562a25441c9752d695071b3647d9326ddbf25a23a66478d4fdc2",
+      "high": {
+        "job": 163568963284,
+        "status": "failure",
+        "runner": 1000055197,
+        "steps": 12,
+        "waitSeconds": 5367,
+        "artifact": 18283327754,
+        "digest": "sha256:36cdd88a5e0390b0680113e16f941e645df665e857865b81ca15f6a6d5a3ea0a",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "heldMs": 90005,
+        "frames": 2105,
+        "over50": 733,
+        "over100": 44,
+        "over250": 0,
+        "frameMs": {
+          "mean": 42.7558,
+          "p50": 49,
+          "p95": 84.3,
+          "p99": 108.7,
+          "max": 168.1
+        },
+        "slowest": {
+          "place": "Shelter #1",
+          "x": 576.9,
+          "z": 1042.02,
+          "priorCPUms": 7.7
+        },
+        "priorCPUatMost50InSlowest": 44,
+        "slowestCount": 44,
+        "submissionP95ms": 9.6,
+        "movingSeconds": 81.1165,
+        "distanceMetres": 1243.02,
+        "stationaryGpsOffP95Ms": 68.6
+      },
+      "ultra": {
+        "job": 163568963341,
+        "status": "failure",
+        "runner": 1000055167,
+        "steps": 11,
+        "waitSeconds": 3401,
+        "artifact": 18281473997,
+        "digest": "sha256:6cbe7c4d38b14c1a664fcba4bbc8a51f3639d112f107e3abe2e0d233003fd79a",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "heldMs": 90012,
+        "frames": 894,
+        "over50": 881,
+        "over100": 345,
+        "over250": 4,
+        "frameMs": {
+          "mean": 100.6162,
+          "p50": 99.5,
+          "p95": 150.7,
+          "p99": 211.9,
+          "max": 497.8
+        },
+        "slowest": {
+          "place": "MacArthur Bridge",
+          "x": 164.14,
+          "z": 296.48,
+          "priorCPUms": 63.9
+        },
+        "priorCPUatMost50InSlowest": 86,
+        "slowestCount": 100,
+        "submissionP95ms": 28.2,
+        "movingSeconds": 89.4834,
+        "distanceMetres": 808.32,
+        "stationaryGpsOffP95Ms": 140.7
+      },
+      "pairResult": "Both failed p95. The separate trace is diagnostic only.",
+      "traceJob": 163620868228,
+      "workflowStatusAtPairCapture": "queued"
+    },
+    "local": {
+      "model": "GPT-6 Codex",
+      "typecheck": "passed",
+      "suite": {
+        "tests": 3778,
+        "pass": 3774,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0
+      },
+      "focus": {
+        "tests": 101,
+        "pass": 101,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "nonCodeFilesSame": 317,
+      "build": {
+        "files": 350,
+        "bytes": 346702055
+      },
+      "webglAndCpu": {
+        "sunIndex": {
+          "pairs": 18,
+          "displayPixels": 29889000,
+          "shadowTexels": 58982400
+        },
+        "lighting": {
+          "pairs": 18,
+          "displayPixels": 29889000,
+          "shadowTexels": 58982400
+        },
+        "pavement": {
+          "pairs": 16,
+          "displayPixels": 26568000,
+          "waterAndSky": "ID only"
+        },
+        "walker": {
+          "paletteUpdates": [
+            960,
+            461
+          ],
+          "boneProducts": [
+            45630,
+            18684
+          ],
+          "markedTextureBytes": [
+            3561216,
+            1517312
+          ]
+        },
+        "pigments": {
+          "cpuMocks": 6,
+          "desktopMetal": 44,
+          "controls": 57
+        }
+      },
+      "scope": "Local work only. Native measurements are for the parent.",
+      "combinedScene": {
+        "comparisons": 16,
+        "pixelPairs": 26568000,
+        "shadowPairs": 52428800
+      },
+      "baseIsolatedPairs": 52,
+      "depthIndex": {
+        "positionsBefore": 194623,
+        "positionsAfter": 76951,
+        "extraIndexBytes": 990240
+      },
+      "cloudGenerationCpuMedianMs": {
+        "layered": [
+          145.56,
+          22.03
+        ],
+        "volume": [
+          136.56,
+          15.84
+        ]
+      },
+      "cloudBytesMatchedEach": 1048576,
+      "glBackend": "Chromium SwiftShader",
+      "wakeCPU": {
+        "views": 9360,
+        "trials": 24,
+        "streams": [
+          {
+            "birds": 84,
+            "objects": 84,
+            "geometries": 84,
+            "bytes": 32256
+          },
+          {
+            "birds": 84,
+            "objects": 84,
+            "geometries": 2,
+            "bytes": 768
+          }
+        ]
+      },
+      "localCodePatch": "cbbf3145addd43a6887b24007d85d6b85ace2cb2cf33b4a2e905e2ff63605fbc",
+      "lampFixtures": {
+        "oldBytes": 4727232,
+        "newBytes": 4059072,
+        "oldVertices": 133632,
+        "newVertices": 112752,
+        "triangles": 75168,
+        "lamps": 1044
+      },
+      "lampImagePairs": 16,
+      "environmentSampling": {
+        "timingPairs": 40,
+        "localOnly": true,
+        "originalMs": 195.35,
+        "candidateMs": 186.7,
+        "displayPixels": 21654528,
+        "halfFloatPairs": 10
+      },
+      "softwareOpening": {
+        "scope": "Local instrumented desktop. Race Day fallback. Not hosted or native.",
+        "readySeconds": 78.279,
+        "coveredBindings": 427,
+        "initialBatches": 108,
+        "additionalDepthDraws": 69
+      }
+    },
+    "supplemental": {
+      "run": 52838397748,
+      "scope": "Other build without the river preview flags. Excluded from qualification.",
+      "fullHigh": {
+        "job": 163579071222,
+        "p95Ms": 115.7,
+        "worstMs": 583.4,
+        "over250": 1,
+        "frames": 1404
+      },
+      "diagnosticHigh": {
+        "job": 163579071171,
+        "p95Ms": 102.7,
+        "worstMs": 251,
+        "over250": 1,
+        "frames": 1632
+      }
+    },
+    "cinematicParent": {
+      "job": 163565485236,
+      "failure": "Desktop welcome exceeded 180s",
+      "unchangedDeadline": true
+    }
+  },
   "fourAgentLocal20261230": {
     "pr": 466,
     "date": "2026-12-30",

@@ -152,3 +152,32 @@ test('early Jefferson depth draws one nearby authored cell with the full colour 
  assert(!measure().selected);assert.deepEqual(g.index!.array,indices);
  t.after(()=>{g.dispose();material.dispose();});
 });
+
+test('Jefferson foreground joins stay inside the queued colour range for both actual pavement finishes',()=>{
+ const camera=new T.PerspectiveCamera(60,1.6,.08,22000),scene=new T.Scene();
+ for(const kind of ['asphalt','concrete']){
+  const part=meta.groups.find(p=>p.kind===kind)!,g=createPavementGeometry(buffer,part,meta.stride);
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial());mesh.name='Joined island pavement · '+kind;
+  limitGroundDrawRange(mesh,part.ranges);mesh.updateMatrixWorld();
+  const indices=g.index!.array.slice(),args=[{} as T.WebGLRenderer,scene,camera,g,mesh.material,null!] as const;
+  const heading=Math.atan2(88.7,160.2),dx=Math.sin(heading),dz=Math.cos(heading);
+  let joined=false;
+  for(const distance of [0,2,8,16,30,64,99,162,195])for(let i=0;i<24;i++){
+   const angle=heading+i*Math.PI/12,x=distance*dx,z=distance*dz;
+   camera.position.set(x-4.8*Math.sin(angle),5+distance/45,z-4.8*Math.cos(angle));
+   camera.lookAt(x,camera.position.y-1.7,z);camera.updateMatrixWorld();
+   const one=selectPavementDepth(mesh,camera),single={...g.drawRange};g.setDrawRange(0,Infinity);
+   const selected=selectPavementDepth(mesh,camera,true),depth={...g.drawRange};g.setDrawRange(0,Infinity);
+   assert.equal(selected,one);
+   mesh.onBeforeRender(...args);const colour={...g.drawRange};mesh.onAfterRender(...args);
+   assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+   if(!selected)continue;
+   assert(depth.start>=colour.start&&depth.start+depth.count<=colour.start+colour.count);
+   assert(depth.start<=single.start&&depth.start+depth.count>=single.start+single.count);
+   assert(depth.count%3===0&&depth.start%3===0&&depth.count<=single.count+4096*3);
+   if(distance===0&&i===0)joined=depth.count>single.count;
+  }
+  assert(joined,kind+' covers the foreground join at spawn');assert.deepEqual(g.index!.array,indices);
+  g.dispose();mesh.material.dispose();
+ }
+});

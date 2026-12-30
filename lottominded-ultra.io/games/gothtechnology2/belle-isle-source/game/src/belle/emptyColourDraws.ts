@@ -1,3 +1,4 @@
+import {macArthurSunIndex} from './macArthurSunIndex.ts';
 import {jeffersonShadowRange} from './jeffersonShadowRange.ts';
 import * as T from 'three';
 import {nearTreeDepthPrefix} from './farTreeVisibility.ts';
@@ -28,6 +29,17 @@ export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,play
     sun.shadow.map&&renderer.getRenderTarget()===sun.shadow.map&&!scene.overrideMaterial&&!renderer.xr.isPresenting&&
     material instanceof T.MeshDepthMaterial&&!material.wireframe&&!material.transparent&&
     (object as T.Mesh).isMesh===true&&object.castShadow){
+   // Keep the same index for the covered depth warmup and gameplay. r185
+   // binds the selected index in the direct draw, after span selection.
+   if(group===null&&geometry.drawRange.count!==0&&renderer.shadowMap?.type===T.PCFShadowMap){
+    const shadow=macArthurSunIndex(object,geometry,material);
+    if(shadow){
+     const original=geometry.index;
+     geometry.index=shadow;
+     try{return direct.call(this,camera,world,geometry,material,object,group);}
+     finally{geometry.index=original;}
+    }
+   }
    // BatchedMesh.onBeforeShadow rebuilds commands for this light. Its
    // geometry drawRange is unrelated. r185 issues no GL call for zero
    // commands, but normally sets up the program, uniforms and VAO first.

@@ -48,7 +48,7 @@ test('absent, ambiguous, altered or batched deck meshes leave the renderer uncha
 });
 type D=ReturnType<typeof deck>;
 
-function fixture(mainlandDepth=false){
+function fixture(mainlandDepth=false,sidewalk=false){
  const scene=new T.Scene(),eye=new T.PerspectiveCamera(60,1.6,.1,5000);
  const mesh=(name:string)=>{
   const m=new T.Mesh(new T.PlaneGeometry(20,700,1,150),new T.MeshStandardMaterial({name}));
@@ -76,6 +76,11 @@ function fixture(mainlandDepth=false){
  const g=new T.PlaneGeometry(45,200,1,2),p=new T.Mesh(g,new T.MeshStandardMaterial({name:'Island asphalt'}));
  p.name='Joined island pavement · asphalt';p.receiveShadow=true;scene.add(p);
  limitGroundDrawRange(p,[[6,-10,0,40,10,10,80],[12,-10,0,-140,10,10,-70]]);
+ const path=new T.Mesh(g.clone(),new T.MeshStandardMaterial({name:'Concrete pathways'}));
+ if(sidewalk){
+  path.name='Joined island pavement · concrete';path.receiveShadow=true;scene.add(path);
+  limitGroundDrawRange(path,[[6,-10,0,40,10,10,80],[12,-10,0,-140,10,10,-70]]);
+ }
  const streetProgram=p.material.onBeforeCompile;
  p.material.onBeforeCompile=function(shader,r){assert.equal(this,p.material);streetProgram.call(this,shader,r);};
  const prior=road.material.onBeforeCompile;
@@ -85,7 +90,7 @@ function fixture(mainlandDepth=false){
  const shader={uniforms:{} as Record<string,T.IUniform>,vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
  road.material.onBeforeCompile(shader as Parameters<T.Material['onBeforeCompile']>[0],gl);
  const before=()=>gl.render(scene,eye);
- return {base,road,lawn,eye,scene,renderer,opaque,draws,state,shader,before,key,p,g};
+ return {base,road,lawn,eye,scene,renderer,opaque,draws,state,shader,before,key,p,g,path};
 }
 
 test('deck depth uses the real asphalt program and leaves both colours and road buffers untouched',()=>{
@@ -182,5 +187,59 @@ test('absent or changed mainland pavement, distant and secondary cameras keep th
   (f:M)=>{f.scene.overrideMaterial=new T.MeshBasicMaterial();},(f:M)=>{f.renderer.xr.isPresenting=true;}
  ]){
   const f=mainland();change(f);f.before();assert.deepEqual(f.draws,[],String(change));
+ }
+});
+
+function approach(enabled=true){
+ const f=fixture(enabled,true),{path,p,eye,opaque,renderer}=f;
+ eye.position.set(0,6,-50);eye.updateMatrixWorld();
+ const surfaces=[p,path];
+ const programs=surfaces.map(object=>{
+  opaque.push({object,material:object.material,geometry:object.geometry,group:null});
+  const shader={uniforms:{} as Record<string,T.IUniform>,vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  object.material.onBeforeCompile(shader as Parameters<T.Material['onBeforeCompile']>[0],renderer as unknown as T.WebGLRenderer);
+  return shader;
+ });
+ const draws:T.Mesh[]=[];
+ renderer.renderBufferDirect=(camera,scene,geometry,material,object)=>{
+  assert.equal(camera,eye);assert.equal(scene,f.scene);assert.equal(object.geometry,geometry);
+  assert.equal(object.material,material);assert.equal(material.colorWrite,false);
+  assert.deepEqual(geometry.drawRange,{start:6,count:6});
+  assert(programs[object===p?0:1].uniforms.belleDeckDepth.value);
+  draws.push(object);
+  if(object===path&&f.state.fail)throw Error('concrete failed');
+ };
+ return {...f,programs,surfaces,draws};
+}
+
+test('Jefferson replays only the two queued static finishes and restores both after a failed concrete submission',()=>{
+ const f=approach(),queue=f.opaque.slice();
+ const clean=()=>{
+  for(const mesh of f.surfaces){
+   assert(mesh.material.colorWrite);
+   assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
+  }
+  for(const program of f.programs)assert.equal(program.uniforms.belleDeckDepth.value,false);
+  assert.deepEqual(f.opaque,queue);
+ };
+ f.state.nest=true;f.state.fail=true;
+ assert.throws(f.before,/concrete failed/);assert.deepEqual(f.draws,f.surfaces);clean();
+ f.state.fail=false;f.draws.length=0;f.before();assert.deepEqual(f.draws,f.surfaces);clean();
+});
+
+test('changed or missing concrete keeps the original asphalt replay and other backends do not patch concrete',()=>{
+ const disabled=approach(false);disabled.before();assert.equal(disabled.draws.length,0);
+ assert(!disabled.programs[1].uniforms.belleDeckDepth);
+ type A=ReturnType<typeof approach>;
+ for(const change of [
+  (f:A)=>{f.path.name='other';},(f:A)=>{f.path.visible=false;},(f:A)=>{f.path.layers.set(2);},
+  (f:A)=>{f.path.material.alphaTest=.1;},(f:A)=>{f.path.material.depthWrite=false;},
+  (f:A)=>{f.path.material.transparent=true;},(f:A)=>{f.path.material=f.path.material.clone();},
+  (f:A)=>{f.path.material.onBeforeCompile=()=>{};},(f:A)=>{f.path.onBeforeRender=()=>{};},
+  (f:A)=>{f.path.onAfterRender=()=>{};},(f:A)=>{f.path.geometry=f.path.geometry.clone();},
+  (f:A)=>{f.path.geometry.setDrawRange(0,3);},(f:A)=>{f.opaque.pop();},(f:A)=>{f.opaque[4].group={};},
+ ]){
+  const f=approach();change(f);const range={...f.path.geometry.drawRange};f.before();
+  assert.deepEqual(f.draws,[f.p],String(change));assert.deepEqual(f.path.geometry.drawRange,range);
  }
 });

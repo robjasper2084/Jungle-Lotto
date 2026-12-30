@@ -65,11 +65,15 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
  const compile=addDepthBranch(asphalt);
  // The bridge and the mainland share a finish name but may have distinct
  // weather and texture hooks. Keep the vertex and fragment program of each.
- const pavement=mainlandDepth?scene.getObjectByName('Joined island pavement · asphalt'):undefined;
- const street=pavement instanceof T.Mesh&&pavement.type==='Mesh'&&pavement.parent===scene&&
-  pavement.material instanceof T.MeshStandardMaterial&&pavement.material.name==='Island asphalt'&&
-  pavement.material!==concrete&&plain(pavement.material)?pavement.material as T.MeshStandardMaterial:undefined;
- const streetCompile=street&&street!==asphalt?addDepthBranch(street):compile;
+ function joined(name:string,finishName:string){
+  const surface=scene.getObjectByName(name);
+  if(!(surface instanceof T.Mesh)||surface.type!=='Mesh'||surface.parent!==scene)return;
+  const finish=surface.material;
+  if(!(finish instanceof T.MeshStandardMaterial)||finish.name!==finishName||finish===concrete||!plain(finish))return;
+  return {surface,finish,name,compile:finish===asphalt?compile:addDepthBranch(finish)};
+ }
+ const street=mainlandDepth?joined('Joined island pavement · asphalt','Island asphalt'):undefined;
+ const path=street?joined('Joined island pavement · concrete','Concrete pathways'):undefined;
  // r185 keeps a separate queue for nested render calls. Never use the
  // top-level queue to infer which meshes a secondary camera can see.
  const draw=owner.render;
@@ -101,30 +105,32 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
   const a=opaque[1],b=opaque[2];
   if(!b||opaque[0].material===asphalt||a.object!==base||b.object!==road||a.group||b.group||
      a.geometry!==bg||b.geometry!==rg||a.material!==concrete||b.material!==asphalt)return;
-  // On the mainland the joined road covers much of both the water and
-  // terrain. Use one nearby cell of its queued colour range. The intervening
-  // concrete still restores material state before any asphalt colour draw.
-  let surface=road,finish=asphalt;
-  if(approach){
-   if(!street||!(pavement instanceof T.Mesh)||pavement.name!=='Joined island pavement · asphalt'||
-      pavement.parent!==scene||!pavement.visible||!pavement.layers.test(camera.layers)||pavement.morphTargetInfluences||
-      pavement.material!==street||!plain(street)||street.onBeforeCompile!==streetCompile||
-      street.onBeforeRender!==T.Material.prototype.onBeforeRender||opaque[0].material===street)return;
-   const item=opaque.find(entry=>entry.object===pavement);
-   if(!item||item.group||item.material!==street||item.geometry!==pavement.geometry||
-      !selectPavementDepth(pavement,camera))return;
-   surface=pavement;finish=street;
+  // Use the same queued finish, vertex program and colour range for
+  // each replay. The deck concrete separates these from any colour draw.
+  function replay(surface:T.Mesh,finish:T.MeshStandardMaterial){
+   const g=surface.geometry;
+   try{
+    if(g.drawRange.count===0)return;
+    surface.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,surface.matrixWorld);
+    surface.normalMatrix.getNormalMatrix(surface.modelViewMatrix);
+    depth.value=true;finish.colorWrite=false;
+    renderer.renderBufferDirect(camera,scene,g,finish,surface,null!);
+   }finally{
+    finish.colorWrite=true;depth.value=false;
+    if(approach)g.setDrawRange(0,Infinity);
+   }
   }
-  const g=surface.geometry;
-  try{
-   if(g.drawRange.count===0)return;
-   surface.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,surface.matrixWorld);
-   surface.normalMatrix.getNormalMatrix(surface.modelViewMatrix);
-   depth.value=true;finish.colorWrite=false;
-   renderer.renderBufferDirect(camera,scene,g,finish,surface,null!);
-  }finally{
-   finish.colorWrite=true;depth.value=false;
-   if(approach)g.setDrawRange(0,Infinity);
+  if(!approach){replay(road,asphalt);return;}
+  function pavement({surface,finish,name,compile}:NonNullable<typeof street>){
+   if(surface.name!==name||surface.parent!==scene||!surface.visible||!surface.layers.test(camera.layers)||
+      surface.morphTargetInfluences||surface.material!==finish||!plain(finish)||finish.onBeforeCompile!==compile||
+      finish.onBeforeRender!==T.Material.prototype.onBeforeRender||opaque[0].material===finish)return false;
+   const item=opaque.find(entry=>entry.object===surface);
+   if(!item||item.group||item.material!==finish||item.geometry!==surface.geometry||
+      !selectPavementDepth(surface,camera,true))return false;
+   replay(surface,finish);
+   return true;
   }
+  if(street&&pavement(street)&&path)pavement(path);
  };
 }

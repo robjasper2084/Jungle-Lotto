@@ -1,5 +1,28 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, shadow work and startup · 2026-12-30 17:44 Detroit
+
+**Hold release.** GPT-6 Codex. Four concurrent agents. The [river workflow](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397784) used f740f92d on test merge 0559312b. High and Ultra require 90 seconds at the original settings, p95 at or below 50 ms and no gaps above 250 ms on the same revision. iPad testing remains paused.
+
+- [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397784/job/163568963284) measured 84.3 ms p95 and 168.1 ms maximum. Of 2,105 intervals, 733 exceeded 50 ms and 0 exceeded 250 ms. The trusted hold lasted 90.005 seconds. GPS passed. The prior callback used at most 50 ms of measured CPU time for 44 of the 44 slowest intervals.
+- [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397784/job/163568963341) measured 150.7 ms p95 and 497.8 ms maximum. Of 894 intervals, 881 exceeded 50 ms and 4 exceeded 250 ms. The trusted hold lasted 90.012 seconds. GPS passed. The prior callback used at most 50 ms of measured CPU time for 86 of the 100 slowest intervals.
+
+High moved for 81.12 seconds and ended at a tree with Recover visible. Ultra moved for 89.48 seconds. Both metrics include the complete eligible measurement. Stationary GPS-off p95 was 68.6 ms on High and 140.7 ms on Ultra. The [separate trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397784/job/163620868228) is supplemental.
+
+[Supplemental High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397748/job/163579071222) measured 115.7 ms p95, including a 583.4 ms gap near X411/Z743. Its build lacked the river preview flags. The reduced scene measured 102.7 ms. Neither counts toward the river pair. The [desktop opening](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397865/job/163565485236) exceeded 180 seconds. The new candidate reached the welcome screen in 78.28 seconds in a single local instrumented SwiftShader run with 108 initial batches, 427 color bindings and 69 depth draws. Race Day used the media fallback. This cannot clear the hosted timeout.
+
+### Candidate changes and limits
+
+The next run tests whether reducing redundant sun vertices, early water overdraw, lighting work and palette uploads can close the gap while preserving all detail. The candidate also speeds up sky texture generation and skips unused pigment uploads at launch. No change to route, graphics settings, workflows, deadlines, test harness or release gates.
+
+- The MacArthur depth draw reuses exact position indices on four approved finishes. Distinct references fell from 194,623 to 76,951 with 990,240 extra bytes for static indices on each of CPU and GPU. The color pass keeps the original attributes. Jefferson adds at most one concrete depth draw in the modeled chase sweep. Mean visible river depth coverage fell from 33.33% to 19.15% of the frame across 50 approach positions. This models potential rejection only.
+- The shader skips fully black direct light and avoids back-facing directional PCF where there is no clearcoat. Five comparison taps still sample the single map level. The walker body and gloves share their own actor's bone palette. Palette updates fell from 960 to 461 over 842 CPU views. The desktop Metal mock made 44 initial texture calls instead of 57. Source images still decode. Each cloud texture matched all 1,048,576 bytes. Local CPU generation medians fell from 145.56 to 22.03 ms for layered clouds and from 136.56 to 15.84 ms for the volume.
+- The 84 individual waterfowl wakes reuse one constant position buffer per species in each scene. In 9,360 local CPU views, appearance data and transforms matched and the authored position storage fell from 32,256 to 768 bytes. This avoids repeated uploads, without establishing the cause of the bridge gaps.
+- All 1,044 lamp posts retain their triangle order and streams. Reusing identical cap centers reduced the record count from 133,632 to 112,752 for the same 75,168 triangles. Sixteen isolated 4× MSAA captures at both preset dimensions matched.
+- Physical environment sampling reuses the unscaled atlas face and coordinates for both mip levels, retaining the texture taps and mix. A 40-pair isolated software sphere test measured 195.35 to 186.70 ms median draw through fence. The result varied by order and one of four sessions regressed. All 32 color and 10 linear half-float comparisons matched. There is no native performance claim.
+- Strict TypeScript and 101 focused checks passed. Full suite passed 3,774 with zero failures and four existing skips. The eight-flag production build produced 350 files and 346,702,055 bytes. All 317 non-code files matched the hosted parent by name and SHA-256.
+- Earlier isolated software checks covered 18 shadow, 18 lighting and 16 pavement pairs before wake, lamp and cubemap edits. The final candidate repeated 16 combined 4× MSAA scene comparisons against the parent at 1440×900 and 1800×1125 with the layered sky, HDR, real water, span reflections, joined pavement and two test casters. Color and depth matched over 26,568,000 display pixels and 52,428,800 sun depth texels in this last set. These fixtures cannot establish Apple driver parity or frame time.
+
 ## #466 local GPU, startup and test review · December 30, 2026
 
 **Hold release.** GPT-6 Codex · Four agents · 2026-12-30 15:52 Detroit

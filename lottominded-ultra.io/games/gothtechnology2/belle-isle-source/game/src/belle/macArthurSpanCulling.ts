@@ -1,3 +1,4 @@
+import {prepareMacArthurSunIndex} from './macArthurSunIndex.ts';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
@@ -130,7 +131,8 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   // These four opaque source shaders do not consume UVs. Give their display
   // geometry the mapped shadow program's existing layout without changing the
   // original raycast geometry, authored attributes or any material/shadow hook.
-  if(canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh))){
+  const approved=canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh));
+  if(approved){
    if(reuseRails)reuseRailVertices(mesh.name,source,ordered);
    display.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.count*2),2));
   }
@@ -177,5 +179,6 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
     selectSpans(shadowCamera);
   };
   mesh.onAfterShadow=function(...args){display.setDrawRange(0,Infinity);afterShadow.apply(this,args);};
+  if(reuseRails&&approved)prepareMacArthurSunIndex(mesh);
  });
 }
