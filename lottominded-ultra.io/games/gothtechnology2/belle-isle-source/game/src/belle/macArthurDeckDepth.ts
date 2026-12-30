@@ -102,7 +102,7 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
   if(!b||opaque[0].material===asphalt||a.object!==base||b.object!==road||a.group||b.group||
      a.geometry!==bg||b.geometry!==rg||a.material!==concrete||b.material!==asphalt)return;
   // On the mainland the joined road covers much of both the water and
-  // terrain. Use only its queued, unchanged colour range. The intervening
+  // terrain. Use one nearby cell of its queued colour range. The intervening
   // concrete still restores material state before any asphalt colour draw.
   let surface=road,finish=asphalt;
   if(approach){

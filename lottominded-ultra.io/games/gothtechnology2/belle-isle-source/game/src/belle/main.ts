@@ -421,7 +421,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  startup.setSoftwarePreview(softwareStartup);
  // Reserve the next desktop Metal or iPad frame before drawing. WebXR
  // stays on Three's scheduler and both native paths retain browser pacing.
- if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal||(ipad&&appleTouchGpu)?'browser':'fence',earlyWindow:desktopMetal||(ipad&&appleTouchGpu)?window:undefined});
+ if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal||(ipad&&appleTouchGpu)?'browser':'fence',earlyWindow:desktopMetal||(ipad&&appleTouchGpu)?window:undefined,desktopXRHandoff:desktopMetal});
  msaaSamples=canvasSamples(gameGl);
  surfaceFilter=configureSurfaceFiltering(renderer,appliedFilter);
  syncAaStatus();
@@ -934,6 +934,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
    // Only the final covered desktop view needs the two Jefferson skins.
    // This private camera is scoped to this one preparation.
    if((desktopMetal||desktopD3D11)&&primeGameplay&&rider===hero.root)view.userData.stageLaunchWalkers=true;
+   if(desktopMetal&&primeGameplay&&rider===hero.root)view.userData.prepareMeadowPool=true;
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
     // A species can first enter the near draw pool on the first view refresh.
     // Cross that refresh under the welcome screen, then restore the launch view.

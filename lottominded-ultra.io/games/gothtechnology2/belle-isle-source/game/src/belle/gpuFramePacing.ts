@@ -6,8 +6,10 @@ export type GpuFrameCapacity=1|2|3;
 export type GpuFramePacingMode='fence'|'browser';
 export interface GpuFramePacingOptions {
  capacity?:GpuFrameCapacity;mode?:GpuFramePacingMode;
- /** Only for a fresh desktop Metal or iPad canvas without WebXR, before setAnimationLoop. */
+ /** Only for a fresh Metal or Apple touch canvas before setAnimationLoop. */
  earlyWindow?:Pick<Window,'requestAnimationFrame'|'cancelAnimationFrame'|'navigator'>;
+ /** Allow window reservation on desktop Metal while WebXR is idle. */
+ desktopXRHandoff?:boolean;
 }
 /** Only the positively identified native ANGLE Metal canvas path is eligible.
  * Software backends and other Apple descriptions keep their existing policy. */
@@ -70,16 +72,22 @@ type Renderer=Pick<WebGLRenderer,'getContext'|'setAnimationLoop'|'xr'|'info'|'di
  * There is just one live rAF and its timestamp is the only clock. A generation
  * owns its reservation so a stopped loop cannot revive a replacement loop.
  */
-function reserveBrowserFrames(host:AnimationFrameProvider){
- let body:FrameRequestCallback|undefined,tick:FrameRequestCallback|undefined;
+type BrowserDraw=(now:number,frame?:XRFrame)=>void;
+function reserveBrowserFrames(host:AnimationFrameProvider,handoff?:{xr:Renderer['xr'];stopNative:()=>void}){
+ let body:BrowserDraw|undefined,tick:FrameRequestCallback|undefined;
  let pending:number|undefined;
- function stop(){
+ function cancelWindow(){
   const id=pending;
-  pending=body=tick=undefined;
+  pending=tick=undefined;
   if(id!==undefined)host.cancelAnimationFrame(id);
  }
- function start(callback:FrameRequestCallback){
+ function stop(){
+  cancelWindow();body=undefined;
+  if(handoff?.xr.isPresenting)handoff.xr.setAnimationLoop(null);
+ }
+ function start(callback:BrowserDraw){
   body=callback;
+  if(handoff?.xr.isPresenting){handoff.xr.setAnimationLoop(callback);return;}
   if(tick)return; // Replacing a live callback retains the existing reservation.
   const deliver:FrameRequestCallback=now=>{
    if(tick!==deliver||!body)return;
@@ -99,7 +107,27 @@ function reserveBrowserFrames(host:AnimationFrameProvider){
   try{pending=host.requestAnimationFrame(deliver);}
   catch(error){stop();throw error;}
  }
- return {start,stop};
+ // Three r185 registers its session handlers before this wrapper. The XR
+ // manager owns headset frames. It schedules its first frame before emitting
+ // sessionstart, so switch its callback synchronously in the same event.
+ function enter(){
+  cancelWindow();
+  handoff?.xr.setAnimationLoop(body??null);
+ }
+ function leave(){
+  // WebGLRenderer restarts its own window loop on sessionend even when
+  // its callback is null. Cancel that reservation before booking ours.
+  handoff?.stopNative();
+  if(body)start(body);
+ }
+ handoff?.xr.addEventListener('sessionstart',enter);
+ handoff?.xr.addEventListener('sessionend',leave);
+ function dispose(){
+  handoff?.xr.removeEventListener('sessionstart',enter);
+  handoff?.xr.removeEventListener('sessionend',leave);
+  stop();
+ }
+ return {start,stop,dispose};
 }
 
 const installed=new WeakMap<object,()=>void>();
@@ -177,9 +205,14 @@ export function installGpuFramePacing(target:object,options:GpuFramePacingOption
  renderer.domElement?.addEventListener('webglcontextlost',resetContext);
  renderer.domElement?.addEventListener('webglcontextrestored',resetContext);
  const host=options.earlyWindow;
- const early=mode==='browser'&&host&&!host.navigator.xr&&!renderer.xr.isPresenting&&
+ const xr=renderer.xr;
+ const handoff=mode==='browser'&&options.desktopXRHandoff&&host?.navigator.xr&&!xr.isPresenting&&
+  typeof xr.setAnimationLoop==='function'&&typeof xr.addEventListener==='function'&&
+  typeof xr.removeEventListener==='function'&&typeof xr.getSession==='function'&&xr.getSession()===null
+  ?{xr,stopNative:()=>originalSet.call(renderer,null)}:undefined;
+ const early=mode==='browser'&&host&&(!host.navigator.xr||handoff)&&!xr.isPresenting&&
   typeof host.requestAnimationFrame==='function'&&typeof host.cancelAnimationFrame==='function'
-  ?reserveBrowserFrames(host):undefined;
+  ?reserveBrowserFrames(host,handoff):undefined;
  let stopped=false,loopActive=false;
  const set:Renderer['setAnimationLoop']=value=>{
   if(stopped)return;
@@ -231,7 +264,7 @@ export function installGpuFramePacing(target:object,options:GpuFramePacingOption
   else originalSet.call(renderer,dispatch);
  };
  const cleanup=()=>{
-  if(stopped)return;stopped=true;loopActive=false;early?.stop();gate?.clear();endPending();observed.installed=false;installed.delete(candidate);
+  if(stopped)return;stopped=true;loopActive=false;early?.dispose();gate?.clear();endPending();observed.installed=false;installed.delete(candidate);
   renderer.domElement?.removeEventListener('webglcontextlost',resetContext);
   renderer.domElement?.removeEventListener('webglcontextrestored',resetContext);
   observeLoop(loopBinding.probe,value=>value.cancelCallback());loopBinding.probe=undefined;loopBindings.delete(candidate);

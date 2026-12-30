@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {addMeadow} from './meadow.ts';
+import {addMeadow,withSpareMeadowBuffers} from './meadow.ts';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
 import {MEADOW_CELL,meadowBudget,meadowRandom,type MeadowPlan} from './meadowPlan.ts';
@@ -142,4 +142,41 @@ test('population cap streams a partial final cell, then clears and refills empty
  }finally{
   for(const [key,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);
  }
+});
+
+test('covered desktop launch prepares only spare zero-count meadow tiles, even across a failed screen draw',async t=>{
+ const saved=['matchMedia','document','fetch'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)] as const);
+ t.after(()=>{
+  for(const [key,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,key,descriptor);
+  else Reflect.deleteProperty(globalThis,key);
+ });
+ Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:false})});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{getElementById:()=>null}});
+ const cells=[[0,0,2,1],[1,1,2,1],[3,1,2,2],[22,0,2,0]];
+ globalThis.fetch=async()=>new Response(JSON.stringify({version:1,cellSize:MEADOW_CELL,cells}));
+ const scene=new T.Scene(),meadow=await addMeadow(scene);
+ meadow.setQuality('high');meadow.update(0,0,0);meadow.update(1,22*MEADOW_CELL,0);
+ const spare=scene.children.filter(m=>!m.visible) as T.InstancedMesh[];
+ const live=scene.children.find(m=>m.visible) as T.InstancedMesh;
+ assert.equal(spare.length,2);assert(live.count>0);
+ const other=new T.InstancedMesh(live.geometry,live.material,1);
+ other.name=live.name;other.visible=false;other.count=0;scene.add(other);
+ const state=()=>scene.children.map(m=>{
+  const mesh=m as T.InstancedMesh;
+  return [mesh.id,mesh.count,mesh.visible,mesh.frustumCulled,mesh.instanceMatrix.version];
+ });
+ const before=state(),expected=live.count;
+ let calls=0;
+ const verify=()=>{
+  calls++;assert.equal(other.visible,false);
+  assert(live.visible&&live.frustumCulled&&live.count===expected);
+  for(const m of spare)assert(m.visible&&!m.frustumCulled&&m.count===0);
+ };
+ withSpareMeadowBuffers(scene,verify);
+ assert.deepEqual(state(),before);
+ const failure=Error('covered screen draw failed');
+ assert.throws(()=>withSpareMeadowBuffers(scene,()=>{verify();throw failure;}),e=>e===failure);
+ assert.equal(calls,2);assert.deepEqual(state(),before);
+ meadow.update(2,0,0);
+ for(const m of spare)assert(m.visible&&m.frustumCulled&&m.count>0);
 });

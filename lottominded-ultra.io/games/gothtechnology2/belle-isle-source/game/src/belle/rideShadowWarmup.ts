@@ -2,6 +2,7 @@ import {drawCoveredBinding,prepareCoveredLaunchPrograms,takeCoveredLaunch} from 
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
+import {withSpareMeadowBuffers} from './meadow.ts';
 import {renderCoveredScreenWarmup} from './berthLampView.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
@@ -249,7 +250,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
      };
     }
     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
-    else renderCoveredScreenWarmup(renderer,scene,launchView);
+    else if(desktopMetal&&fullLaunchDraw&&launchView.userData?.prepareMeadowPool===true){
+     withSpareMeadowBuffers(scene,()=>renderCoveredScreenWarmup(renderer,scene,launchView));
+    }else renderCoveredScreenWarmup(renderer,scene,launchView);
    }finally{restore?.();}
   }
  }finally{

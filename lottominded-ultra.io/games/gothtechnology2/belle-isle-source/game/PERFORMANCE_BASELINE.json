@@ -1,4 +1,350 @@
 {
+  "metalDesktopQueueAndGrass20261230": {
+    "pr": 466,
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "decision": "HOLD",
+    "gameSourceTree": "6fb6917948c166f03e4fd924facdea3fdaaaa024",
+    "criteria": {
+      "presets": [
+        "high",
+        "ultra"
+      ],
+      "foregroundSeconds": 90,
+      "p95Ms": 50,
+      "over250": 0,
+      "welcomeLimitSeconds": 180,
+      "graphics": "Retain native resolution, AA, models, textures, vegetation, lights, shadows, water, reflections, collision checks, input and original timing."
+    },
+    "parent": "5a1bd2f493c83294de45a4ac0a222192b495395d",
+    "testMerge": "61c455296b4ad15d6c94aca1cd3f0d90e3c2273e",
+    "run": 52711184313,
+    "buildJob": 163133537839,
+    "highJob": 163143585682,
+    "ultraJob": 163143585657,
+    "traceJob": 163148312310,
+    "previous": {
+      "head": "721ba981bbf17a0572eb524699dc16ad39a39da3",
+      "merge": "ef29c4bf825266406c3a69ce3efa714fb45d4631",
+      "run": 52699472919,
+      "high": {
+        "tier": "high",
+        "frames": 1399,
+        "p50": 66.5,
+        "p95": 115.7,
+        "p99": 149.3,
+        "maximum": 268.2,
+        "gaps": 2,
+        "over100": 140,
+        "gps": true,
+        "submitP95": 16.2,
+        "triangles": 1355137,
+        "calls": 397,
+        "distance": 1143.6,
+        "active": 90.049,
+        "boot": 92827,
+        "ride": 105064,
+        "errors": [],
+        "failedRequests": [],
+        "passes": false,
+        "slowestXZintervalPriorCpuSubmitMs": [
+          [
+            64,
+            115.6,
+            268.2,
+            179.7,
+            135.7
+          ],
+          [
+            540.4,
+            976.1,
+            266.4,
+            7.8,
+            5.6
+          ]
+        ]
+      },
+      "ultra": {
+        "tier": "ultra",
+        "frames": 889,
+        "p50": 99.4,
+        "p95": 168.2,
+        "p99": 216.4,
+        "maximum": 330.5,
+        "gaps": 2,
+        "over100": 375,
+        "gps": true,
+        "submitP95": 28.4,
+        "triangles": 1364831,
+        "calls": 403,
+        "distance": 792.3,
+        "active": 89.749,
+        "boot": 117972,
+        "ride": 129634,
+        "errors": [],
+        "failedRequests": [],
+        "passes": false,
+        "slowestXZintervalPriorCpuSubmitMs": [
+          [
+            302.7,
+            546.8,
+            330.5,
+            34,
+            29.9
+          ],
+          [
+            67.8,
+            122.4,
+            299.3,
+            31.7,
+            25.9
+          ]
+        ]
+      }
+    },
+    "tested": {
+      "high": {
+        "tier": "high",
+        "frames": 1060,
+        "p50": 83.3,
+        "p95": 133.8,
+        "p99": 167.2,
+        "maximum": 404.1,
+        "gaps": 1,
+        "over100": 261,
+        "gps": true,
+        "submitP95": 25.6,
+        "triangles": 1373224,
+        "calls": 406,
+        "distance": 921.7,
+        "active": 89.983,
+        "boot": 109607,
+        "ride": 122437,
+        "errors": [],
+        "failedRequests": [],
+        "passes": false,
+        "slowestXZintervalPriorCpuSubmitMs": [
+          [
+            88.7,
+            160.2,
+            404.1,
+            42.1,
+            30.4
+          ],
+          [
+            19.6,
+            35.4,
+            248.3,
+            72,
+            67.5
+          ]
+        ]
+      },
+      "ultra": {
+        "tier": "ultra",
+        "frames": 976,
+        "p50": 84.2,
+        "p95": 135.7,
+        "p99": 183,
+        "maximum": 303.2,
+        "gaps": 1,
+        "over100": 302,
+        "gps": true,
+        "submitP95": 25.2,
+        "triangles": 1388248,
+        "calls": 407,
+        "distance": 876.2,
+        "active": 89.899,
+        "boot": 122537,
+        "ride": 137089,
+        "errors": [],
+        "failedRequests": [],
+        "passes": false,
+        "slowestXZintervalPriorCpuSubmitMs": [
+          [
+            228.3,
+            412.4,
+            303.2,
+            20.9,
+            18
+          ],
+          [
+            67.2,
+            121.3,
+            216.7,
+            55,
+            40.2
+          ]
+        ]
+      },
+      "trace": null
+    },
+    "hypothesis": "Reduce repeated work on mainland depth, avoid first-use allocation of spare grass buffers during motion and reserve the next desktop frame early when the XR API is present but idle. None proves the cause of a specific frame delay.",
+    "pairedIntervals": {
+      "high-5a1b": {
+        "frames": 1060,
+        "over50ms": 958,
+        "frameMeanMs": 84.89,
+        "fiveCpuPhasesMeanMs": 19.55,
+        "nearestRecordedSlowFrame": {
+          "x": 229.0,
+          "z": 413.6,
+          "frameMs": 151.4,
+          "previousCpuMs": 17.4
+        }
+      },
+      "ultra-5a1b": {
+        "frames": 976,
+        "over50ms": 943,
+        "frameMeanMs": 92.11,
+        "fiveCpuPhasesMeanMs": 19.85,
+        "nearestRecordedSlowFrame": {
+          "x": 228.3,
+          "z": 412.4,
+          "frameMs": 303.2,
+          "previousCpuMs": 20.9
+        }
+      },
+      "ultra-parent": {
+        "frames": 889,
+        "over50ms": 857,
+        "frameMeanMs": 100.95,
+        "fiveCpuPhasesMeanMs": 21.33,
+        "nearestRecordedSlowFrame": {
+          "x": 228.3,
+          "z": 412.4,
+          "frameMs": 216.7,
+          "previousCpuMs": 12.3
+        }
+      }
+    },
+    "priorDiagnostic": {
+      "run": 52687159013,
+      "merge": "a4f9b0cbd36c3d100e6ea0fcfaa3d06e1e531000",
+      "meanGapMs": 64.56,
+      "meanCallbackMs": 21.49,
+      "exposesXR": true,
+      "xrFrames": 0,
+      "nextFrame": {
+        "count": 87,
+        "pending": 87,
+        "ready": 0,
+        "delayMedianMs": 62,
+        "delayP95Ms": 97.3
+      }
+    },
+    "candidateLocal": {
+      "typecheck": true,
+      "identicalPackageFiles": 339,
+      "totalPackageFiles": 350,
+      "interruptedAttempt": "One overlapping bundle was killed and two test processes ended without assertion evidence. The separate packaging and unchanged suite passed subsequently.",
+      "focused": {
+        "tests": 161,
+        "pass": 161,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      "acceptanceGuardTests": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      "suite": {
+        "tests": 3760,
+        "pass": 3756,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 4
+      },
+      "productionDetailBuild": true,
+      "unchangedReelSource": "61c455296b4ad15d6c94aca1cd3f0d90e3c2273e",
+      "package": {
+        "geometry": {
+          "source": 71,
+          "candidate": 71,
+          "matched": 71,
+          "changed": [],
+          "extra": []
+        },
+        "textures": {
+          "source": 150,
+          "candidate": 150,
+          "matched": 150,
+          "changed": [],
+          "extra": []
+        },
+        "entry": {
+          "file": "dist/assets/main-BqjWlB-g.js",
+          "sha256": "111628fe2e3c9bf7f9a83c7789ad2b3de19dc384a8b65c06628a19d2bd71ef65"
+        },
+        "files": 350,
+        "driver": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+      },
+      "browser": "Desktop Chromium with SwiftShader. Isolated render tests only. No Metal timings inferred.",
+      "depth": {
+        "views": 7,
+        "msaaSamples": 4,
+        "dimensions": [
+          1440,
+          900
+        ],
+        "differentChannels": 0,
+        "pixels": 9072000,
+        "approachTrianglesBefore": 138948,
+        "approachTrianglesAfter": 10644,
+        "bridgeControlExtraDraws": 0
+      },
+      "meadow": [
+        {
+          "width": 1440,
+          "height": 900,
+          "msaaSamples": 4,
+          "matchedPixels": 7776000,
+          "movingFrames": 222,
+          "callsPerVariant": 1733,
+          "instancesPerVariant": 345977,
+          "allocations": [
+            12,
+            0
+          ],
+          "motionAllocationBytes": [
+            182528,
+            0
+          ],
+          "additionalLaunchBytes": 365056
+        },
+        {
+          "width": 1800,
+          "height": 1125,
+          "msaaSamples": 4,
+          "matchedPixels": 12150000,
+          "movingFrames": 222,
+          "callsPerVariant": 1733,
+          "instancesPerVariant": 345977,
+          "allocations": [
+            12,
+            0
+          ],
+          "motionAllocationBytes": [
+            182528,
+            0
+          ],
+          "additionalLaunchBytes": 365056
+        }
+      ],
+      "desktopScheduling": {
+        "windowFrames": 12,
+        "simulatedXRFrames": 2,
+        "outstandingAfterStop": 0,
+        "physicalHeadset": false
+      }
+    },
+    "candidateMetal": null,
+    "physicalIPad": "Paused by request"
+  },
   "metalMainlandPavement20261230": {
     "pr": 466,
     "date": "2026-12-30",

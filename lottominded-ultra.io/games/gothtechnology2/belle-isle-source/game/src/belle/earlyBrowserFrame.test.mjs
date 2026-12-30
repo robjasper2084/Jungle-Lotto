@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {installGpuFramePacing,gpuFramePacingDiagnostics,attachGpuFramePacingProbe,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
 import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
+import {WebGLAnimation} from 'three/src/renderers/webgl/WebGLAnimation.js';
+import {EventDispatcher} from 'three';
 import {ManualLoopProbe} from './loopDiagnostics.ts';
 
 function fixture({xr=false,presenting=false,mode='browser',api=true,install}={}){
@@ -173,4 +175,65 @@ test('WebXR-capable, presenting, incomplete or fence-backed contexts retain the 
   assert.equal(seen[0][0],77.5);assert.equal(seen[0][1],xrFrame);assert.equal(f.observed().xrCallbacks,1);
   f.renderer.setAnimationLoop(null);assert.equal(f.nativeSets.at(-1),null);f.cleanup();
  }
+});
+
+// Exercise r185's actual window loop, including its automatic restart on
+// sessionend. The XR manager has its own frame source and supplies XRFrame.
+function xrDesktop(gpu='ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)',touch=false){
+ let xrBody=null;
+ const f=fixture({xr:true,install(renderer,host){
+  const manager=renderer.xr=Object.assign(new EventDispatcher(),{
+   isPresenting:false,getSession(){return this.isPresenting?{}:null;},
+   setAnimationLoop(fn){xrBody=fn;}
+  });
+  const native=WebGLAnimation();
+  native.setContext(host);
+  let windowBody=null;
+  native.setAnimationLoop(now=>windowBody?.(now));
+  manager.addEventListener('sessionstart',()=>native.stop());
+  manager.addEventListener('sessionend',()=>native.start());
+  renderer.setAnimationLoop=fn=>{
+   windowBody=fn;manager.setAnimationLoop(fn);
+   if(fn===null)native.stop();else native.start();
+  };
+  const entry=readFileSync(new URL('./main.ts',import.meta.url),'utf8').split('\n')
+   .filter(line=>/^\s*(?:const (?:softwareStartup|appleMetal|desktopMetal|appleTouchGpu)=|if\(.*?\)installGpuFramePacing\(renderer,)/.test(line));
+  let release;
+  const select=new Function('gpuName','aaDevice','ipad','window','renderer','softwareWebGLRenderer','nativeAppleMetalRenderer','installGpuFramePacing',entry.join('\n'));
+  select(gpu,{coarsePointer:touch},touch,host,renderer,softwareWebGLRenderer,nativeAppleMetalRenderer,
+   (target,options)=>{release=installGpuFramePacing(target,options);});
+  return release;
+ }});
+ const manager=f.renderer.xr;
+ return {...f,enter(){manager.isPresenting=true;manager.dispatchEvent({type:'sessionstart'});},
+  exit(){manager.isPresenting=false;manager.dispatchEvent({type:'sessionend'});},
+  sendXR:(now,frame)=>xrBody?.(now,frame)};
+}
+
+test('Metal with exposed WebXR reserves before desktop work, then delivers XR frames only through Three',()=>{
+ const f=xrDesktop(),seen=[];
+ f.renderer.setAnimationLoop((now,xr)=>{seen.push([now,xr]);f.trace.push('body');f.draw();});
+ f.fire(8.6);assert.deepEqual(f.trace,['reserve','fire','reserve','body']);
+ for(let i=0;i<2;i++){
+  const stale=f.stale(),headset={i};
+  f.enter();assert.equal(f.frames.size,0);stale(100);assert.equal(f.frames.size,0);
+  f.sendXR(111+i*400,headset);assert.equal(seen.at(-1)[1],headset);
+  f.exit();assert.equal(f.frames.size,1);
+  f.fire(381.2+i*400);assert.deepEqual(f.trace.slice(-3),['fire','reserve','body']);
+ }
+ assert.deepEqual(seen.map(row=>row[0]),[8.6,111,381.2,511,781.2]);
+ assert.equal(f.observed().xrCallbacks,2);assert.equal(f.observed().renderedCallbacks,3);
+ assert.equal(f.observed().executedCallbacks,5);f.cleanup();assert.equal(f.frames.size,0);
+});
+test('XR replacement, stop and restart cannot revive a stale desktop callback',()=>{
+ const f=xrDesktop(),seen=[];
+ f.renderer.setAnimationLoop(()=>assert.fail('superseded'));
+ f.enter();f.renderer.setAnimationLoop((now,frame)=>seen.push([now,frame]));
+ assert.equal(f.frames.size,0);
+ const frame={};f.sendXR(46,frame);f.renderer.setAnimationLoop(null);f.sendXR(63,{});
+ f.exit();assert.equal(f.frames.size,0);
+ f.renderer.setAnimationLoop(now=>seen.push([now]));f.fire(522.3);
+ assert.deepEqual(seen,[[46,frame],[522.3]]);
+ f.enter();f.renderer.dispose();f.sendXR(600,{});assert.equal(seen.length,2);
+ assert.equal(f.frames.size,0);assert.equal(f.observed().installed,false);
 });

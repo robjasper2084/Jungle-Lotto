@@ -1,5 +1,28 @@
 # Belle Isle test evidence
 
+## #466 Desktop launch and frame scheduling | December 30, 2026
+
+**Hold release.** Both native Metal rides require 50 ms p95 or better and zero gaps above 250 ms. The original 90-second driver tested 5a1bd2f4 at merge 61c45529. The previous pair ran on 721ba981 at merge ef29c4bf. The routes covered different distances, so individual changes cannot be credited with the timing differences.
+
+| Desktop preset | Previous p95 (ms) | Tested p95 (ms) | Peak (ms) | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52711184313/job/163143585682) | 115.7 | 133.8 | 404.1 | 1 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52711184313/job/163143585657) | 168.2 | 135.7 | 303.2 | 1 |
+
+High's 404.1 ms interval at X89/Z160 followed 42.1 ms in the five recorded CPU phases. Ultra's 303.2 ms interval at X228/Z412 followed 20.9 ms of CPU work. At that crossing the prior Ultra ride recorded 216.7 ms, while the latest High ride recorded 151.4 ms within two metres. The slowdown also persists away from the peaks. High exceeded 50 ms on 958 of 1,060 frames and Ultra on 943 of 976.
+
+The [separate diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52711184313/job/163148312310) was still queued at 09:54 UTC. The earlier trace on a4f9b0cb still had 87 of 87 sampled fences pending at the next frame. That earlier trace cannot identify the cause of these intervals.
+
+### Local follow-up awaiting Metal validation
+
+- Replay one nearby visible cell for early Jefferson depth. The normal asphalt draw keeps its full range. Six approach comparisons reduced the extra pass from 138,948 to 10,644 triangles in total. All 9,072,000 pixels matched including a seventh view on the bridge.
+- Prepare idle meadow buffers at the final covered desktop view. In a 222-frame movement replay at each resolution, first-use buffer allocations dropped from 12 to zero. The launch used an extra 365,056 bytes per run. Each variant submitted the same 345,977 instances over 1,733 draws per resolution. All 19,926,000 pixels matched across 12 comparisons.
+- Reserve the next browser frame before drawing when desktop Metal exposes an idle WebXR API. In the [earlier diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52687159013) the API was available with zero XR callbacks. Browser checks covered 12 desktop frames and two simulated headset frames, with one active desktop request and none left after stopping. Three retains headset scheduling.
+
+These isolated Chromium checks used SwiftShader. The pixel comparisons ran at 1440 × 900 for the road and at 1440 × 900 and 1800 × 1125 for grass, with 4× MSAA. Two full-world local attempts crashed before comparison. No physical iPad testing. The updated source still needs both native rides.
+
+Type checking, 161 focused tests, 5 native driver checks and the production build passed. The full suite passed 3,756 tests with 4 skipped. The packaged graphics comparison used the same unchanged opening media revision as the hosted build. All 71 distinct model and data files and 150 image and texture files matched after unpacking. Across the two packages 339 of 350 files were byte-identical. Differences were confined to the HTML entry and JavaScript bundles. See metalDesktopQueueAndGrass20261230 in PERFORMANCE_BASELINE.json.
+
 ## #466 Jefferson pavement and hidden water | December 30, 2026
 
 **Hold release until the native High and Ultra rides both pass.** On test merge ef29c4bf, [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800280) measured 115.7 ms p95 over 1,399 frames with two gaps above 250 ms. Its 268.2 ms Jefferson interval at X64/Z116 followed 135.7 ms of submission CPU time. The 266.4 ms interval near X540/Z976 followed 5.6 ms of submission CPU time. [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699472919/job/163102800250) measured 168.2 ms p95 with two such gaps and spent 375 of 889 frames above 100 ms. Two rare stalls alone cannot explain that result.
