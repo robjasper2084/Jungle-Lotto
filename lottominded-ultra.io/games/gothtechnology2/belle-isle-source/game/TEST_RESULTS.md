@@ -1,5 +1,20 @@
 # Belle Isle test evidence
 
+## #466 MacArthur reflections and Jefferson shadows | December 30, 2026
+
+**Hold release.** On parent 721ba981, the [separate High Metal profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52699473111/job/163099874448) recorded 116.7 ms p95 and one 283.5 ms interval at X154/Z278. The preceding callback spent 6.5 ms submitting rendering. That timing does not establish the cause of the gap. The paired Detroit River checks for this change still need a native Mac. Keep the original 90-second rides at 50 ms p95 or better and zero gaps over 250 ms on each preset. Physical iPad testing is paused.
+
+The bridge mirror now tests internal runs as well as the ends. Each extra command must exclude at least 2,048 fully clipped triangles. At most three splits per finish preserve the original order. The mirror keeps its own oblique clipping plane, texture sizes, lighting and update policy. For Jefferson, this draft reuses the district shadow optimization from d613f1f2. The warmed sun pass can trim fully clipped ends, including a 0.70 m margin for pennant motion. The ordinary street view, collision meshes and picking stay intact.
+
+| Local Chromium comparison | Pairs | Pixels checked | Different pixels | Triangles before | Triangles after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reflection targets at 768 × 384 and 1536 × 768 | 22 | 16,220,160 | 0 | 3,036,960 | 2,317,024 |
+| Four Jefferson views at 1440 × 900 with 1536 and 2048 PCF maps | 8 | 10,368,000 | 0 | 1,695,088 | 1,364,608 |
+
+These are isolated SwiftShader comparisons using actual game assets. Triangle counts cover only the measured pass. A separate CPU sweep across 921 chase camera positions produced 745 reflection captures per preset. Nonempty draws increased from 4,225 to 7,441 while triangles fell from 95,598,016 to 78,725,712. Only native timing can establish the net effect. The original test driver and quality controls are unchanged.
+
+Strict TypeScript, 32 focused checks and the production build with the full Detroit River flags passed. See bridgeReflectionDistrictShadow20261230 in PERFORMANCE_BASELINE.json.
+
 ## #466 Jefferson frame delays | December 30, 2026
 
 **Hold release.** GPT-6 Codex tested the draft after the iPad and East Jefferson integration at 59b2a99c. The earlier [desktop High sustained ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52687158918/job/163060900014) ran the original driver against merge a4f9b0cb on Apple Paravirtual Metal. Its median was 66.6 ms, p95 was 116.2 ms, and p99 was 148.3 ms. GPS passed. Each new native preset needs its own 90-second foreground run at p95 at most 50 ms and zero gaps above 250 ms.

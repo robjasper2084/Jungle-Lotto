@@ -1,4 +1,97 @@
 {
+  "bridgeReflectionDistrictShadow20261230": {
+    "pr": 466,
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "decision": "HOLD",
+    "parent": "721ba981bbf17a0572eb524699dc16ad39a39da3",
+    "gameSourceTree": "d30ed4e129343ebc4b5e6b3a7c57892ab70d58c2",
+    "hypothesis": "Reduce GPU vertex processing in repeated MacArthur reflections and East Jefferson shadow maps by omitting only contiguous, fully clipped runs. The extra reflection draws and CPU tests could offset those savings.",
+    "criteria": {
+      "presets": [
+        "high",
+        "ultra"
+      ],
+      "foregroundSeconds": 90,
+      "p95Ms": 50,
+      "over250": 0,
+      "graphics": "Existing native resolution, antialiasing, artwork, materials, animation, draw distances, shadow and reflection policies, collision and input."
+    },
+    "originalDriver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "parentSeparateHigh": {
+      "run": 52699473111,
+      "job": 163099874448,
+      "testMerge": "ef29c4bf825266406c3a69ce3efa714fb45d4631",
+      "renderer": "ANGLE Metal Apple Paravirtual",
+      "requestedSeconds": 90,
+      "activeSeconds": 89.9176,
+      "frames": 1408,
+      "p50Ms": 66.3,
+      "p95Ms": 116.7,
+      "p99Ms": 150.5,
+      "maxMs": 283.5,
+      "over250": 1,
+      "maxAtXZ": [
+        153.75,
+        277.7
+      ],
+      "submitP95Ms": 17.1,
+      "gps": true,
+      "passed": false
+    },
+    "candidateLocal": {
+      "typecheck": true,
+      "focusedTests": 32,
+      "productionBuild": {
+        "files": 350,
+        "gameEntrySha256": "0363fa5f38b8fc7cba8e731358d6f905a625ed2fe3800be7fd84f03ad4e377c1"
+      },
+      "method": "Isolated assets and render paths in local Chromium with SwiftShader. Compared in-memory pixels. No Metal frame timing inferred.",
+      "reflection": {
+        "pairs": 22,
+        "dimensions": [
+          [
+            768,
+            384
+          ],
+          [
+            1536,
+            768
+          ]
+        ],
+        "pixels": 16220160,
+        "unequalHalfFloatChannels": 0,
+        "beforeTriangles": 3036960,
+        "afterTriangles": 2317024,
+        "extraDraws": 122
+      },
+      "shadow": {
+        "pairs": 8,
+        "dimensions": [
+          1440,
+          900
+        ],
+        "pcfMapSizes": [
+          1536,
+          2048
+        ],
+        "pixels": 10368000,
+        "unequalByteChannels": 0,
+        "beforeDistrictTriangles": 1695088,
+        "afterDistrictTriangles": 1364608
+      },
+      "cpuSweepPerPreset": {
+        "cameraStations": 921,
+        "reflectionCaptures": 745,
+        "beforeTriangles": 95598016,
+        "afterTriangles": 78725712,
+        "beforeNonemptyDraws": 4225,
+        "afterNonemptyDraws": 7441
+      }
+    },
+    "candidateMetal": null,
+    "physicalIPad": "Paused by request"
+  },
   "jeffersonFrameIntervals20261230": {
     "pr": 466,
     "model": "GPT-6 Codex",

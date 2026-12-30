@@ -1,3 +1,4 @@
+import {jeffersonShadowRange} from './jeffersonShadowRange.ts';
 import * as T from 'three';
 import {nearTreeDepthPrefix} from './farTreeVisibility.ts';
 
@@ -36,10 +37,21 @@ export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,play
     :geometry.drawRange.count===0||(instances.isInstancedMesh===true&&instances.count===0);
    const treeCandidate=instances.isInstancedMesh===true&&instances.count>0&&geometry===instances.geometry&&group===null&&
      renderer.shadowMap?.type===T.PCFShadowMap&&!material.displacementMap;
-   if((empty||treeCandidate)&&shadowPlaying?.()){
+   const district=!batch.isBatchedMesh&&!instances.isInstancedMesh&&group===null&&
+     geometry.attributes.districtFinish&&renderer.shadowMap?.type===T.PCFShadowMap&&!material.displacementMap;
+   if((empty||treeCandidate||district)&&shadowPlaying?.()){
     const state=renderer.properties.get(material) as {currentProgram?:unknown;__version?:number;batching?:boolean};
     if(state?.currentProgram&&state.__version===material.version){
      if(empty&&(!batch.isBatchedMesh||state.batching===true))return;
+     if(district){
+      const range=jeffersonShadowRange(object as T.Mesh,geometry,camera);
+      if(range){
+       if(range.count===0)return;
+       geometry.setDrawRange(range.start,range.count);
+       try{return direct.call(this,camera,world,geometry,material,object,group);}
+       finally{geometry.setDrawRange(0,Infinity);}
+      }
+     }
      if(treeCandidate){
       const original=instances.count,end=nearTreeDepthPrefix(instances,camera);
       if(end===0)return;

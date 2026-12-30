@@ -103,3 +103,62 @@ test('a changed surface or buffer restores full reflection submission and XR ski
  material.displacementMap=null;pos.needsUpdate=true;assert.equal(shot(Infinity),1);
  renderer.xr.isPresenting=true;assert.equal(shot(0),0);
 });
+
+test('interior gaps preserve every clip-space candidate and the original material at both mirror sizes',async()=>{
+ const loader=new GLTFLoader();
+ loader.register(()=>({name:'structural-image-skip',loadTexture:()=>Promise.resolve(new T.Texture())}));
+ const bytes=readFileSync(new URL('../../public/belle/landmarks.glb',import.meta.url));
+ const {scene}=await loader.parseAsync(Uint8Array.from(bytes).buffer,'');
+ const data=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url)));
+ addMacArthurSpandrels(scene,data.bridge);
+ const {draw,renderer}=harness(scene);
+ const intervals=new Map();
+ renderer.renderBufferDirect=(camera,root,g,m,mesh,group)=>{
+  assert.equal(root,mesh.parent);assert.equal(g,mesh.geometry);assert.equal(m,mesh.material);assert.equal(group,null);
+  const log=intervals.get(mesh);
+  assert.equal(camera,log.camera);
+  log.ranges.push({...g.drawRange});
+ };
+ for(const ultra of [false,true]){
+  let splits=0,inside=0;
+  for(const [x,y,z,dx,dy,dz] of [[45,10,81,4,-1.7,7.225],[154,12,278,4,-1.7,7.225],[298,13,539,4,-1.7,7.225],
+   [394,10,712,4,-1.7,7.225],[414,12,748,-4,-1.7,-7],[292,2,486,-42,4,-30],[307,38,630,0,32,-11]]){
+   const camera=new T.PerspectiveCamera(60,1440/900,.08,22000);
+   camera.position.set(x,y,z);camera.lookAt(x+dx,y+dy,z+dz);intervals.clear();
+   assert.equal(draw(camera,ultra,(mesh,view,source)=>{
+    assert.equal(mesh.material,source.material);
+    intervals.set(mesh,{camera:view,ranges:[{...mesh.geometry.drawRange}]});
+   }),1);
+   for(const [mesh,{camera:view,ranges}] of intervals){
+    const g=mesh.geometry,size=g.index?.count??g.attributes.position.count;
+    const clip=new T.Matrix4().multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse).multiply(mesh.matrixWorld);
+    assert.ok(ranges.length<=4);
+    let end=0;
+    for(const [i,{start,count}] of ranges.entries()){
+     assert.ok(start>=end&&count>=0&&start+count<=size&&start%3===0&&count%3===0);
+     checkOmissions(g,clip,end,start);
+     if(i>0){assert.ok(start-end>=2048*3);inside+=start-end;splits++;}
+     end=start+count;
+    }
+    checkOmissions(g,clip,end,size);
+   }
+  }
+  assert.ok(splits>0&&inside>0);
+ }
+});
+
+test('a failed extra reflection draw always restores its private range',()=>{
+ const root=new T.Group(),g=new T.BufferGeometry(),m=new T.MeshStandardMaterial();
+ const pos=new T.Float32BufferAttribute(new Float32Array(96*66*3),3);
+ for(let i=0;i<pos.count;i++)pos.setXYZ(i,200,6,i<96||i>=96*65?445:250);
+ g.setAttribute('position',pos);
+ const mesh=new T.Mesh(g,m);mesh.name='MacArthur_Patinated_bronze';root.add(mesh);
+ const {renderer,draw}=harness(root);
+ const camera=new T.PerspectiveCamera(60,1,.08,22000);
+ camera.position.set(200,10,350);camera.lookAt(200,6,445);
+ let copy;
+ renderer.renderBufferDirect=()=>{throw Error('interrupted reflection');};
+ assert.throws(()=>draw(camera,false,obj=>{copy=obj;}),/interrupted reflection/);
+ assert.deepEqual(copy.geometry.drawRange,{start:0,count:Infinity});
+ assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
+});

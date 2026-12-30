@@ -4,8 +4,8 @@ import {localViewFrustum} from './localViewFrustum.ts';
 
 // These static, opaque bridge finishes use rigid vertex positions. The world
 // pass reorders indices later for its own span selection. Preserve this
-// reflection's original index order and share all GPU buffers, trimming only
-// contiguous ends proven outside the actual reflected view.
+// reflection's original index order and share all GPU buffers, omitting only
+// runs proven outside the actual reflected view, in original triangle order.
 const fixedFinishes=new Set([
  'MacArthur_Higgsfield_•_warm_limestone','MacArthur_MacArthur_galvanized_crash_barrier',
  'MacArthur_MacArthur_sidewalk_expansion_joints','MacArthur_Painted_steel_glazing_bars',
@@ -18,7 +18,7 @@ function trimReflection(copy,name){
     source.drawRange.start!==0||source.drawRange.count!==Infinity||!position?.isBufferAttribute||
     position.itemSize!==3||!(position.array instanceof Float32Array)||position.normalized||
     (index&&(!(index.array instanceof Uint16Array||index.array instanceof Uint32Array)||index.itemSize!==1||index.normalized)))return;
- const size=index?index.count:position.count,step=384,runs=[],xyz=position.array,order=index?.array;
+ const size=index?index.count:position.count,step=3*32,minGap=64,runs=[],xyz=position.array,order=index?.array;
  if(size<step*2||size%3)return;
  for(let i=0;i<size;i+=step){
   const box=new T.Box3(),end=Math.min(size,i+step);
@@ -35,7 +35,13 @@ function trimReflection(copy,name){
  view.setIndex(index);view.boundingSphere=source.boundingSphere;view.boundingBox=source.boundingBox;
  copy.geometry=view;
  const pv=position.version,iv=index?.version,compile=material.onBeforeCompile;
- copy.onBeforeRender=(_renderer,_scene,camera,geometry,m)=>{
+ // A few finishes contain several long, interleaved spans. Split only when
+ // another draw avoids at least 2,048 triangles. Keep scratch on the private
+ // reflection copy and issue at most three additional commands per finish.
+ const gaps=new Int32Array(6);
+ let gapCount=0,tail=0;
+ copy.onBeforeRender=(renderer,scene,camera,geometry,m,group)=>{
+  gapCount=0;
   view.setDrawRange(0,Infinity);
   if(geometry!==view||m!==material||m.onBeforeCompile!==compile||m.displacementMap||m.wireframe||m.transparent||
      view.attributes.position!==position||position.version!==pv||position.array!==xyz||
@@ -46,9 +52,41 @@ function trimReflection(copy,name){
   while(first<=last&&outside(runs[first],planes))first++;
   if(first>last){view.setDrawRange(0,0);return;}
   while(last>first&&outside(runs[last],planes))last--;
-  view.setDrawRange(first*step,Math.min(size,(last+1)*step)-first*step);
+  const start=first*step,end=Math.min(size,(last+1)*step);
+  if(T.REVISION==='185'&&typeof renderer.renderBufferDirect==='function'&&!scene.overrideMaterial&&
+     !group&&m.onBeforeRender===T.Material.prototype.onBeforeRender&&last-first>minGap){
+   // Every gap large enough to split must include a probe. Only walk the
+   // neighbours of a rejected probe, verifying every block before omitting it.
+   let previous=first;
+   while(previous+minGap<last){
+    const probe=previous+minGap;
+    if(!outside(runs[probe],planes)){previous=probe;continue;}
+    let left=probe,right=probe+1;
+    while(left>previous+1&&outside(runs[left-1],planes))left--;
+    while(right<last&&outside(runs[right],planes))right++;
+    if(right-left>=minGap){
+     gaps[gapCount++]=left*step;
+     gaps[gapCount++]=right*step;
+     if(gapCount===gaps.length)break;
+    }
+    previous=right;
+   }
+  }
+  view.setDrawRange(start,(gapCount?gaps[0]:end)-start);
+  tail=end;
  };
- copy.onAfterRender=()=>view.setDrawRange(0,Infinity);
+ // r185 calls this hook immediately after renderBufferDirect, with this
+ // object's model-view and normal matrices still current. Direct submissions
+ // don't re-enter either hook. Keep the same VAO, material and draw order.
+ copy.onAfterRender=(renderer,scene,camera,geometry,m,group)=>{
+  try{
+   for(let i=1;i<gapCount;i+=2){
+    const start=gaps[i],end=i+1<gapCount?gaps[i+1]:tail;
+    view.setDrawRange(start,end-start);
+    renderer.renderBufferDirect(camera,scene,geometry,m,copy,group);
+   }
+  }finally{gapCount=0;view.setDrawRange(0,Infinity);}
+ };
 }
 function outside(box,planes){
  const {min,max}=box;
