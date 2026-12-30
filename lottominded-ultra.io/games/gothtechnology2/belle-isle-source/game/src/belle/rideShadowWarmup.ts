@@ -133,7 +133,6 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    let depthComplete=false;
    if(softwareStartup&&launchView&&!fullLaunchDraw&&!prelink){
     const submit=renderer.renderBufferDirect,depthCamera=launchView;
-    const size=8;
     let end=Infinity;
     try{
      // On the first software launch, allocate the shadow target and upload
@@ -148,15 +147,17 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       }finally{renderer.renderBufferDirect=submit;}
       await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-depth'});
      }
-     for(let first=0;first<end;first+=size){
+     // Both #479 software traces timed out at the first eight depth draws.
+     // Isolate the first two, ramp to two and four, then keep groups of
+     // eight. Every group must retire under the same GPU deadline.
+     for(let first=0;first<end;){
+      const size=Math.min(8,Math.max(1,first));
       let index=0;
       renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
        if(world!==null)return;
        const slot=index++;
        if(slot<first||slot>=first+size)return;
-       // Dispatch uploads before the first cold depth program and feed
-       // the first software batch in pairs. Keep one fence for all eight.
-       if(!covered&&first===0&&slot%2===0)gl.flush();
+       if(!covered&&first===0)gl.flush();
        submit.call(this,view,world,geometry,material,object,group);
       };
       renderer.shadowMap.needsUpdate=true;
@@ -165,6 +166,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       if(first===0&&index<=size){depthComplete=true;break;}
       end=Math.min(end,index);
       await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'depth',first,draws:Math.max(0,Math.min(size,end-first)),total:end});
+      first+=size;
      }
     }finally{
      renderer.renderBufferDirect=submit;

@@ -794,3 +794,20 @@ test('Race Day sound-on stream stays segmented through late skip and natural com
   assert.equal(buffer.onupdateend,null);
  }
 });
+
+test('showing the unchanged welcome menu reuses the painted, paused flyover',()=>{
+ const f=startupFixture();f.startup.setSoftwarePreview(true);f.bind();
+ const original=f.startup.pausedSceneRevision;
+ assert.equal(typeof original,'number');
+ f.startup.ready(40);
+ assert.equal(f.startup.pausedSceneRevision,original);
+ const scenic=f.document.getElementById('startup-scenery');
+ scenic.click();assert.ok(f.startup.pausedSceneRevision>original);
+ const changed=f.startup.pausedSceneRevision;
+ f.startup.preparing();assert.ok(f.startup.pausedSceneRevision>changed);
+ const restored=f.startup.pausedSceneRevision;
+ f.startup.retryRide('Retry');f.startup.preparing();
+ assert.equal(f.startup.pausedSceneRevision,restored);
+ f.document.getElementById('startup-next').click();
+ assert.ok(f.startup.pausedSceneRevision>restored);
+});

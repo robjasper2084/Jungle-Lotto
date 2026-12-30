@@ -1,4 +1,13 @@
 # Belle Isle test evidence
+## Software browser startup on the Jefferson draft · 2026-12-29
+
+GPT-6 Codex verified the Pages release of `dafac29b` with 1,068,311,877 bytes. The [live High test](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52656521111) reached gameplay on the desktop and mobile layouts. The [cinematic verification](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52656521019) failed during river preparation. Its retry reached rider shadows but missed the welcome deadline. The first trace showed HTTP 200 and matching SHA-256 for the district and all five street textures. The earlier Metal and physical iPad performance questions remain open.
+
+- Two software jobs exceeded 3 seconds at the first eight depth draws. Splitting those draws alone did not resolve a local timeout. A second trial also exhausted the existing 45-second preflight budget.
+- This revision keeps both deadlines and the full final draws. It reuses the paused view when the menu state is unchanged, defers unused underwater texture uploads for software land startup, and samples a single primitive per eligible draw during the covered one-pixel preflight. The renderer restores the original ranges before leaving each draw. Native gameplay and all graphics presets are unchanged.
+- TypeScript, production build and 173 focused tests passed. Local Chromium 140 with SwiftShader at 1440 × 900 reached the welcome menu, started One Wheel, and traveled through the Guide. The test used repository copies checked against the source hashes for assets this workspace could not fetch directly. The shallow-water check observed active frames, saw the GPU complete, and captured the scene with no browser errors.
+- This is a separate draft. Retest the published cinematic route, the Yacht Club context loss and native Metal. Require actual iPad High and Ultra rides, 90 seconds each with p95 no greater than 50 ms and no interval above 250 ms.
+
 ## East Jefferson shadows and bridge approach · draft · 2026-12-29
 
 GPT-6 Codex checked the [#479 Metal report](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52651028284/job/162940331277) from the same tree as production merge `dafac29b`. High recorded 1,116 frames at 133.3 ms p95, with two intervals over 250 ms and no request failures. Submission took 1,020.9 ms near X85.4 Z154.3 and 300.9 ms near X139.2 Z251.4 immediately before those gaps. This identifies where the stalls happened. The report does not establish a shader or GPU cause.

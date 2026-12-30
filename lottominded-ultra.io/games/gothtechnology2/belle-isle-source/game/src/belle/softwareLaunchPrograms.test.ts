@@ -11,6 +11,7 @@ for(const scenario of ['ready','throw','late'])test('software preflight restores
  t.mock.method(performance,'now',()=>tick);
  const draw:WebGLRenderer['renderBufferDirect']=(_v,_s,g,m,o)=>{
   assert.equal(o,mesh);assert.equal(g,mesh.geometry);assert.equal(m,mesh.material);
+  assert.deepEqual(g.drawRange,{start:0,count:3});
   if(scenario==='throw'&&slot===30)throw Error('native draw failure');
   submitted.push(slot);
  };
@@ -34,6 +35,7 @@ for(const scenario of ['ready','throw','late'])test('software preflight restores
   const work=prepareCoveredLaunchPrograms(mock as unknown as WebGLRenderer,scene,actor,view);
   if(scenario==='ready'){await work;assert.deepEqual(submitted,Array.from({length:53},(_,i)=>i));assert.deepEqual(batchEnds,[1,3,7,11,15,19,23,27,31,35,39,43,47,51,53]);assert.equal(deletes,15);}
   else{await assert.rejects(work,scenario==='throw'?/native draw failure/:/batch timed out/);assert.equal(deletes,scenario==='throw'?8:1);}
+  assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
   assert.equal(mock.renderBufferDirect,draw);assert.equal(actor.visible,false);assert.equal(active,target);
   assert.equal(enabled,false);assert.deepEqual(scissor.toArray(),[2,3,7,11]);assert.deepEqual(shadow,{autoUpdate:true,needsUpdate:true});
   mesh.material.dispose();mesh.geometry.dispose();

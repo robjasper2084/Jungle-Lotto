@@ -1590,8 +1590,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    // The linear capture reuses the same scene. Keep its tablet scheduling
    // and hidden-water upload policy consistent with the display warmup.
    const land=world.quality.ultraActive&&!startup.choice.water;
+   const softwareLand=softwareStartup&&!startup.choice.water;
    const tablet=appleTablet?{releaseLandCapture:land,deferEmpty:land?world.aquaticPools:undefined,
-    submerged:land?world.riverExploration?.submergedMaterials:undefined}:softwareStartup?{}:undefined;
+    submerged:land?world.riverExploration?.submergedMaterials:undefined}:softwareStartup?{
+     deferEmpty:softwareLand?world.aquaticPools:undefined,
+     submerged:softwareLand?world.riverExploration?.submergedMaterials:undefined}:undefined;
    try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started,tablet);}
    finally{scenePreparing=wasPreparing;resetFrameClock=true;}
   });
@@ -1623,7 +1626,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  status('Warming up island lighting');
  // The two water launch warmups below still upload every map. Leave land
  // launches free of hidden fish/plant uploads during peak shader linking.
- if(appleTablet&&world.quality.ultraActive&&!startup.choice.water)
+ if((softwareStartup||(appleTablet&&world.quality.ultraActive))&&!startup.choice.water)
   await sceneWarmup.prepare(undefined,undefined,world.aquaticPools,world.riverExploration?.submergedMaterials);
  else await sceneWarmup.prepare();
  if(!deferRiver){if(heroOptics?.preparationRoot)status('Preparing river reflections');await ensureRiverOptics(riverWarmupStarted);}

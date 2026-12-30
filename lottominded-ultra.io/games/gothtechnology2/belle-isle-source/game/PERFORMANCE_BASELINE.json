@@ -1,4 +1,44 @@
 {
+  "eastJeffersonSoftwareStartup20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "draft": true,
+    "parent": "d613f1f214ace70e49c991487104a7a5ece723e7",
+    "liveCommit": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+    "pagesRun": 52651125053,
+    "siteBytes": 1068311877,
+    "liveHighDesktopAndEmulatedMobileJob": 162954177282,
+    "liveHighPassed": true,
+    "liveCinematicJobs": [
+      162954177279,
+      162956843357
+    ],
+    "liveCinematicPassed": false,
+    "observedSoftwareDepthTimeoutJobs": [
+      162936056815,
+      162936057284
+    ],
+    "postDeployTraceDistrictHashMatches": 6,
+    "tsCheck": true,
+    "productionBuild": true,
+    "focusedPassed": 173,
+    "localChromium140": {
+      "width": 1440,
+      "height": 900,
+      "software": true,
+      "reducedMotion": true,
+      "files": "local production bundle with local copies of matching Git-pinned assets",
+      "ready": true,
+      "started": true,
+      "guideTravel": true,
+      "shallowWaterProof": true
+    },
+    "nativeIPadHigh": null,
+    "nativeIPadUltra": null,
+    "nativeMetal": null,
+    "targetP95Ms": 50,
+    "maxIntervalsOver250ms": 0
+  },
   "eastJeffersonShadows20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",

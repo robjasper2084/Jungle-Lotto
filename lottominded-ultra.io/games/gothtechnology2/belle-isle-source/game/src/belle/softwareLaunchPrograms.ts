@@ -49,9 +49,9 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
      const slot=index++;
      if(slot<offset||slot>=offset+size)return;
      // A single primitive uses the same native program, index buffer, vertex
-     // bindings and instance count on this one-pixel tablet preflight. Keep
+     // bindings and instance count on the one-pixel covered preflight. Keep
      // every actual launch draw, nested target, batched and wire pass intact.
-     if(tablet&&geometry?.isBufferGeometry&&object?.isObject3D&&material?.isMaterial&&!('isBatchedMesh' in object)&&!('wireframe' in material&&material.wireframe)){
+     if(geometry?.isBufferGeometry&&object?.isObject3D&&material?.isMaterial&&!('isBatchedMesh' in object)&&!('wireframe' in material&&material.wireframe)){
       const {start,count}=geometry.drawRange;
       const first=Math.max(start,group?.start??start);
       const end=Math.min(start+count,group?group.start+group.count:Infinity);

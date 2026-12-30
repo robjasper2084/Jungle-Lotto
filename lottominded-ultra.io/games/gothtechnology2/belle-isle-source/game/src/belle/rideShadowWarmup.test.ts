@@ -309,14 +309,14 @@ for(const late of [false,true])test('software depth groups retain the final comp
  try{
   const result=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
   const all=Array.from({length:17},(_,i)=>i);
-  if(late){await assert.rejects(result,/warmup GPU completion timed out/);assert.deepEqual(batches,[all.slice(0,8)]);}
-  else{await result;assert.deepEqual(batches,[all.slice(0,8),all.slice(8,16),all.slice(16),all]);}
-  assert.deepEqual(flushes.slice(0,5),[0,2,4,6,8]);
-  assert.equal(retired,late?1:5);
+  if(late){await assert.rejects(result,/warmup GPU completion timed out/);assert.deepEqual(batches,[all.slice(0,1)]);}
+  else{await result;assert.deepEqual(batches,[all.slice(0,1),all.slice(1,2),all.slice(2,4),all.slice(4,8),all.slice(8,16),all.slice(16),all]);}
+  assert.deepEqual(flushes.slice(0,late?2:7),late?[0,1]:[0,1,1,2,4,8,1]);
+  assert.equal(retired,late?1:8);
   if(late){
    assert.equal(failures.length,1);
    const failure=JSON.parse(failures[0].split('BELLE_WARMUP_TIMEOUT ')[1]);
-   assert.deepEqual(failure.failedFence.software,{phase:'depth',first:0,draws:8,total:17});
+   assert.deepEqual(failure.failedFence.software,{phase:'depth',first:0,draws:1,total:17});
    assert.equal(failure.failedFence.polls,1);assert.equal(failure.failedFence.elapsedMs,3001);
   }else assert.equal(failures.length,0);
   assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);assert.equal(rider.visible,false);
@@ -514,7 +514,7 @@ test('cold tablet station primes bounded batches once before the unchanged full 
  assert.equal(fences,5);assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
 });
 
-test('covered software launch creates cold shadow storage before the unchanged depth groups',async()=>{
+test('covered software launch creates cold shadow storage before the first isolated depth draws',async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
  lamp.castShadow=true;scene.add(lamp,lamp.target,rider);
  const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),passes:number[]=[];
@@ -534,7 +534,7 @@ test('covered software launch creates cold shadow storage before the unchanged d
   await prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,rider,view);
   assert.equal(retired,1);retired=0;
   await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
-  assert.deepEqual(passes,[0,8,8,1,17]);assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
+  assert.deepEqual(passes,[0,1,1,2,4,8,1,17]);assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}
 });
