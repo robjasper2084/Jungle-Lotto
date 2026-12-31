@@ -1,3 +1,4 @@
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import * as T from 'three';
 import {createJeffersonFloraModel,JEFFERSON_FLORA_SPECIES,JEFFERSON_FLORA_SPECS,type JeffersonFloraSpecies} from './jeffersonFloraModels.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
@@ -45,6 +46,46 @@ export function selectJeffersonFlora(plants:readonly EcologyPlant[],quality:stri
  return result;
 }
 
+/** Index only the small display canopies. Each bark patch has shared corners,
+ * while the two halves of a blade have distinct face normals and colours.
+ * Keep the model builder, measured bounds and triangle order intact. */
+function indexTreeCanopy(g:T.BufferGeometry){
+ const position=g.getAttribute('position'),count=position.count;
+ if(g.index||count>=65535)return;
+ const streams=Object.entries(g.attributes);
+ if(streams.some(([,a])=>!(a instanceof T.Float32BufferAttribute)||a.normalized||a.count!==count))return;
+ const data=streams.map(([name,a])=>({name,size:a.itemSize,bits:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length)}));
+ const xyz=new Uint32Array(position.array.buffer,position.array.byteOffset,position.array.length);
+ const firstLeaf=g.getAttribute('ecologyPart').array.findIndex(part=>part!==0);
+ if(firstLeaf<=0)return;
+ const indices=new Uint16Array(count),heads=new Int32Array(2**Math.ceil(Math.log2(firstLeaf))).fill(-1),next=new Int32Array(firstLeaf);
+ const source=new Uint16Array(firstLeaf);
+ let used=0;
+ for(let i=0;i<firstLeaf;i++){
+  const hash=Math.imul(xyz[i*3],31)^xyz[i*3+2],bucket=(hash^(hash>>>16))&(heads.length-1);
+  let match=heads[bucket];
+  // Position only selects candidates. Retain every bit, including signed zero.
+  search:for(;match!==-1;match=next[match]){
+   for(const {size,bits} of data)for(let j=0;j<size;j++)if(bits[i*size+j]!==bits[match*size+j])continue search;
+   break;
+  }
+  if(match===-1){
+   next[i]=heads[bucket];heads[bucket]=i;
+   source[used]=i;indices[i]=used++;
+  }else indices[i]=indices[match];
+ }
+ const saved=firstLeaf-used;
+ if(!saved)return;
+ for(let i=firstLeaf;i<count;i++)indices[i]=i-saved;
+ for(const {name,size,bits} of data){
+  const packed=new Uint32Array((count-saved)*size);
+  for(let i=0;i<used;i++)for(let j=0;j<size;j++)packed[i*size+j]=bits[source[i]*size+j];
+  packed.set(bits.subarray(firstLeaf*size),used*size);
+  g.setAttribute(name,new T.BufferAttribute(new Float32Array(packed.buffer),size));
+ }
+ g.setIndex(new T.BufferAttribute(indices,1));
+}
+
 function installPlantShader(material:T.Material,near:boolean,uniforms:{density:T.IUniform<number>;autumn:T.IUniform<number>;bloom:T.IUniform<number>},depth=false){
  const old=material.onBeforeCompile,key=material.customProgramCacheKey();
  material.onBeforeCompile=(s,r)=>{
@@ -82,6 +123,7 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   if(compact&&kind!=='tree')continue;
   if(options.yieldStartup!==false)await yieldStartupTask();
   const model=createJeffersonFloraModel(species,near?'near':'far',compact),count=plants.filter(p=>p.species===species).length;
+  if(!near&&kind==='tree')indexTreeCanopy(model.geometry);
   const capacity=near?Math.min(count,JEFFERSON_FLORA_LIMITS.high[kind].near):count;
   const mesh=new T.InstancedMesh(model.geometry,model.material,Math.max(1,capacity));
   mesh.name='Jefferson '+species+' '+(near?'detail':compact?'flight canopy':'canopy');mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=true;
@@ -96,7 +138,7 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   const visibility=new TreeInstanceVisibility([mesh],undefined,near?'near':'far',undefined,true);
   const alternateCanopy=!near&&kind==='tree';
   pools.push({species,near,enabled:flight=>!alternateCanopy||flight===compact,mesh,visibility,uniforms,triangles:model.triangleCount,indices:[],weights:[]});
-  stats.modelTriangles[species+'/'+detail]=model.triangleCount;scene.add(mesh);
+  stats.modelTriangles[species+'/'+detail]=model.triangleCount;scene.add(cacheStaticLocalTransform(mesh));
  }
  function setMonth(value:number){
   month=Number.isFinite(value)?Math.min(12,Math.max(1,value)):7;stats.month=month;

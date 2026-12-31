@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {gzipSync} from 'node:zlib';
 
 // Local and standalone builds retain the normal bundled GLBs.
 const base='https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/01f7f0c80a26c14261d3fe165600bcfbf78555e6/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/districtModels/';
@@ -26,7 +27,13 @@ export function pagesDistrictModels(){
    for(const [name,expected] of Object.entries(hashes)){
     const bytes=await readFile(resolve(root,'src/belle/districtModels',name+'.glb'));
     if(createHash('sha256').update(bytes).digest('hex')!==expected)throw Error('Update the Pages pin for '+name);
-    urls[name]=base+name+'.glb';
+    // The two approaching-district requests must not depend on the raw
+    // host at launch. Keep the authored GLBs intact and gzip only for transit.
+    if(name==='detroit-scenery'||name==='street-at-sunset'){
+     const fileName='assets/district/'+name+'-'+expected.slice(0,12)+'.glb.gz';
+     this.emitFile({type:'asset',fileName,source:gzipSync(bytes,{level:9})});
+     urls[name]='./'+fileName;
+    }else urls[name]=base+name+'.glb';
    }
    return 'export default '+JSON.stringify(urls);
   },

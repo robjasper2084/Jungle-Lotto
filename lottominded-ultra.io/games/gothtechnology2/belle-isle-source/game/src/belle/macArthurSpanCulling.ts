@@ -1,3 +1,4 @@
+import {prepareMacArthurSunIndex} from './macArthurSunIndex.ts';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
@@ -27,10 +28,38 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
   mesh.onBeforeShadow===T.Object3D.prototype.onBeforeShadow&&mesh.onAfterShadow===T.Object3D.prototype.onAfterShadow;
 }
 
+// These two static exports repeat vertices within adjacent rail sections.
+// Their approved materials read position, normal and a constant zero UV.
+// Rewrite only the private span index, once. A hash collision may lose reuse
+// but never joins distinct inputs, even at hard edges or signed zero.
+function reuseRailVertices(name:string,source:T.BufferGeometry,ordered:T.TypedArray){
+ if((name!=='MacArthur_MacArthur_galvanized_crash_barrier'&&name!=='MacArthur_Painted_steel_glazing_bars')||
+    !(ordered instanceof Uint16Array)||source.index?.array===ordered||Object.keys(source.attributes).length!==2)return;
+ const {position,normal}=source.attributes;
+ if(!(position instanceof T.BufferAttribute)||!(normal instanceof T.BufferAttribute)||position.count!==normal.count||
+    position.count>=65535||![position,normal].every(a=>a.itemSize===3&&a.array instanceof Float32Array&&
+      !a.normalized&&a.usage===T.StaticDrawUsage))return;
+ const p=new Uint32Array(position.array.buffer,position.array.byteOffset,position.array.length);
+ const n=new Uint32Array(normal.array.buffer,normal.array.byteOffset,normal.array.length);
+ const recent=new Uint16Array(1024);
+ for(let i=0;i<ordered.length;i++){
+  const vertex=ordered[i],a=3*vertex;
+  const hash=Math.imul(p[a],31)^p[a+1]^p[a+2]^n[a]^n[a+1]^n[a+2];
+  const slot=(hash^(hash>>>16))&(recent.length-1),other=recent[slot]-1,b=3*other;
+  if(other>=0&&p[a]===p[b]&&p[a+1]===p[b+1]&&p[a+2]===p[b+2]&&
+     n[a]===n[b]&&n[a+1]===n[b+1]&&n[a+2]===n[b+2])ordered[i]=other;
+  else recent[slot]=vertex+1;
+ }
+}
+
 /** Each bridge finish spans the whole crossing in one mesh. Keep that single
  * draw but order its opaque triangles by span, so a camera halfway across can
  * skip spans behind it. A span's bounds include all three triangle vertices. */
 export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){
+ // The static landmark batches are enabled for desktop Metal and some
+ // tablet views. Keep touch input on the current layout.
+ const reuseRails=root.parent instanceof T.Scene&&root.parent.userData.batchOpaqueLandmarks===true&&
+  typeof matchMedia==='function'&&!matchMedia('(pointer:coarse)').matches;
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
   const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;
@@ -58,29 +87,55 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   // only contiguous blocks entirely outside this colour or shadow camera.
   const orderedBlocks=source!==authored,indicesPerBlock=192;
   const spanCount=orderedBlocks?Math.ceil(index.count/indicesPerBlock):Math.min(64,Math.ceil(length/20));
-  const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0}));
-  const which=new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
-  for(let i=0;i<index.count;i+=3){
-   a.fromBufferAttribute(pos,index.getX(i));b.fromBufferAttribute(pos,index.getX(i+1));c.fromBufferAttribute(pos,index.getX(i+2));
-   const center=alongX?(a.x+b.x+c.x)/3:(a.z+b.z+c.z)/3;
-   const slot=orderedBlocks?Math.floor(i/indicesPerBlock):Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
-   which[i/3]=slot;
-   const span=spans[slot];span.bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);span.count+=3;
+  type Range={bounds:T.Box3;start:number;count:number};
+  const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0,parts:[] as Range[]}));
+  // The compacted spandrel index already has the right order. Never put its
+  // block numbers through the 8-bit table used by the <=64 spatial spans.
+  const ordered=orderedBlocks?index.array:index.array.slice();
+  if(orderedBlocks){
+   for(let i=0;i<spanCount;i++){
+    spans[i].start=i*indicesPerBlock;
+    spans[i].count=Math.min(indicesPerBlock,index.count-spans[i].start);
+   }
+  }else{
+   const which=new Uint8Array(index.count/3);
+   const coord=(i:number)=>alongX?pos.getX(index.getX(i)):pos.getZ(index.getX(i));
+   for(let i=0;i<index.count;i+=3){
+    const center=(coord(i)+coord(i+1)+coord(i+2))/3;
+    const slot=Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
+    which[i/3]=slot;spans[slot].count+=3;
+   }
+   let offset=0;
+   for(const span of spans){span.start=offset;offset+=span.count;}
+   const next=spans.map(span=>span.start);
+   for(let i=0;i<index.count;i+=3){
+    const slot=which[i/3],to=next[slot];next[slot]+=3;
+    ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);
+   }
   }
-  let offset=0;
-  for(const span of spans){span.start=offset;offset+=span.count;span.bounds.expandByScalar(.01);}
-  const next=spans.map(span=>span.start),ordered=index.array.slice();
-  for(let i=0;i<index.count;i+=3){
-   const slot=which[i/3],to=next[slot];next[slot]+=3;
-   ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);
+  // A diagonal span's box can overlap the view when its entire surface
+  // is behind the camera. Refine only the two edges of the submitted range.
+  const point=new T.Vector3(),step=3*32;
+  for(const span of spans){
+   const end=span.start+span.count;
+   for(let i=span.start;i<end;i+=step){
+    const bounds=new T.Box3(),limit=Math.min(i+step,end);
+    for(let j=i;j<limit;j++)bounds.expandByPoint(point.fromBufferAttribute(pos,ordered[j]));
+    bounds.expandByScalar(.01);
+    span.parts.push({bounds,start:i,count:limit-i});
+    span.bounds.union(bounds);
+   }
   }
   const display=new T.BufferGeometry();
   for(const [name,attribute] of Object.entries(source.attributes))display.setAttribute(name,attribute);
   // These four opaque source shaders do not consume UVs. Give their display
   // geometry the mapped shadow program's existing layout without changing the
   // original raycast geometry, authored attributes or any material/shadow hook.
-  if(canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh)))
+  const approved=canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh));
+  if(approved){
+   if(reuseRails)reuseRailVertices(mesh.name,source,ordered);
    display.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.count*2),2));
+  }
   display.setIndex(new T.BufferAttribute(ordered,1));
   display.boundingSphere=source.boundingSphere;display.boundingBox=source.boundingBox;
   mesh.geometry=display;
@@ -92,11 +147,21 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   };
   function selectSpans(camera:T.Camera){
    const frustum=localViewFrustum(camera,mesh.matrixWorld);
-   let first=0,last=spans.length-1;
-   while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;
-   while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;
-   if(first>last)display.setDrawRange(0,0);
-   else display.setDrawRange(spans[first].start,spans[last].start+spans[last].count-spans[first].start);
+   const first=edge(frustum,1);
+   if(!first){display.setDrawRange(0,0);return;}
+   const last=edge(frustum,-1)!;
+   display.setDrawRange(first.start,last.start+last.count-first.start);
+  }
+  function edge(frustum:T.Frustum,direction:1|-1){
+   for(let i=direction===1?0:spans.length-1;i>=0&&i<spans.length;i+=direction){
+    const span=spans[i];
+    if(!span.count||!frustum.intersectsBox(span.bounds))continue;
+    const parts=span.parts;
+    for(let j=direction===1?0:parts.length-1;j>=0&&j<parts.length;j+=direction){
+     if(frustum.intersectsBox(parts[j].bounds))return parts[j];
+    }
+   }
+   return undefined;
   }
   mesh.onBeforeRender=function(...args){
    before.apply(this,args);
@@ -114,5 +179,6 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
     selectSpans(shadowCamera);
   };
   mesh.onAfterShadow=function(...args){display.setDrawRange(0,Infinity);afterShadow.apply(this,args);};
+  if(reuseRails&&approved)prepareMacArthurSunIndex(mesh);
  });
 }

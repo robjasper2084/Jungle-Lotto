@@ -60,31 +60,56 @@ test('the real game still owns initial GPU readiness, hover choice, and resumed 
  assert(startup.includes("if(!ready||leaving)return;leaving=true;preview?.dispose();"));
 });
 
-test('software OneWheel camera preparation holds the painted title and releases on either outcome',async()=>{
+test('Metal touch releases the hidden preview before launch but leaves desktop and other devices alone',()=>{
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const condition=main.match(/const touchMetalLaunch=([^;]+);/)?.[1];
+ assert.ok(condition);
+ const touch=new Function('appleTablet','appleMetal','aaDevice','return '+condition);
+ for(const [tablet,metal,coarse,expected] of [
+  [true,false,true,true],[false,true,true,true],[false,true,false,false],[false,false,true,false],[false,false,false,false]
+ ])assert.equal(touch(tablet,metal,{coarsePointer:coarse}),expected);
+ const launch=main.slice(main.indexOf('start.onclick=async()=>'),main.indexOf('let savedFirst=false'));
+ assert.match(launch,/startup\.preparing\(touchMetalLaunch\)[\s\S]+?await photo\?\.prepareCarriedCamera/);
+});
+
+test('software and touch Metal OneWheel camera preparation holds the painted title and releases on either outcome',async()=>{
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
  const start=main.indexOf('const holdWheelPreview='),end=main.indexOf('setWheelProfile(core,choice.wheelModel)',start);
  assert(start>0&&end>start);
- const run=new Function('softwareStartup','choice','active','vr','scenePreparing','fail','appleTablet',`
+ const run=new Function('softwareStartup','choice','active','vr','scenePreparing','fail','appleTablet','touchMetalLaunch=appleTablet','desktopMetal=false','desktopD3D11=false',`
   return (async()=>{
-   let resetFrameClock=false,held,called=0,error;
+   let resetFrameClock=false,held,called=0,error,walkerCalls=0,walkerHeld;
+   const districtPeople={async preloadLaunch(){
+    await Promise.resolve();walkerCalls++;walkerHeld=scenePreparing;
+   }};
    const renderer={},camera={},photo={async prepareCarriedCamera(){
     await Promise.resolve();called++;held=scenePreparing;if(fail)throw Error('camera');
    }};
    try{${main.slice(start,end)}}catch(e){error=e.message;}
-   return {held,scenePreparing,resetFrameClock,called,error};
+   return {held,scenePreparing,resetFrameClock,called,error,walkerCalls,walkerHeld};
   })();
  `);
  for(const fail of [false,true])for(const busy of [false,true]){
   assert.deepEqual(await run(false,{vehicle:'onewheel'},false,undefined,busy,fail,true),
-   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
+   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined,walkerCalls:1,walkerHeld:true});
+  for(const metal of [true,false]){
+   assert.deepEqual(await run(false,{vehicle:'onewheel'},false,undefined,busy,fail,false,false,metal,!metal),
+    {held:busy,scenePreparing:busy,resetFrameClock:false,called:1,error:fail?'camera':undefined,walkerCalls:1,walkerHeld:busy});
+  }
   assert.deepEqual(await run(true,{vehicle:'onewheel'},false,undefined,busy,fail),
-   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
+   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined,walkerCalls:0,walkerHeld:undefined});
  }
+  for(const busy of [false,true])for(const fail of [false,true]){
+   // ANGLE Metal plus a coarse pointer is not an iPad user-agent. Keep the
+   // camera hold without triggering tablet-only walker preparation.
+   assert.deepEqual(await run(false,{vehicle:'onewheel'},false,undefined,busy,fail,false,true),
+    {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined,walkerCalls:0,walkerHeld:undefined});
+  }
  for(const [software,vehicle,water,active,xr] of [
   [false,'onewheel','',false,false],[true,'hoverbike','',false,false],[true,'onewheel','canoe',false,false],
   [true,'onewheel','',true,false],[true,'onewheel','',false,true]
  ] as const)assert.deepEqual(await run(software,{vehicle,water},active,{active:xr},false,false),
-  {held:false,scenePreparing:false,resetFrameClock:false,called:1,error:undefined});
+  {held:false,scenePreparing:false,resetFrameClock:false,called:1,error:undefined,walkerCalls:0,walkerHeld:undefined});
 });
 
 test('the frame policy reads the cached picker without searching the DOM',()=>{

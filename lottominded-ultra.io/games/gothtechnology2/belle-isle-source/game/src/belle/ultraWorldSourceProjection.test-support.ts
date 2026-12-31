@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/ultra-world-source-projection.json' with {type:'json'};
+import terrain from '../../scripts/jefferson-terrain-source-projection-20261229.json' with {type:'json'};
 import safari from '../../scripts/safari-source-projection-20261220.json' with {type:'json'};
 import hartPlaza from '../../scripts/hart-plaza-source-projection-20261226.json' with {type:'json'};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
@@ -20,7 +21,11 @@ export function reviewedHartPlazaSource(file:string,bytes:Buffer):Buffer{
  return file===hartPlaza.file?reverseExact(file,bytes,hartPlaza):bytes;
 }
 export function reviewedUltraWorldSource(file:string,bytes:Buffer):Buffer{
- const previous=reviewedSafariSource(file,reviewedHartPlazaSource(file,bytes));
+ bytes=reviewedHartPlazaSource(file,bytes);
+ // This exact draft introduced spatial bounds around the original terrain
+ // contacts. Historical collision tests still require the pre-bounds bytes.
+ if(file==='src/belle/terrain.ts')bytes=reverseExact(file,bytes,terrain);
+ const previous=reviewedSafariSource(file,bytes);
  return file==='src/belle/world.ts'?reverseExact(file,previous,fixture):previous;
 }
 function reverseExact(file:string,bytes:Buffer,pin:Projection|undefined):Buffer{

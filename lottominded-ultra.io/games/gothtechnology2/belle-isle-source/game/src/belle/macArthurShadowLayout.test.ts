@@ -1,3 +1,4 @@
+import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -159,4 +160,67 @@ test('specialized meshes cannot join the static display-only UV cohort',()=>{
  const example=fixture(),material=new T.MeshStandardMaterial({side:T.DoubleSide});
  const skinned=new T.SkinnedMesh(example.geometry,material),instanced=new T.InstancedMesh(example.geometry,material,1),batched=new T.BatchedMesh(1,example.geometry.attributes.position.count,example.geometry.index!.count,material);batched.addInstance(batched.addGeometry(example.geometry));
  for(const mesh of [skinned,instanced,batched]){mesh.name=names[0];cullMacArthurSpans(mesh,approvals(mesh));assert.equal(mesh.geometry.getAttribute('uv'),undefined);}
+});
+
+test('only the stock desktop sun reuses identical bridge positions across hard edges',t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else Reflect.deleteProperty(globalThis,'matchMedia');});
+ for(const mode of ['u16','u32','dispose','touch','no receipt','no batch','mapped','dynamic']){
+  Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:mode==='touch'})});
+  const scene=new T.Scene(),root=new T.Group(),sun=new T.DirectionalLight(),map=new T.WebGLRenderTarget(8,8);
+  scene.userData.batchOpaqueLandmarks=mode!=='no batch';scene.add(root,sun);sun.castShadow=true;sun.shadow.map=map;
+  const source=new T.BufferGeometry(),finish=new T.MeshStandardMaterial({side:T.DoubleSide}),depth=new T.MeshDepthMaterial();
+  const triangle=[0,0,0,150,0,0,0,1,0];
+  const p=new T.Float32BufferAttribute([...triangle,...triangle,-0,...triangle.slice(1)],3);
+  const n=new T.Float32BufferAttribute(Array.from({length:27},(_,i)=>i),3);
+  source.setAttribute('position',p).setAttribute('normal',n);
+  const indices=mode==='u32'?Uint32Array:Uint16Array;
+  source.setIndex(new T.BufferAttribute(new indices([0,1,2,3,4,5,6,7,8]),1));
+  if(mode==='mapped')finish.map=new T.Texture();
+  if(mode==='dynamic')p.setUsage(T.DynamicDrawUsage);
+  const mesh=new T.Mesh(source,finish);mesh.name='MacArthur_Patinated_bronze';mesh.castShadow=true;root.add(mesh);
+  const receipt={geometry:source,material:finish,compile:finish.onBeforeCompile,key:finish.customProgramCacheKey};
+  cullMacArthurSpans(root,mode==='no receipt'?undefined:new Map([[mesh,receipt]]));
+  const g=mesh.geometry,index=g.index!,original=Array.from(index.array);
+  assert.deepEqual(original,[0,1,2,3,4,5,6,7,8]);
+  let target=map,fail=false;
+  const seen:T.BufferAttribute[]=[];
+  const renderer={properties:{get:()=>({})},getRenderTarget:()=>target,xr:{isPresenting:false},shadowMap:{type:T.PCFShadowMap},
+   renderBufferDirect(){
+    assert.equal(mesh.geometry,g);assert.deepEqual(g.drawRange,{start:3,count:6});
+    seen.push(g.index!);if(fail)throw Error('test draw failure');
+   }} as unknown as T.WebGLRenderer;
+  const stop=skipEmptyColourDraws(renderer,scene,()=>true,()=>true)!;
+  g.setDrawRange(3,6);
+  function submit(camera:T.Camera=sun.shadow.camera,world:T.Scene|null=null,material:T.Material=depth){
+   renderer.renderBufferDirect(camera,world!,g,material,mesh,null!);
+   assert.equal(g.index,index);assert.deepEqual([...index.array],original);
+   return seen.at(-1)!;
+  }
+  const first=submit();
+  if(mode==='u16'||mode==='u32'||mode==='dispose'){
+   assert.notEqual(first,index);assert(first.array instanceof indices);
+   assert.deepEqual([...first.array],[0,1,2,0,1,2,6,1,2]);
+   assert.equal(submit(),first);
+   fail=true;assert.throws(()=>submit(),/test draw failure/);fail=false;assert.equal(g.index,index);
+   const view=new T.PerspectiveCamera();
+   assert.equal(submit(view,scene,finish),index);assert.equal(submit(view),index);
+   renderer.xr.isPresenting=true;assert.equal(submit(),index);renderer.xr.isPresenting=false;
+   target=map.clone();assert.equal(submit(),index);target.dispose();target=map;
+   renderer.shadowMap.type=T.VSMShadowMap;assert.equal(submit(),index);renderer.shadowMap.type=T.PCFShadowMap;
+   mesh.customDepthMaterial=depth;assert.equal(submit(),index);mesh.customDepthMaterial=undefined;
+   depth.alphaTest=.2;assert.equal(submit(),index);depth.alphaTest=0;
+   depth.map=new T.Texture();assert.equal(submit(),index);depth.map.dispose();depth.map=null;
+   depth.displacementMap=new T.Texture();assert.equal(submit(),index);depth.displacementMap.dispose();depth.displacementMap=null;
+   const compile=depth.onBeforeCompile;depth.onBeforeCompile=()=>{};assert.equal(submit(),index);depth.onBeforeCompile=compile;
+   const pos=p.array;p.array=p.array.slice();assert.equal(submit(),index);p.array=pos;
+   const order=index.array;index.array=order.slice();assert.equal(submit(),index);index.array=order;
+   g.morphAttributes.position=[p];assert.equal(submit(),index);delete g.morphAttributes.position;
+   const shadowHook=mesh.onBeforeShadow;mesh.onBeforeShadow=()=>{};assert.equal(submit(),index);mesh.onBeforeShadow=shadowHook;
+   assert.equal(submit(),first);
+   if(mode==='dispose')g.dispose();else if(mode==='u16')p.needsUpdate=true;else index.needsUpdate=true;
+   assert.equal(submit(),index);
+  }else assert.equal(first,index,mode);
+  stop();g.dispose();source.dispose();finish.map?.dispose();finish.dispose();depth.dispose();map.dispose();
+ }
 });

@@ -147,6 +147,35 @@ export class TreeCameraVisibility {
 
 const cameraViews=new WeakMap<T.Camera,TreeCameraVisibility>();
 
+// Only the owned near-tree meshes opt into this final depth check. Leave
+// shadow callbacks intact so the directional depth cache stays eligible.
+const nearSunMeshes=new WeakMap<T.InstancedMesh,{geometry:T.BufferGeometry;position:T.BufferAttribute;version:number;base:T.Sphere}>();
+const depthInstance=new T.Matrix4(),depthWorld=new T.Matrix4(),depthBound=new T.Sphere();
+export function nearTreeDepthPrefix(mesh:T.InstancedMesh,camera:T.Camera){
+ const part=nearSunMeshes.get(mesh);
+ if(!part||part.geometry!==mesh.geometry||part.position!==mesh.geometry.attributes.position||
+    part.version!==part.position.version||mesh.customDepthMaterial||mesh.morphTexture||
+    mesh.instanceMatrix.itemSize!==16||mesh.instanceMatrix.normalized||!(mesh.instanceMatrix.array instanceof Float32Array)||
+    mesh.onBeforeShadow!==T.Object3D.prototype.onBeforeShadow||mesh.getMatrixAt!==T.InstancedMesh.prototype.getMatrixAt||
+    !(camera instanceof T.OrthographicCamera)||camera.coordinateSystem!==T.WebGLCoordinateSystem||camera.reversedDepth||
+    !affine(mesh.matrixWorld)||!Number.isSafeInteger(mesh.count)||mesh.count>mesh.instanceMatrix.count)return mesh.count;
+ let view=cameraViews.get(camera);
+ if(!view){view=new TreeCameraVisibility();cameraViews.set(camera,view);}
+ if(!view.read(camera).canCull)return mesh.count;
+ let end=mesh.count;
+ // The shared order is never changed. Use the live Float32 transforms,
+ // including shadow-only slots appended by this view's original selection.
+ while(end>0){
+  mesh.getMatrixAt(end-1,depthInstance);
+  depthWorld.multiplyMatrices(mesh.matrixWorld,depthInstance);
+  if(!transformedSphere(part.base,depthWorld,depthBound,transformMagnitude(part.base,depthInstance,mesh.matrixWorld)))break;
+  depthBound.radius+=Math.max(.02,view.margin);
+  if(view.frustum.intersectsSphere(depthBound))break;
+  end--;
+ }
+ return end;
+}
+
 export class TreeInstanceVisibility {
  private readonly boundsCounts?:TreeBoundsCounts;
  private readonly parts:Part[];
@@ -243,6 +272,14 @@ export class TreeInstanceVisibility {
      raycast.call(mesh,ray,hits);
     }finally{mesh.instanceMatrix.array=display;mesh.count=count;}
    };
+  }
+ }
+ enableSunDepthPrefix(){
+  if(this.pool!=='near')return;
+  for(const {mesh,geometry,base} of this.parts){
+   const position=geometry.attributes.position;
+   if(position instanceof T.BufferAttribute&&!geometry.morphAttributes.position)
+    nearSunMeshes.set(mesh,{geometry,position,version:position.version,base});
   }
  }
  get sourceCount(){return this.count;}

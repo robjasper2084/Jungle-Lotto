@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <title>Jefferson Avenue · Explore Detroit</title>
+ <style>
+  *{box-sizing:border-box}body{margin:0;background:#101616;color:#fffbef;font:15px/1.3 system-ui,sans-serif}
+  #studio{position:fixed;inset:0;overflow:hidden}
+  #film{touch-action:none;display:block;width:100%;height:100%;cursor:grab}
+  #film:active{cursor:grabbing}
+  #waiting{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(at 50% 20%,#233932,#101616 65%);z-index:5}
+  #waiting small{letter-spacing:.25em;text-transform:uppercase;color:#f2cb85;font-weight:600}
+  #waiting h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(30px,6vw,64px);margin:12px}
+  #waiting a,.credits a{color:#fff0d3}
+  #waiting p{max-width:38em;color:#b5c4bb;padding:0 20px}
+  .hud{display:flex;align-items:center;gap:6px;position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));background:#101818e8;border:1px solid #ffffff32;padding:7px;border-radius:19px;box-shadow:0 9px 32px #0004}
+  .hud :is(button,a,select),.hide,.again,.help{display:flex;align-items:center;justify-content:center;border:0;background:#ffffff12;color:inherit;text-decoration:none;font:600 14px/1 system-ui;border-radius:12px;padding:0 14px;min-height:44px;min-width:44px;cursor:pointer;white-space:nowrap}
+  .hud select{display:block;max-width:175px;padding:0 7px;color-scheme:dark}
+  .hud option{background:#182020}
+  .hud :is(button,a):hover,.hide:hover{background:#ffffff28}
+  .hud button[aria-pressed=true],.hud #run{background:#ffdf9f;color:#19201e}
+  .hide,.help,.again{position:absolute;top:max(16px,env(safe-area-inset-top));background:#101818bf}
+  .hide{right:max(16px,env(safe-area-inset-right))}.again{left:max(16px,env(safe-area-inset-left))}.help{left:50%;transform:translateX(-50%);font-weight:500;pointer-events:none}
+  #timeline{accent-color:#ffdf9f;width:clamp(100px,14vw,230px);cursor:pointer;min-height:32px}
+  #pad{position:absolute;bottom:105px;left:26px;width:116px;height:116px;border-radius:50%;background:#1020207d;border:1px solid #fff7;touch-action:none}
+  #pad i{position:absolute;inset:38px;border-radius:50%;background:#ffdf9fd9;box-shadow:0 0 0 4px #ffffff36}
+  .credits{max-width:min(90vw,530px);background:#101818;color:#f5f0e1;border:1px solid #fff4;border-radius:19px;padding:26px;line-height:1.5}
+  .credits::backdrop{background:#0008}.credits button{font:inherit;padding:10px 22px}
+  [hidden]{display:none!important}
+  @media(max-width:780px){.hud{flex-wrap:wrap;width:calc(100% - 20px);justify-content:center;bottom:max(7px,env(safe-area-inset-bottom))}.hud :is(button,a,select){padding:0 9px;font-size:13px}#pad{bottom:135px}.help{top:70px;white-space:normal;width:max-content;max-width:93vw}}
+  @media(hover:hover) and (pointer:fine){#pad{display:none}}
+ </style>
+</head>
+<body>
+ <main id="studio"></main>
+ <div id="waiting" role="status"><small>Explore Detroit</small><h1>East Jefferson</h1><p>Loading the Blender scene…</p><a href="./">Return to the game</a></div>
+ <script type="module" src="/src/belle/studioView.ts"></script>
+</body>
+</html>

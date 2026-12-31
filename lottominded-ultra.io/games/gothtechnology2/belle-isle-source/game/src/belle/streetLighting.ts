@@ -2,8 +2,19 @@ import {freezeStaticWorldTransforms} from './worldPerformancePolicy.ts';
 import * as T from 'three';
 import type {ArtStyleId} from './artDirection.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {planStreetLights,type StreetLamp} from './streetLightPlan.ts';
+
+// Three repeats each cap center six times. Index the two small templates
+// before replicating them, preserving every normal and UV seam in the merge.
+function fixtureCylinder(top:number,bottom:number,height:number){
+ const {position,normal,uv}=new T.CylinderGeometry(top,bottom,height,6).toNonIndexed().attributes;
+ const template=indexedSurfaceGeometry(position.array,normal.array,uv.array);
+ // Only the merged cell needs bounds. Avoid recomputing both for every copy.
+ template.boundingBox=null;template.boundingSphere=null;
+ return template;
+}
 
 export function addStreetLighting(scene:T.Scene,map:ParkMap){
  const plan=planStreetLights(map),terrain=new ParkTerrain(map),night={value:0};
@@ -15,7 +26,7 @@ export function addStreetLighting(scene:T.Scene,map:ParkMap){
  // bounding draw submissions across four cameras. Small cells were CPU-heavy.
  const cells=new Map<string,StreetLamp[]>();
  for(const lamp of plan){const key=Math.floor(lamp.x/2048)+','+Math.floor(lamp.z/2048);let cell=cells.get(key);if(!cell){cell=[];cells.set(key,cell);}cell.push(lamp);}
- const shapes=[new T.CylinderGeometry(.075,.13,1,6),new T.CylinderGeometry(.22,.26,.22,6),new T.BoxGeometry(1,1,1),new T.BoxGeometry(.58,.18,.95),new T.SphereGeometry(1,6,4)];
+ const shapes=[fixtureCylinder(.075,.13,1),fixtureCylinder(.22,.26,.22),new T.BoxGeometry(1,1,1),new T.BoxGeometry(.58,.18,.95),new T.SphereGeometry(1,6,4)];
  const poolMaterial=new T.ShaderMaterial({uniforms:{night},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 p;uniform float night;void main(){float d=length((p-.5)*2.);float a=pow(max(0.,1.-d*d),3.)*.15*night;gl_FragColor=vec4(.95,.72,.43,a);}'});
  const nightMeshes:T.Object3D[]=[],heads:{p:number[];ground:number[]}[]=[];
  for(const [key,lamps] of cells){

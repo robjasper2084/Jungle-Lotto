@@ -1,3 +1,4 @@
+import {nativeAppleMetalRenderer} from './gpuFramePacing.ts';
 import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
@@ -26,9 +27,19 @@ const waterUrl='./belle/skins/water-normal.webp';
 
 export const surfaceImageUrls=()=>[...Object.keys(profiles).flatMap(surfacePair),waterUrl];
 
+// Query once per initial load. Missing or blocked renderer information keeps
+// the original full upload set. This check never runs in a material or draw hook.
+function desktopMetal(renderer:T.WebGLRenderer){
+ try{
+  if(typeof matchMedia!=='function'||matchMedia('(pointer:coarse)').matches!==false)return false;
+  const gl=renderer.getContext?.(),debug=gl?.getExtension?.('WEBGL_debug_renderer_info');
+  return !!gl&&nativeAppleMetalRenderer(gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER));
+ }catch{return false;}
+}
 let ready:Promise<void>|undefined;
 export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=false){
  if(ready)return ready;
+ const skipUnusedPigment=tabletUltra||desktopMetal(renderer);
  const task=(async()=>{
   const loader=new T.TextureLoader(),controller=new AbortController(),owned=new Set<T.Texture>(),staged=new Map<Surface,Maps>();
   const deadline=setTimeout(()=>controller.abort(new Error('Island surface preparation timed out. Reload to retry.')),60000);
@@ -43,10 +54,9 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=fals
      const [color,detail]=await Promise.all(surfacePair(name).map(load));
      for(const texture of [color,detail]){texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=surfaceAnisotropy(renderer);}
      color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;
-     // The shader samples pigment only for positive blends. Avoid allocating
-     // unused mip chains on the tablet. Retain the authored image for any
-     // material override that opts back into pigment (e.g. the ballfield).
-     const deferredPigment=tabletUltra&&profiles[name][1]===0;
+     // Both quality tiers sample pigment only for positive blends. Keep the
+     // decoded image for overrides, but skip unreferenced GPU mip chains.
+     const deferredPigment=skipUnusedPigment&&profiles[name][1]===0;
      await warmTextureList(renderer,deferredPigment?[detail]:[color,detail],controller.signal);
      staged.set(name,{color,detail,deferredPigment});
     }catch(error){controller.abort(error);throw error;}

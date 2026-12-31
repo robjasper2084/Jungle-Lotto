@@ -1,4 +1,489 @@
 {
+  "downtownHartPlazaIntegration20261230": {
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "priorHead": "85837e644bb6a750388b2ffde2e314c3255ddd7a",
+    "productionParent": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+    "originalMetal": {
+      "job": 160605883911,
+      "highP95Ms": 116.7,
+      "phoneGalleryJob": 160605899115,
+      "phoneResult": "graphics recovery before first capture"
+    },
+    "fullRideDriver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "gate": {
+      "p95Ms": 50,
+      "maxOver250": 0,
+      "seconds": 90
+    },
+    "integration": {
+      "typeCheck": true,
+      "focusedChecks": 431,
+      "buildInputs": 1775,
+      "checkedOutputs": 350,
+      "ultraTextures": 3
+    },
+    "earlierWindowsHigh": {
+      "revision": "local df8759a before final river and lighting work",
+      "gpu": "RTX 3080 / ANGLE D3D11",
+      "frames": 5386,
+      "p95Ms": 16.8,
+      "maxMs": 33.4,
+      "over250ms": 0,
+      "gpsPassed": true
+    },
+    "firstCapture": {
+      "revision": "local 97d5042 before final performance integration",
+      "tier": "ultra",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "hours": [
+        12,
+        22
+      ],
+      "frames": 8,
+      "graphicsErrors": 0,
+      "reviewCamera": true
+    },
+    "nativeHighP95Ms": null,
+    "nativeUltraP95Ms": null,
+    "desktopMetalCertified": false,
+    "performanceCleared": false
+  },
+  "eastJeffersonPagesDelivery20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "f3110240fc79491f7e2ea5ecc1498ccc9c63486b",
+    "earlierPagesJob": 162301160438,
+    "earlierSiteMiB": 1025.8,
+    "limitMiB": 1024,
+    "focusedPassed": 105,
+    "localGameBeforeSharingBytes": 341421262,
+    "localGameAfterSharingBytes": 113271253,
+    "additionalSharedFiles": 9,
+    "additionalSharedBytes": 29549797,
+    "hostedSizeMeasured": false,
+    "physicalParent": "Source and assets verified. Safari failed to start either ride.",
+    "nativeHighP95Ms": null,
+    "nativeUltraP95Ms": null,
+    "desktopMetalCertified": false,
+    "performanceCleared": false
+  },
+  "eastJeffersonTabletPacing20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "4c80d27c807ab9418947837771aa6597347fd1d5",
+    "parentEvidence": {
+      "source": "Physical iPad report from the preceding draft",
+      "high": {
+        "welcomeSeconds": 176.587,
+        "activeSeconds": 91.06,
+        "samples": 1555,
+        "fps": 17.08,
+        "over50Ms": 1246,
+        "p95Ms": 83,
+        "maxMs": 160,
+        "stallsOver250Ms": 0,
+        "automaticDoorMs": 2345,
+        "liveEntryAndReturn": true,
+        "blocksVerified": true
+      },
+      "ultra": {
+        "welcomeSeconds": 157.389,
+        "activeSeconds": 90.954,
+        "samples": 1449,
+        "fps": 15.93,
+        "over50Ms": 1298,
+        "p95Ms": 88,
+        "maxMs": 144,
+        "stallsOver250Ms": 0,
+        "automaticDoorMs": 2413,
+        "liveEntryAndReturn": false,
+        "blocksVerified": false
+      },
+      "ultraFailure": "Door opened. The tester timed out waiting for Safari. Live interior, return and district visits were not verified."
+    },
+    "localChecks": {
+      "releaseBuild": true,
+      "typescript": true,
+      "gameSuite": {
+        "passed": 3550,
+        "skipped": 4,
+        "failed": 0,
+        "method": "All 15 npm test stages, run in two groups"
+      },
+      "reflectionReplay": {
+        "scope": "Bridge reflection input only. No device timing inference.",
+        "views": 92,
+        "originalTriangles": 15474400,
+        "candidateTriangles": 12279512
+      },
+      "terrainParity": {
+        "heightAndLandPairs": 52064,
+        "groundSamples": 13016,
+        "differences": 0
+      },
+      "physicsReplay": {
+        "scope": "Linux CPU microbenchmark only. Nine rounds, median elapsed per 1513-frame input.",
+        "parentMs": 492.897,
+        "candidateMs": 362.017,
+        "matchingEndpoints": true
+      }
+    },
+    "physicalRetest": false,
+    "desktopMetalCertified": false,
+    "releaseCleared": false
+  },
+  "eastJeffersonTabletPreparation20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "6291c54f575c3986c21ad5577da6041142f79922",
+    "parentEvidence": {
+      "source": "Physical iPad report",
+      "high": {
+        "samples": 1513,
+        "welcomeSeconds": 178.03,
+        "p95Ms": 83,
+        "stallsOver250Ms": [
+          1653,
+          262
+        ],
+        "automaticEntry": "timed out",
+        "blocksVerified": false
+      },
+      "ultra": {
+        "p95Ms": null,
+        "status": "welcome timed out before preset selection at Preparing rider shadows"
+      }
+    },
+    "localChecks": {
+      "typeScript": true,
+      "pagesOptionsBuild": true,
+      "districtTests": 18,
+      "relatedTests": 113,
+      "diagnosticReentryCases": 368,
+      "physicalRetest": false
+    },
+    "releaseCleared": false
+  },
+  "jeffersonStudio20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "parent": "bdba3998db42bd9e051b711b95bc334bd01b131a",
+    "scope": "East Jefferson material transfer and optional Blender camera scenes",
+    "geometryGroups": 118,
+    "letterTriangles": 323408,
+    "collapsedLetterTriangles": 0,
+    "meshBytes": 4327881,
+    "originalSceneMeshes": 480,
+    "originalSceneTrianglesBeforeInstancing": 4230693,
+    "originalSceneBytes": 11805899,
+    "additionalImages": 19,
+    "skyBytes": 1379419,
+    "testsPassed": 13,
+    "buildFiles": 348,
+    "buildBytes": 341413280,
+    "manifestAssets": 245,
+    "renderTest": "Linux Chromium WebGL2 / SwiftShader, functional only",
+    "nativeP95Ms": null,
+    "stallsOver250Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "jeffersonApproach20261229": {
+    "date": "2026-12-29",
+    "model": "GPT-6 Codex",
+    "scope": "Explore Detroit, East Jefferson approach stacked on #475",
+    "parent": "c57324f97f9c4da01d6ded30f4e6da2597127212",
+    "exteriors": 219,
+    "retainedLandmarks": 4,
+    "existingGalleryBlock": 6,
+    "canopy": 1,
+    "walkRoutes": 27,
+    "culledGroups": 89,
+    "triangles": 1217290,
+    "meshBytes": 2373697,
+    "meshAndFiveTexturesBytes": 7394241,
+    "productionFiles": 339,
+    "renderer": "Chromium WebGL2 via SwiftShader, isolated district scene, functional checks only",
+    "stops": [
+      "Meldrum storefronts",
+      "East Grand Boulevard shops",
+      "Detroit Naval Armory",
+      "Jeffersonian Apartments"
+    ],
+    "visibleGroups": [
+      10,
+      35,
+      14,
+      13
+    ],
+    "animatedGroups": [
+      10,
+      34,
+      14,
+      13
+    ],
+    "reducedMotionIdenticalFrames": true,
+    "physicalIpadHigh": null,
+    "physicalIpadUltra": null,
+    "desktopMetal": null,
+    "limitP95Ms": 50,
+    "maximumAllowedMs": 250,
+    "rideSeconds": 90,
+    "release": "hold",
+    "fullGameSoftwareStartup": "hold",
+    "fullGameSoftwareObservation": "The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time. Four-draw run at 121243bb timed out at the batch starting at 79 of 426. No playable frame was observed.",
+    "guideBootGuard": "6 premature actions ignored, 5 valid arrivals via 2 launch paths",
+    "focusedTestRuns": [
+      217,
+      98
+    ],
+    "initialPackageRevision": "121243bb4c23ae1b1d77870782fb0df251b97402",
+    "initialPackageBytes": 319217847,
+    "canopyFollowup": {
+      "originalTerrainRestored": true,
+      "roofProbeCount": 429,
+      "historicalSourceFailuresFixedLocally": 3,
+      "testsPassed": 92,
+      "newPhysicalRun": null
+    }
+  },
+  "serengetiBridgeFollowup20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "Unreleased follow-up to #475",
+    "parent": "12a59be90f558c6e3fb951b86895da6c15f917ea",
+    "testedMerge": "2f50bda94e0295e6a1bff4ebf5d46de14c19a684",
+    "hostedRun": 52419609578,
+    "renderer": "Apple paravirtual ANGLE Metal",
+    "runs": [
+      {
+        "mode": "full",
+        "device": "desktop",
+        "quality": "high",
+        "p95Ms": 99.1,
+        "maxMs": 262,
+        "over250ms": 1,
+        "x": 221.16,
+        "z": 399.47,
+        "submitP95Ms": 13.6
+      },
+      {
+        "mode": "full",
+        "device": "emulated phone",
+        "quality": "smooth",
+        "p95Ms": 33.3,
+        "maxMs": 299.9,
+        "over250ms": 1,
+        "x": 223.56,
+        "z": 403.81,
+        "previousSubmissionMs": 314.1
+      },
+      {
+        "mode": "diagnostic",
+        "device": "desktop",
+        "p95Ms": 132.5,
+        "maxMs": 616.4,
+        "x": 141.05,
+        "z": 254.77
+      }
+    ],
+    "physicalRetest": "Older launcher stopped at the version check. No new physical ride.",
+    "candidatePerformance": null,
+    "release": "hold"
+  },
+  "serengetiNativeM1Retest20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "#475 native iPad retest and gallery handoff",
+    "physicalBaseline": {
+      "commit": "42b3ad754759ccb66208cbb9031c59dc2cf95860",
+      "device": "M1 iPad Safari",
+      "pixels": [
+        2388,
+        1480
+      ],
+      "rides": [
+        {
+          "quality": "high",
+          "welcomeSeconds": 171.408,
+          "seconds": 90.985,
+          "metres": 1243.02,
+          "frames": 1501,
+          "p95Ms": 85,
+          "maximumMs": 245,
+          "stallsOver250ms": 0,
+          "submitCpuP95ms": 31,
+          "gallery": "legacy ready signal and street return confirmed, 3D unverified"
+        },
+        {
+          "quality": "ultra",
+          "welcomeSeconds": 177.552,
+          "seconds": 90.993,
+          "metres": 1243.02,
+          "frames": 1451,
+          "p95Ms": 89,
+          "maximumMs": 193,
+          "stallsOver250ms": 0,
+          "submitCpuP95ms": 35,
+          "gallery": "Safari inspector WirError during gallery phase, outcome unknown"
+        }
+      ],
+      "passed": false
+    },
+    "local": {
+      "typeCheck": true,
+      "nineFlagGameBuild": true,
+      "standardPass": 3544,
+      "standardSkipped": 4,
+      "optionalCpuPass": 3,
+      "focusedPass": 93
+    },
+    "pending": [
+      "Physical High and Ultra rides and confirmed 3D gallery visits on revised code",
+      "Desktop Metal",
+      "Hosted reviews",
+      "Full Pages packaging"
+    ],
+    "release": "hold"
+  },
+  "serengetiIpadFollowup20261228": {
+    "date": "2026-12-28",
+    "model": "GPT-6 Codex",
+    "scope": "#475 Explore Detroit and M1 bridge follow-up",
+    "physicalBaseline": {
+      "commit": "cc3166c17bea24047daaad660fdf46f4104a156b",
+      "device": "M1 iPad Safari",
+      "requestedScale": "native",
+      "expectedPixels": [
+        2388,
+        1480
+      ],
+      "actualPixels": [
+        1791,
+        1110
+      ],
+      "rides": [
+        {
+          "quality": "high",
+          "activeSeconds": 91.259,
+          "distanceM": 1243.02,
+          "frames": 1528,
+          "p95Ms": 85,
+          "maxMs": 752,
+          "over250ms": 3,
+          "welcomeSeconds": 170.114,
+          "gallery": "entry and return"
+        },
+        {
+          "quality": "ultra",
+          "activeSeconds": 91.219,
+          "distanceM": 1243.02,
+          "frames": 1459,
+          "p95Ms": 87,
+          "maxMs": 807,
+          "over250ms": 2,
+          "welcomeSeconds": 177.566,
+          "gallery": "entry timeout at 20 s"
+        }
+      ],
+      "passed": false
+    },
+    "localCandidate": {
+      "strictTypes": true,
+      "focusedPass": 307,
+      "gameGroups": 15,
+      "passedAcrossGroups": 3533,
+      "skippedInStandardGroups": 4,
+      "optionalCpuChecksSeparate": 3,
+      "pagesFlags": 9,
+      "externalReelSource": "cc3166c17bea24047daaad660fdf46f4104a156b",
+      "gameDistBytes": 311758907,
+      "simulatedWalkFps": [
+        2,
+        3,
+        5,
+        10,
+        30,
+        60
+      ],
+      "isolatedSoftwareWebGL": {
+        "width": 2388,
+        "height": 1480,
+        "doorEntry": "left",
+        "roadAndSkyPairs": 10,
+        "differingChannels": 0
+      }
+    },
+    "candidatePhysicalRetest": null,
+    "candidateDesktopMetal": null,
+    "releaseVerified": false
+  },
+  "exploreDetroitGuide20261228": {
+    "model": "GPT-6 Codex",
+    "base": "ded0559ef6cdc5d64c8985e273f9df4e82ff0c40",
+    "types": "pass",
+    "targetedTestsPassed": 43,
+    "overviewPositionsChecked": 6,
+    "releaseVerified": false
+  },
+  "serengetiAutomaticDoors20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "base": "70758b7a7d6e5187090bcdb05e3e57e985ced5f3",
+    "scope": "Automatic gallery entrances, game source tests and separate street preview",
+    "opaqueMeshes": 10,
+    "triangles": 52077,
+    "tests": {
+      "passed": 43,
+      "failed": 0,
+      "types": "pass"
+    },
+    "onDemand": {
+      "revision": "7beb30cab8fa7b64ba0b83479ee259cb10a8c610",
+      "compressedWalkBytes": 12934386,
+      "videoBytes": 4866013
+    },
+    "releaseVerified": false,
+    "pending": [
+      "Full game browser and media delivery",
+      "Pages size",
+      "90 second desktop High and Ultra comparison",
+      "Physical M1 iPad"
+    ]
+  },
+  "serengetiJeffersonDraft20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Serengeti arts block, local source and geometry checks only",
+    "districtBuildingReplacements": 6,
+    "staticMeshes": 10,
+    "triangles": 52461,
+    "furnitureColliders": 34,
+    "tests": {
+      "passed": 39,
+      "failed": 0,
+      "types": "pass"
+    },
+    "onDemand": {
+      "revision": "a4715b476425e203cabbcf57de4d50927dc8a07e",
+      "compressedWalkBytes": 12923663,
+      "videoBytes": 4866013
+    },
+    "estimatedBundleDeltaBytes": 38053,
+    "estimatedBundleDeltaMethod": "Local matched esbuild comparison with unchanged CSS, WebP and Supabase dependencies external and new venue stylesheet included. Not a Pages artifact measurement.",
+    "releaseVerified": false,
+    "pending": [
+      "Pages size",
+      "Full browser play and media delivery",
+      "90 second desktop High and Ultra comparison",
+      "Physical M1 iPad"
+    ]
+  },
   "m1SafariVerification20261220": {
     "date": "2026-12-20",
     "model": "GPT-6 Codex",

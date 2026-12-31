@@ -11,6 +11,23 @@ export class WaterWakeGrid{
   this.positions=new Float32Array(this.capacity*3);this.indices=new Uint32Array((side-1)*(side-1)*6);
   this.geometry.setAttribute('position',new T.BufferAttribute(this.positions,3).setUsage(T.DynamicDrawUsage));this.geometry.setIndex(new T.BufferAttribute(this.indices,1).setUsage(T.DynamicDrawUsage));this.geometry.setDrawRange(0,0);
  }
+ private columns=0;
+ private rows=0;
+ private updateTopology(cols:number,rows:number){
+  // Translation changes the positions only. A flat quad uses the same
+  // winding and diagonal as the smallest displaced patch.
+  if(cols===this.columns&&rows===this.rows)return;
+  let count=0;
+  for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){
+   const a=row*cols+col,b=a+cols;
+   this.indices[count++]=a;this.indices[count++]=b;this.indices[count++]=a+1;
+   this.indices[count++]=a+1;this.indices[count++]=b;this.indices[count++]=b+1;
+  }
+  this.columns=cols;this.rows=rows;
+  this.geometry.setDrawRange(0,count);
+  const index=this.geometry.getIndex()!;
+  index.clearUpdateRanges();index.addUpdateRange(0,count);index.needsUpdate=true;
+ }
  update(x:number,z:number,heading:number,length:number,breadth:number,surface:DisplayedWaterSurface){
   const frame=surface.snapshot(),scale=frame.scale??1,cell=WATER_CELL*scale,s=Math.sin(heading),c=Math.cos(heading),half=breadth*.5;
   const xa=x+c*half,xb=x-c*half,za=z-s*half,zb=z+s*half,dx=s*length,dz=c*length;
@@ -19,18 +36,18 @@ export class WaterWakeGrid{
   let used=4;
   if(flat){
    const key='flat:'+minX+','+maxX+','+minZ+','+maxZ;if(key===this.key)return;this.key=key;
-   this.positions.set([minX,.012,minZ,maxX,.012,minZ,minX,.012,maxZ,maxX,.012,maxZ]);this.indices.set([0,2,1,1,2,3]);this.geometry.setDrawRange(0,6);
+   this.positions.set([minX,.012,minZ,maxX,.012,minZ,minX,.012,maxZ,maxX,.012,maxZ]);this.updateTopology(2,2);
   }else{
    const ox=frame.centreX-200*scale,oz=frame.centreZ-200*scale,ix=Math.floor((minX-ox)/cell),iz=Math.floor((minZ-oz)/cell);
    const cols=Math.ceil((maxX-ox)/cell)-ix+1,rows=Math.ceil((maxZ-oz)/cell)-iz+1;
    used=cols*rows;
-   const key=[ox,oz,ix,iz,cols,rows].join(',');if(key===this.key)return;this.key=key;
+   const key=[ox,oz,cell,ix,iz,cols,rows].join(',');if(key===this.key)return;this.key=key;
    if(cols*rows>this.capacity)throw Error('Ambient wake exceeds its fixed contact grid');
    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){const k=(row*cols+col)*3;this.positions[k]=ox+(ix+col)*cell;this.positions[k+1]=.012;this.positions[k+2]=oz+(iz+row)*cell;}
-   let count=0;for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){const a=row*cols+col;this.indices.set([a,a+cols,a+1,a+1,a+cols,a+cols+1],count);count+=6;}
-   this.geometry.setDrawRange(0,count);
+   this.updateTopology(cols,rows);
   }
-  const position=this.geometry.getAttribute('position') as T.BufferAttribute,index=this.geometry.getIndex()!;position.clearUpdateRanges();position.addUpdateRange(0,used*3);position.needsUpdate=true;index.clearUpdateRanges();index.addUpdateRange(0,this.geometry.drawRange.count);index.needsUpdate=true;
+  const position=this.geometry.getAttribute('position') as T.BufferAttribute;
+  position.clearUpdateRanges();position.addUpdateRange(0,used*3);position.needsUpdate=true;
  }
 }
 

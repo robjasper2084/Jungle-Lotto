@@ -2,11 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {addJeffersonFlora,selectJeffersonFlora,JEFFERSON_FLORA_LIMITS} from './jeffersonFlora.ts';
-import {JEFFERSON_FLORA_SPECS} from './jeffersonFloraModels.ts';
+import {createJeffersonFloraModel,JEFFERSON_FLORA_SPECS} from './jeffersonFloraModels.ts';
 import {copySelectedTreeSource} from './farTreeVisibility.ts';
 import type {EcologyPlant} from './jeffersonEcologyPlan.ts';
 
 const plant=(species:EcologyPlant['species'],x:number,z:number):EcologyPlant=>({species,x,z,y:0,scale:1,yaw:0,tint:1,habitat:'street-grove'});
+
+test('indexed Jefferson tree canopies reproduce every authored corner bit for bit in draw order',async()=>{
+ const scene=new T.Scene();
+ const flora=await addJeffersonFlora(scene,[plant('cottonwood',0,-90),plant('sycamore',3,-90)],{yieldStartup:false,listenToSeason:false});
+ try{
+  for(const species of ['cottonwood','sycamore'] as const){
+   const near=scene.getObjectByName('Jefferson '+species+' detail') as T.InstancedMesh;
+   assert.equal(near.geometry.index,null);assert.equal(near.castShadow,true);
+   for(const flight of [false,true]){
+    const mesh=scene.getObjectByName('Jefferson '+species+(flight?' flight canopy':' canopy')) as T.InstancedMesh;
+    const g=mesh.geometry,source=createJeffersonFloraModel(species,'far',flight);
+    try{
+     assert.equal(source.geometry.index,null);
+     assert.equal(mesh.castShadow,false);assert.equal(mesh.receiveShadow,true);
+     assert(g.getAttribute('ecologyWeight') instanceof T.InstancedBufferAttribute);
+     assert(g.index?.array instanceof Uint16Array);
+     assert.equal(g.index.count,source.triangleCount*3);
+     assert.equal(g.groups.length,0);
+     assert.deepEqual(g.boundingBox,source.geometry.boundingBox);
+     assert.deepEqual(g.boundingSphere,source.geometry.boundingSphere);
+     let originalBytes=0,displayBytes=g.index.array.byteLength;
+     for(const [name,attribute] of Object.entries(source.geometry.attributes)){
+      const packed=g.getAttribute(name),size=attribute.itemSize;
+      originalBytes+=attribute.array.byteLength;displayBytes+=packed.array.byteLength;
+      assert.equal(packed.itemSize,size);assert.equal(packed.normalized,attribute.normalized);
+      const actual=new Uint32Array(packed.array.buffer),expected=new Uint32Array(attribute.array.buffer);
+      for(let i=0;i<g.index.count;i++)for(let j=0;j<size;j++){
+       assert.equal(actual[g.index.array[i]*size+j],expected[i*size+j]);
+      }
+     }
+     assert(displayBytes<originalBytes,'combined vertex and index storage shrinks');
+    }finally{source.geometry.dispose();source.material.dispose();}
+   }
+  }
+ }finally{flora.dispose();}
+});
 
 test('native LOD budgets preserve complete nearby coverage and distant tree crowns',()=>{
  const plants:EcologyPlant[]=[
@@ -37,6 +73,10 @@ test('real view rotation compacts native instances without rebuilding unchanged 
  const original=scene.onBeforeRender;
  const flora=await addJeffersonFlora(scene,plants,{yieldStartup:false,listenToSeason:false});
  const pools=scene.children.filter((x):x is T.InstancedMesh=>(x as T.InstancedMesh).isInstancedMesh);
+ for(const pool of pools){
+  assert.equal(pool.matrixAutoUpdate,false);assert.equal(pool.matrixWorldAutoUpdate,true);
+  assert.equal(pool.instanceMatrix.usage,T.DynamicDrawUsage);
+ }
  const renderer={shadowMap:{enabled:false}} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(65,1.6,.1,2000);camera.position.set(0,8,0);
  const placeholder=new T.BufferGeometry(),material=new T.MeshBasicMaterial();

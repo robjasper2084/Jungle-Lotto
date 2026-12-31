@@ -22,6 +22,7 @@ export class WorldQuality {
  private mappedLayout:boolean|undefined;
  private ratio=0;
  private nativeLimit:number|undefined;
+ private nativeAppleTablet=false;
  private detail:(quality:EnvironmentQuality,mappedLayout:boolean,ultra:boolean)=>void;
  private pixels:(ratio:number)=>void;
  private deviceRatio:()=>number;
@@ -34,8 +35,9 @@ export class WorldQuality {
   this.requested=value==='ultra'?'ultra':environmentQuality(value);this.effective=this.requested==='ultra'?'high':this.requested;this.scale=1;this.apply();
  }
  /** Refresh DPR even for a fixed quality tier, without resetting adaptive detail. */
- setDisplayScale(mode:'preset'|'native',limit:number){
+ setDisplayScale(mode:'preset'|'native',limit:number,appleTablet=false){
   this.nativeLimit=mode==='native'&&Number.isFinite(limit)&&limit>0?limit:undefined;
+  this.nativeAppleTablet=appleTablet&&this.nativeLimit!==undefined;
   if(this.applied!==undefined)this.apply();
  }
  setTabletFlightView(active:boolean){
@@ -61,9 +63,12 @@ export class WorldQuality {
   const preset=ultra&&!this.tabletFlight?Math.min(Math.max(dpr,1.25),this.ultraPixelLimit):this.requested==='high'||this.requested==='ultra'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
   // Native targets one output pixel per device pixel. Keep adaptive pressure,
   // software limits and tablet flight protection, including on preset changes.
+  // The touch preset is 1.5x even on a 2x iPad. An explicit Native
+  // selection on fixed High/Ultra still obeys the hardware and 4K limit.
+  const nativeCap=this.nativeAppleTablet&&(this.requested==='high'||ultra)?2:this.ultraPixelLimit;
   const ratio=this.nativeLimit===undefined?preset:this.softwareRasterizer
    ?Math.min(dpr,preset,this.nativeLimit)
-   :Math.min(dpr,this.nativeLimit,this.tabletFlight?.72:this.ultraPixelLimit)*this.scale;
+   :Math.min(dpr,this.nativeLimit,this.tabletFlight?.72:nativeCap)*this.scale;
   if(ratio!==this.ratio){this.ratio=ratio;this.pixels(ratio);}
   // Three includes the shadow layout in every lit material's program key.
   // Automatic can suspend shadow draws without relinking the entire view.

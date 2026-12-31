@@ -16,6 +16,9 @@ function check(data:ParkMap,organic=false){
  assert.equal(mesh.receiveShadow,true);assert.equal(mesh.castShadow,false);
  assert.equal(mesh.material.name,'Flatwoods forest floor');assert.equal(mesh.material.transparent,false);
  assert.equal(mesh.geometry.groups.length,0);
+ assert.equal(mesh.matrixAutoUpdate,false);assert.equal(mesh.matrixWorldAutoUpdate,true);
+ scene.position.set(12,1,-3);scene.updateMatrixWorld(true);
+ assert.deepEqual(new T.Vector3().setFromMatrixPosition(mesh.matrixWorld).toArray(),[12,1,-3]);
  const joined=mesh.geometry;
  let vertex=0,index=0;
  for(const area of areas){

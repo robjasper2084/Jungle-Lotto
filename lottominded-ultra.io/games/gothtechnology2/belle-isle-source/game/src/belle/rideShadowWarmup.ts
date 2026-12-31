@@ -159,7 +159,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
        if(world!==null)return;
        const slot=index++;
-       if(slot>=first&&slot<first+size)submit.call(this,view,world,geometry,material,object,group);
+       if(slot<first||slot>=first+size)return;
+       // Dispatch uploads before the first cold depth program and feed
+       // the first software batch in pairs. Keep one fence for all eight.
+       if(!covered&&first===0&&slot%2===0)gl.flush();
+       submit.call(this,view,world,geometry,material,object,group);
       };
       renderer.shadowMap.needsUpdate=true;
       renderer.render(scene,depthCamera);
@@ -251,7 +255,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   receipt.status='failed';receipt.error=error instanceof Error?error.message:String(error);
   // Retain the exact failed view even if the caller attempts restoration.
   // No additional GPU query, retry, draw, or change to the deadline.
-  if(receipt.error==='Graphics warmup GPU completion timed out')console.error('BELLE_WARMUP_TIMEOUT '+JSON.stringify(receipt));
+  if(receipt.error==='Graphics warmup GPU completion timed out'){
+   const failedFence=error instanceof Error&&'warmupFence' in error?error.warmupFence:undefined;
+   console.error('BELLE_WARMUP_TIMEOUT '+JSON.stringify({...receipt,failedFence}));
+  }
   throw error;
  }finally{retainWarmupReceipt(renderer,receipt);}
 }
@@ -341,7 +348,9 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
   if(waiting)receipt.maxPollGapMs=Math.max(receipt.maxPollGapMs,expiredAt-lastPoll);
   const error=Error('Graphics warmup GPU completion timed out');
   // Preserve the player-facing message and expose the failed view in native CI.
-  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:expiredAt-startedAt,software});
+  const warmupFence={x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:expiredAt-startedAt,software};
+  Object.assign(error,{warmupFence});
+  error.stack+='\nGPU warmup '+JSON.stringify(warmupFence);
   throw error;
  }catch(error){
   receipt.softwareBatch=software;

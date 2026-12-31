@@ -1,3 +1,4 @@
+import {cloudTexture} from './skyCloudTexture.ts';
 import {REFERENCE_STYLE,SUNSET_REFERENCE} from './sunsetReferencePolicy.ts';
 import {LiveCloudMotion} from './liveCloudMotion.ts';
 import {sampleLiveAtmosphere,type LiveAtmosphereProfile} from './liveAtmosphereProfile.ts';
@@ -29,14 +30,6 @@ import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {advanceHour,normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,cloudShape,type CloudShape,type SkySettings} from './skyModel.ts';
 import {SharedSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
 
-// Lightweight cloud field remains available as an explicitly selected fallback.
-function cloudTexture(){
- const size=512,pixels=new Uint8Array(size*size*4);
- const hash=(x:number,y:number)=>{let n=Math.imul(x,374761393)^Math.imul(y,668265263);n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295;};
- const noise=(x:number,y:number,n:number)=>{let ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;u=u*u*(3-2*u);v=v*v*(3-2*v);const h=(a:number,b:number)=>hash((a+n)%n,(b+n)%n);return T.MathUtils.lerp(T.MathUtils.lerp(h(ix,iy),h(ix+1,iy),u),T.MathUtils.lerp(h(ix,iy+1),h(ix+1,iy+1),u),v);};
- for(let y=0;y<size;y++)for(let x=0;x<size;x++){let f=0,amp=.55;for(let o=0;o<5;o++){const n=8<<o;f+=noise(x/size*n,y/size*n,n)*amp;amp*=.5;}const i=(y*size+x)*4;pixels[i]=Math.round(f*255);pixels[i+1]=Math.round(noise(x/size*64,y/size*64,64)*255);pixels[i+2]=Math.round(noise(x/size*128,y/size*128,128)*255);pixels[i+3]=255;}
- const texture=new T.DataTexture(pixels,size,size);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;return texture;
-}
 const fragment=`
 uniform vec3 zenith,horizon,warm,cloudColor,sunColor,sunDirection,moonDirection,meteorHead,meteorTail;
 uniform sampler2D cloudNoise,volumeRadiance;
@@ -46,8 +39,12 @@ uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,daylight,ni
 varying vec3 skyDirection;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){
- vec3 d=normalize(skyDirection);float h=max(0.,d.y),towardSun=pow(max(0.,dot(normalize(vec3(d.x,.001,d.z)),normalize(vec3(sunDirection.x,.001,sunDirection.z)))),3.);
- vec3 color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));
+ vec3 d=normalize(skyDirection);
+ vec3 color;float cover=0.;
+ // A ready panorama supplies both radiance and cloud cover.
+ if(volumeReady>.5){vec2 panorama=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.318309886+.5);vec4 traced=texture2D(volumeRadiance,panorama);color=traced.rgb;cover=traced.a;} else {
+ float h=max(0.,d.y),towardSun=pow(max(0.,dot(normalize(vec3(d.x,.001,d.z)),normalize(vec3(sunDirection.x,.001,sunDirection.z)))),3.);
+ color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));
  float dusk=1.-smoothstep(.04,.48,abs(sunDirection.y));
  color=mix(color,warm,towardSun*exp(-h*4.5)*(.18+.72*dusk));
  // Broad but bounded Mie scattering softens the solar horizon in the reference.
@@ -63,7 +60,6 @@ void main(){
  float sunDot=dot(d,sunDirection),disc=smoothstep(cos(.0068),cos(.0057),sunDot)*smoothstep(-.04,.015,sunDirection.y);
  float halo=pow(max(0.,sunDot),80.)*.22+pow(max(0.,sunDot),900.)*.3;
  color+=sunColor*(halo+disc*5.)*smoothstep(-.05,.025,sunDirection.y);
- float cover=0.;
 
  if(volumeReady<.5&&d.y>-.02&&coverage>.001){
   // Perspective-compressed lower banks and a separate high cirrus layer.
@@ -104,7 +100,7 @@ void main(){
   float angle=atan(dot(d,up),dot(d,right));float streak=pow(max(0.,sin(angle*17.+texture2D(cloudNoise,vec2(angle*.13,cloudTime*.0001)).r*5.)),9.);
   color+=sunColor*streak*pow(max(0.,sunDot),22.)*dusk*(1.-cover)*.055;
  }
- if(volumeReady>.5){vec2 panorama=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.318309886+.5);vec4 traced=texture2D(volumeRadiance,panorama);color=traced.rgb;cover=traced.a;}
+ } // End layered sky
  // Stars, lunar terrain and brief meteors share the cloud occlusion.
  if(night>.01&&d.y>0.){
   vec2 starUV=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.63661977)*vec2(1300.,650.);

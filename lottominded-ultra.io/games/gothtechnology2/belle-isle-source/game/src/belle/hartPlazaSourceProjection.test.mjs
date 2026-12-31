@@ -10,18 +10,18 @@ const terrain = await readFile(new URL('./terrain.ts', import.meta.url));
 test('only historical replay recovers the exact terrain from before the walkable plaza', () => {
   const live = Buffer.from(terrain);
   const previous = reviewedHartPlazaSource(file, live);
-  assert.equal(collisionSourceBlob(previous), 'cd9dfde54ce7295293045639f7c731c76d0a53f0');
+  assert.equal(collisionSourceBlob(previous), '17aa6cc0a7b7588c9f88238fa9a5f9d166ac1f31');
   assert.equal(reviewedHartPlazaSource(file, previous), previous);
   assert.equal(reviewedHartPlazaSource('src/belle/world.ts', live), live);
   const archived = historicalCollisionSource(file, live);
   assert.equal(collisionSourceBlob(archived), '41726e77171ac9e866510b169927e935d6dfefaf');
   assert.deepEqual(archived, historicalCollisionSource(file, previous));
   assert.deepEqual(live, terrain);
-  assert.equal(collisionSourceBlob(live), '9546fcdd611b34ea1185f91c4a36d847b64a99c7');
+  assert.equal(collisionSourceBlob(live), 'ea2cc045801baec3a446a851c4278c804094d587');
 });
 
 test('edits to either addition, unrelated terrain, or trailing bytes still fail historical replay', () => {
-  const mutations = [0, 53, 54, 15381, 15382, 15403, 15404].map(offset => {
+  const mutations = [0, 53, 54, 16585, 16586, 16607, 16608].map(offset => {
     const copy = Buffer.from(terrain);
     copy[offset] ^= 1;
     return copy;

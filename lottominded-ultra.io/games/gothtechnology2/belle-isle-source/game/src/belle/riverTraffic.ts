@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {ParkMap} from './terrain.ts';
 import {makeRiverTraffic,vesselPose,type VesselPose} from './riverTrafficPlan.ts';
 import {vesselModel} from './riverVessels.ts';
-import {getDisplayedWater,registerDisplayedWater,newWaterPose,sampleWaterPose} from './displayedWater.ts';
+import {fixedWaterPose,getDisplayedWater,registerDisplayedWater,newWaterPose,sampleWaterPose} from './displayedWater.ts';
 import {RiverBoatMotion,RiverFoamGrid,bowFoamGLSL} from './riverBoatMotion.ts';
 import {aerationGLSL} from './wakeFoam.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
@@ -68,7 +68,11 @@ if(foam<.004)discard;gl_FragColor=vec4(vec3(.67,.79,.77)*light,foam);
    'max(churn,.42*arms)*breakup*(1.-smoothstep(.06,.46,progress))','light',realism);
   const foam=new T.Mesh(grid.geometry,material);foam.name=v.id+' ripple wake';foam.frustumCulled=false;root.add(foam);
   const weatherSample:WeatherSample={rain:0,exposure:1,wetness:0,windX:0,windZ:0,fogDensity:0,night:0};
-  return{v,model,pose,wake,foam,motion,alpha,breadth,origin,grid,contact:newWaterPose(),inverse:new T.Matrix4(),weatherSample};
+  // Zero-speed routes hold the same five map coordinates. Each probe
+  // still evaluates the exact water frame selected for this view.
+  const berth=v.anchored&&v.speed===0?vesselPose(v,0,0,0,{...pose}):undefined;
+  const mooredContact=berth&&fixedWaterPose(surface,berth.x,berth.z,berth.heading,v.length,v.width);
+  return{v,model,pose,wake,foam,motion,alpha,breadth,origin,grid,contact:newWaterPose(),mooredContact,inverse:new T.Matrix4(),weatherSample};
  });
  const selected:ShipWake[]=[];
  const rayOrigin=new T.Vector3(),rayDirection=new T.Vector3();
@@ -78,9 +82,14 @@ if(foam<.004)discard;gl_FragColor=vec4(vec3(.67,.79,.77)*light,foam);
   update(t:number,x:number,z:number,night:number,skyLight:number,running=true){const weather=getWorldWeather(scene),weatherFrame=weather?.getSnapshot();running=running&&(weatherFrame?.running??true);if(previous!==undefined&&running)clock+=Math.max(0,Math.min(.1,t-previous));previous=t;
    const frame=surface.forView(t,x,z,weatherFrame?.visualTime??clock,running,weatherFrame?.reducedMotion??false),presentation=weatherFrame??{...DRY_MARITIME_FRAME,visualTime:frame.time,running,night};time.value=riverTime.value=frame.time;riverCentre.value.set(frame.centreX,frame.centreZ);riverGridScale.value=frame.scale??1;riverFlat.value=Number(frame.flat);light.value=Math.max(.13,skyLight);selected.length=0;
    for(const e of entries){const {v,pose,model,wake,foam}=e;vesselPose(v,clock,x,z,pose);model.group.visible=pose.visible;model.fade.value=pose.fade;
-    const contact=sampleWaterPose(surface,pose.x,pose.z,pose.heading,v.length,v.width,e.contact);
+    const contact=e.mooredContact?e.mooredContact(frame,e.contact):sampleWaterPose(surface,pose.x,pose.z,pose.heading,v.length,v.width,e.contact);
     e.motion.update(contact,clock,frame.reducedMotion||frame.flat);
-    model.group.position.set(pose.x,contact.height,pose.z);model.group.rotation.set(e.motion.pitch,pose.heading,e.motion.roll,'YXZ');model.group.updateMatrixWorld(true);e.inverse.copy(model.group.matrixWorld).invert();
+    model.group.position.set(pose.x,contact.height,pose.z);model.group.rotation.set(e.motion.pitch,pose.heading,e.motion.roll,'YXZ');
+    // Collision uses only the hull's inverse. The renderer walks its
+    // children before drawing, including shadow and reflection views.
+    if(scene.matrixWorldAutoUpdate&&model.group.matrixAutoUpdate)model.group.updateWorldMatrix(false,false);
+    else model.group.updateMatrixWorld(true);
+    e.inverse.copy(model.group.matrixWorld).invert();
     model.updatePresentation(presentation,weather?.sample(pose.x,contact.height+1,pose.z,e.weatherSample),{anchored:v.anchored,night});
     wake.dx=Math.sin(pose.heading);wake.dz=Math.cos(pose.heading);wake.x=pose.x-wake.dx*v.length*.49;wake.z=pose.z-wake.dz*v.length*.49;
     foam.visible=pose.visible&&e.motion.power>0;

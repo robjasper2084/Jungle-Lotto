@@ -12,6 +12,7 @@ import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
 import {createJeffersonLoader,disposeJeffersonSource,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS,JEFFERSON_PROP_PLACEMENTS} from './jeffersonPlacements.ts';
 import models from './districtModelUrls.ts';
+import {loadStartupModel} from './startupAssets.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
 type Building=typeof districts.buildings[number];
@@ -100,7 +101,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  // Capture each request's GPU lifetime so context loss cannot revive it.
  function loadModel(url:string,epoch=preparationEpoch(renderer)){
   assertPreparationEpoch(renderer,epoch);
-  return startupResource(loader.loadAsync(url),45_000,'Detroit district model',
+  return startupResource(loadStartupModel(loader,url),45_000,'Detroit district model',
    ({scene:source})=>disposeJeffersonSource(source),epoch);
  }
  const jeffersonLoader=createJeffersonLoader({loadAsync:url=>loadModel(url)});

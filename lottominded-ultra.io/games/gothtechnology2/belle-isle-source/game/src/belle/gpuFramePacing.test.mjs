@@ -417,7 +417,7 @@ test('software Start opens after the title fence retires, never on a pending or 
   // real animation loop wrapper, completion counter and WebGL sync calls.
   const bind=new Function('renderer','softwareStartup','gpuFramePacingDiagnostics','events',`
    let prepared=false,previous=0,lastMeasurementEligible=false;
-   const vr={active:false},gameGl=renderer.getContext(),destinations=[];
+   const gallery={active:false},vr={active:false},gameGl=renderer.getContext(),destinations=[];
    const graphicsGuard={check:g=>!g.isContextLost(),presented:()=>events.push('presented'),ready:()=>events.push('released')};
    const startup={ready:()=>events.push('ready')},activities=null,trials=null,coop=null;
    ${helpers}
