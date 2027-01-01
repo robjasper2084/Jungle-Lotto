@@ -1,6 +1,8 @@
+import {InstancedBufferAttribute} from 'three';
+import {refreshCardWeights,treeCardRange,treeCardWeight} from './treeCardRange.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {NatureSpatialIndex} from './natureSpatialIndex.ts';
+import {NatureSpatialIndex,selectedPlantPools} from './natureSpatialIndex.ts';
 const square=(p:{x:number;z:number},x:number,z:number)=>(p.x-x)**2+(p.z-z)**2;
 function fixtures(){
  let state=208416;const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
@@ -39,4 +41,76 @@ test('zero radius, invalid coordinates, boundary exclusion and duplicate positio
  assert.deepEqual(i.within(0,0,0),[]);
  assert.throws(()=>new NatureSpatialIndex(points,0),/Invalid nature cell/);
  assert.throws(()=>new NatureSpatialIndex([{x:NaN,z:0}]),/Invalid nature placement/);
+});
+
+test('near draw slots preserve plan order after distance selection, ties and clipping',()=>{
+ const all=fixtures();
+ const tied=Array.from({length:70},(_,i)=>({i:all.length+i,id:i%3?'maple':'rock_1',x:4,z:3}));
+ all.push(...tied);
+ const index=new NatureSpatialIndex(all);
+ for(const [x,z,r,cap] of [[0,0,140,48],[-202,376,105,36],[42,63,75,20],[0,0,5,20],[0,0,5.1,23],[23,34,290,560],[1e4,1e4,10,12]]){
+  const candidates=index.within(x,z,r);
+  const selected=new Set(candidates.slice().sort((a,b)=>square(a,x,z)-square(b,x,z)).slice(0,cap));
+  const groups=selectedPlantPools(candidates,selected);
+  for(const id of ['maple','rock_1','unused']){
+   const actual=groups.get(id)??[],expected=all.filter(p=>p.id===id&&selected.has(p));
+   assert.equal(actual.length,expected.length);
+   for(let i=0;i<actual.length;i++)assert.strictEqual(actual[i],expected[i]);
+  }
+ }
+});
+
+test('separate tree and ground plans cannot alias slots with equal IDs and positions',()=>{
+ const tree={id:'same',x:4,z:1},ground={...tree};
+ const both=new Set([ground,tree]);
+ assert.strictEqual(selectedPlantPools([tree],both).get(tree.id)?.[0],tree);
+ assert.strictEqual(selectedPlantPools([ground],both).get(ground.id)?.[0],ground);
+ assert.equal(selectedPlantPools([tree],new Set([ground])).size,0);
+ assert.equal(selectedPlantPools([],both).size,0);
+});
+
+test('card refresh preserves camera and horizon boundaries and signals only actual Float32 changes',()=>{
+ for(const [split,flight,ultra] of [[false,false,false],[true,false,false],[false,true,false],[false,false,true]]){
+  const range=treeCardRange(7,split,false,false,flight,ultra)!;
+  for(const horizon of [850,1300,1550,2100,Infinity]){
+   const plants=[0,range.start,range.end,(range.start+range.end)/2,Number.isFinite(horizon)?horizon:5000]
+    .flatMap(r=>[-1,-1e-8,0,1e-8,1].flatMap(delta=>[{x:r+delta,z:0},{x:0,z:r+delta}]));
+   const weights=new Float32Array(plants.length),attr=new InstancedBufferAttribute(weights,1);
+   for(const [x,z] of [[0,0],[0,0],[222,401],[307,555],[265,467],[602,1087],[-120,512],[0,0]]){
+    const expected=Float32Array.from(plants,p=>treeCardWeight(Math.sqrt((p.x-x)**2+(p.z-z)**2),range,horizon));
+    const changed=expected.some((value,i)=>value!==weights[i]);
+    const version=attr.version;
+    const first=expected.findIndex((value,i)=>value!==weights[i]);
+    let end=expected.length;
+    while(end>0&&expected[end-1]===weights[end-1])end--;
+    assert.equal(refreshCardWeights(attr,plants,x,z,range,horizon),changed);
+    assert.deepEqual(new Uint32Array(weights.buffer),new Uint32Array(expected.buffer));
+    assert.equal(refreshCardWeights(attr,plants,x,z,range,horizon),false);
+    assert.equal(attr.version,version+Number(changed));
+    assert.deepEqual(attr.updateRanges,changed?[{start:first,count:end-first}]:[]);
+    attr.clearUpdateRanges();
+   }
+  }
+ }
+});
+
+test('a hidden crown card keeps every dirty slot until the renderer uploads it',()=>{
+ const attr=new InstancedBufferAttribute(new Float32Array(6),1);
+ const range=treeCardRange(7,false,false,false)!;
+ const rows=[0,10,235,25,20,0].map(x=>({x,z:0}));
+ assert.equal(refreshCardWeights(attr,rows,0,0,range,1300),true);
+ assert.deepEqual(attr.updateRanges,[{start:2,count:1}]);
+ rows[4].x=190;
+ assert.equal(refreshCardWeights(attr,rows,0,0,range,1300),true);
+ assert.deepEqual(attr.updateRanges,[{start:2,count:3}]);
+ assert.equal(refreshCardWeights(attr,rows,0,0,range,1300),false);
+ assert.deepEqual(attr.updateRanges,[{start:2,count:3}]);
+ rows[1].x=180;
+ refreshCardWeights(attr,rows,0,0,range,1300);
+ assert.deepEqual(attr.updateRanges,[{start:1,count:4}]);
+ assert.equal(attr.version,3);
+ attr.clearUpdateRanges();
+ rows[2].x=12;
+ refreshCardWeights(attr,rows,0,0,range,1300);
+ assert.deepEqual(attr.updateRanges,[{start:2,count:1}]);
 });

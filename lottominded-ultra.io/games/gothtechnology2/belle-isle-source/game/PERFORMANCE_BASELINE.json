@@ -1,4 +1,58 @@
 {
+  "downtownMetalFollowup20261231": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-31",
+    "previousHead": "4d64a81e771d85ef235f514d97a4dc07c68e0e38",
+    "previousMerge": "40f8d30cf652718f2f7a4e94205c846c70ed2573",
+    "previousMetalRun": 52868001926,
+    "previousMetal": {
+      "high": {
+        "job": 163672843753,
+        "artifact": 18297509397,
+        "frames": 997,
+        "p50Ms": 83.6,
+        "p95Ms": 163.7,
+        "maxMs": 283.3,
+        "over50ms": 895,
+        "over250ms": 2,
+        "renderSubmitP95Ms": 28,
+        "gps": true
+      },
+      "ultra": {
+        "job": 163672843764,
+        "artifact": 18291697505,
+        "frames": 1042,
+        "p50Ms": 83.3,
+        "p95Ms": 139.4,
+        "maxMs": 385.8,
+        "over50ms": 928,
+        "over250ms": 4,
+        "renderSubmitP95Ms": 24.7,
+        "gps": true
+      }
+    },
+    "candidate": {
+      "localRuntime": "beae5fcaef7f7dea83e0f3d9864a8bb17d4804c9",
+      "driver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "buildReceiptSHA256": "5813e7f27e8f6d71c20422c2e08ea9a45653b05680d21c83480b294fb604e346",
+      "focusedTests": 315,
+      "windowsLinkFixturesBlocked": 3,
+      "typeCheck": true,
+      "coveredGullDraw": true,
+      "unchangedSettings": true,
+      "replayPositions": 208,
+      "matchedVegetationSlotsAndWeights": true,
+      "screenEntryReplayNegativeControls": 14,
+      "nativeHighP95Ms": null,
+      "nativeUltraP95Ms": null
+    },
+    "gate": {
+      "fullRideSeconds": 90,
+      "highAndUltraP95MsAtMost": 50,
+      "maxStallsOver250ms": 0
+    },
+    "releaseCleared": false
+  },
   "downtownHartPlazaIntegration20261230": {
     "date": "2026-12-30",
     "model": "GPT-6 Codex",
@@ -46,6 +100,76 @@
       "frames": 8,
       "graphicsErrors": 0,
       "reviewCamera": true
+    },
+    "localDesktopValidation": {
+      "date": "2026-12-30",
+      "model": "GPT-6 Codex",
+      "pullRequestHead": "4d64a81e771d85ef235f514d97a4dc07c68e0e38",
+      "runtimeSource": "18d74c679cfd405e98d8286d1f57e05510a25865",
+      "entrySHA256": "b4f4642503fb1cc582141f769c98f9c12a9f0b160db20eac3339c2ab5c7d9696",
+      "buildReceiptSHA256": "6e5eaf93c98503e26dbe63d5d86eae28f771f84bf27051be61886a83efd4dcca",
+      "differenceFromPullRequest": "TEST_RESULTS.md and PERFORMANCE_BASELINE.json only",
+      "scope": "Windows Chrome, RTX 3080, ANGLE D3D11. Locally verified asset cache. Original 90-second foreground route and synthetic GPS. Separate camera build and separate phone-viewport run.",
+      "high": {
+        "frames": 5400,
+        "holdMs": 90010,
+        "activeSeconds": 90,
+        "movingSeconds": 67.6,
+        "distanceMetres": 1243,
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "p99Ms": 16.9,
+        "maxMs": 33.3,
+        "over250ms": 0,
+        "gpsPassed": true,
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "textureBytes": 0,
+        "reportSha256": "8a003fe32f89e75ffd0d240198aafac7096941236e1b44e3a0c97587a68a089b"
+      },
+      "ultra": {
+        "frames": 5406,
+        "holdMs": 90013,
+        "activeSeconds": 90.2,
+        "movingSeconds": 67.6,
+        "distanceMetres": 1243,
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "p99Ms": 16.9,
+        "maxMs": 33.3,
+        "over250ms": 0,
+        "gpsPassed": true,
+        "pixelRatio": 1.25,
+        "adaptiveScale": 1,
+        "textureBytes": 67108944,
+        "reportSha256": "38702989240a57668396c2a7267e8c692692c68b325f6811d854c30ce4814898"
+      },
+      "screenshots": {
+        "quality": "ultra",
+        "pixels": [
+          1920,
+          1080
+        ],
+        "times": [
+          12,
+          22
+        ],
+        "matchedPairs": 10,
+        "reportedErrors": 0,
+        "renderer": "D3D11",
+        "reviewCameraPairs": 9,
+        "guidePairs": 1
+      },
+      "simulatedPhoneGallery": {
+        "visits": 10,
+        "sidewalks": 3,
+        "failedRequests": 0,
+        "passed": true,
+        "physicalDevice": false
+      },
+      "nativeCheckRun": 52868001926,
+      "streetGalleryRun": 52868001788,
+      "releaseCleared": false
     },
     "nativeHighP95Ms": null,
     "nativeUltraP95Ms": null,

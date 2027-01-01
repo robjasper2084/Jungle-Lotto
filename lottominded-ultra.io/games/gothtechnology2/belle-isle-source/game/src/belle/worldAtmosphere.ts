@@ -10,6 +10,38 @@ import {applyLeafOutline,referenceLeafDisplay,type ReferenceLeafDisplay} from '.
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {hasAtmosphereProgram,registerAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
+// On the ordinary near/far river meshes, the dry mask, bridge reflection,
+// swell and atmosphere each interpolate the same displaced world position.
+// Only fold the known r185 sequence. A custom transform between projection
+// and world position, an instance or a batch needs its original coordinates.
+const project='#include <project_vertex>',world='#include <worldpos_vertex>';
+const physicalVertex=T.ShaderLib.physical.vertexShader;
+const projection=physicalVertex.slice(physicalVertex.indexOf(project),physicalVertex.indexOf(world)+world.length);
+const riverProjection=projection.replace(project,project+`
+ detroitXZ=(modelMatrix*vec4(transformed,1.)).xz;
+ vec4 biLocal=vec4(transformed,1.);
+ #ifdef USE_INSTANCING
+  biLocal=instanceMatrix*biLocal;
+ #endif
+ biP=(modelMatrix*biLocal).xyz;`)+
+ '\nriverWorld=(modelMatrix*vec4(transformed,1.)).xyz;';
+const riverDeclarations=['varying vec2 detroitXZ;','varying vec3 biP;','varying vec3 riverWorld;'];
+const riverAliases='#define detroitXZ belleAtmosphereWorld.xz\n#define biP belleAtmosphereWorld\n#define riverWorld belleAtmosphereWorld\n';
+function shareRiverPosition(shader:Shader){
+ if(T.REVISION!=='185'||shader.instancing!==false||shader.batching!==false||
+    !shader.vertexShader.includes('varying vec3 riverWorld;'))return;
+ let v=shader.vertexShader,f=shader.fragmentShader;
+ const start=v.indexOf(project),last=v.indexOf('riverWorld='),end=v.indexOf(';',last)+1;
+ if(start<0||last<start||end<=last||v.slice(start,end).replace(/\s+/g,'')!==riverProjection.replace(/\s+/g,''))return;
+ v=v.slice(0,start)+projection+v.slice(end);
+ for(const token of riverDeclarations){
+  if(v.split(token).length!==2||f.split(token).length!==2)return;
+  v=v.replace(token,'');f=f.replace(token,'');
+ }
+ if(/\b(?:detroitXZ|biP|biLocal|riverWorld)\b/.test(v))return;
+ shader.vertexShader=v;shader.fragmentShader=riverAliases+f;
+}
+
 // r185 recalculates positions in camera space even for the four unlit road
 // slots. The pooled fragment loop checks zero RGB before reading position.
 // Give Three's own uniform cache stable positions only in that case. Never
@@ -164,6 +196,7 @@ export class WorldAtmosphere {
    Object.assign(shader.uniforms,this.uniforms);
    shader.fragmentShader=physicalLighting(shader.fragmentShader);
    if(!shader.vertexShader.includes('varying vec3 belleAtmosphereWorld;')){
+    shareRiverPosition(shader);
     const pointPool=shader.numPointLightShadows===0&&shader.numPointLights>1;
     const guardSpotLighting=shader.numSpotLightShadows===0&&shader.numSpotLightMaps===0&&shader.numSpotLights>1;
     const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,pointPool,guardSpotLighting,this.scene.userData.tabletBerths===true);

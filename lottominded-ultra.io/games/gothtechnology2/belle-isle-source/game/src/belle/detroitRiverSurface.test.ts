@@ -8,6 +8,7 @@ import {DETROIT_RIVER_IOR,DETROIT_RIVER_F0,createDetroitRiverProfile,updateDetro
 import {attachDetroitRiverSurface,nearestDetroitPier} from './detroitRiverSurface.ts';
 import {riverPreparationBudget} from './detroitRiverPreparation.ts';
 import {installWorldWeather} from './worldWeather.ts';
+import {WorldAtmosphere} from './worldAtmosphere.ts';
 
 const bridge={a:[0,0] as [number,number],b:[0,700] as [number,number],length:700,width:26,arches:19};
 function fixture(enabled:boolean,optics=false,weather=false,preview=false){
@@ -91,6 +92,38 @@ test('near/far share one composed program and uniforms with original vertices, m
   assert.deepEqual(f.near.geometry.attributes.position.array,baseline.near.geometry.attributes.position.array);
   assert.equal(f.scene.children.length,baseline.scene.children.length,'no additional scene submissions');
   const key=f.near.material.customProgramCacheKey();attachDetroitRiverSurface(f.scene,f.near.material,f.map,true);assert.equal(f.near.material.customProgramCacheKey(),key);
+ }
+});
+
+test('river positions use one interpolator only for the identical unbatched transforms',()=>{
+ const declarations=['varying vec2 detroitXZ;','varying vec3 biP;','varying vec3 riverWorld;'];
+ for(const weather of [false,true])for(const preview of [false,true]){
+  const f=fixture(true,true,weather,preview);
+  const atmosphere=new WorldAtmosphere(f.scene,new T.Texture());atmosphere.flush();
+  for(const mesh of [f.near,f.far]){
+   const compile=(instancing:boolean,batching:boolean,custom=false)=>{
+    const shader={vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader,
+     uniforms:{},instancing,batching} as Parameters<T.Material['onBeforeCompile']>[0];
+    if(custom)shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','transformed.x+=1.;\n#include <worldpos_vertex>');
+    mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer);return shader;
+   };
+   const original=f.compile(mesh.material),plain=compile(false,false);
+   for(const token of declarations){
+    for(const pass of [original,compile(true,false),compile(false,true),compile(false,false,true)]){
+     assert(pass.vertexShader.includes(token));assert(pass.fragmentShader.includes(token));
+    }
+    assert(!plain.vertexShader.includes(token));assert(!plain.fragmentShader.includes(token));
+   }
+   assert.equal(plain.vertexShader.split('belleAtmosphereWorld=(modelMatrix*belleWorld).xyz;').length,2);
+   const aliases='#define detroitXZ belleAtmosphereWorld.xz\n#define biP belleAtmosphereWorld\n#define riverWorld belleAtmosphereWorld\n';
+   assert(plain.fragmentShader.includes(aliases));
+   assert.equal(plain.fragmentShader.replace(aliases,''),declarations.reduce((s,d)=>s.replace(d,''),original.fragmentShader),
+    'all mask, cabin, lighting, weather, reflection and wave expressions remain identical');
+   assert.deepEqual(Object.keys(plain.uniforms),Object.keys(original.uniforms));
+   assert.equal(plain.vertexShader.slice(plain.vertexShader.indexOf('#define STANDARD'),plain.vertexShader.indexOf('#include <project_vertex>')),
+    original.vertexShader.slice(original.vertexShader.indexOf('#define STANDARD'),original.vertexShader.indexOf('#include <project_vertex>')));
+  }
+  atmosphere.dispose();
  }
 });
 

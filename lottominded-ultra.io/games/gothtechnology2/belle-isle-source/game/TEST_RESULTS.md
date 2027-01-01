@@ -1,5 +1,35 @@
 # Belle Isle test evidence
 
+## #472 Metal timing and rendering follow-up, December 31, 2026
+
+GPT-6 Codex reviewed the two 90-second Apple Paravirtual Metal reports from [run 52868001926](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001926). PR head 4d64a81e and test merge 40f8d30c share the same tree. GPS passed on both. Neither ride met the frame limit.
+
+| Setting | Frames | Median | p95 | Maximum | Above 50 ms | Above 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001926/job/163672843753) | 997 | 83.6 ms | 163.7 ms | 283.3 ms | 895 | 2 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001926/job/163672843764) | 1,042 | 83.3 ms | 139.4 ms | 385.8 ms | 928 | 4 |
+
+Both maxima occurred near X228/Z413. A separate local draw inventory recorded the gull body and both wings entering the view near X227/Z409. The existing covered desktop Metal station now prepares their shared buffers and restores visibility before its original fence. Actual timing impact is unknown. Most slow intervals occurred elsewhere. The candidate also reuses the existing Three.js world transform and river position where identical, preserves all native lighting and weather expressions, and updates vegetation in original order using only the changed spans. A 208-position CPU replay preserved the selected plants, slots and Float32 weights. It cannot establish GPU timing.
+
+The [frame integration check](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001889/job/163666022433) reached all three cap settings before the old filename check failed. The verifier from #466 now checks the exact script named in the downloaded HTML plus distinct game and Wintergarden modules. A locally reconstructed HTML file matched the build receipt and both browser response hashes. The saved records passed and all 14 negative controls failed closed. The [hosted phone gallery](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001788/job/163669268769) lost its WebGL context during the first visit on the previous head.
+
+Local checks passed TypeScript and 315 targeted tests. Three additional filesystem tests require symbolic-link privileges unavailable in this Windows environment. The production-mode build verified 1,775 source inputs, 350 delivery files and all three Ultra architecture textures. The original ride driver remains c722b5810a7693e5ece72ed00b4401e7cde7267a.
+
+Hold release until fresh Metal High and Ultra rides each reach at most 50 ms p95 with no intervals over 250 ms. Keep physical device results separate.
+
+## Local evidence for #472 on 2026-12-30
+
+GPT-6 Codex tested the rendering changes in 4d64a81e771d on Windows Chrome with an RTX 3080 and ANGLE D3D11. The local game at 18d74c679cfd differs only in the two evidence files. It used cached, verified project assets. Both independent foreground rides used the original 90-second input window and passed synthetic GPS. The settings checks confirmed full scale and enabled shadows at both ends of the ride. Ultra kept all three architecture textures resident.
+
+| Preset | Frames | p95 | Maximum | Above 250 ms | Pixel ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High | 5400 | 16.8 ms | 33.3 ms | 0 | 1 |
+| Ultra | 5406 | 16.8 ms | 33.3 ms | 0 | 1.25 |
+
+The separate phone viewport completed 10 street views and three sidewalk checks with no failed requests or graphics recovery. The Ultra gallery contains 20 original 1920 × 1080 screenshots from matching angles at noon and 22:00. Nine views used the local review camera and one used the regular Guide camera. The photo build took no part in timing.
+
+Keep the draft open pending the [Apple Metal pair](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001926), [hosted street gallery](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001788) and remaining release checks. These local measurements give no physical iPad result.
+
 ## Detroit skyline, Hart Plaza and Metal launch on #472 — 2026-12-30
 
 GPT-6 Codex reconciled the walkable plaza with Jefferson contact bounds at dafac29. Historical collision replay removes only the exact two plaza additions before verifying the unmodified Jefferson projection. Production retains both. The touch Metal launch releases the covered chooser context and holds its last painted frame through camera preparation. Gallery settings and travel now require counted gameplay and a signaled GPU fence.

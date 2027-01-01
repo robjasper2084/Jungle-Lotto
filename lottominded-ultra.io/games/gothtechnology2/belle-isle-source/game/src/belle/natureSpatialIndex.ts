@@ -41,3 +41,17 @@ export class NatureSpatialIndex<T extends {x:number;z:number}> {
   return ids.sort((a,b)=>a-b).map(i=>this.points[i]);
  }
 }
+
+/** Each display pool is the immutable plan filtered by species ID. The
+ * radius query already yields that same order, so its selected subset
+ * can be partitioned without visiting every distant placement again. */
+export function selectedPlantPools<T extends {id:string}>(candidates:readonly T[],selected:ReadonlySet<T>){
+ const groups=new Map<string,T[]>();
+ for(const plant of candidates){
+  if(!selected.has(plant))continue;
+  let group=groups.get(plant.id);
+  if(!group){group=[];groups.set(plant.id,group);}
+  group.push(plant);
+ }
+ return groups;
+}

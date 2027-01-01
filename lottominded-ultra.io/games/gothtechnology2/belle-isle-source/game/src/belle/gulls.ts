@@ -2,6 +2,24 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createBirdImpostor} from './birdImpostor.ts';
 
+const bridgeAnchor=[207,507];
+const warmGull=new WeakMap<T.Scene,T.Group>();
+
+/** The .385 launch view is still 108.6 m from the bridge flock. Linking
+ * the hidden representative does not upload its body or wing geometry.
+ * Let the existing covered colour pass submit those shared buffers once
+ * on approach, before activation at 100 m. Keep the flock clock and poses. */
+export function stageBridgeGull(scene:T.Scene,x:number,z:number){
+ const root=warmGull.get(scene);
+ if(!root||root.parent!==scene||root.visible||!root.userData.warmIslandShaders||
+    !(z<bridgeAnchor[1]&&Math.hypot(x-bridgeAnchor[0],z-bridgeAnchor[1])<120))return;
+ const culled:T.Mesh[]=[];
+ root.traverse(o=>{if(o instanceof T.Mesh&&o.frustumCulled)culled.push(o);});
+ for(const mesh of culled)mesh.frustumCulled=false;
+ root.visible=true;
+ return ()=>{root.visible=false;for(const mesh of culled)mesh.frustumCulled=true;};
+}
+
 /** Shared, lightweight gull meshes: body and two articulated wings, no texture download. */
 export function addGulls(scene:T.Scene){
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -13,9 +31,9 @@ export function addGulls(scene:T.Scene){
  const wing=new T.BufferGeometry();wing.setAttribute('position',new T.Float32BufferAttribute([0,0,.13,.38,.015,.04,.47,0,-.21,0,0,.13,.47,0,-.21,.02,0,-.22,.38,.015,.04,.78,-.025,-.28,.47,0,-.21],3));
  wing.computeVertexNormals();const wingColor:number[]=[];for(let i=0;i<9;i++){const c=new T.Color(i>=6?0x344047:0xbfc9cf);wingColor.push(c.r,c.g,c.b);}wing.setAttribute('color',new T.Float32BufferAttribute(wingColor,3));wing.computeBoundingSphere();
  // Keep the MacArthur gull loop over the river, clear of the bridge deck.
- const anchors=[[199,1310],[207,507],[800,900],[1950,700],[2390,150],[3100,80],[3930,-185],[1885,257],[3755,-243]];
+ const anchors=[[199,1310],bridgeAnchor,[800,900],[1950,700],[2390,150],[3100,80],[3930,-185],[1885,257],[3755,-243]];
  const birds=anchors.flatMap(([x,z],j)=>Array.from({length:2},(_,i)=>{const root=new T.Group();root.name='Seagull · circling water';root.add(new T.Mesh(body,material));const wings=[-1,1].map(side=>{const pivot=new T.Group();pivot.scale.x=side;pivot.add(new T.Mesh(wing,material));root.add(pivot);return pivot;});root.visible=false;
-  if(j===0&&i===0){root.userData.warmIslandShaders=true;scene.add(root);}
+  if(j===0&&i===0){root.userData.warmIslandShaders=true;scene.add(root);warmGull.set(scene,root);}
   return{root,wings,x,z,phase:j*1.17+i*2.4,height:18+i*7,radius:30+i*14};}));
  const far=createBirdImpostor(scene,'gull',12);let maxNear=4,maxFar=10,lastUpdate=-Infinity;
  const stats={instances:birds.length,maxDraws:13,visible:0,billboards:0,updateIntervalMs:125};

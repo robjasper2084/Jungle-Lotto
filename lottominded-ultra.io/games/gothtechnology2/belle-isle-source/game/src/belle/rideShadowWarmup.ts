@@ -1,6 +1,7 @@
 import {prepareCoveredLaunchPrograms,takeCoveredLaunch} from './softwareLaunchPrograms.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
+import {stageBridgeGull} from './gulls.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
 import {renderCoveredScreenWarmup} from './berthLampView.ts';
 import {
@@ -233,7 +234,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
      };
     }
     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z,receipt);
-    else renderCoveredScreenWarmup(renderer,scene,launchView);
+    else{
+     const restoreGull=desktopMetal&&fullLaunchDraw&&!softwareStartup?stageBridgeGull(scene,x,z):undefined;
+     try{renderCoveredScreenWarmup(renderer,scene,launchView);}
+     finally{restoreGull?.();}
+    }
    }finally{restore?.();}
   }
  }finally{
