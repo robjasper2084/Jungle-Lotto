@@ -175,6 +175,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   // Both tree sets have fixed authored bounds. The near crown box includes
   // the full wind displacement for both the camera and the directional light.
   const nearVisibility=new TreeInstanceVisibility(meshes,undefined,'near',undefined,true);
+  nearVisibility.enableSunDepthPrefix();
   const farVisibility=new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,true);
   pools.push({id:entry.id,meshes,nearVisibility,far,farVisibility,sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }

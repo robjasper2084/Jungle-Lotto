@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {RiverBoatMotion,RiverFoamGrid} from './riverBoatMotion.ts';
+import {WaterWakeGrid} from './waterContactGeometry.ts';
+import {WATER_CELL} from './displayedWater.ts';
 import {DisplayedWaterSurface,displayedRiverVertex,newWaterPose} from './displayedWater.ts';
 import {createRiverTraffic} from './riverTraffic.ts';
 import {makeRiverTraffic,vesselPose} from './riverTrafficPlan.ts';
@@ -59,6 +61,35 @@ test('bow and stern share one bounded draw and both follow the exact wave triang
   grid.update(0,0,0,190,0,surface);
   assert.equal(g.drawRange.count,12);
  }finally{grid.dispose();}
+});
+
+test('wake patches retain their triangle layout across whole-cell translations',()=>{
+ const surface=new DisplayedWaterSurface(map),grid=new WaterWakeGrid(90,28,true);
+ const g=grid.geometry,index=g.index!,position=g.getAttribute('position') as T.BufferAttribute;
+ try{
+  const frame=surface.prepare(1,0,0,5,true,false,0);
+  const step=WATER_CELL*(frame.scale??1);
+  const update=(x:number,heading=0)=>grid.update(x,20.25,heading,90,28,surface);
+  update(.25);
+  const version=index.version,count=g.drawRange.count,x=position.getX(0),first=position.version;
+  assert(count>6);
+  const original=index.array.slice(0,count);
+  update(.25+step);
+  assert(Math.abs(position.getX(0)-x-step)<1e-5);
+  assert(position.version>first);
+  assert.equal(index.version,version);
+  assert.deepEqual(index.array.slice(0,count),original);
+  update(.25,.83);
+  assert(index.version>version);
+  update(900);
+  const flat=index.version;
+  assert.deepEqual(Array.from(index.array.slice(0,g.drawRange.count)),[0,2,1,1,2,3]);
+  update(901);
+  assert.equal(index.version,flat);
+  update(.25);
+  assert(index.version>flat);
+  assert.deepEqual(index.array.slice(0,g.drawRange.count),original);
+ }finally{g.dispose();}
 });
 
 test('moving a wake reuses indices until either patch changes shape',()=>{

@@ -32,7 +32,7 @@ test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
   assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
  }
 });
-const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
+const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json','jeffersonApproachPins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 async function compileClient(production){
  const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl,stageStartupModel} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
  return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
@@ -200,4 +200,46 @@ test('a packed model parser failure is reported to the caller',async t=>{
  t.mock.method(globalThis,'fetch',async ()=>new Response(new Uint8Array([1,2,3,4])));
  const failure=Error('Malformed model');
  await assert.rejects(client.loadStartupModel({loadAsync(){assert.fail('Packed model cannot use a raw fallback');},parseAsync(){return Promise.reject(failure);}},'./belle/detroit-skyline.glb'),error=>error===failure);
+});
+
+test('the nine East Jefferson files resolve from the original Blender revision without a second Pages copy',async t=>{
+ const links=deliveryDocument(t);
+ const pins=pinSets.find(p=>p.files.some(f=>f.path==='belle/approach/district.bin'));
+ assert.equal(pins.commit,'f3110240fc79491f7e2ea5ecc1498ccc9c63486b');
+ assert.equal(pins.base,'https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/'+pins.commit+'/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/');
+ const names=['Jefferson_Sky.hdr','ashlar.webp','brick.webp','concrete.webp','district.bin','honey.webp','mural.webp','rest.bin','textures.bin'];
+ assert.deepEqual(pins.files.map(f=>f.path),names.map(name=>'belle/approach/'+name));
+ for(const entry of pins.files){
+  const bytes=await readFile(new URL('../../public/'+entry.path,import.meta.url));
+  assert.equal(bytes.length,entry.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),entry.sha256);
+  assert.equal(client.resolve('./'+entry.path),pins.base+entry.path);
+  assert.equal(authoring.resolve('./'+entry.path),'./'+entry.path);
+ }
+ assert.equal(links.filter(link=>link.rel==='preconnect').length,1);
+});
+
+test('production district loads use the shared URLs for both the direct binary request and Three textures',async t=>{
+ deliveryDocument(t);
+ const compiled=await build({stdin:{contents:`
+   import {TextureLoader} from 'three';
+   import {configureAssetDelivery} from './assetDelivery.ts';
+   import {preloadJeffersonAssets} from './jeffersonBlocks.ts';
+   export async function simulate(){
+    configureAssetDelivery(false);
+    const calls=[];
+    TextureLoader.prototype.loadAsync=async function(url){calls.push(this.manager.resolveURL(url));return {};};
+    const assets=preloadJeffersonAssets();
+    await Promise.all([assets.bytes,assets.maps]);
+    return calls;
+   }
+ `,resolveDir:directory,sourcefile:'jefferson-delivery-test.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':'true','import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
+ const live=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
+ const direct=[];
+ t.mock.method(globalThis,'fetch',async url=>{direct.push(url);return new Response(new Uint8Array(1));});
+ const images=await live.simulate();
+ const pins=pinSets.find(p=>p.files.some(f=>f.path==='belle/approach/district.bin'));
+ assert.deepEqual(direct,[pins.base+'belle/approach/district.bin']);
+ assert.deepEqual(images.sort(),pins.files.filter(f=>f.path.endsWith('.webp')).map(f=>pins.base+f.path).sort());
+ assert.equal(document.head.querySelectorAll().some(l=>l.rel==='preload'),false);
 });

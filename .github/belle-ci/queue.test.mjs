@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { matcher, route, select, decision } from './plan.mjs'
+import { matcher, route, changed, select, decision } from './plan.mjs'
 import { fingerprint, sameRun, priorTypecheck } from './source-checks.mjs'
 import paths from './paths.json' with { type: 'json' }
 
@@ -119,6 +119,42 @@ test('pagination beyond 300 files, stale revisions, unavailable API and incomple
     async p => p.endsWith('page=4') ? [files[0]] : get(p)
   ]) assert.deepEqual(await select(pr,bad,()=>{}), all)
   assert.deepEqual(await select({...pr, changed_files: 3001},get,()=>{}), all)
+})
+
+test('large PRs have at most three page lookups at once and recheck the revision last', async () => {
+  const pr = { number: 474, changed_files: 3000, head: {sha: 'a'}, base: {sha: 'b'} }
+  const files = Array.from({ length: pr.changed_files }, (_, i) => ({ filename: 'docs/' + i }))
+  const seen = [], finished = []
+  let pending = 0, peak = 0, checks = 0
+  const get = async path => {
+    if (path === 'pulls/474') {
+      assert.equal(pending, 0)
+      assert.equal(finished.length, 30)
+      checks++
+      return pr
+    }
+    const page = Number(path.split('=').at(-1))
+    seen.push(page)
+    peak = Math.max(peak, ++pending)
+    // Complete siblings out of order without relying on wall-clock timing.
+    if (page % 3 === 1) await new Promise(resolve => setImmediate(resolve))
+    else await Promise.resolve()
+    pending--
+    finished.push(page)
+    return files.slice((page-1)*100, page*100)
+  }
+  assert.deepEqual(await changed(pr, get), files)
+  assert.deepEqual(seen, Array.from({length:30}, (_, i) => i+1))
+  assert.equal(peak, 3)
+  assert.equal(checks, 1)
+})
+
+test('a truncated page cannot be hidden by a later oversized page', async () => {
+  const pr = { number: 474, changed_files: 101, head: {sha: 'a'}, base: {sha: 'b'} }
+  const files = Array.from({ length: 101 }, (_, i) => ({ filename: 'docs/' + i }))
+  const get = async path => path === 'pulls/474' ? pr :
+    path.endsWith('page=1') ? files.slice(0,99) : files.slice(99)
+  assert.deepEqual(await select(pr, get, () => {}), all)
 })
 
 const tree = '1'.repeat(40)

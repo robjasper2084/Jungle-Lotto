@@ -4,7 +4,7 @@ import * as T from 'three';
 import {addIslandUtilityAccess} from './livingIsland.ts';
 import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGardenEntry,bridgeGameplayWarmupPlan,bridgeMetalPrelude} from './bridgeGameplayWarmupPlan.ts';
 import {primeMetalIsland} from './metalIslandPrime.ts';
 
 test('garden entry follows the launch lane before all original bridge views',()=>{
@@ -15,6 +15,30 @@ test('garden entry follows the launch lane before all original bridge views',()=
  assert.equal(entry.heading,plan[0].heading);
  assert(Math.abs((plan[0].x-entry.x)*Math.cos(entry.heading)-(plan[0].z-entry.z)*Math.sin(entry.heading))<1e-6);
  assert.throws(()=>bridgeGardenEntry(a,a,spawn,26),/Invalid bridge/);
+});
+
+test('desktop Metal prelude covers the measured lane before the original garden and late spans',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],spawn=[0,0];
+ const [early,middle,garden]=bridgeMetalPrelude(a,b,spawn,26);
+ assert(Math.hypot(early.x-141,early.z-255)<1);
+ assert(Math.hypot(middle.x-221.16,middle.z-399.47)<1);
+ assert.deepEqual(garden,bridgeGardenEntry(a,b,spawn,26));
+ const plan=bridgeGameplayWarmupPlan(a,b,spawn,26);
+ assert.equal(plan.length,4);
+ for(const stop of [early,middle]){
+  assert.equal(stop.heading,plan[0].heading);
+  assert(Math.abs((stop.x-garden.x)*Math.cos(stop.heading)-(stop.z-garden.z)*Math.sin(stop.heading))<1e-6);
+ }
+ assert.throws(()=>bridgeMetalPrelude(a,a,spawn,26),/Invalid bridge/);
+});
+
+test('touch ANGLE Metal primes just the observed crossing on the same launch lane',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],spawn=[0,0];
+ const plan=bridgeMetalPrelude(a,b,spawn,26,true);
+ assert.equal(plan.length,1);
+ assert(Math.hypot(plan[0].x-223.10,plan[0].z-402.98)<1);
+ assert.equal(plan[0].heading,bridgeGardenEntry(a,b,spawn,26).heading);
+ assert.throws(()=>bridgeMetalPrelude(a,a,spawn,26,true),/Invalid bridge/);
 });
 
 for(const lose of [false,true])test('Metal island priming preserves hidden materials and stops on a lost GPU epoch, loss='+lose,async()=>{

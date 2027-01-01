@@ -44,6 +44,7 @@ function makeGroup(parts:Part[]){
   const end=start+part.geometry.index!.count,indices=original.subarray(start,end);start=end;
   return {part,id,source:part.geometry,indices,z:0};
  });
+ const visible=rows.slice();
  const previous=rows.map(r=>r.id);
  const point=new T.Vector4();
  const end=()=>{
@@ -56,29 +57,35 @@ function makeGroup(parts:Part[]){
    end();
    if(!material.visible||material.transparent||material.wireframe||material.opacity!==1||
     !batch.layers.test(camera.layers)||batch.parent!==parent||batch.material!==material)return;
-   // A clipped, edited, independently hidden, or shadow-casting group stays
-   // native. The remaining siblings share one opaque material and bone pose.
+   // Preserve native handling of independent edits, even outside the
+   // frustum. A partial view needs only the original visible index ranges.
+   let count=0;
    for(const row of rows){
     const p=row.part;
     if(!p.visible||p.parent!==parent||p.material!==material||p.geometry!==row.source||
      p.layers.mask!==batch.layers.mask||p.castShadow||p.receiveShadow!==batch.receiveShadow||
      p.renderOrder!==batch.renderOrder||!p.matrixWorld.equals(batch.matrixWorld)||
-     !p.bindMatrixInverse.equals(batch.bindMatrixInverse)||p.geometry.drawRange.count!==Infinity||
-     (p.frustumCulled&&!frustum.intersectsObject(p)))return;
+     !p.bindMatrixInverse.equals(batch.bindMatrixInverse)||p.geometry.drawRange.count!==Infinity||p.geometry.drawRange.start!==0)return;
+    if(p.frustumCulled&&!frustum.intersectsObject(p))continue;
+    visible[count++]=row;
     if(!p.boundingSphere)p.computeBoundingSphere();
     row.z=point.set(p.boundingSphere!.center.x,p.boundingSphere!.center.y,p.boundingSphere!.center.z,1).applyMatrix4(p.matrixWorld).applyMatrix4(projection).z;
    }
+   if(!count)return;
+   visible.length=count;
    // Match r185's opaque sort down to the object id tie-breaker. Change only
    // the index order, never the vertex attributes or skin weights.
-   rows.sort((a,b)=>a.z-b.z||a.part.id-b.part.id);
-   if(rows.some((r,i)=>previous[i]!==r.id)){
-    let offset=0;
-    for(let i=0;i<rows.length;i++){
-     const r=rows[i];previous[i]=r.id;
-     index.array.set(r.indices,offset);offset+=r.indices.length;
-    }
-    index.needsUpdate=true;
+   visible.sort((a,b)=>a.z-b.z||a.part.id-b.part.id);
+   let offset=0,changed=false;
+   for(let i=0;i<count;i++){
+    const r=visible[i];
+    // A changed part can also change the offset of every later range.
+    if(previous[i]!==r.id)changed=true;
+    if(changed){index.array.set(r.indices,offset);previous[i]=r.id;}
+    offset+=r.indices.length;
    }
+   if(changed){previous.length=count;index.needsUpdate=true;}
+   geometry.setDrawRange(0,count===rows.length?Infinity:offset);
    for(const p of parts)p.visible=false;
    active=true;batch.visible=true;
   }};

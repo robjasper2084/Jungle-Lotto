@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {bindMacArthurDeckDepth,installMacArthurDeckDepth} from './macArthurDeckDepth.ts';
+
+function deck(){
+ const scene=new T.Scene(),axis={a:[0,0],b:[0,700]};
+ const gl={render(){}} as unknown as T.WebGLRenderer;
+ function strip(name:string,width:number){
+  const geometry=new T.PlaneGeometry(width,700,1,150);
+  const route=[];
+  for(let i=0;i<=150;i++)route.push(-width/2,i*700/150,width/2,i*700/150);
+  geometry.setAttribute('routeCoord',new T.Float32BufferAttribute(route,2));
+  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({name}));
+  scene.add(mesh);return mesh;
+ }
+ const base=strip('MacArthur aged concrete',26),road=strip('Island asphalt',20);
+ return {scene,axis,gl,base,road,strip};
+}
+
+test('only the unique authored deck pair receives the desktop depth hook once',()=>{
+ const {scene,axis,gl,base,road}=deck();
+ const before=gl.render,old=base.onBeforeRender,order=scene.children.slice();
+ bindMacArthurDeckDepth(gl,scene,axis);
+ const installed=gl.render;
+ assert.notEqual(installed,before);assert.notEqual(base.onBeforeRender,old);
+ const v=road.material.version;
+ bindMacArthurDeckDepth(gl,scene,axis);
+ assert.equal(gl.render,installed);assert.equal(road.material.version,v);assert.deepEqual(scene.children,order);
+});
+
+test('absent, ambiguous, altered or batched deck meshes leave the renderer unchanged',()=>{
+ for(const alter of [
+  (d:D)=>d.scene.remove(d.road),(d:D)=>d.scene.remove(d.base),
+  (d:D)=>d.strip('MacArthur aged concrete',26),(d:D)=>d.strip('Island asphalt',20),
+  (d:D)=>d.base.geometry.deleteAttribute('routeCoord'),
+  (d:D)=>d.road.geometry.getAttribute('routeCoord').setX(3,9),
+  (d:D)=>d.road.geometry.translate(0,0,1).setIndex(null),
+  (d:D)=>d.base.geometry.addGroup(0,4,0),(d:D)=>d.axis.b[1]++,
+  (d:D)=>d.road.material.name='other',(d:D)=>d.road.position.x=4,
+ ]){
+  const d=deck();alter(d);
+  const before=d.gl.render,key=d.road.material.customProgramCacheKey();
+  bindMacArthurDeckDepth(d.gl,d.scene,d.axis);
+  assert.equal(d.gl.render,before,String(alter));assert.equal(d.road.material.customProgramCacheKey(),key);
+ }
+});
+type D=ReturnType<typeof deck>;
+
+function fixture(){
+ const scene=new T.Scene(),eye=new T.PerspectiveCamera(60,1.6,.1,5000);
+ const mesh=(name:string)=>{
+  const m=new T.Mesh(new T.PlaneGeometry(20,700,1,150),new T.MeshStandardMaterial({name}));
+  scene.add(m);return m;
+ };
+ const lawn=mesh('Park lawn'),base=mesh('MacArthur aged concrete'),road=mesh('Island asphalt');
+ eye.position.set(0,12,350);eye.updateMatrixWorld();scene.updateMatrixWorld();
+ const opaque=[lawn,base,road].map(object=>({object,material:object.material,geometry:object.geometry,group:null as unknown}));
+ const draws:boolean[]=[],state={target:false,fail:false,nest:false};
+ const renderer={getRenderTarget:()=>state.target?{}:null,xr:{isPresenting:false},clippingPlanes:[],
+  render(){
+   if(state.nest){state.nest=false;gl.render(scene,eye);}
+   base.onBeforeRender(gl,scene,eye,base.geometry,base.material,null!);
+  },
+  renderLists:{get:()=>({opaque})},renderBufferDirect(c:T.Camera,s:T.Scene,g:T.BufferGeometry,m:T.Material,o:T.Mesh){
+   assert.equal(s,scene);assert.equal(c,eye);assert.equal(g,road.geometry);assert.equal(m,road.material);assert.equal(o,road);
+   assert.equal(m.colorWrite,false);assert.equal(m.depthWrite,true);assert.equal(m.depthFunc,T.LessEqualDepth);
+   assert(road.modelViewMatrix.equals(new T.Matrix4().multiplyMatrices(eye.matrixWorldInverse,road.matrixWorld)));
+   draws.push(shader.uniforms.belleDeckDepth.value);
+   if(state.fail)throw Error('draw failed');
+  }};
+ const gl=renderer as unknown as T.WebGLRenderer;
+ const prior=road.material.onBeforeCompile;
+ road.material.onBeforeCompile=function(s,r){prior.call(this,s,r);s.fragmentShader='// previous hook\n'+s.fragmentShader;};
+ const key=road.material.customProgramCacheKey();
+ installMacArthurDeckDepth(gl,scene,base,road,{a:[0,0],b:[0,700]});
+ const shader={uniforms:{} as Record<string,T.IUniform>,vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ road.material.onBeforeCompile(shader as Parameters<T.Material['onBeforeCompile']>[0],gl);
+ const before=()=>gl.render(scene,eye);
+ return {base,road,lawn,eye,scene,renderer,opaque,draws,state,shader,before,key};
+}
+
+test('deck depth uses the real asphalt program and leaves both colours and road buffers untouched',()=>{
+ const {base,road,shader,draws,before,opaque,key}=fixture();
+ assert(shader.fragmentShader.includes('// previous hook'));
+ assert(shader.fragmentShader.indexOf('if(belleDeckDepth)')>0);
+ assert.equal(shader.vertexShader,T.ShaderLib.standard.vertexShader);
+ assert.notEqual(road.material.customProgramCacheKey(),key);
+ const copy=road.geometry.attributes.position.array.slice(),version=road.material.version;
+ const order=opaque.slice();
+ before();before();
+ assert.deepEqual(draws,[true,true]);assert.deepEqual(opaque,order);
+ assert.equal(base.material.colorWrite,true);assert.equal(road.material.colorWrite,true);
+ assert.equal(shader.uniforms.belleDeckDepth.value,false);
+ assert.equal(road.material.version,version);
+ assert.deepEqual(road.geometry.attributes.position.array,copy);
+});
+
+test('disabled or changed deck passes keep the original path',()=>{
+ for(const change of [
+  (f:F)=>{f.eye.position.z=-1;f.eye.updateMatrixWorld();},
+  (f:F)=>{f.eye.position.z=701;f.eye.updateMatrixWorld();},
+  (f:F)=>{f.eye.position.x=12;f.eye.updateMatrixWorld();},
+  (f:F)=>{f.eye.position.y=4;f.eye.updateMatrixWorld();},
+  (f:F)=>{f.eye.position.y=110;f.eye.updateMatrixWorld();},
+  (f:F)=>{f.road.visible=false;},(f:F)=>{f.road.layers.set(2);},
+  (f:F)=>{f.road.material.colorWrite=false;},(f:F)=>{f.road.material.transparent=true;},
+  (f:F)=>{f.road.material.depthWrite=false;},(f:F)=>{f.road.material.depthFunc=T.LessDepth;},
+  (f:F)=>{f.road.material.wireframe=true;},(f:F)=>{f.road.material.polygonOffset=true;},
+  (f:F)=>{f.road.material.alphaTest=.2;},(f:F)=>{f.road.material.side=T.DoubleSide;},
+  (f:F)=>{f.road.geometry.setDrawRange(0,0);},(f:F)=>{f.road.geometry=f.road.geometry.clone();},
+  (f:F)=>{f.road.material=f.road.material.clone();},(f:F)=>{f.road.onBeforeRender=()=>{};},
+  (f:F)=>{f.opaque.pop();},(f:F)=>{f.opaque.reverse();},(f:F)=>{f.opaque[2].group={};},
+  (f:F)=>{f.opaque[0].material=f.road.material;},(f:F)=>{f.opaque[2].material=f.lawn.material;},
+  (f:F)=>{f.scene.overrideMaterial=new T.MeshBasicMaterial();},
+  (f:F)=>{f.renderer.xr.isPresenting=true;},(f:F)=>{f.state.target=true;},
+ ]){
+  const f=fixture();change(f);f.before();assert.deepEqual(f.draws,[],String(change));
+ }
+});
+type F=ReturnType<typeof fixture>;
+
+test('a failed prepass restores the colour write flag and shader state',()=>{
+ const f=fixture();f.state.fail=true;
+ assert.throws(f.before,/draw failed/);assert.equal(f.road.material.colorWrite,true);
+ assert.equal(f.shader.uniforms.belleDeckDepth.value,false);
+ f.state.fail=false;f.before();assert.deepEqual(f.draws,[true,true]);
+});
+
+test('nested draws cannot borrow the outer queue, even for the same scene and camera',()=>{
+ const f=fixture();f.state.nest=true;f.before();
+ assert.deepEqual(f.draws,[true]);
+ f.before();assert.deepEqual(f.draws,[true,true]);
+});

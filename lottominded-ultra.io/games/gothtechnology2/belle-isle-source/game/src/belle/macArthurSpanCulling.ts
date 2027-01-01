@@ -1,4 +1,3 @@
-import {takeSpanMirrorCopies} from './spanMirror.mjs';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
@@ -31,9 +30,7 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
 /** Each bridge finish spans the whole crossing in one mesh. Keep that single
  * draw but order its opaque triangles by span, so a camera halfway across can
  * skip spans behind it. A span's bounds include all three triangle vertices. */
-export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>,mirrorCopies?:ReadonlyMap<T.Mesh,T.Mesh>){
- const linked=takeSpanMirrorCopies(root);
- mirrorCopies??=linked;
+export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
   const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;
@@ -61,32 +58,44 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   // only contiguous blocks entirely outside this colour or shadow camera.
   const orderedBlocks=source!==authored,indicesPerBlock=192;
   const spanCount=orderedBlocks?Math.ceil(index.count/indicesPerBlock):Math.min(64,Math.ceil(length/20));
-  const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0}));
-  // Reflections retain authored order, including on GLB meshes whose
-  // main display indices below are regrouped by position.
-  const copy=mirrorCopies?.get(mesh);
-  const reflect=copy&&copy.geometry===authored&&copy.material===material&&
-   material instanceof T.MeshStandardMaterial&&!material.wireframe&&!material.displacementMap&&
-   !Object.keys(authored.morphAttributes).length&&!('isInstancedMesh' in mesh)&&!('isSkinnedMesh' in mesh);
-  const blocks=reflect&&!orderedBlocks?Array.from({length:Math.ceil(index.count/indicesPerBlock)},(_,i)=>{
-   const start=i*indicesPerBlock;
-   return {bounds:new T.Box3(),start,count:Math.min(indicesPerBlock,index.count-start)};
-  }):null;
-  const which=new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
-  for(let i=0;i<index.count;i+=3){
-   a.fromBufferAttribute(pos,index.getX(i));b.fromBufferAttribute(pos,index.getX(i+1));c.fromBufferAttribute(pos,index.getX(i+2));
-   const center=alongX?(a.x+b.x+c.x)/3:(a.z+b.z+c.z)/3;
-   const slot=orderedBlocks?Math.floor(i/indicesPerBlock):Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
-   which[i/3]=slot;
-   const span=spans[slot];span.bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);span.count+=3;
-   if(blocks)blocks[Math.floor(i/indicesPerBlock)].bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+  type Range={bounds:T.Box3;start:number;count:number};
+  const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0,parts:[] as Range[]}));
+  // The compacted spandrel index already has the right order. Never put its
+  // block numbers through the 8-bit table used by the <=64 spatial spans.
+  const ordered=orderedBlocks?index.array:index.array.slice();
+  if(orderedBlocks){
+   for(let i=0;i<spanCount;i++){
+    spans[i].start=i*indicesPerBlock;
+    spans[i].count=Math.min(indicesPerBlock,index.count-spans[i].start);
+   }
+  }else{
+   const which=new Uint8Array(index.count/3);
+   const coord=(i:number)=>alongX?pos.getX(index.getX(i)):pos.getZ(index.getX(i));
+   for(let i=0;i<index.count;i+=3){
+    const center=(coord(i)+coord(i+1)+coord(i+2))/3;
+    const slot=Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
+    which[i/3]=slot;spans[slot].count+=3;
+   }
+   let offset=0;
+   for(const span of spans){span.start=offset;offset+=span.count;}
+   const next=spans.map(span=>span.start);
+   for(let i=0;i<index.count;i+=3){
+    const slot=which[i/3],to=next[slot];next[slot]+=3;
+    ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);
+   }
   }
-  let offset=0;
-  for(const span of spans){span.start=offset;offset+=span.count;span.bounds.expandByScalar(.01);}
-  const next=spans.map(span=>span.start),ordered=index.array.slice();
-  for(let i=0;i<index.count;i+=3){
-   const slot=which[i/3],to=next[slot];next[slot]+=3;
-   ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);
+  // A diagonal span's box can overlap the view when its entire surface
+  // is behind the camera. Refine only the two edges of the submitted range.
+  const point=new T.Vector3(),step=3*32;
+  for(const span of spans){
+   const end=span.start+span.count;
+   for(let i=span.start;i<end;i+=step){
+    const bounds=new T.Box3(),limit=Math.min(i+step,end);
+    for(let j=i;j<limit;j++)bounds.expandByPoint(point.fromBufferAttribute(pos,ordered[j]));
+    bounds.expandByScalar(.01);
+    span.parts.push({bounds,start:i,count:limit-i});
+    span.bounds.union(bounds);
+   }
   }
   const display=new T.BufferGeometry();
   for(const [name,attribute] of Object.entries(source.attributes))display.setAttribute(name,attribute);
@@ -104,29 +113,23 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
    const active=this.geometry;this.geometry=authored;
    try{raycast.call(this,ray,hits);}finally{this.geometry=active;}
   };
-  function selectSpans(camera:T.Camera,geometry=display,world=mesh.matrixWorld,ranges=spans){
-   const frustum=localViewFrustum(camera,world);
-   let first=0,last=ranges.length-1;
-   while(first<=last&&(!ranges[first].count||!frustum.intersectsBox(ranges[first].bounds)))first++;
-   while(last>=first&&(!ranges[last].count||!frustum.intersectsBox(ranges[last].bounds)))last--;
-   if(first>last)geometry.setDrawRange(0,0);
-   else geometry.setDrawRange(ranges[first].start,ranges[last].start+ranges[last].count-ranges[first].start);
+  function selectSpans(camera:T.Camera){
+   const frustum=localViewFrustum(camera,mesh.matrixWorld);
+   const first=edge(frustum,1);
+   if(!first){display.setDrawRange(0,0);return;}
+   const last=edge(frustum,-1)!;
+   display.setDrawRange(first.start,last.start+last.count-first.start);
   }
-  if(reflect){
-   if(blocks)for(const block of blocks)block.bounds.expandByScalar(.01);
-   // Share immutable buffers, never the rider's or shadow camera's range.
-   const mirror=new T.BufferGeometry();
-   const input=orderedBlocks?display:authored;
-   for(const [name,attribute] of Object.entries(input.attributes))mirror.setAttribute(name,attribute);
-   mirror.setIndex(input.index);
-   mirror.boundingBox=input.boundingBox;mirror.boundingSphere=input.boundingSphere;
-   copy.geometry=mirror;
-   copy.onBeforeRender=function(renderer,_scene,camera,geometry,active){
-    mirror.setDrawRange(0,Infinity);
-    if(geometry===mirror&&active===material&&!material.displacementMap&&!material.wireframe&&
-       !renderer.xr.isPresenting&&renderer.getRenderTarget())selectSpans(camera,mirror,this.matrixWorld,blocks??spans);
-   };
-   copy.onAfterRender=()=>mirror.setDrawRange(0,Infinity);
+  function edge(frustum:T.Frustum,direction:1|-1){
+   for(let i=direction===1?0:spans.length-1;i>=0&&i<spans.length;i+=direction){
+    const span=spans[i];
+    if(!span.count||!frustum.intersectsBox(span.bounds))continue;
+    const parts=span.parts;
+    for(let j=direction===1?0:parts.length-1;j>=0&&j<parts.length;j+=direction){
+     if(frustum.intersectsBox(parts[j].bounds))return parts[j];
+    }
+   }
+   return undefined;
   }
   mesh.onBeforeRender=function(...args){
    before.apply(this,args);

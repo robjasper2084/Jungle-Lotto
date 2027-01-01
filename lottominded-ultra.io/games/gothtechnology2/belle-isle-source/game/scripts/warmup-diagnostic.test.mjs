@@ -8,32 +8,19 @@ import {resolve} from 'node:path';
 import {instrumentWarmup,instrumentMain,instrumentPrograms,instrumentStartupWork,instrumentDetroitAssets} from './warmup-diagnostic-source.mjs';
 
 const game=resolve(import.meta.dirname,'..');
-const [warmup,main,programs,probe,startupWork,detroitAssets,softwareLaunch]=await Promise.all([
+const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
  readFile(resolve(game,'src/belle/rideShadowWarmup.ts'),'utf8'),
  readFile(resolve(game,'src/belle/main.ts'),'utf8'),
  readFile(resolve(game,'src/belle/landmarkPrograms.ts'),'utf8'),
  readFile(resolve(import.meta.dirname,'warmup-diagnostic-probe.js'),'utf8'),
  readFile(resolve(game,'src/belle/startupWork.ts'),'utf8'),
  readFile(resolve(game,'src/belle/detroitAssets.ts'),'utf8'),
- readFile(resolve(game,'src/belle/softwareLaunchPrograms.ts'),'utf8'),
 ]);
 const executable=source=>stripTypeScriptTypes(source,{mode:'transform'}).replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,'');
 const colorCalls={legacy:'renderer.render(scene,launchView)',scoped:'renderCoveredScreenWarmup(renderer,scene,launchView)'};
 const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,warmup
  .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
  .replace(/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/,call.replace('launchView','view'))]));
-
-test('texture ownership accepts exactly one known signature and keeps the early return first',()=>{
- const signature=extra=>'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal'+extra+'){\n if(!renderer.initTexture)return 0;';
- const baseline=signature(''),current=signature(',deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>');
- for(const source of [baseline,current]){
-  assert(instrumentStartupWork(source).endsWith(source+'\n warmupDiagnostic.registerTextureOwners(renderer,root);'));
-  assert.throws(()=>instrumentStartupWork(source+'\n'+source),/anchor/);
-  assert.throws(()=>instrumentStartupWork(source.replace('return 0','return 1')),/anchor/);
- }
- assert.throws(()=>instrumentStartupWork(baseline+'\n'+current),/anchor/);
- assert.throws(()=>instrumentStartupWork(signature(',unknown?:boolean')),/anchor/);
-});
 
 test('guarded transforms parse and preserve the completion window and native bridge policy',()=>{
  const candidates=[[warmup,instrumentWarmup],[main,instrumentMain],[programs,instrumentPrograms],
@@ -57,6 +44,25 @@ test('guarded transforms parse and preserve the completion window and native bri
  assert.throws(()=>instrumentDetroitAssets(detroitAssets.replace('await warmObjectTextures(renderer,stage,epoch);','await changedTextureUpload(renderer,stage,epoch);')),/anchor/);
  assert.equal(instrumentStartupWork(startupWork).split('renderer.initTexture(texture);').length,startupWork.split('renderer.initTexture(texture);').length);
  assert.match(instrumentDetroitAssets(detroitAssets),/labelTextureOwner\(renderer,stage,\{assetUrl:url,caller:"streamDetroitArt.load"\}\);\s*await warmObjectTextures\(renderer,stage,epoch\);/);
+});
+
+test('texture owner observations preserve legacy and deferred aquatic preparation signatures',()=>{
+ const signatures=[
+  'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){',
+  'export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>){',
+ ];
+ const sources=signatures.map(signature=>signature+'\n if(!renderer.initTexture)return 0;\n return 1;\n}');
+ const hook='\n warmupDiagnostic.registerTextureOwners(renderer,root);';
+ for(const source of sources){
+  const result=instrumentStartupWork(source);
+  assert.equal(result,'const warmupDiagnostic=(globalThis as any).__belleWarmupProbe;\n'+source.replace('return 0;','return 0;'+hook));
+  assert.throws(()=>instrumentStartupWork(source+source),/anchor/);
+  assert.throws(()=>instrumentStartupWork(source.replace('if(!renderer.initTexture)','if(false)')),/anchor/);
+  assert.throws(()=>instrumentStartupWork(source.replace('signal?:AbortSignal','signal:AbortSignal')),/anchor/);
+ }
+ assert.throws(()=>instrumentStartupWork(sources.join('\n')),/anchor/);
+ const observed=instrumentStartupWork(startupWork);
+ assert.equal(observed.replace('const warmupDiagnostic=(globalThis as any).__belleWarmupProbe;\n','').replace(hook,''),startupWork);
 });
 
 test('receipt and legacy diagnostic calls preserve metrics and reject ambiguous sources',()=>{
@@ -141,14 +147,15 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // This fixture never queues a covered software launch; its real receipt
+  // lifecycle is tested by the actual software preparation module.
+  takeCoveredLaunch:(camera,owner)=>{assert.equal(camera,view);assert.equal(owner,epoch);return false;},
   // No berth policy is installed in this dependency-free fixture. Its real
   // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
   renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},
   preparationEpoch:()=>epoch,assertPreparationEpoch:()=>{if(epoch.aborted)throw Error('epoch lost');},yieldStartupTask:()=>Promise.resolve()};
  context.window=context;vm.createContext(context);
  if(observed)vm.runInContext(probe,context);
- // Each fixture owns a fresh copy of the real per-view launch state.
- vm.runInContext('{'+executable(softwareLaunch)+'\nglobalThis.takeCoveredLaunch=takeCoveredLaunch;globalThis.prepareCoveredLaunchPrograms=prepareCoveredLaunchPrograms;}',context);
  vm.runInContext('{'+executable(observed?instrumentPrograms(programs):programs)+'\nglobalThis.verifyWarmDrawPrograms=verifyWarmDrawPrograms;}',context);
  vm.runInContext('{'+executable(observed?instrumentWarmup(source):source)+'\nglobalThis.warmRideShadows=warmRideShadows;}',context);
  vm.runInContext('{'+executable(observed?instrumentStartupWork(startupWork):startupWork)+'\nglobalThis.warmObjectTextures=warmObjectTextures;}',context);

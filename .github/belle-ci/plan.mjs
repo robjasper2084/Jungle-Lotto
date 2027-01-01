@@ -23,11 +23,20 @@ export function route(files) {
 export async function changed(pr, get) {
   if (!Number.isInteger(pr.number) || !Number.isInteger(pr.changed_files) ||
       pr.changed_files <= 0 || pr.changed_files > 3000) throw new Error('Incomplete pull request file count')
-  const files = []
-  for (let page = 1; page <= Math.ceil(pr.changed_files / 100); page++) {
-    const batch = await get('pulls/' + pr.number + '/files?per_page=100&page=' + page)
-    if (!Array.isArray(batch)) throw new Error('Missing pull request file list')
-    files.push(...batch)
+  const files = [], pages = Math.ceil(pr.changed_files / 100), width = 3
+  // Overlap up to three file requests, retaining page order. Check sizes
+  // individually and fetch the revision only after every page resolves.
+  for (let first = 1; first <= pages; first += width) {
+    const requests = []
+    for (let page = first; page < first + width && page <= pages; page++) {
+      requests.push(get('pulls/' + pr.number + '/files?per_page=100&page=' + page))
+    }
+    for (const batch of await Promise.all(requests)) {
+      if (!Array.isArray(batch) || batch.length !== Math.min(100, pr.changed_files - files.length)) {
+        throw new Error('Incomplete pull request file page')
+      }
+      files.push(...batch)
+    }
   }
   const current = await get('pulls/' + pr.number)
   if (current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||

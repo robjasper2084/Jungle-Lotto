@@ -1,20 +1,148 @@
 # Belle Isle test evidence
+## Explore Detroit · East Jefferson delivery on Pages · 2026-12-29
 
-## PR #474 bridge reflection setup and source checks | 2026-12-26
+GPT-6 Codex reviewed the previous Pages assembly failure on #478. Job 162301160438 measured 1,025.8 MiB against the 1,024 MiB limit. This change uses the existing first-party asset delivery path for nine files on the street and in the separate Blender tour. The source revision is f3110240. Direct binary requests use the same resolver as the Three.js loaders. Authoring and loopback builds retain the local copies.
 
-GPT-6 Codex reviewed the [opt-in build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52024893770/job/160857596023), [default tests](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52024893770/job/160857596062) and [Pages validation](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52024893650/job/160857512025) on 7f941721, test merge f60e23a5. The three jobs stopped at the same 15 historical source checks. The dependent native job was skipped, so this revision produced no Detroit River frame measurement.
+- The production build using all nine Pages options and the parent media revision passed, as did TypeScript and 105 focused tests. The packaging rehearsal verified the hashes of the nine local source files before removing 29,549,797 duplicate bytes from a temporary artifact. The game alone went from 341,421,262 bytes to 113,271,253 bytes including the existing shared assets. The release stamp found all five required features. Only hosted assembly measures total site size.
+- The physical parent test verified 2,687 source inputs and both asset groups. The automation handshake timed out and a second attempt failed to open Safari before High started. Neither preset has a new performance measurement. The separate v10 launcher passed 49 offline tests. No device, native desktop or performance clearance is inferred.
+- The requested release precedes the remaining frame time fixes. Both native 90-second rides still need p95 at or below 50 ms with zero intervals over 250 ms. Verify gallery entry, return, the four district visits and desktop Metal separately.
 
-Passing the mirror map through world.ts changed its exact source. Restore the complete parent file, blob cfa8427fa9a12ada1c19aede4d9190fcf74aa89d, and transfer the map once per landmark root inside the renderer. The other bridge assets, original projection rules, reference hashes and assertions remain unchanged.
+## East Jefferson frame pacing · draft · 2026-12-29
 
-All 15 failures reproduced locally before the fix. Strict TypeScript and all 37 tests in the bridge spandrel, aquarium roof and waterfront readiness suites passed after the change. Coverage includes independent bridge roots, High and Ultra reflection ranges, original collision inputs and mutation rejection. The seven scheduling checks passed on the parent. Full hosted validation, the original native ride and physical-device acceptance remain outstanding.
+GPT-6 Codex reviewed the physical iPad report from 4c80d27c. Both native rides exceeded 90 seconds with no intervals above 250 ms. High reached 83 ms p95 and 160 ms maximum. Ultra reached 88 ms p95 and 144 ms maximum. Both missed 50 ms. High verified automatic entry, return and four block visits. Ultra opened the door after 2.413 seconds. A Safari inspection timeout left the live interior, return and block visits unverified.
 
-## PR #474 Detroit River and reflected bridge geometry | 2026-12-26
+- A replay of 92 views reduced the static bridge triangles submitted to reflections from 15,474,400 to 12,279,512. Only the outer runs beyond the reflected view are trimmed. Shadow preparation skips warmed empty commands and trims provably invisible trailing tree instances. Resolution, refresh schedules, detail and the wind shader remain unchanged.
+- The terrain and rider changes keep the 120 Hz simulation. The terrain comparison matched 52,064 height and land pairs and 13,016 ground samples. A local Linux replay of 1,513 frames had identical endpoints, with median CPU time of 492.897 ms before and 362.017 ms after across nine rounds. These observations cannot predict iPad performance.
+- The source replay tests reconstruct the exact prior terrain from four pinned ranges and reject altered bytes. Historical pins remain unchanged. Five startup and preload failures also reproduced on 4c80d27c. The launch fixtures now exercise pedestrian staging and cleanup. The HTML preloader handles a missing path while excluding the Blender page from game preloads.
+- TypeScript and a production build using the nine Pages options passed with the parent revision for remote references. All 15 stages of the game test suite ran in two groups after restoring required checkout assets. 3550 passed and 4 were skipped. The separate Windows launcher replay retains the 20-second approach and still requires the live scene and a return to the street.
+- Release remains on hold for physical High and Ultra retests at native resolution, 90 seconds per ride, p95 at or below 50 ms and no intervals over 250 ms. Both need the gallery and all four visits. Desktop Metal and release checks remain required.
 
-GPT-6 Codex reviewed [the native desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/51988234973/job/160743205608) on 108cf814 against 64310cae, test merge ed81b205. The original 90-second ANGLE Metal ride failed at 130.2 ms p95 across 1,147 frames. Median time was 82.2 ms and p99 was 167.7 ms. The main summary did not report the count over 250 ms. The separate synthetic GPS results do not supply that count.
+## East Jefferson tablet preparation and gallery approach · draft · 2026-12-29
 
-The mirror borrowed every bridge triangle before the main display selected spans. A CPU sweep loaded the mapped GLB and procedural arches, stubbed texture loading and used the Three.js reflected camera at 36 poses in both directions for High and Ultra. Of 24,220,800 input triangles across 144 captures, 4,761,584 lay in trimmed edge blocks. All three original vertices of every omitted triangle fell outside a common clip plane. The test kept the original indexed streams and checked independent ranges. This is a geometry check only. Native frame times, pixel equivalence and physical-device acceptance remain unverified for the change.
+GPT-6 Codex reviewed the physical iPad report for parent 6291c54f. High recorded 1,513 samples with 83 ms p95 and stalls of 1,653 and 262 ms. Initial pedestrian shaders and textures appear in the matching slow frames. The High welcome took 178.03 seconds. Automatic entry from the sidewalk timed out. The next run stopped during initial rider shadow preparation before Ultra selection. There is no Ultra frame score.
 
-Strict TypeScript and 38 bridge and rendering checks passed locally. The 33 warmup checks and seven scheduling checks passed. The guarded diagnostic transformations parsed for all five inputs on both c16e1fdc and the candidate. The phone time-trial save from job 160749426733 matched the full five-key assertion from 85837e64. All 11 negative controls were rejected. The phone startup check in job 160749426718 failed on an HTTP 503 for the pinned Race Day video. Its error assertion remains intact.
+- Start required tablet district transfers alongside world construction. Stage the actual pedestrians during the covered ride launch, warm both skins and return the actors to their pool. A failed load preserves proximity retry. Limit only the existing one-pixel binding pass to a primitive per binding. The normal view, shadow draws and completion gates stay intact.
+- Record warmup receipts and on-demand approach state for manual tests. The route regression enters through the original threshold. It does not verify trusted keyboard delivery on Safari.
+- Retain every clock boundary. A first attempt at caching accumulator objects broke access-order coverage. The revision retains live named counters. Simulated replays with the observed call totals matched at coarse and fine precision, each with 3,272,668 clock reads, plus 60 fault frames and 368 reentry cases.
+- TypeScript, the production build with the nine Pages options, 18 district tests and 113 related tests passed. The local build used the parent revision for remote references and retained the existing import and bundle warnings. Cloud Chrome lost the WebGL context during the separate street preview. Game captures and video playback do not count as a device pass.
+- This draft still requires new physical High and Ultra evidence, gallery entry and return, block visits, the desktop runs and release checks. No change to the 50 ms p95 limit, zero stalls above 250 ms, 90-second runs or the 180-second welcome deadline.
+
+## Original Jefferson scene and surface transfer · draft above #478 · 2026-12-29
+
+GPT-6 Codex used the Blender 4.3.2 source that supplied the district. This draft is based on bdba3998. It keeps the original USB candidate and production untouched.
+
+- The prior geometry collapsed 85,497 lettering triangles to zero area. The finer sign grid preserves nonzero area for all 323,408 sign triangles. The conversion retains all 1,217,290 district triangles and all five texture dimensions. Existing degenerate faces on other objects are not counted as sign fixes.
+- The scene export retains 480 additional shared meshes, 4,230,693 unique triangles before instancing, 19 additional full-size WebP maps, 1,563 trees, 35 cars, 27 pedestrian tracks, eight cuts and the fitted gallery. The separate gallery sequence checked all 12 cuts and 57 hinges against the game’s digest-pinned interior model. Lighting approximations and interactive-camera differences are documented in scripts/jefferson/README.md.
+- TypeScript and 13 focused Node tests passed. The production build with all nine Pages options completed with the existing JSON import and large-chunk warnings. All 245 manifest paths resolved. The dist directory contained 348 files and 341,413,280 bytes. This is the game build alone, before the whole Pages package.
+- A Chromium WebGL2 district harness rendered both storefront references, a night view, moving and reduced-motion Armory views, and the tower without a context loss. The original-set test rendered the coffee and mural cameras and timeline frames 217 and 757 in SwiftShader. Early comparison frames preceded the contrast, culling and precision refinements. The separate interior was exercised with a local copy of the exact pinned gallery pack. These checks cover rendering functionality only.
+- Full gameplay acceptance is open. The parent draft encountered a software-renderer startup timeout before entering the district. No physical iPad, desktop native 90-second pass or deployed Pages package is claimed here. The 50 ms p95, zero intervals over 250 ms and High and Ultra quality requirements still apply.
+
+## East Jefferson approach · draft above #475 · 2026-12-29
+
+GPT-6 Codex checked the game source on top of `c57324f9`. The first packaged build used that revision for the unchanged remote film URLs. Production deployment remains on hold.
+
+- Blender 4.3.2 exported the 219 mapped exteriors, 35 details, five surface images and two gait cycles again. The generated mesh package, images, district index and walking data matched byte for byte.
+- TypeScript and the production build passed with all nine Pages settings. The initial artifact before the canopy collision follow-up contained 339 files and 319,217,847 bytes. All 242 manifest entries resolved. All 16 pinned assets and 14 startup gzip round trips matched. All six approach payload hashes matched. The build retained the existing JSON import and chunk-size warnings.
+- Seven district tests passed, including the 27 routes, both real character rigs, the four dismount sites, every decoded index and the interrupted download cases. The first fuel-lane test found the map's original solid canopy. All three lanes now pass and an upward ray still contacts the roof. The three aisles were checked every quarter metre.
+- The wider focused run covered the gallery, Jefferson, terrain, flight, vehicle contact and street assets. A missing sparse checkout fixture initially blocked the contact suite. The four adjacent Elmwood models were restored from matching Git blobs. The complete focused rerun passed 217 tests with the optional CPU benchmark enabled.
+- Chromium WebGL2 via SwiftShader rendered 11 district views using the game geometry, signals, sidewalk, pavement, walking rigs and a test light rig. The four street views drew 10, 35, 14 and 13 district groups. The two animated Armory frames differed. Two reduced-motion frames were byte-identical and reported zero active motion groups. No WebGL context loss or shader errors occurred in this scene.
+
+The full-game startup check used Chromium with SwiftShader on Linux and blocked external network requests. The first software renderer run exhausted the 90-second graphics preparation budget at river optics. A second run on its own reached the island shader inactivity limit. Bounded submission on software GL then cleared both stages in two runs. Software launch draw verification subsequently timed out on draw 0 of 426, then 79 of 426 after smaller initial submissions. This draft caps the remaining speculative software groups at four draws. Native rendering, the full launch view and all three-second fences are unchanged. The first playable frame and performance remain unverified at packaging time.
+
+A synthetic click on a hidden button after the failed launch exposed an uninitialized Guide callback. Move the preparation state ahead of Guide setup and reject all six actions during incomplete startup. The callback fixture verified no early movement or retry and exactly one dismount at each of the five valid walking destinations from both title and active play. After the change, TypeScript, production bundling, the asset audit and a focused 98-test rerun passed.
+
+### Canopy collision follow-up
+
+The four-draw test at `121243bb` reached the rider preflight and still hit the original 3-second fence at the group starting at draw 79 of 426. No first playable frame was observed. The hosted river component check also flagged the change to the reviewed terrain source. Restored the exact parent terrain implementation and used the existing elevated-sign collision API for the station roof. The roof uses 384 circumscribed discs whose maximum edge overhang is under 21 cm. Ground travel sees only the four pump islands. All 92 follow-up tests passed locally, including the three previously failing historical source checks, all 429 roof grid intersections, pump lane clearance and the 27 walking routes. The historical source checks and their input hashes are unchanged.
+
+These checks provide no physical frame-time measurements. Require a native 90-second High ride and Ultra ride on the paired iPad, p95 at most 50 ms and zero frames over 250 ms for each. Verify automatic gallery entry, exit and all four block visits. Keep the existing desktop Metal, hosted build, merge, package and deployment requirements. The parent timing regression documented below remains open until the new revision passes its own runs.
+
+## Bridge and gallery follow-up for #475 | 2026-12-28
+
+GPT-6 Codex reviewed the [hosted ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52419609578) of GitHub's merge tree for `12a59be9`. These are parent measurements. No performance result is available for this follow-up.
+
+| Hosted ride | p95 | Maximum | Stalls over 250 ms | Location of maximum |
+| --- | ---: | ---: | ---: | --- |
+| Desktop, High | 99.1 ms | 262 ms | 1 | MacArthur Bridge, X221 Z399 |
+| Emulated phone, Smooth | 33.3 ms | 299.9 ms | 1 | MacArthur Bridge, X224 Z404 |
+
+Desktop submission used 5.7 ms of CPU in the preceding callback. On the phone emulation that figure was 314.1 ms. This suggests a useful shared staging area but does not establish a common GPU cause. The separate desktop diagnostic pass peaked at 616.4 ms at X141 Z255. The physical v3 rerun stopped on a revision mismatch before building. The v4 archive matched the draft and base references, and all 2,643 build inputs passed its byte verification against the draft.
+
+### Candidate changes and local scope
+
+* Stage the active camera, rider, lights and traffic at the observed crossing under the selector on ANGLE Metal. Keep the later spans. Safari reporting Apple GPU retains its own preparation path. Measure any extra launch time when retesting.
+* Use the scoped desktop rider queries and the river and shoreline changes from #466 at `18c98513` to avoid redundant vessel descendant walks, wake index rewrites, and rock visibility checks.
+* Dispatch the first uncovered software shadow batch in pairs and preserve all draws, the fence and the original timeout. Missing GPU completion remains a failure.
+* Capture the first main-canvas interruption before the automatic reload obscures the failure. In the Yacht Club gallery, distinguish a failed wait, loss of context and timeout. The preceding runs reached seven of eight stops and did not distinguish the outcomes.
+* Isolated desktop staging passed 85 focused checks. The separate software preparation change passed 84 focused checks. Strict TypeScript passed on the isolated desktop and water changes together and on the isolated software change. These groups overlap. Follow-up logic checks covered the desktop and touch lane positions, ten simulated fence outcomes and the main-canvas loss observer. These checks are independent of the full game.
+* The workspace went offline before the combined revision could be built. Require a fresh type check, full suite, build, desktop Metal, real iPad High and Ultra with 3D gallery return, hosted galleries and packaging. Keep 90-second p95 at most 50 ms with no intervals above 250 ms. No live rollout.
+
+## Native iPad retest and gallery handoff | 2026-12-28
+
+GPT-6 Codex reviewed the physical M1 Safari report for `42b3ad754759ccb66208cbb9031c59dc2cf95860`. Each ride covered 1,243 m in the foreground for about 91 seconds under trusted input. Both started and ended at native 2388 × 1480. All three Ultra 4K surfaces were present. The previous five intervals over 250 ms did not recur in these two samples. Neither ride met the 50 ms p95 requirement.
+
+| Parent ride | Welcome | p95 | Maximum | Over 250 ms | Render submission CPU p95 | Walk after the ride |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| High | 171.408 s | 85 ms | 245 ms | 0 | 31 ms | Door at 2.401 s, ready at 14.276 s, street return confirmed |
+| Ultra | 177.552 s | 89 ms | 193 ms | 0 | 35 ms | Safari inspector reported WirError during the gallery check |
+
+The parent also signaled ready for fallback photos. High therefore lacks proof of a 3D entry. The Ultra result does not isolate a failed door, renderer or inspector command. The submission timings measure CPU work only. Neither this report nor the local tests establish GPU timing.
+
+### Follow-up in this draft
+
+* The sandbox reports a separate photo state. The visit patches three verified markers in the digest-pinned HTML and supplies it as a Blob, avoiding a full payload edit as text. Closing releases the URL. Larger menu and return controls accommodate the tablet layout while fonts load.
+* Adapted selected #466 work for static garden, woodland, flora, bridge and dialog processing. Frozen transforms now include the static gallery block. Bridge bounds use smaller groups and the depth pass requires a matching queue and unchanged assets. The original color passes and quality settings remain. The changes need measurement on the tablet.
+* Strict TypeScript, a game build with all nine Pages flags, the historical contact check and 93 focused cases passed locally. The 15 standard test groups passed 3,544 checks with four skips. All three opt-in CPU checks passed when run separately. One Windows-specific check remains unrun on Linux. Counts overlap.
+* Isolated Chromium with software WebGL opened the pinned room on both sides, confirmed the live canvas, checked all 16 kitchen, 12 bar and 9 zero-proof entries, returned to the street and rejected reuse of the revoked URLs. A truncated download and forced loss of WebGL availability did not produce a 3D success. A separate touch test at 1194 × 740 and DPR 2 used the photo fallback to exercise the same menu controls. All three tabs selected the expected lists. The close target was 48 × 48 and the street return was 136 × 48 CSS pixels. These are functional checks only.
+* The parent hosted [environmental review](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52412460962/job/162127623462) lacked a confirmed GPU frame at the Yacht Club. The [cinematic review](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52412460882/job/162127618786) reached an error state during startup. Both need fresh checks.
+
+Release remains on hold pending full hosted checks and packaging, desktop Metal, and fresh native M1 High and Ultra runs with 90 seconds each, p95 at most 50 ms, no intervals over 250 ms, a verified 3D entry and a street return.
+
+## Explore Detroit storefront and M1 bridge follow-up | 2026-12-28
+
+GPT-6 Codex reviewed the physical M1 Safari report for parent `cc3166c17bea24047daaad660fdf46f4104a156b`. Both trusted forward rides lasted over 91 seconds and covered 1,243 m. Selecting Native yielded 1791 × 1110 instead of the expected 2388 × 1480. All three Ultra 4K surfaces were resident.
+
+| Parent run | Welcome | p95 | Longest frame | Over 250 ms | Serengeti |
+| --- | ---: | ---: | ---: | ---: | --- |
+| High | 170.114 s | 85 ms | 752 ms | 3 | Doors at 15.429 s, interior at 15.960 s, street return confirmed |
+| Ultra | 177.566 s | 87 ms | 807 ms | 2 | No automatic entry within 20 s |
+
+The longest intervals followed costly shader queries on the patrol Mustang and Chrysler around X148 Z268 and X249 Z449. These events alone do not account for the missed 50 ms p95. The report lacks a frame trace for the later Ultra walk. A slow-frame replay showed that the 10 m approach can exceed the time limit with the existing 50 ms simulation step cap.
+
+### Changes under test
+
+The Guide starts the on-foot visit 4.6 m from the front, compensating for the dismount offset and keeping the original navigation marker. The entrance still requires actual inward movement. The native scale, covered traffic preparation, patrol batching, contact reads, sky and asphalt work adapt selected changes from #466 at `2d499671`. The test fixtures now include the gallery and the current settings. The original performance limits, historical fixture hashes and full-resolution Ultra assets remain in force. A separate experimental compiler queue edit was dropped after it failed historical source checks.
+
+### Local checks
+
+* Strict TypeScript and 307 focused tests passed. Across the 15 standard game test groups, 3,533 tests passed and 4 were skipped. The first 12 groups ran via npm test. The wildlife group initially lacked its workflow file in the sparse checkout. After restoring that file from the same revision, the final three groups passed separately. The three optional CPU benchmarks also passed separately. Windows path handling remains platform-specific.
+* The production game built with the nine Pages flags and the unchanged reel pinned to the parent commit. Game dist totaled 311,758,907 bytes before complete site assembly. This does not certify the full Pages artifact.
+* A Guide fixture checked startup deferral, label, travel and dismount. Real movement on the mapped block triggered entry in under 20 seconds at simulated 2, 3, 5, 10, 30 and 60 fps. The 10 m sidewalk route and both door pairs remain covered.
+* Chromium 140 with SwiftShader rendered the isolated block at 2388 × 1480. Closed and open door frames were inspected. The walker entered on the left without a WebGL error. In 10 separate 640 × 384 shader comparisons with fixed inputs, the five asphalt and five sky outputs matched the parent byte for byte. This covers specific shader cases only.
+
+Keep the draft open. The new commit needs native M1 High and Ultra tests for full resolution, 90-second p95 at or below 50 ms, zero stalls above 250 ms, gallery entry and street return. Full-game visual and desktop Metal checks, Pages validation and the other hosted checks still apply.
+
+## Explore Detroit guide | 2026-12-28
+
+GPT-6 Codex added Serengeti to the destination list and minimap on draft ded0559. Local strict TypeScript and 43 targeted Jefferson and gallery tests passed after restoring the matching RideCore and Elmwood sources. A simulated Guide check covered selection, label drawing, startup deferral and on-foot arrival. Overview bounds include the player and storefront at six sampled east-west positions. Full game browser, 90-second ride and physical iPad checks remain pending.
+
+## Automatic gallery doors | 2026-12-26
+
+GPT-6 Codex tested the door changes against the Serengeti draft at 70758b7. Both arches open on approach and forward motion selects the corresponding side of the gallery. The matching interior stays in a separate sandboxed view. On a cold visit there can be a short wait at the entrance while the gallery loads.
+
+* Strict TypeScript and all 43 targeted Node tests passed across serengetiBlock, serengetiExterior, jeffersonBuildings and jeffersonTravel. Checks include the Guide dismount, uninterrupted forward movement, both openings, the central pier, lateral passes and return without re-entry. The block uses 10 opaque meshes and 52,077 triangles.
+* Chrome displayed the approach, open doors, gallery and return to the sidewalk in the separate street preview. Simulated keyboard and joystick inputs also reached the interior without an entry button. The preview used local copies of the pinned assets. Catalog validation found 37 items and a compressed walk of 12,934,386 bytes.
+* Full game media delivery, production Pages size, desktop 90-second ride, High and Ultra comparison and physical M1 iPad testing remain pending.
+
+## Serengeti Galleries and East Jefferson block | 2026-12-26
+
+Draft work by GPT-6 Codex on a local game source snapshot with touched files refreshed from 64310cae5f55dfb55eab83e05fdd6347b6e062c3. The six district footprints keep their city collision records. The new scene uses 10 opaque meshes, 52,461 triangles, 34 street furniture collision shapes and no new light objects. The Guide arrival and RideCore walking simulation reached the on-foot prompt at the arched entrance. The five neighbors are exterior reconstructions. Interior layouts and prices are proposed.
+
+* Strict TypeScript passed. Node 24 passed 39 tests across serengetiBlock, serengetiExterior, jeffersonBuildings and jeffersonTravel. The last pavement change needed an arrow function to retain the canvas context null check in TypeScript. The corrected build passed.
+* Local DOM simulation checked opening on demand, canceled requests, wrong-frame messages, playback controls, object URL disposal, error retry and return to the street. The gallery simulation exercised 37 menu items, quantity and subtotal updates, receipt, all 15 views, stairs and the tour. No payment or order leaves the scene.
+* The separately pinned walk weighs 12,923,663 bytes compressed. The H.264 film weighs 4,866,013 bytes. Both local payloads matched the uploaded git blob identifiers and the runtime integrity checks. Run `node media/Serengeti/catalog.mjs` from the repository root to validate the menu and print hashes.
+* The local esbuild comparison grew from 8,385,186 to 8,423,239 bytes including the new CSS. The same existing CSS, WebP and Supabase runtime were external in both comparisons because this snapshot lacks their full build inputs. This is an estimate.
+* Pending before release are production Pages size, real browser delivery, a full 90-second desktop ride, High and Ultra verification and a physical M1 iPad check. No changes to release limits or graphics settings.
 
 ## M1 Ultra verification of #467 | 2026-12-20
 

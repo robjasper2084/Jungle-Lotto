@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
+import {installGardenPackets} from './gardenPackets.ts';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
 import {addSunsetGarden,trimOffscreenFlowerRows} from './sunsetGarden.ts';
 import {mapleDetail,mapleOutline,mapleOutlineError,useDistantMaple} from './distantMaple.ts';
@@ -36,6 +37,47 @@ test('flower draws skip only complete offscreen rows and restore every instance 
  flowers.onBeforeRender(renderer,scene,camera,geometry,material,null!);
  assert.equal(flowers.count,301);
 });
+test('one visible planting does not submit offscreen flowers from the same 128-instance row',()=>{
+ const view=new T.OrthographicCamera(-4,4,4,-4,.1,45);
+ const xr={isPresenting:false},renderer={xr} as T.WebGLRenderer;
+ const scene=new T.Scene(),matrix=new T.Matrix4();
+ for(const perFlower of [1,5]){
+  const geometry=perFlower===1?new T.CylinderGeometry(.009,.015,1,4):new T.SphereGeometry(1,7,4);
+  const material=new T.MeshStandardMaterial({name:perFlower===1?'Reference flower stems':'Reference late-summer flower heads'}),total=173*perFlower;
+  const flowers=new T.InstancedMesh(geometry,material,total);
+  const bedAt=(i:number)=>Math.floor(i/(19*perFlower));
+  for(let i=0;i<total;i++){
+   matrix.makeScale(.1,.34,.12).setPosition(31*bedAt(i),.25,-14);
+   flowers.setMatrixAt(i,matrix);
+   if(perFlower===5)flowers.setColorAt(i,new T.Color(i/total,1,.42));
+  }
+  scene.add(flowers);flowers.position.set(3,0,-1);scene.updateMatrixWorld(true);
+  const matrices=flowers.instanceMatrix.array.slice(),colors=flowers.instanceColor?.array.slice();
+  const box=new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1));
+  geometry.computeBoundingBox();
+  trimOffscreenFlowerRows(flowers,box);
+  for(const bed of [0,1,6,2,9,-1,0]){
+   view.position.x=3+31*bed;view.updateMatrixWorld(true);
+   const frustum=new T.Frustum().setFromProjectionMatrix(view.projectionMatrix.clone().multiply(view.matrixWorldInverse));
+   flowers.onBeforeRender(renderer,scene,view,geometry,material,null!);
+   assert.equal(flowers.count,Math.min(total,(bed+1)*19*perFlower));
+   for(let i=flowers.count;i<total;i++){
+    flowers.getMatrixAt(i,matrix);
+    assert.ok(!frustum.intersectsBox(box.clone().applyMatrix4(matrix).applyMatrix4(flowers.matrixWorld)));
+   }
+   flowers.onAfterRender(renderer,scene,view,geometry,material,null!);
+   assert.equal(flowers.count,total);
+  }
+  xr.isPresenting=true;
+  flowers.onBeforeRender(renderer,scene,view,geometry,material,null!);
+  assert.equal(flowers.count,total);
+  flowers.onAfterRender(renderer,scene,view,geometry,material,null!);
+  xr.isPresenting=false;
+  assert.deepEqual(flowers.instanceMatrix.array,matrices);
+  assert.deepEqual(flowers.instanceColor?.array,colors);
+ }
+});
+
 test('Fountain garden keeps every petal but only uses close detail around the camera',async()=>{
  const garden=await addSunsetGarden(new T.Scene(),map,new ParkTerrain(map),{
   name:'Fountain & Casino',x:440,z:1300,radius:250,trees:0,seed:209585,shore:true
@@ -206,4 +248,53 @@ test('maple outline detail accounts for projection and stays stable near the tra
   mesh.onAfterRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
   assert.deepEqual(d.geometry.drawRange,{start:0,count:d.originalCount});
  }
+});
+
+test('garden crown packets preserve every original corner, seam and pick at each detail',async()=>{
+ const scene=new T.Scene(),garden=await addSunsetGarden(scene,map,new ParkTerrain(map));
+ const crowns=garden.root.children.filter(o=>o instanceof T.InstancedMesh&&o.material.name==='Reference shaded inner canopy') as T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>[];
+ const tile=crowns[0],camera=new T.PerspectiveCamera();
+ const {center,radius}=tile.boundingSphere!;
+ const matrix=new T.Matrix4();tile.getMatrixAt(0,matrix);
+ const ray=new T.Raycaster(new T.Vector3().setFromMatrixPosition(matrix).add(new T.Vector3(0,20,0)),new T.Vector3(0,-1,0));
+ const hits=()=>ray.intersectObject(tile).map(h=>[h.instanceId,h.faceIndex,h.distance,h.point,h.normal,h.uv]);
+ const draws:T.BufferGeometry[]=[];
+ const opaque=()=>crowns.filter(o=>o.geometry===tile.geometry).map(object=>({object,geometry:object.geometry,material:object.material,group:null}));
+ const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>null,
+  renderLists:{get:()=>({opaque:opaque()})},
+  renderBufferDirect(_c:unknown,_s:unknown,g:T.BufferGeometry){draws.push(g);}
+ };
+ const renderer=mock as unknown as T.WebGLRenderer;
+ const draw=()=>{
+  mock.info.render.frame++;draws.length=0;
+  for(const item of opaque())renderer.renderBufferDirect(camera,scene,item.geometry,item.material,item.object,null!);
+ };
+ installGardenPackets(renderer,scene,()=>true);
+ for(const quality of ['high','ultra']){
+  garden.setQuality(quality);
+  for(const far of [false,true]){
+   garden.update(center.x,center.z,center.x+radius+(far?2000:0),center.z);
+   const source=tile.geometry;
+   assert(source instanceof T.IcosahedronGeometry);assert.equal(source.index,null);
+   assert.equal(source.parameters.detail,far?1:2);assert(opaque().length>=3);
+   const expected=hits();assert(expected.some(h=>h[0]===0));
+   draw();draw();assert.equal(draws.length,1);
+   const display=draws[0];
+   assert(display.index);
+   assert.equal(display.index.count,source.attributes.position.count);
+   assert(display.attributes.position.count<source.attributes.position.count/3);
+   const expanded=display.toNonIndexed();
+   for(const key of ['position','normal','uv']){
+    const bytes=(geometry:T.BufferGeometry)=>new Uint8Array(geometry.attributes[key].array.buffer);
+    assert.deepEqual(bytes(expanded),bytes(source));
+   }
+   source.computeBoundingSphere();display.computeBoundingSphere();
+   assert.deepEqual(display.boundingSphere,source.boundingSphere);
+   assert.equal(tile.geometry,source);assert.equal(source.index,null);assert.deepEqual(hits(),expected);
+  }
+ }
+ tile.geometry.setDrawRange(0,3);draw();assert.equal(draws.length,opaque().length);
+ tile.geometry.setDrawRange(0,Infinity);draw();assert.equal(draws.length,1);
+ tile.geometry.attributes.normal.needsUpdate=true;draw();
+ assert.equal(draws.length,opaque().length);assert(draws.every(g=>g===tile.geometry));
 });

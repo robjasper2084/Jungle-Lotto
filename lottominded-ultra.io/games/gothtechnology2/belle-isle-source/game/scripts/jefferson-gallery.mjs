@@ -19,7 +19,7 @@ import {execFileSync} from 'node:child_process';
 import {access,mkdir,readFile,readdir,stat,writeFile} from 'node:fs/promises';
 import {isAbsolute,resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
-import {launchGalleryBrowser,galleryRenderer,galleryNeedsMetal} from './gallery-renderer.mjs';
+import {launchGalleryBrowser,galleryRenderer,galleryNeedsMetal,observeGameContext} from './gallery-renderer.mjs';
 
 const game=resolve(import.meta.dirname,'..');
 const require=createRequire(resolve(game,'../../package.json'));
@@ -302,6 +302,12 @@ try{
  watchdog=setTimeout(()=>{recordError('Fixed eight-minute gallery budget exhausted');void browser?.close().catch(error=>report.cleanupErrors.push(String(error)));},remaining(limits.totalMs));
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  page.setDefaultTimeout(limits.actionMs);page.setDefaultNavigationTimeout(limits.actionMs);
+ await observeGameContext(page,snapshot=>{
+  if(currentPhase==='cleanup'||report.graphicsFailure)return;
+  report.graphicsFailure={...snapshot,phase:currentPhase,elapsedMs:elapsed()};
+  recordError('Capture stopped after '+snapshot.event+' on the game page');
+  void page.close().catch(error=>report.cleanupErrors.push(String(error)));
+ });
  page.on('pageerror',error=>recordError(error.message));
  page.on('console',message=>{if(message.type()==='error')recordError(message.text());});
  page.on('response',response=>{if(response.status()>=400)recordError('HTTP '+response.status()+' '+response.url());});
@@ -348,6 +354,10 @@ try{
    entry.passed=true;entry.status='captured';
   }catch(error){
    entry.status='failed';entry.failure=error?.stack||String(error);
+   if(report.graphicsFailure){
+    entry.completedAtMs=elapsed();await persist();
+    throw error;
+   }
    try{entry.failureCamera=await camera();}catch(observerError){entry.failureObserverError=String(observerError);}
    if(page&&!page.isClosed()&&performance.now()<deadline)await page.keyboard.press('Escape').catch(()=>{});
   }
@@ -395,6 +405,10 @@ try{
    entry.passed=true;entry.status='captured';
   }catch(error){
    entry.status='failed';entry.failure=error?.stack||String(error);
+   if(report.graphicsFailure){
+    entry.completedAtMs=elapsed();await persist();
+    throw error;
+   }
    try{entry.failureCamera=await camera();}catch(observerError){entry.failureObserverError=String(observerError);}
    if(page&&!page.isClosed()&&performance.now()<deadline)await page.keyboard.press('Escape').catch(()=>{});
   }
