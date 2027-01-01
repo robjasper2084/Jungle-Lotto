@@ -1,5 +1,33 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, texture channels and approach water · 2027-01-01 09:47 UTC
+
+**Hold release.** Both [foreground rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53108243392) used cbd86086 on merge c97ffe6a, with the same verified game archive and the unchanged 90-second driver. Both recorded zero intervals above 250 ms. Both missed the maximum p95 of 50 ms. GPT-6 Codex and supporting agents reviewed the results.
+
+| Desktop preset | p95 | Previous p95 | Maximum | Over 250 ms | Key hold | Intervals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53108243392/job/164458308106) | 132.4 ms | 101.0 ms | 210.0 ms | 0 | 90.006 s | 1,227 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53108243392/job/164458308206) | 115.9 ms | 139.2 ms | 233.7 ms | 0 | 90.010 s | 1,374 |
+
+High's longest interval ended near X239/Z431 on the bridge after 25.5 ms of tracked CPU work. Ultra's ended near X518/Z936 at Floral Clock Hill after 10.7 ms. On High 99 of the 100 slowest intervals followed at most 50 ms of tracked work. On Ultra all 100 did. Both rides passed GPS with no dropped intervals or recorded browser errors. High and Ultra ran on different hosts and traveled different distances. These results do not isolate the impact of any one change.
+
+The [supplemental High trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53108243392/job/164467579593) recorded all 85 sampled fences still pending at the first poll and zero compile, link or program-status operations during gameplay. The trace had three intervals above 250 ms and is excluded from scoring. A pending fence alone cannot measure GPU execution time. Pages packaging passed at 1,023.9 MiB and deployment was skipped. A separate desktop gallery check lost its graphics context on the eighth view at Detroit Yacht Club. iPad testing remains paused.
+
+### Changes awaiting the next paired run
+
+- Preserve the original 512 × 512 images, roughness and height channels, water normals, anisotropy, mip levels and all pigment textures. Use RG8 storage for 29 linear maps whose shaders read only red and green on eligible desktop Metal. This reduces nominal storage by 19.3 MiB before driver padding.
+- Keep one near-water draw. Validate the ramp grid, slope limits, winding, materials and render order before extending the existing scissor to covered ground on either side. Keep the old coverage if any additional proof fails.
+- On the separate local desktop trace only, sample elapsed GPU time for the main view if timer queries are available. Report unavailable counters explicitly. Keep both scored paths, the driver, all thresholds and the workflow unchanged.
+- Excluded a second water draw and an experimental shortcut in the ground shader after mixed results. Kept the original radio blur after a local comparison showed changed pixels.
+
+### Local verification before Metal
+
+TypeScript, 197 focused tests and the production build passed. The full suite passed 3,811 with 4 skips. All 317 non-code files matched the previous hosted build byte for byte.
+
+Chromium SwiftShader read back 20,272,450 red and green channel values across 29 textures and all ten mip levels with zero differences. Twelve paired views at 1440 × 900 High and 1800 × 1125 Ultra matched color and resolved depth over 19,926,000 pixels, with unchanged draw and triangle counts.
+
+In separate software tests the near-water draw was faster in 5 of eight High pairs and 6 of eight Ultra pairs. Median time for that draw fell by 6.5% and 16.1%. These measurements exclude other work in the frame. Native Metal timing and driver-specific filtering still need verification.
+
 ## #466 desktop Metal, bridge deck and first crossing · 2027-01-01 07:40 UTC
 
 **Hold release.** GPT-6 Codex with three supporting agents. Both [90-second rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53098155377) used fb5d97fd on test merge 00930b64, the same verified game archive and the unchanged driver. The requirement is at most 50 ms p95 and zero intervals over 250 ms in each preset.

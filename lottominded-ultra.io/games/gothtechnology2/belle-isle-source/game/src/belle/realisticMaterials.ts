@@ -39,7 +39,18 @@ function desktopMetal(renderer:T.WebGLRenderer){
 let ready:Promise<void>|undefined;
 export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=false){
  if(ready)return ready;
- const skipUnusedPigment=tabletUltra||desktopMetal(renderer);
+ const metal=!tabletUltra&&desktopMetal(renderer);
+ const skipUnusedPigment=tabletUltra||metal;
+ const packVectors=metal&&T.REVISION==='185'&&renderer.capabilities.isWebGL2&&
+  !(typeof navigator!=='undefined'&&navigator.maxTouchPoints>1);
+ function prepareVector(texture:T.Texture){
+  // Only authored two-component, linear maps are eligible. Keep the original
+  // decoded image, mip chain, orientation and sampling configuration.
+  if(packVectors&&texture.constructor===T.Texture&&texture.type===T.UnsignedByteType&&
+     texture.format===T.RGBAFormat&&texture.internalFormat===null&&texture.colorSpace===T.NoColorSpace&&
+     typeof HTMLImageElement!=='undefined'&&texture.image instanceof HTMLImageElement&&
+     texture.image.naturalWidth===512&&texture.image.naturalHeight===512)texture.format=T.RGFormat;
+ }
  const task=(async()=>{
   const loader=new T.TextureLoader(),controller=new AbortController(),owned=new Set<T.Texture>(),staged=new Map<Surface,Maps>();
   const deadline=setTimeout(()=>controller.abort(new Error('Island surface preparation timed out. Reload to retry.')),60000);
@@ -53,7 +64,7 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=fals
     try{
      const [color,detail]=await Promise.all(surfacePair(name).map(load));
      for(const texture of [color,detail]){texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=surfaceAnisotropy(renderer);}
-     color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;
+     color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;prepareVector(detail);
      // Both quality tiers sample pigment only for positive blends. Keep the
      // decoded image for overrides, but skip unreferenced GPU mip chains.
      const deferredPigment=skipUnusedPigment&&profiles[name][1]===0;
@@ -61,7 +72,7 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=fals
      staged.set(name,{color,detail,deferredPigment});
     }catch(error){controller.abort(error);throw error;}
    },controller.signal);
-   const water=await load(waterUrl);water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;
+   const water=await load(waterUrl);water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;prepareVector(water);
    await warmTextureList(renderer,[water],controller.signal);
    for(const [name,textures] of staged)maps.set(name,textures);waterNormal=water;
   }catch(error){controller.abort(error);for(const texture of owned)texture.dispose();throw error;}

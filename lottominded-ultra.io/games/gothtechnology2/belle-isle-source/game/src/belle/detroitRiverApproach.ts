@@ -38,6 +38,26 @@ export function sealedApron(g:T.BufferGeometry,axis:Axis,island=false){
   g.drawRange.start===0&&g.drawRange.count===Infinity&&!g.groups.length&&!g.morphAttributes.position;
 }
 
+// Additional certificate for the two wings, used only after sealedApron
+// succeeds and while its position/index receipt is still live. Every quad
+// has the two upward-facing triangles. Ignore the independent end caps.
+function wideApron(g:T.BufferGeometry,axis:Axis,island=false){
+ const {x,z,u,v,length}=basis(axis)!,p=g.attributes.position,order=g.index!.array;
+ const step=island?2.75:4.5;
+ for(let row=0;row<=(island?26:40);row++)for(let i=0;i<=52;i++){
+  const k=row*53+i,s=(island?length:-180)+row*step,y=p.getY(k);
+  const w=i<=20?-38+i*1.25:i<=32?-13+(i-20)*26/12:13+(i-32)*1.25;
+  if(!(Math.abs(p.getX(k)-(x+s*u+w*v))<.0001&&Math.abs(p.getZ(k)-(z+s*v-w*u))<.0001&&y>=2&&y<=6.5))return false;
+  if(i&&Math.abs(y-p.getY(k-1))>.241*(i<=20||i>32?1.25:26/12))return false;
+  if(row&&(Math.abs(y-p.getY(k-53))>.055*step||!island&&y<p.getY(k-53)))return false;
+  if(!row||!i)continue;
+  const j=((row-1)*52+i-1)*6;
+  if(order[j]!==k||order[j+1]!==k-54||order[j+2]!==k-1||order[j+3]!==k||
+     order[j+4]!==k-53||order[j+5]!==k-54)return false;
+ }
+ return true;
+}
+
 /** Every ray in the selected rectangle starts above the grade and crosses a
  * reference plane 12 cm below its local height. The grade rises in this
  * direction. The two metres below its minimum are never reached before
@@ -52,7 +72,7 @@ export function approachScissor(axis:Axis,halfWidth:9.5|12.5=12.5){
  const b=basis(axis);
  if(!b)return;
  const {x,z,u,v,length}=b,projection=new T.Matrix4(),inverse=new T.Matrix4();
- return (camera:T.PerspectiveCamera,width:number,height:number,bridge=false,lawn?: (x:number,z:number)=>boolean,island=false)=>{
+ return (camera:T.PerspectiveCamera,width:number,height:number,bridge=false,lawn?: (x:number,z:number)=>boolean,island=false,wide=false)=>{
   if(camera.constructor!==T.PerspectiveCamera||camera.view?.enabled||camera.near!==.08||camera.far!==22000||
      camera.fov!==60||camera.zoom!==1||camera.filmOffset!==0||camera.reversedDepth||
      !(width>=900&&height>=900&&camera.aspect>=.8&&camera.aspect<=2&&Math.abs(width-height*camera.aspect)<=2))return 0;
@@ -82,6 +102,14 @@ export function approachScissor(axis:Axis,halfWidth:9.5|12.5=12.5){
    if(lawn){
     const t=(h-2)/-ry;
     return forward>.02&&t<24&&lawn(m[12]+rx*t,m[14]+rz*t);
+   }
+   if(wide&&!bridge){
+    // Intersect a lower plane below the entire continuous top. The two
+    // axis-aligned edges of each triangle bound its downhill slope. Allow
+    // .001 for the grid tolerance, plus .015 for front-facing clearance.
+    const t=(h-1.88)/-ry;
+    return forward>.02&&-ry>.242*Math.abs(side)+(island ? .056 : .001)*forward+.015&&
+     t<40&&s+forward*t<(island?length+71.5:0)-.5&&Math.abs(w+side*t)<37.5;
    }
    const slope=-ry-(island ? .055 : bridge ? .019 : 0)*forward;
    if(!(forward>.02&&slope>.1))return false;
@@ -199,6 +227,8 @@ export function installApproachScissor(owner:T.WebGLRenderer,scene:T.Scene,view:
  const landing=second instanceof T.Mesh&&second.constructor===T.Mesh&&second.material===grass?second:undefined;
  const lg=landing?.geometry;
  const sealedLanding=lg&&sealedApron(lg,axis,true);
+ const wideFloor=wideApron(fg,axis),wideLanding=!!sealedLanding&&wideApron(lg,axis,true);
+ const key=grass.customProgramCacheKey,shader=grass.customProgramCacheKey(),version=grass.version;
  let islandLive=!!sealedLanding;
  if(islandLive)lg.addEventListener('dispose',()=>{islandLive=false;});
  const gl=owner.getContext();
@@ -250,7 +280,11 @@ export function installApproachScissor(owner:T.WebGLRenderer,scene:T.Scene,view:
     if(covered&&viewport.x===0&&viewport.y===0&&viewport.z===width&&viewport.w===height){
      const ratio=owner.getPixelRatio();owner.getScissor(saved);
      try{
-      owner.setScissor(0,cut/ratio,width/ratio,(height-cut)/ratio);owner.setScissorTest(true);
+      const wide=!flat&&!bridge&&(ratio===1||ratio===1.25)&&(island?wideLanding:wideFloor)&&
+       grass.name==='Park lawn'&&grass.userData.realisticProfile==='grass|triplanar'&&grass.version===version&&grass.customProgramCacheKey===key&&grass.customProgramCacheKey()===shader&&
+       grass.defines?.STANDARD===''&&Object.keys(grass.defines).length===1;
+      const bottom=wide?Math.max(cut,rows(view,width,height,false,undefined,!!island,true)):cut;
+      owner.setScissor(0,bottom/ratio,width/ratio,(height-bottom)/ratio);owner.setScissorTest(true);
       return direct.call(this,camera,world,geometry,material,object,group);
      }finally{owner.setScissorTest(false);owner.setScissor(saved);}
     }

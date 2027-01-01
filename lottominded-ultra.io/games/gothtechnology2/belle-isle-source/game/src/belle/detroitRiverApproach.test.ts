@@ -321,3 +321,129 @@ test('an incomplete, reordered or changed island approach keeps the full water d
  malformed.attributes.position.setY(26*53+24,0);
  assert.equal(sealedApron(malformed,axis,true),undefined);
 });
+
+function wings(island=false,ratio=1,mutate?:(g:T.BufferGeometry)=>void){
+ const f=fixture(false),{scene,camera,grass,rr,mock,viewport}=f,g=island?surface():f.floor.geometry;
+ const width=1440*ratio,height=900*ratio,station=island?axis.length+27.2:-114.8;
+ const ground=(s:number)=>island?6-4*T.MathUtils.smoothstep(s-axis.length,0,110):grade(s);
+ for(let row=0;row<=40;row++)for(let i=0;i<=52;i++){
+  const s=island?axis.length+2.75*row:row*4.5-180;
+  const w=i<=20?-38+i*1.25:i<=32?-13+(i-20)*26/12:13+(i-32)*1.25;
+  const y=2+(ground(s)-2)*(1-T.MathUtils.smoothstep(Math.abs(w),13,38));
+  g.attributes.position.setXYZ(row*53+i,x+s*u+w*v,y,z+s*v-w*u);
+ }
+ mutate?.(g);
+ const apron=island?new T.Mesh(g,grass):f.floor;
+ if(island){
+  apron.name=f.floor.name;scene.add(apron);
+  f.opaque.push({object:apron,material:grass,geometry:g,group:null});
+ }
+ grass.userData.realisticProfile='grass|triplanar';
+ camera.copy(eye(station,-4.6,3.1,0,Math.atan(1.7/4.8)));
+ camera.position.y=ground(station+4.8)+3.1;camera.updateMatrixWorld(true);
+ const gl=mock.getContext();gl.drawingBufferWidth=width;gl.drawingBufferHeight=height;
+ viewport.set(0,0,width,height);mock.getPixelRatio=()=>ratio;
+ const old=approachScissor(axis)!(camera,width,height,false,undefined,island);
+ installApproachScissor(rr,scene,camera,axis,()=>f.state.enabled);
+ return {...f,apron,g,old,paint:()=>{f.draw();return Math.round(f.state.inside*ratio);}};
+}
+test('one wide apron scissor strictly increases coverage on either approach using both native ratios',()=>{
+ for(const island of [false,true])for(const ratio of [1,1.25]){
+  const f=wings(island,ratio),cut=f.paint();
+  assert.equal(cut,island?(ratio===1?472:592):(ratio===1?512:648));
+  assert.ok(cut>f.old&&f.old>0);assert.equal(f.state.calls,1);
+  assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+  f.state.fail=true;assert.throws(f.paint,/interrupted/);
+  assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+ }
+});
+test('missing triangles, deformed wings, changed shader or unconfirmed scale retain original center proof',()=>{
+ for(const island of [false,true]){
+  const index=53*12+8;
+  for(const mutate of [
+   (g:T.BufferGeometry)=>g.attributes.position.setX(index,999),
+   (g:T.BufferGeometry)=>g.attributes.position.setY(index,1.999),
+   (g:T.BufferGeometry)=>g.attributes.position.setY(index,6.2),
+   (g:T.BufferGeometry)=>g.index!.setX(12*52*6+6*3,4)
+  ]){
+   const f=wings(island,1,mutate);assert.equal(f.paint(),f.old);assert.equal(f.state.calls,1);
+  }
+  type F=ReturnType<typeof wings>;
+  for(const mutate of [
+   (f:F)=>{f.grass.needsUpdate=true;},(f:F)=>{f.grass.customProgramCacheKey=()=>'';},
+   (f:F)=>{f.grass.userData.realisticProfile='some-other-material';},
+   (f:F)=>{f.grass.defines!.CUSTOM=1;}
+  ]){
+   const f=wings(island,1);mutate(f);assert.equal(f.paint(),f.old);assert.equal(f.state.calls,1);
+  }
+  const f=wings(island,1.5);assert.equal(f.paint(),f.old);
+ }
+});
+test('ineligible pass, layer, order, geometry or opacity rejects the entire removable region',()=>{
+ type F=ReturnType<typeof wings>;
+ for(const island of [false,true])for(const mutate of [
+  (f:F)=>{f.grass.alphaTest=.2;},(f:F)=>{f.grass.transparent=true;},(f:F)=>{f.grass.side=T.BackSide;},
+  (f:F)=>{f.apron.visible=false;},(f:F)=>{f.apron.layers.set(2);},(f:F)=>{f.apron.onBeforeRender=()=>{};},
+  (f:F)=>{f.apron.material=f.grass.clone();},(f:F)=>{f.apron.geometry.dispose();},(f:F)=>{f.grass.onBeforeCompile=()=>{};},
+  (f:F)=>{f.g.attributes.position.needsUpdate=true;},(f:F)=>{f.g.index!.needsUpdate=true;},
+  (f:F)=>{f.opaque.unshift(f.opaque.pop()!);},(f:F)=>{f.mock.domElement.dispatchEvent(new Event('webglcontextlost'));},
+  (f:F)=>{f.camera.zoom=1.3;},(f:F)=>{f.rr.xr.isPresenting=true;},(f:F)=>{f.viewport.y=1;},
+  (f:F)=>{f.state.enabled=false;},(f:F)=>{f.state.target=true;}
+ ]){
+  const f=wings(island);mutate(f);assert.equal(f.paint(),0,String(mutate));
+  assert.equal(f.state.calls,1);assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+ }
+});
+test('wide approach resource disposal and version guards between frames',()=>{
+ type F=ReturnType<typeof wings>;
+ for(const island of [false,true]) for(const invalidate of [
+  (f:F)=>f.grass.dispose(),(f:F)=>f.wave.dispose(),(f:F)=>f.near.geometry.dispose(),
+  (f:F)=>f.apron.geometry.dispose(),(f:F)=>f.floor.geometry.dispose(),(f:F)=>{f.scene.remove(f.apron);},
+  (f:F)=>{f.g.index=f.g.index!.clone();},(f:F)=>{f.g.attributes.position=f.g.attributes.position.clone();},
+  (f:F)=>{f.g.attributes.position.needsUpdate=true;},(f:F)=>{f.g.index!.needsUpdate=true;},
+  (f:F)=>{f.g.setDrawRange(1,Infinity);},(f:F)=>{f.g.addGroup(0,12);},
+  (f:F)=>{f.g.morphAttributes.position=[f.g.attributes.position];},(f:F)=>{f.apron.material=f.grass.clone();},
+  (f:F)=>{f.apron.geometry=f.g.clone();},(f:F)=>{f.rr.domElement.dispatchEvent(new Event('webglcontextlost'));}
+ ]){
+   const f=wings(island,1.25);
+   assert.ok(f.paint()>f.old);invalidate(f);
+   assert.equal(f.paint(),0,String(invalidate));assert.equal(f.state.calls,2);assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+ }
+});
+test('wide approach camera or pass mutation between draws',()=>{
+ type F=ReturnType<typeof wings>;
+ for(const island of [false,true])for(const invalidate of [
+  (f:F)=>{f.camera.near=.1;},(f:F)=>{f.camera.fov=40;},(f:F)=>{f.camera.filmOffset=.1;},
+  (f:F)=>{f.camera.setViewOffset(1440,900,0,0,1400,860);},(f:F)=>{f.camera.matrixWorldInverse.elements[0]+=.001;},
+  (f:F)=>{f.camera.matrixWorld.elements[3]=.01;},(f:F)=>{f.camera.projectionMatrix.elements[8]=.01;},
+  (f:F)=>{f.camera.scale.x=1.001;f.camera.scale.y=1/1.001;f.camera.updateMatrixWorld();},
+  (f:F)=>{f.scene.overrideMaterial=f.grass;},(f:F)=>{f.rr.clippingPlanes.push(new T.Plane());},
+  (f:F)=>{f.state.target=true;},(f:F)=>{f.rr.xr.isPresenting=true;},
+  (f:F)=>{f.grass.displacementMap=new T.Texture();},(f:F)=>{f.grass.onBeforeRender=()=>{};},
+  (f:F)=>{f.g.setDrawRange(1,Infinity);},(f:F)=>{f.grass.alphaHash=true;},
+  (f:F)=>{f.grass.stencilWrite=true;},(f:F)=>{f.grass.transparent=true;},
+  (f:F)=>{f.apron.matrixWorld.elements[12]=.01;},(f:F)=>{f.grass.clippingPlanes=[new T.Plane()];}
+ ]){
+   const f=wings(island,1);
+   assert.ok(f.paint()>f.old);invalidate(f);
+   assert.equal(f.paint(),0,String(invalidate));assert.equal(f.state.calls,2);assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+ }
+});
+test('wide approach scales, precision and program replacement restore center or disable',()=>{
+ for(const island of [false,true]){
+  const f=wings(island,1);
+  assert.ok(f.paint()>f.old);let scale=1;
+  f.mock.getPixelRatio=()=>scale;
+  for(const ratio of [1.5,1.2,1.75,2,1.25,1]){
+    scale=ratio;const gl=f.mock.getContext();const w=gl.drawingBufferWidth=1440*ratio,h=gl.drawingBufferHeight=900*ratio;
+    f.viewport.set(0,0,w,h);
+    f.draw();
+    const actual=Math.round(f.state.inside*ratio),old=approachScissor(axis)!(f.camera,w,h,false,undefined,island);
+    if(ratio===1||ratio===1.25)assert.ok(actual>old);else assert.equal(actual,old);
+  }
+  const key=f.grass.customProgramCacheKey,now=key.call(f.grass);
+  f.grass.customProgramCacheKey=()=>now;assert.equal(f.paint(),f.old);
+  f.grass.customProgramCacheKey=key;assert.ok(f.paint()>f.old);f.grass.needsUpdate=true;assert.equal(f.paint(),f.old);
+  f.grass.precision='mediump';assert.equal(f.paint(),0);
+ }
+});
