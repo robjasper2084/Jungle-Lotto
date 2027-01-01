@@ -38,7 +38,7 @@ import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {prelinkBridgeActors,primeMetalIsland} from './metalIslandPrime.ts';
 import {prelinkSpanMirror} from './spanMirror.mjs';
 import {primeTabletSky} from './tabletSky.ts';
-import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
+import {enablePatrolSeatBatches,preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeGameplayDraws,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
@@ -463,6 +463,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  }
  // Request the required district alongside world creation. Decode and install in the original order.
  const jeffersonAssets=appleTablet||(desktopMetal&&!ipad)?preloadJeffersonAssets():undefined;
+ if(desktopMetal&&!ipad)enablePatrolSeatBatches(scene,renderer);
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge,desktopMetal,
   ()=>!ipad&&world.quality.effective==='high');

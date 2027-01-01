@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {buildSync} from 'esbuild';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
 import {fitSilverCadillacWheels,fitCadillacWireWheels} from './cadillacWireWheels.ts';
 
 // Load the same TypeScript graph as the ride in memory, keeping one Three
@@ -16,7 +18,7 @@ const source=buildSync({entryPoints:[fileURLToPath(entry)],bundle:true,write:fal
 const hooks=registerHooks({load(url,ctx,next){
  return url===entry.href?{format:'module',shortCircuit:true,source}:next(url,ctx);
 }});
-const {CadillacRide,fitCadillacPreview}=await import(entry.href);
+const {CadillacRide,cloneCadillacModel,fitCadillacPreview}=await import(entry.href);
 hooks.deregister();
 
 async function model(red){
@@ -34,8 +36,82 @@ async function model(red){
 const road={map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,
  land:()=>true,obstructed:()=>false,bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null};
 const vector=()=>new T.Vector3();
+// Use Three's actual allocation, version and subrange handling. Only the GL
+// storage is simulated, including the byte destination and element offsets.
+function suspensionBuffers(){
+ let bound;
+ const writes=[];
+ const bytes=array=>new Uint8Array(array.buffer,array.byteOffset,array.byteLength);
+ const gl={FLOAT:0x1406,ARRAY_BUFFER:0x8892,
+  createBuffer:()=>({}),bindBuffer:(_,buffer)=>{bound=buffer;},
+  bufferData:(_,array)=>{bound.data=bytes(array).slice();writes.push(['full',0,array.byteLength]);},
+  bufferSubData:(_,offset,array,start=0,count=array.length-start)=>{
+   const source=bytes(array.subarray(start,start+count));
+   bound.data.set(source,offset);writes.push(['partial',offset,source.length]);
+  }
+ };
+ const gpu=WebGLAttributes(gl);
+ return (attribute,expected)=>{
+  writes.length=0;
+  gpu.update(attribute,gl.ARRAY_BUFFER);
+  assert.deepEqual(writes,expected?[expected]:[]);
+  assert.deepEqual(gpu.get(attribute).buffer.data,bytes(attribute.array));
+  assert.deepEqual(attribute.updateRanges,[]);
+ };
+}
 for(const red of [false,true]){
  const variant=red?'hydraulic-cadillac':'cadillac';
+ test(variant+' keeps independent suspension buffers for preview and gameplay renderers',async t=>{
+  const stock=await model(red),copy=clone(stock),owned=cloneCadillacModel(stock);
+  const panel=root=>root.getObjectByName('PanelReveals').geometry;
+  assert.equal(panel(copy),panel(owned.model));
+  const preview=fitCadillacPreview(copy,red),ride=new CadillacRide(owned.model,road,undefined,variant);
+  t.after(()=>{preview.dispose();ride.dispose();owned.dispose();});
+  const game=ride.runningGear,cardBuffers=suspensionBuffers(),gameBuffers=suspensionBuffers();
+  assert.notEqual(panel(copy),panel(owned.model));
+  const card=panel(copy).attributes,live=panel(owned.model).attributes;
+  const full=['full',0,live.position.array.byteLength];
+  const stride=live.position.itemSize*live.position.array.BYTES_PER_ELEMENT;
+  for(const name of ['position','normal']){
+   assert.notEqual(card[name].array.buffer,live[name].array.buffer);
+   cardBuffers(card[name],full);gameBuffers(live[name],full);
+  }
+  // Leave opposite rotors pending in the two clones. One renderer can
+  // consume its range while the other skips the draw.
+  function turn(gear,i){
+   gear.hubs[i].spin.rotation.x+=.25;gear.update();
+   const {first,end}=gear.rest.batches.find(b=>b.joint===3*(i+1));
+   return ['partial',first*stride,(end-first)*stride];
+  }
+  const front=turn(game,0),rear=turn(preview,3);
+  for(const name of ['position','normal'])cardBuffers(card[name],rear);
+  for(const name of ['position','normal'])gameBuffers(live[name],front);
+  for(const name of ['position','normal'])cardBuffers(card[name]);
+ });
+ test(variant+' uploads a single suspension span across skipped draws, pauses and context recreation',async t=>{
+  const scene=await model(red),ride=new CadillacRide(scene,road,undefined,variant);
+  t.after(()=>ride.dispose());
+  const gear=ride.runningGear,{position,normal}=scene.getObjectByName('PanelReveals').geometry.attributes;
+  const rotor=i=>gear.rest.batches.find(b=>b.joint===3*(i+1));
+  const spin=i=>{gear.hubs[i].spin.rotation.x+=.25;gear.update();};
+  const front=rotor(0),rear=rotor(3),stride=position.itemSize*position.array.BYTES_PER_ELEMENT;
+  const full=['full',0,position.array.byteLength];
+  const span=(first,last=first)=>['partial',first.first*stride,(last.end-first.first)*stride];
+  let upload=suspensionBuffers();
+  function draw(expected){upload(position,expected);upload(normal,expected);}
+  spin(3);draw(full);
+  spin(0);draw(span(front));
+  gear.update();draw();
+  // Hidden for several updates. Both ends must survive even in reverse order.
+  spin(3);spin(0);spin(0);gear.update();draw(span(front,rear));
+  // A pass that only binds positions leaves the normals queued separately.
+  spin(0);upload(position,span(front));spin(3);
+  upload(position,span(rear));upload(normal,span(front,rear));
+  gear.body.rotation.x=.03;gear.update();
+  draw(span(gear.rest.batches[0],gear.rest.batches.at(-1)));
+  spin(3);upload=suspensionBuffers();draw(full);
+  spin(0);draw(span(front));draw();
+ });
  test(variant+' leaves the source floor intact and releases the recessed floor on preview disposal',async()=>{
   const original=await model(red),preview=original.clone(true);
   const name=red?'Cadillac_Body_Mesh_6':'Coachwork_3';

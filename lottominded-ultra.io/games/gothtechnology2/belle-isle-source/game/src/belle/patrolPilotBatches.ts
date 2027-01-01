@@ -1,3 +1,4 @@
+import {patrolSeatGroups} from './patrolSeatGroups.ts';
 import * as T from 'three';
 import {installPatrolBounds} from './pilotBounds.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -131,7 +132,7 @@ export function sharePatrolPalettes(root:T.Object3D){
  };
 }
 
-export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root){
+export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root,ownedSeats=false){
  const restorePalettes=sharePatrolPalettes(aircraft);
  const restoreBounds=installPatrolBounds(aircraft);
  const byMaterial=new Map<T.MeshStandardMaterial,Part[]>();
@@ -141,12 +142,27 @@ export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root){
   const list=byMaterial.get(node.material)??[];list.push(node as Part);byMaterial.set(node.material,list);
  });
  const groups=Array.from(byMaterial.values(),makeGroup).filter(g=>g!==undefined);
+ const cohort=ownedSeats?patrolSeatGroups(root,aircraft):undefined;
+ const seats:typeof groups=[];
+ if(cohort){
+  for(const parts of cohort.groups){
+   const packet=makeGroup(parts);
+   if(!packet){for(const g of seats)g.dispose();seats.length=0;break;}
+   packet.batch.name='Patrol seat · '+parts[0].material.name;seats.push(packet);
+  }
+ }
+ let disposed=false;
  const projection=new T.Matrix4(),frustum=new T.Frustum();
- function end(){for(const g of groups)g.end();}
- return {groups,end,dispose(){try{for(const g of groups)g.dispose();}finally{restoreBounds();restorePalettes();}},
-  begin(camera:T.Camera){
+ function end(){for(const g of groups)g.end();for(const g of seats)g.end();}
+ return {groups,seats,end,dispose(){if(disposed)return;disposed=true;end();try{for(const g of seats)g.dispose();for(const g of groups)g.dispose();}finally{restoreBounds();restorePalettes();}},
+  begin(camera:T.Camera,displaySeats=false){
+   if(disposed)return;
+   for(const g of seats)g.end();
    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    frustum.setFromProjectionMatrix(projection,T.WebGLCoordinateSystem,camera.reversedDepth);
-   try{for(const g of groups)g.begin(camera,frustum,projection);}catch(error){end();throw error;}
+   try{
+    for(const g of groups)g.begin(camera,frustum,projection);
+    if(displaySeats&&seats.length&&cohort?.valid())for(const g of seats)g.begin(camera,frustum,projection);
+   }catch(error){end();throw error;}
   }};
 }

@@ -1,5 +1,30 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, patrol draws and suspension transfers · 2027-01-01 15:12 UTC
+
+**Hold release.** GPT-6 Codex and supporting agents checked [both original 90-second Metal rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53149474178) at c9129272, merge 2a853ade. Both used the same verified archive, passed GPS, had no dropped samples or browser errors and exceeded 50 ms p95. High also exceeded the 250 ms stall limit.
+
+| Preset | p95 | Prior p95 | Maximum | Over 250 ms | Intervals | Held input |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53149474178/job/164587360161) | 133.1 ms | 145.4 ms | 268.0 ms | 1 | 1,083 | 90.024 s |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53149474178/job/164587360315) | 116.5 ms | 133.6 ms | 234.8 ms | 0 | 1,339 | 90.007 s |
+
+Neither scored run recorded another interval above 250 ms at X229. High's longest gap ended at X33.08/Z59.75 on Jefferson Avenue after 18.7 ms of recorded CPU work. Welcome and ride-start checkpoints were 96.152 and 112.224 seconds on High, 97.316 and 107.684 on Ultra. Different runners and travel distances preclude attributing those changes to the warmups. The retained slow frames do not establish whether the shoreline plant upload occurred.
+
+The [separate High diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53149474178/job/164594670274) measured 150.2 ms p95 with five gaps over 250 ms. Its 89 primary-view queries had median 17.44 ms and p95 27.42 ms. All 82 next-frame fence polls were pending with no runtime shader compile, link or status calls recorded. During the eight-second Chrome slice, 72 gaps of at least 50 ms between main frame tasks totaled 5,179 ms. WebGL work in the GPU process overlapped 64.9% of that time, swaps 31.3% and renderer main tasks 2.8%. These measures can overlap. They cannot isolate the cause. The [Pages package](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53149474286) left 21,715 bytes of headroom. Deployment was skipped.
+
+### Candidate for the next paired run
+
+- In the desktop Metal display view, batch the 14 skinned panels on the private industrial Jetson seat into three material groups. Preserve each part's visibility, depth order, vertex attributes, skinning and motion. Require the original model structure and material assignment. Keep original paths for alternate meshes, unsupported camera types or render states, shadows and offscreen targets.
+- Upload only the combined changed joint span in each Cadillac suspension position and normal buffer across renderers. Keep queued changes through hidden and skipped views. Initial allocations and context restores upload the full arrays. The game and preview fit independent geometry. Each fitted copy belongs to one live renderer.
+- These changes target the visible vehicles. Delays earlier on the route still need investigation. Keep all graphics, collision, instrumentation, scoring and timeout settings intact. iPad testing remains paused.
+
+### Local verification
+
+TypeScript, 517 focused tests and the production build passed. The full suite passed 3,816 with 4 skips. All 317 non-code files matched the previous hosted archive. The focused Cadillac ride test used the same esbuild transform as the repository suite.
+
+Across 15 isolated software WebGL2 views at 1440 × 900 and 1800 × 1125, both the default and enabled Jetson matched the previous version's color and resolved depth over 23,085,000 pixels per comparison. The full aircraft took 96 draws instead of 107 with all 105,832 triangles. Separate 560-step CPU buffer replays of each Cadillac matched every recorded byte on the simulated GPU, with 669 writes per car. The suspension sent 29.1% fewer bytes on silver and 28.2% fewer on red. Native frame timing and full-scene visual parity are unverified.
+
 ## #466 desktop Metal, bridge and shoreline first use · 2027-01-01 13:52 UTC
 
 **Hold release.** The [paired Metal rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53136053875) on b22783d9 used the same verified build archive from merge 57108c05 and the original 90-second driver. Both exceeded 50 ms p95 and both had a gap above 250 ms. GPT-6 Codex and supporting agents reviewed the evidence.
