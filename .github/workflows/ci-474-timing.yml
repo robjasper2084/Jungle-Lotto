@@ -1,0 +1,144 @@
+name: Belle Isle 474 matched source timings
+on:
+  push:
+    branches:
+      - upgrade-redesign-belle-474-tests-ci
+    paths:
+      - .github/workflows/ci-474-timing.yml
+permissions:
+  contents: read
+jobs:
+  source:
+    name: Default source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    outputs:
+      proof: ${{ steps.suite.outcome == 'success' && steps.identity.outputs.proof || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 217646ac03fecbb6b4a353c9a88c91a65c6611be
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Identify this exact install without reusing any previous run
+        id: identity
+        run: node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" publish
+      - name: TypeScript
+        run: npm run check
+      - name: Run the full default regression suite for this revision
+        id: suite
+        run: npm test
+  warmup-before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 217646ac03fecbb6b4a353c9a88c91a65c6611be
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify diagnostic guards and forwarding against the checked-out source
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --check scripts/warmup-diagnostic-probe.js
+          node --check scripts/warmup-diagnostic-runner.mjs
+          node --test scripts/warmup-diagnostic.test.mjs
+  warmup-after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic*
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideShadowWarmup.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/landmarkPrograms.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/startupWork.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitAssets.ts
+          ref: 217646ac03fecbb6b4a353c9a88c91a65c6611be
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify diagnostic guards and forwarding against the checked-out source
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --check scripts/warmup-diagnostic-probe.js
+          node --check scripts/warmup-diagnostic-runner.mjs
+          node --test scripts/warmup-diagnostic.test.mjs
+  coop-before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device:
+          - desktop
+          - phone
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 217646ac03fecbb6b4a353c9a88c91a65c6611be
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked game dependencies
+        run: npm ci
+      - name: Inspect all five actual Swoop rider models
+        run: |
+          mkdir -p output/coop
+          node --experimental-strip-types src/belle/coop/assetBridge.mjs "$GITHUB_WORKSPACE" > output/coop/rig-inspection.json
+      - name: Strict full-game check and all registered regressions
+        run: |
+          npm run check
+          npm test
+  coop-after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device:
+          - desktop
+          - phone
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 217646ac03fecbb6b4a353c9a88c91a65c6611be
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked game dependencies
+        run: npm ci
+      - name: Inspect all five actual Swoop rider models
+        run: |
+          mkdir -p output/coop
+          node --experimental-strip-types src/belle/coop/assetBridge.mjs "$GITHUB_WORKSPACE" > output/coop/rig-inspection.json
+      - name: Strict full-game check and all registered regressions
+        env:
+          SOURCE_PROOF: ${{ needs.source.outputs.proof }}
+        run: |
+          if ! node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" match "$SOURCE_PROOF"; then
+            npm run check
+            npm test
+          fi
+    needs: source
