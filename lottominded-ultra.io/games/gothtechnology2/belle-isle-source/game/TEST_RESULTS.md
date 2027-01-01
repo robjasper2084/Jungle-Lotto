@@ -1,5 +1,30 @@
 # Belle Isle test evidence
 
+## #466 tree workload and route checks, January 1, 2027
+
+**Keep release on hold.** The full-resolution M1 iPad rides on 3f4dd602 (the sampler, wake and startup changes) both exceeded 50 ms p95. Neither showed a pause longer than 250 ms. The first launch of the parent and the later launches had different cache states. The Windows evidence below covers cf212627, which additionally trims offscreen desktop Metal streetlights. Windows results cannot verify Apple Metal.
+
+| Platform | Quality | Seconds | Frames | p95 | Maximum | Above 250 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| iPad Safari 2388 × 1480 | High | 91.03 | 1,319 | 97 ms | 191 ms | 0 |
+| iPad Safari 2388 × 1480 | Ultra | 91.09 | 1,281 | 98 ms | 207 ms | 0 |
+| RTX 3080 D3D11 | High | 90.13 | 5,408 | 16.8 ms | 17 ms | 0 |
+| RTX 3080 D3D11 | Ultra | 90.17 | 5,403 | 16.8 ms | 33.4 ms | 0 |
+
+Both Windows rides ran sequentially and passed the full-scene GPS checks. High and Ultra on the tablet reached welcome at 134.960 and 134.189 seconds. A separate visible Safari blank page delivered 180 intervals at 29.99 Hz with a 34 ms p95. The reason for that cadence is unknown.
+
+### Tree investigation
+
+An instrumented M1 High ride on cf212627 covered 1,625 callbacks in 91.275 s. It measured 81 ms p95 with one gap above 250 ms. The largest gap was 456 ms near X412 Z745, following a 54 ms callback. Tree and ground-cover selection and culling took 2 ms on that callback and averaged 0.58 ms per frame. Render submission averaged 25.13 ms, including 14.13 ms in direct draws. These observer timings exclude some vegetation layers from the nature counter, including Jefferson and Sunset Point, and cannot separate browser scheduling from GPU delays.
+
+A separate Windows High probe timed named tree batches using disjoint GPU timer queries. It alternated grouped tree samples with whole frame samples and retained every draw. Excluding the start and unresolved queries, 147 tree samples averaged 0.285 ms with 0.682 ms p95. Near and distant trees including Sunset Point maple leaves averaged 0.123 ms, distant cards 0.006 ms, Jefferson cottonwood and sycamore 0.089 ms, and identified tree shadows 0.067 ms. The 147 whole frame samples averaged 9.724 ms. Query boundaries add overhead. Keep X310–360 under review on Apple GPUs as several canopy and garden layers overlap.
+
+### Follow-up
+
+After visibility selection, Three still visits zero-count Jefferson pools. The new code skips only warmed empty display groups and restores them between views. In a 1,351-position paired simulation, empty group visits fell from 1,043 to 3 and buffer updates from 1,758 to 1,548. All 56,588 submitted instances matched. A second turning-camera replay matched all 73,110. Retain independent shadow, reflection and first-use paths. No device timing has been attributed to this last change.
+
+The historical bridge test originally rejected the new shader warmup bytes. Four exact inverse edits now reconstruct the original pinned source in tests alone. The original hashes and driver remain unchanged. Strict TypeScript passed. The combined regression run passed 598 tests, with one optional contact CPU benchmark skipped. This includes mutation checks, tree visibility, shadow-only casters, turns, collision and historical replay. The hosted package and both native Apple rides remain open.
+
 ## #466 shared textures, river wakes and tablet preparation · January 1, 2027
 
 **Hold release.** GPT-6 Codex and three supporting agents checked 3f39323d. The [desktop Metal Ultra ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53188234354/job/164712479390) measured 133.3 ms p95 with two intervals over 250 ms. High was queued at the check. Keep the original 90-second tests, both full presets, 50 ms p95 ceiling and zero intervals above 250 ms.

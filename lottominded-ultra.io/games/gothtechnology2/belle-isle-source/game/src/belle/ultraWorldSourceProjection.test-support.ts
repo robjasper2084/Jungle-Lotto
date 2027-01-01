@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import bridge from '../../scripts/bridge-ipad-source-projection-20261230.json' with {type:'json'};
+import slice from '../../scripts/tablet-warmup-slice-projection-20270101.json' with {type:'json'};
 import fixture from '../../scripts/ultra-world-source-projection.json' with {type:'json'};
 import joinedWarmup from '../../scripts/tablet-joined-warmup-source-projection-20261227.json' with {type:'json'};
 import tabletWarmup from '../../scripts/tablet-warmup-source-projection-20261227.json' with {type:'json'};
@@ -21,7 +22,13 @@ const bridgeInputs:Readonly<Partial<Record<string,Projection>>>=bridge.inputs;
 export function terrainParent(file:string,bytes:Buffer,side:'bridge'|'jefferson'):Buffer{
  return file==='src/belle/terrain.ts'?reverseExact(file,bytes,joinedTerrain[side]):bytes;
 }
+/** The bridge receipt predates the adjacent-batch change. Preserve its
+ * original input byte for byte and leave unrelated files untouched. */
+export function reviewedSliceSource(file:string,bytes:Buffer):Buffer{
+ return file==='src/belle/sceneWarmup.ts'?reverseExact(file,bytes,slice.inputs[file]):bytes;
+}
 export function reviewedBridgeSource(file:string,bytes:Buffer):Buffer{
+ bytes=reviewedSliceSource(file,bytes);
  bytes=terrainParent(file,bytes,'bridge');
  return reverseExact(file,bytes,bridgeInputs[file]);
 }

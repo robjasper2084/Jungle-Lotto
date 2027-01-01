@@ -1,4 +1,35 @@
 {
+  "metal466Trees20270101": {
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "physicalIPad": {
+      "localCommit": "3f4dd60267e6289f8c18c862548a43978e45318c",
+      "resolution": [2388, 1480],
+      "high": {"seconds": 91.03, "frames": 1319, "p95Ms": 97, "maxMs": 191, "over250ms": 0},
+      "ultra": {"seconds": 91.09, "frames": 1281, "p95Ms": 98, "maxMs": 207, "over250ms": 0}
+    },
+    "windowsD3D11": {
+      "commit": "cf2126277ade2ceadc56d79b22679f0cde1cb780",
+      "high": {"seconds": 90.13, "frames": 5408, "p95Ms": 16.8, "maxMs": 17, "over250ms": 0, "gps": true},
+      "ultra": {"seconds": 90.17, "frames": 5403, "p95Ms": 16.8, "maxMs": 33.4, "over250ms": 0, "gps": true}
+    },
+    "diagnosticsOnly": {
+      "commit": "cf2126277ade2ceadc56d79b22679f0cde1cb780",
+      "iPadHigh": {"frames": 1625, "seconds": 91.275, "p95Ms": 81, "maxMs": 456, "over250ms": 1, "meanNatureSelectionAndCullingMs": 0.581},
+      "windowsHighTreeGroups": {"samples": 147, "meanGpuMs": 0.285, "p95GpuMs": 0.682, "maxGpuMs": 0.915}
+    },
+    "jeffersonEmptyPoolReplay": {
+      "positions": 1351,
+      "visitsBefore": 1043,
+      "visitsAfter": 3,
+      "bufferUpdatesBefore": 1758,
+      "bufferUpdatesAfter": 1548,
+      "matchedInstances": 56588,
+      "matchedTurningInstances": 73110,
+      "acceptanceVerified": false
+    },
+    "targetedTests": {"passed": 598, "skipped": 1, "failed": 0}
+  },
   "metal466After3f39323d": {
     "pr": 466,
     "release": "HOLD",

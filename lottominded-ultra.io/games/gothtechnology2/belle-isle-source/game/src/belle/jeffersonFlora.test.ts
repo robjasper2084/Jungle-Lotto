@@ -111,3 +111,47 @@ test('real view rotation compacts native instances without rebuilding unchanged 
  assert([...disposed.values()].every(v=>v.count===1),'owned GPU resources are disposed exactly once');
  placeholder.dispose();material.dispose();
 });
+
+test('only warmed empty Jefferson draws leave the display walk, and other views immediately restore them',async()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1.6,.1,2000);
+ camera.position.set(0,7,0);
+ const target=new T.WebGLRenderTarget(2,2),placeholder=new T.BufferGeometry(),material=new T.MeshBasicMaterial();
+ const sun=new T.DirectionalLight();sun.castShadow=true;
+ sun.position.set(0,80,28);sun.target.position.set(0,0,28);
+ sun.shadow.camera.far=120;sun.shadow.camera.updateProjectionMatrix();scene.add(sun,sun.target);
+ const priorAfter=scene.onAfterRender;
+ const flora=await addJeffersonFlora(scene,[plant('cottonwood',0,90),plant('sycamore',0,28)],{yieldStartup:false,listenToSeason:false});
+ const far=scene.getObjectByName('Jefferson cottonwood canopy') as T.InstancedMesh;
+ const near=scene.getObjectByName('Jefferson sycamore detail') as T.InstancedMesh;
+ let cold=true,offscreen=false;
+ const shadowMap={enabled:true,autoUpdate:false,needsUpdate:false,type:T.PCFShadowMap};
+ const renderer={shadowMap,xr:{isPresenting:false},capabilities:{reversedDepthBuffer:false},getRenderTarget:()=>offscreen?target:null,
+  properties:{get:(m:T.Material)=>cold?{}:{currentProgram:{},__version:m.version}}} as unknown as T.WebGLRenderer;
+ const args=[renderer,scene,camera,placeholder,material,null!] as const;
+ const render=(z:number)=>{camera.lookAt(0,7,z);camera.updateMatrixWorld(true);scene.updateMatrixWorld(true);scene.onBeforeRender(...args);};
+ const finish=()=>scene.onAfterRender(...args);
+ try{
+  flora.setQuality('high');flora.update(0,0);render(-100);
+  const source=copySelectedTreeSource(far)!;
+  assert.equal(source.count,1);assert.equal(far.count,0);assert(far.visible,'retain first use for warmup');finish();
+  cold=false;render(-100);
+  assert(!far.visible&&!near.visible);
+  const visited:T.Object3D[]=[];scene.traverseVisible(o=>visited.push(o));
+  assert(!visited.includes(far)&&!visited.includes(near));
+  finish();assert(far.visible&&near.visible,'picking state restored');
+  shadowMap.needsUpdate=true;render(-100);
+  assert(!far.visible);assert(near.visible);assert.equal(near.count,1,'offscreen shadow caster retained');
+  near.onBeforeRender(...args);assert.equal(near.count,0);
+  near.onAfterRender(...args);assert.equal(near.count,1);finish();
+  shadowMap.needsUpdate=false;
+  render(-100);assert(!far.visible);
+  render(100);assert(far.visible&&near.visible,'a new view also restores after a missed after-render hook');
+  assert.equal(far.count,1);assert.deepEqual(far.instanceMatrix.array.slice(0,16),source.matrices);
+  assert.deepEqual(copySelectedTreeSource(far),source);finish();
+  offscreen=true;render(-100);assert(far.visible,'leave reflection passes intact');finish();offscreen=false;
+  scene.overrideMaterial=material;render(-100);assert(far.visible);finish();scene.overrideMaterial=null;
+  far.visible=false;render(-100);finish();assert(!far.visible,'leave prior hidden state intact');
+  far.visible=true;render(-100);assert(!far.visible);flora.dispose();assert(far.visible);
+  assert.equal(scene.onAfterRender,priorAfter);
+ }finally{flora.dispose();target.dispose();placeholder.dispose();material.dispose();}
+});

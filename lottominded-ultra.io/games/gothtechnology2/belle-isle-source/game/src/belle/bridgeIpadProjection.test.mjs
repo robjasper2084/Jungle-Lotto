@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import bridge from '../../scripts/bridge-ipad-source-projection-20261230.json' with {type:'json'};
 import terrain from '../../scripts/bridge-jefferson-terrain-projection.json' with {type:'json'};
-import {terrainParent,reviewedBridgeSource} from './ultraWorldSourceProjection.test-support.ts';
+import {terrainParent,reviewedBridgeSource,reviewedSliceSource} from './ultraWorldSourceProjection.test-support.ts';
+import slice from '../../scripts/tablet-warmup-slice-projection-20270101.json' with {type:'json'};
 import {collisionSourceBlob,historicalCollisionSource,historicalReplayInputs} from './stagedLandmarkCollisionSource.test-support.ts';
 
 const pins={
@@ -46,9 +47,27 @@ const pins={
 test('only the seven archived inputs changed by the bridge work are projected',()=>{
  assert.deepEqual(Object.keys(bridge.inputs).sort(),Object.keys(pins).sort());
 });
+test('only the reviewed tablet warmup restores the exact original bridge input',async()=>{
+ const file='src/belle/sceneWarmup.ts',live=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(live);
+ assert.equal(collisionSourceBlob(live),'f6e51dce95146ae608be266c3de5be232d076b1d');
+ const parent=reviewedSliceSource(file,live);
+ assert.equal(collisionSourceBlob(parent),pins[file][0]);
+ assert.strictEqual(reviewedSliceSource(file,parent),parent);
+ assert.strictEqual(reviewedSliceSource('other/'+file,live),live);
+ assert.deepEqual(reviewedBridgeSource(file,live),reviewedBridgeSource(file,parent));
+ assert.equal(collisionSourceBlob(historicalCollisionSource(file,live)),historicalReplayInputs[file]);
+ assert.equal(slice.inputs[file].edits.length,4);
+ for(const {offset,length} of slice.inputs[file].edits){
+  for(const i of [offset-1,offset,offset+length-1,offset+length]){
+   const altered=Buffer.from(live);altered[i]^=1;
+   assert.strictEqual(reviewedBridgeSource(file,altered),altered);
+  }
+ }
+ assert.deepEqual(live,saved);
+});
 for(const [file,[candidate,prior,count]] of Object.entries(pins)){
  test('exact bridge source and historical replay for '+file,async()=>{
-  const live=terrainParent(file,await readFile(new URL('../../'+file,import.meta.url)),'bridge'),saved=Buffer.from(live);
+  const live=terrainParent(file,reviewedSliceSource(file,await readFile(new URL('../../'+file,import.meta.url))),'bridge'),saved=Buffer.from(live);
   const pin=bridge.inputs[file];
   assert.equal(collisionSourceBlob(live),candidate);
   assert.equal(pin.integratedBlob,candidate);
