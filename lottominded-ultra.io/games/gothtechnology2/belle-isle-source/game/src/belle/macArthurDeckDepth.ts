@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {hasAsphaltFinish,sameStillAtmosphere} from './atmosphereProgramIdentity.ts';
+import {bridgeRoadKey,roadCover} from './macArthurAsphaltCover.ts';
 import {bindMasonry} from './macArthurMasonry.ts';
 import {selectPavementDepth} from './groundDrawRange.ts';
 
@@ -7,7 +9,7 @@ type Axis={a:readonly number[];b:readonly number[]};
 // Identify the two surviving road strips once, after static batching. The
 // original road generator writes signed width and distance for each pair.
 // A renamed, rebatched or ambiguous strip must use the original draw path.
-export function bindMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,axis:Axis,mainlandDepth=false){
+export function bindMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,axis:Axis,mainlandDepth=false,coverEnabled=()=>true){
  const length=Math.hypot(axis.b[0]-axis.a[0],axis.b[1]-axis.a[1]);
  if(!Number.isFinite(length)||length<=0)return;
  let base:T.Mesh|undefined,road:T.Mesh|undefined;
@@ -29,7 +31,7 @@ export function bindMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,axis:
   if(half===13){if(base)return;base=mesh;}
   else{if(road)return;road=mesh;}
  }
- if(base&&road)installMacArthurDeckDepth(owner,scene,base,road,axis,mainlandDepth);
+ if(base&&road)installMacArthurDeckDepth(owner,scene,base,road,axis,mainlandDepth,coverEnabled);
 }
 
 function plain(m:T.MeshStandardMaterial){
@@ -42,7 +44,7 @@ function plain(m:T.MeshStandardMaterial){
 /** The 20 m asphalt strip covers the middle of the 26 m concrete deck.
  * Use its own vertex program and depth before shading concrete. The original
  * LEQUAL colour passes still run in order, including at shared depth values. */
-export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,road:T.Mesh,axis:Axis,mainlandDepth=false){
+export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,road:T.Mesh,axis:Axis,mainlandDepth=false,coverEnabled=()=>true){
  if(T.REVISION!=='185')return;
  const concrete=base.material,asphalt=road.material,bg=base.geometry,rg=road.geometry;
  if(!(asphalt instanceof T.MeshStandardMaterial)||!(concrete instanceof T.MeshStandardMaterial)||
@@ -63,6 +65,8 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
   m.needsUpdate=true;
   return compile;
  }
+ const audited=mainlandDepth&&hasAsphaltFinish(asphalt.onBeforeCompile)&&
+  sameStillAtmosphere(asphalt.onBeforeCompile,concrete.onBeforeCompile)&&asphalt.customProgramCacheKey()===bridgeRoadKey;
  const compile=addDepthBranch(asphalt);
  // The bridge and the mainland share a finish name but may have distinct
  // weather and texture hooks. Keep the vertex and fragment program of each.
@@ -74,6 +78,8 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
   return {surface,finish,name,compile:finish===asphalt?compile:addDepthBranch(finish)};
  }
  const masonry=mainlandDepth?bindMasonry(owner,scene,base,axis):undefined;
+ const cover=masonry&&audited?roadCover(owner,scene,road,axis,plain):undefined;
+ const viewBefore=new T.Matrix4(),projectionBefore=new T.Matrix4(),previousViewport=new T.Vector4(),currentViewport=new T.Vector4();
  const street=mainlandDepth?joined('Joined island pavement · asphalt','Island asphalt'):undefined;
  // r185 keeps a separate queue for nested render calls. Never use the
  // top-level queue to infer which meshes a secondary camera can see.
@@ -122,7 +128,22 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
     if(approach)g.setDrawRange(0,Infinity);
    }
   }
-  if(!approach){replay(road,asphalt);masonry?.arm(camera);return;}
+  if(!approach){
+   const full=cover&&coverEnabled()&&!renderer.getScissorTest(),info=renderer.info?.render;
+   if(full){
+    viewBefore.copy(camera.matrixWorldInverse);projectionBefore.copy(camera.projectionMatrix);
+    renderer.getCurrentViewport(previousViewport);
+   }
+   const calls=info?.calls,triangles=info?.triangles,frame=info?.frame,epoch=masonry?.epoch;
+   replay(road,asphalt);
+   if(masonry&&epoch===masonry.epoch&&frame===info.frame){
+    const unchanged=full&&info.calls===calls+1&&info.triangles===triangles+300&&
+     viewBefore.equals(camera.matrixWorldInverse)&&projectionBefore.equals(camera.projectionMatrix)&&
+     road.modelViewMatrix.equals(viewBefore)&&previousViewport.equals(renderer.getCurrentViewport(currentViewport));
+    masonry.arm(camera,unchanged?cover:undefined);
+   }
+   return;
+  }
   function pavement({surface,finish,name,compile}:NonNullable<typeof street>){
    if(surface.name!==name||surface.parent!==scene||!surface.visible||!surface.layers.test(camera.layers)||
       surface.morphTargetInfluences||surface.material!==finish||!plain(finish)||finish.onBeforeCompile!==compile||

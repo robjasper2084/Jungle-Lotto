@@ -1,4 +1,532 @@
 {
+  "metal466AfterFb5d97fd": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "localChecked": "2027-01-01 07:40 UTC",
+    "requirements": {
+      "desktopMetal": true,
+      "seconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false,
+      "iPad": "paused",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+    },
+    "parent": {
+      "head": "fb5d97fd302d7cc9b2b254aa3dca0782897fbff7",
+      "base": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+      "merge": "00930b645061e33afa65a60230c3b3cee6040ef4",
+      "run": 53098155377,
+      "attempt": 1,
+      "state": "failure",
+      "buildArtifact": 18385648173,
+      "buildDigest": "sha256:a6afe4f81aaf0984a9d595b2dd5525fa92ccb8f62c38e4a86d7cc9ed5d859cbc",
+      "high": {
+        "status": "failure",
+        "job": 164434885884,
+        "runner": 1000055831,
+        "steps": 12,
+        "waitSeconds": 1705,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90009,
+        "frames": 1504,
+        "over50": 946,
+        "over100": 101,
+        "over250": 1,
+        "frameMs": {
+          "mean": 59.80757978723405,
+          "p50": 65.69999999998254,
+          "p95": 101,
+          "p99": 133.29999999998836,
+          "max": 269.5
+        },
+        "submissionP95ms": 16.099999999976717,
+        "drawCalls": {
+          "mean": 391.70412234042556,
+          "p50": 397,
+          "p95": 448,
+          "p99": 463,
+          "max": 474
+        },
+        "triangles": {
+          "mean": 1335217.0857712766,
+          "p50": 1331173,
+          "p95": 1639590,
+          "p99": 1881900,
+          "max": 1954793
+        },
+        "distance": 1206.834255442124,
+        "slowest": {
+          "place": "MacArthur Bridge",
+          "x": 428.67,
+          "z": 774.29,
+          "frameMs": 269.5,
+          "priorCPUms": 26.5,
+          "priorSubmissionMs": 23.1
+        },
+        "gapsOver250": [
+          {
+            "place": "MacArthur Bridge",
+            "x": 428.67,
+            "z": 774.29,
+            "frameMs": 269.5,
+            "priorCPUms": 26.5,
+            "priorSubmissionMs": 23.1
+          }
+        ],
+        "priorCPUatMost50InSlowest": 100,
+        "slowestCount": 100,
+        "artifact": 18388285324,
+        "digest": "sha256:f7bc6be3e562254a26aa9897dd0f5e9bd7dabe84abd5ba4b135766f9addb2153",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false
+      },
+      "ultra": {
+        "status": "failure",
+        "job": 164434885866,
+        "runner": 1000055823,
+        "steps": 11,
+        "waitSeconds": 1011,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90010,
+        "frames": 1055,
+        "over50": 973,
+        "over100": 236,
+        "over250": 1,
+        "frameMs": {
+          "mean": 85.2290047393365,
+          "p50": 83.29999999998836,
+          "p95": 139.20000000001164,
+          "p99": 184.29999999998836,
+          "max": 254.5
+        },
+        "submissionP95ms": 23.599999999976717,
+        "drawCalls": {
+          "mean": 406.12796208530807,
+          "p50": 401,
+          "p95": 442,
+          "p99": 468,
+          "max": 478
+        },
+        "triangles": {
+          "mean": 1352073.343127962,
+          "p50": 1344330,
+          "p95": 1654278,
+          "p99": 1888066,
+          "max": 1940236
+        },
+        "distance": 925.531243593757,
+        "slowest": {
+          "place": "Jefferson Avenue · Bridge approach",
+          "x": 18.18,
+          "z": 32.85,
+          "frameMs": 254.5,
+          "priorCPUms": 28.1,
+          "priorSubmissionMs": 25.4
+        },
+        "gapsOver250": [
+          {
+            "place": "Jefferson Avenue · Bridge approach",
+            "x": 18.18,
+            "z": 32.85,
+            "frameMs": 254.5,
+            "priorCPUms": 28.1,
+            "priorSubmissionMs": 25.4
+          }
+        ],
+        "priorCPUatMost50InSlowest": 96,
+        "slowestCount": 100,
+        "artifact": 18386119578,
+        "digest": "sha256:bd4396dda897f3e042c759168a9822d63480cffba1b8579a4c87cd18b9970163",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false
+      },
+      "trace": {
+        "status": "failure",
+        "job": 164446134912,
+        "runner": 1000055842,
+        "steps": 10,
+        "waitSeconds": 969,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90011,
+        "frames": 1090,
+        "over50": 998,
+        "over100": 237,
+        "over250": 0,
+        "frameMs": {
+          "mean": 82.52293577981652,
+          "p50": 83.20000000001164,
+          "p95": 133.29999999998836,
+          "p99": 171.69999999998254,
+          "max": 236.39999999999418
+        },
+        "submissionP95ms": 24.70000000001164,
+        "drawCalls": {
+          "mean": 404.66880733944953,
+          "p50": 399,
+          "p95": 441,
+          "p99": 462,
+          "max": 473
+        },
+        "triangles": {
+          "mean": 1337406.2477064221,
+          "p50": 1335167,
+          "p95": 1637296,
+          "p99": 1881655,
+          "max": 1932449
+        },
+        "distance": 959.7165642034068,
+        "slowest": {
+          "place": "MacArthur Bridge",
+          "x": 366.96,
+          "z": 662.82,
+          "frameMs": 236.4,
+          "priorCPUms": 13.0,
+          "priorSubmissionMs": 9.7
+        },
+        "gapsOver250": [],
+        "priorCPUatMost50InSlowest": 94,
+        "slowestCount": 100,
+        "artifact": 18388756890,
+        "digest": "sha256:a863b713ffb37eb84045eacb282849a1a3238e9f1b08da61e5794b05d396c223",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "diagnosticOnly": true,
+        "loopCoverage": {
+          "installed": true,
+          "completed": 1108,
+          "missing": 0
+        },
+        "nextFrame": {
+          "count": 92,
+          "pending": 92,
+          "ready": 0,
+          "delayMs": {
+            "n": 92,
+            "p50": 58.5,
+            "p95": 91,
+            "max": 127.80000000004657
+          },
+          "pollMs": {
+            "n": 92,
+            "p50": 0,
+            "p95": 0.1000000000349246,
+            "max": 0.1000000000349246
+          }
+        },
+        "matchedSlow": 6,
+        "matchedPending": 6,
+        "matches": [
+          {
+            "sample": 614,
+            "location": [
+              258.1704954511248,
+              466.31698246129633
+            ],
+            "previousStamp": 177777.9,
+            "state": "pending",
+            "interval": 135.7
+          },
+          {
+            "sample": 238,
+            "location": [
+              90.8208417000935,
+              164.04392288196385
+            ],
+            "previousStamp": 145812,
+            "state": "pending",
+            "interval": 132.6
+          },
+          {
+            "sample": 734,
+            "location": [
+              311.4105982468324,
+              562.4812015299466
+            ],
+            "previousStamp": 188077.1,
+            "state": "pending",
+            "interval": 117.8
+          },
+          {
+            "sample": 346,
+            "location": [
+              140.3383398949857,
+              253.48423749625076
+            ],
+            "previousStamp": 156260.2,
+            "state": "pending",
+            "interval": 117.7
+          },
+          {
+            "sample": 107,
+            "location": [
+              32.20936879608231,
+              58.177738853259484
+            ],
+            "previousStamp": 134827.3,
+            "state": "pending",
+            "interval": 117.2
+          },
+          {
+            "sample": 370,
+            "location": [
+              151.34357912490688,
+              273.36230272595105
+            ],
+            "previousStamp": 158494.5,
+            "state": "pending",
+            "interval": 117.2
+          }
+        ],
+        "wrapperMaxCpuMs": 106.60000000003492,
+        "shaderOperations": {
+          "programCompile": 0,
+          "programLink": 0,
+          "programStatus": 0
+        },
+        "largestMatrixMs": 10.300000000046566
+      },
+      "decision": "failed"
+    },
+    "candidate": {
+      "nativeResult": "pending",
+      "hypothesis": "Skip covered concrete after a verified asphalt depth replay and hidden near-water rows on the descending island grade. Prelink exact cold reflection and actor variants before the existing first bridge draw.",
+      "gameBlobs": {
+        "src/belle/atmosphereProgramIdentity.ts": "65e07cf6479c0b7c809ff4a1f14797d4f0f9484e",
+        "src/belle/detroitRiverApproach.test.ts": "a18e7d0f8d0230fc3c2f21e4cd1b1238a2f81cc4",
+        "src/belle/detroitRiverApproach.ts": "cbfe7ceb8cf7ea3e2e82abcfcffa546af28e0084",
+        "src/belle/detroitRiverMasonry.test.ts": "5ef2a6cd3c6017e671cbb6158f6e92c75accf678",
+        "src/belle/macArthurAsphaltCover.ts": "53166ed01b3e75673ba3995efb2a38cfd3c6ee63",
+        "src/belle/macArthurDeckDepth.ts": "7698829a4a20c77eb350c6edb9339e1411ac9b57",
+        "src/belle/macArthurMasonry.ts": "0951650a3441fb4c89e3b538bfbc4bf8238f388c",
+        "src/belle/main.ts": "b307082f444d71d08fde1fac345b6f30e8126f67",
+        "src/belle/metalBridgeActors.test.ts": "309def0fd7a3fe615895308ac4466c77479e1c22",
+        "src/belle/metalIslandPrime.ts": "543f546906ea8ecc4df482c1576893685c52ced7",
+        "src/belle/realisticMaterials.ts": "a54f656049a3f39155ac3a7ed97c017b5cc3b1f6",
+        "src/belle/spanMirror.d.mts": "35c6717dd60ece8d060720497dbf3d064ae00054",
+        "src/belle/spanMirror.mjs": "9be99965dd3b8d4238fe7b5e6765151f70a7c140",
+        "src/belle/spanMirrorPrime.test.mjs": "cd7977fa59d2f45ae8be80dd861ba92a592dbc66",
+        "src/belle/surfaceFinish.ts": "c035aec4b3fc71ed28a78960bb4c6b3e0ab8f6ea"
+      },
+      "checkedSourceDiffSha256": "567629e81b3d4340512f40fd523208e467a4f61894d20185fa6a2910bda89f9e",
+      "suite": {
+        "tests": 3809,
+        "pass": 3805,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "focus": {
+        "tests": 141,
+        "pass": 141,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "build": {
+        "files": 350,
+        "bytes": 346737398,
+        "unchangedNoncodeFiles": 317
+      },
+      "softwareComparisons": {
+        "renderer": "Chromium WebGL2 SwiftShader",
+        "deck": [
+          {
+            "tier": "High",
+            "station": 289,
+            "rowsExcluded": 192,
+            "width": 1440,
+            "height": 900,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "tier": "High",
+            "station": 470,
+            "rowsExcluded": 208,
+            "width": 1440,
+            "height": 900,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "tier": "High",
+            "station": 641,
+            "rowsExcluded": 208,
+            "width": 1440,
+            "height": 900,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "tier": "Ultra",
+            "station": 289,
+            "rowsExcluded": 248,
+            "width": 1800,
+            "height": 1125,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "tier": "Ultra",
+            "station": 470,
+            "rowsExcluded": 264,
+            "width": 1800,
+            "height": 1125,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "tier": "Ultra",
+            "station": 641,
+            "rowsExcluded": 264,
+            "width": 1800,
+            "height": 1125,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          }
+        ],
+        "islandDescent": [
+          {
+            "width": 1440,
+            "height": 900,
+            "station": 711.46,
+            "waterRowsExcluded": 368,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "width": 1440,
+            "height": 900,
+            "station": 736.56,
+            "waterRowsExcluded": 384,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "width": 1440,
+            "height": 900,
+            "station": 753.78,
+            "waterRowsExcluded": 384,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "width": 1800,
+            "height": 1125,
+            "station": 711.46,
+            "waterRowsExcluded": 464,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "width": 1800,
+            "height": 1125,
+            "station": 736.56,
+            "waterRowsExcluded": 480,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          },
+          {
+            "width": 1800,
+            "height": 1125,
+            "station": 753.78,
+            "waterRowsExcluded": 488,
+            "colorDelta": 0,
+            "resolvedD24Delta": 0
+          }
+        ],
+        "displayPixelsCompared": 19926000,
+        "reflectionRGBAFloat": [
+          {
+            "tier": "High",
+            "view": 0,
+            "width": 768,
+            "height": 384,
+            "sha256": "061c5abe247747f6c479470ca4370237284cf46a279adf2581115c378d44e9e9"
+          },
+          {
+            "tier": "High",
+            "view": 1,
+            "width": 768,
+            "height": 384,
+            "sha256": "e7a05b93e4506e699e9f8494e5091458c87043acafeb959cacef1a422075bf36"
+          },
+          {
+            "tier": "High",
+            "view": 2,
+            "width": 768,
+            "height": 384,
+            "sha256": "1d8b63d355bdf15480f746674a3fb08c66e31bbd809be56a1dfdb212c7eaff1b"
+          },
+          {
+            "tier": "Ultra",
+            "view": 0,
+            "width": 1536,
+            "height": 768,
+            "sha256": "de20df1c9b6f4010fefd03cb8076747a896ff8a40078901ee74c3f23875ce80a"
+          },
+          {
+            "tier": "Ultra",
+            "view": 1,
+            "width": 1536,
+            "height": 768,
+            "sha256": "f5af9e78b4c8c6188beae2a4d440e1d37101edc87c79818ceaebc7f338221b6e"
+          },
+          {
+            "tier": "Ultra",
+            "view": 2,
+            "width": 1536,
+            "height": 768,
+            "sha256": "20715e7bfb4ab0214b57766cfecfcd5cac3ff9ed363e346043af1ce9fe0c8c28"
+          }
+        ],
+        "isolatedFixedCutTimings": {
+          "High": {
+            "fixedCut": 192,
+            "pairs": 18,
+            "faster": 16,
+            "medianDrawSavingPercent": 21.3
+          },
+          "Ultra": {
+            "fixedCut": 240,
+            "pairs": 18,
+            "faster": 16,
+            "medianDrawSavingPercent": 21.9
+          }
+        },
+        "timingLimits": "Timed pairs isolate one concrete draw. Native Metal may already reject hidden fragments. These are neither end-to-end nor physical device timings."
+      }
+    }
+  },
   "metal466After286d1dde": {
     "pr": 466,
     "release": "HOLD",

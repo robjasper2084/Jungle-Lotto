@@ -269,3 +269,55 @@ test('unconfirmed lawn, camera, depth, program or lifecycle falls back to uncut 
  f.control.fail=false;f.control.skip=false;f.state.fail=true;assert.throws(f.paint,/interrupted/);
  assert.equal(f.state.scissor,false);assert.deepEqual(f.box,f.orig);
 });
+
+function landingView(distance=37){
+ const f=fixture(false),g=surface();
+ for(let row=0;row<=40;row++){
+  const t=row/40,s=axis.length+110*t;
+  for(let i=0;i<=12;i++){
+   const w=-13+i*26/12;
+   g.attributes.position.setXYZ(row*53+20+i,x+s*u+w*v,6-4*t*t*(3-2*t),z+s*v-w*u);
+  }
+ }
+ const apron=new T.Mesh(g,f.grass);
+ apron.name=f.floor.name;f.scene.add(apron);
+ f.opaque.push({object:apron,material:f.grass,geometry:g,group:null});
+ const t=distance/110,s=axis.length+distance;
+ f.camera.copy(eye(s));f.camera.position.y=6-4*t*t*(3-2*t)+3;
+ f.camera.updateMatrixWorld(true);
+ installApproachScissor(f.rr,f.scene,f.camera,axis,()=>f.state.enabled);
+ return {...f,apron};
+}
+
+test('descending island approach covers the lower water rows only before the hill',()=>{
+ const f=landingView();
+ assert.ok(sealedApron(f.apron.geometry,axis,true)?.());
+ assert.ok(!sealedApron(f.apron.geometry,axis));
+ f.draw();assert.ok(f.state.inside*1.25>=320);
+ assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+ f.state.fail=true;assert.throws(f.draw,/interrupted/);
+ assert.deepEqual(f.box,f.orig);assert.equal(f.state.scissor,false);
+ for(const distance of [0,70,74,100]){
+  const v=landingView(distance);v.draw();assert.equal(v.state.inside,0);
+ }
+});
+
+test('an incomplete, reordered or changed island approach keeps the full water draw',()=>{
+ type Landing=ReturnType<typeof landingView>;
+ const cases:((v:Landing)=>void)[]=[
+  v=>{v.opaque.pop();},v=>{v.opaque.unshift(v.opaque.pop()!);},
+  v=>{v.apron.geometry.attributes.position.needsUpdate=true;},
+  v=>{v.apron.geometry.index!.needsUpdate=true;},
+  v=>v.apron.geometry.setDrawRange(0,300),v=>v.apron.geometry.dispose(),
+  v=>{v.apron.visible=false;},v=>{v.apron.matrixWorld.makeTranslation(1,0,0);},
+  v=>{v.grass.transparent=true;},v=>{v.grass.depthWrite=false;},v=>{v.grass.alphaTest=.5;},
+  v=>{v.state.enabled=false;},v=>{v.state.target=true;}
+ ];
+ for(const change of cases){
+  const v=landingView();change(v);v.draw();
+  assert.equal(v.state.inside,0,String(change));assert.equal(v.state.calls,1);
+ }
+ const malformed=landingView().apron.geometry;
+ malformed.attributes.position.setY(26*53+24,0);
+ assert.equal(sealedApron(malformed,axis,true),undefined);
+});

@@ -148,8 +148,8 @@ function fixture(){
    if(o===mesh){seen.push({...g.drawRange,index:g.index});if(config.fail)throw Error('driver error');}
   }
  } as unknown as T.WebGLRenderer;
- return {owner,mesh,camera,deck,config,viewport,seen,run:()=>owner.render(scene,camera),
-  install:(desktop=true)=>installMacArthurDeckDepth(owner,scene,deck,road,axis,desktop)};
+ return {owner,mesh,camera,deck,road,scene,config,viewport,seen,run:()=>owner.render(scene,camera),
+  install:(desktop=true,enabled=()=>true)=>installMacArthurDeckDepth(owner,scene,deck,road,axis,desktop,enabled)};
 }
 
 test('desktop bridge view submits 4,100 of 31,692 span triangles and restores the original index even on throw',()=>{
@@ -214,5 +214,112 @@ test('near water may rely only on this pass, original bridge, unchanged camera a
   };
   run();assert.equal(checks,1);
   assert.equal(proven(),false);
+ }
+});
+
+import {finishAsphalt} from './surfaceFinish.ts';
+import {bridgeRoadKey} from './macArthurAsphaltCover.ts';
+import {approachScissor} from './detroitRiverApproach.ts';
+
+function withRoad(shift=false){
+ const f=fixture();
+ const {owner,road,deck,scene,camera}=f;
+ const p=road.geometry.getAttribute('position');
+ for(let j=0;j<p.count;j++){
+  const t=(j>>1)/150,w=j%2?10:-10;
+  p.setXYZ(j,x+length*t*u+w*v,grade(t*length)+.06,z+length*t*v-w*u);
+ }
+ finishAsphalt(road.material);
+ const finish=road.material.onBeforeCompile;
+ const previous:typeof finish=shift?(shader,renderer)=>{
+  finish(shader,renderer);
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.x+=24.0;');
+ }:finish;
+ road.material.onBeforeCompile=(shader,renderer)=>previous(shader,renderer);
+ registerAtmosphereProgram(road.material,scene,false,previous);
+ road.material.customProgramCacheKey=()=>bridgeRoadKey;
+ const saved=new T.Vector4(4,2,80,60),rect=saved.clone();
+ const state={initial:false,clipped:false,clearOnReplay:false,onReplay:()=>{},runnable:true,cuts:[] as number[],receipt:true,fail:false,saved,rect};
+ Object.assign(owner,{
+  properties:{get:(m:T.Material)=>({__version:m.version,currentProgram:{program:{},diagnostics:{runnable:state.runnable}}})},
+  getPixelRatio:()=>1,
+  getScissorTest:()=>state.clipped,
+  setScissorTest:(b:boolean)=>{state.clipped=b;},
+  getScissor:(box:T.Vector4)=>box.copy(rect),
+  setScissor:(x:T.Vector4|number,y:number,w:number,h:number)=>typeof x==='number'?rect.set(x,y,w,h):rect.copy(x),
+ });
+ const original=owner.renderBufferDirect;
+ owner.renderBufferDirect=function(...args){
+  if(args[4]===road){
+   assert.equal(state.clipped,state.initial);assert.equal(road.material.colorWrite,false);
+   if(!state.receipt)return;
+  }
+  if(args[4]===deck){
+   state.cuts.push(state.clipped?rect.y:0);
+   if(state.clipped)assert.deepEqual(rect.toArray(),[0,rect.y,1440,900-rect.y]);
+   if(state.fail)throw Error('concrete interrupted');
+  }
+  const result=original.apply(this,args);
+  if(args[4]===road){state.onReplay();if(state.clearOnReplay)owner.clear(false,true,false);}
+  return result;
+ };
+ f.config.afterDeck=()=>{
+  assert.equal(state.clipped,false);assert.deepEqual(rect,saved);
+  assert.ok(hasDeckDepth(owner,camera,deck,axis));
+ };
+ return {...f,state,scene};
+}
+
+test('a complete road replay covers only the inner 19 m and leaves the outside deck and full depth proof intact',()=>{
+ const {install,run,state,camera,owner}=withRoad();
+ install();run();
+ const rows=approachScissor(axis,9.5)!(camera,1440,900,true);
+ assert.ok(rows>128&&rows<approachScissor(axis)!(camera,1440,900,true));
+ assert.deepEqual(state.cuts,[rows]);
+ state.fail=true;assert.throws(run,/concrete interrupted/);
+ assert.equal(owner.getScissorTest(),false);assert.deepEqual(state.rect,state.saved);
+ state.fail=false;run();assert.deepEqual(state.cuts,[rows,rows,rows]);
+});
+
+test('invalid asphalt, missed depth or obsolete resources keep the concrete draw intact',()=>{
+ for(const reason of ['missing','width','order','version','compile','matrix','dispose','alpha','between','scissor','markDeck','dropped','frame','drawFailure','color','defines']){
+  const {install,run,state,road,owner,deck,config}=withRoad();
+  config.afterDeck=()=>{};
+  if(reason==='width')road.geometry.attributes.position.setX(3,0);
+  if(reason==='order')road.geometry.index!.setX(8,2);
+  if(reason==='compile')road.material.customProgramCacheKey=()=>'?';
+  if(reason==='alpha')road.material.alphaTest=.1;
+  if(reason==='scissor')state.initial=state.clipped=true;
+  install();
+  if(reason==='version')road.geometry.getAttribute('position').needsUpdate=true;
+  if(reason==='matrix')road.matrixWorld.makeTranslation(0,1,0);
+  if(reason==='missing')state.receipt=false;
+  if(reason==='dispose')road.geometry.dispose();
+  if(reason==='markDeck')config.afterReplay=()=>{deck.geometry.attributes.position.needsUpdate=true;};
+  if(reason==='dropped')state.clearOnReplay=true;
+  if(reason==='drawFailure')state.runnable=false;
+  if(reason==='frame')config.afterReplay=()=>{owner.info.render.frame=5;};
+  if(reason==='defines')road.material.defines={...road.material.defines,EXTRA:'1'};
+  if(reason==='color')config.afterReplay=()=>{road.material.colorWrite=false;};
+  if(reason==='between')config.afterReplay=()=>{owner.info.render.calls++;};
+  if(reason==='scissor')config.afterReplay=()=>{state.clipped=false;};
+  run();assert.deepEqual(state.cuts,[0],reason);
+ }
+});
+
+test('the road key and a still atmosphere do not certify an unknown vertex displacement',()=>{
+ const {install,run,state}=withRoad(true);
+ install();run();assert.deepEqual(state.cuts,[0]);
+});
+
+test('coverage is scoped to an unchanged depth view and the active quality selection',()=>{
+ for(const reason of ['camera','projection','viewport','preset']){
+  const {install,run,state,camera,viewport,config}=withRoad();
+  config.afterDeck=()=>{};
+  if(reason==='camera')state.onReplay=()=>{camera.position.x+=2;camera.updateMatrixWorld(true);};
+  if(reason==='projection')state.onReplay=()=>{camera.projectionMatrix.elements[5]+=.01;};
+  if(reason==='viewport'){viewport.z=720;state.onReplay=()=>{viewport.z=1440;};}
+  install(true,()=>reason!=='preset');
+  run();assert.deepEqual(state.cuts,[0],reason);
  }
 });

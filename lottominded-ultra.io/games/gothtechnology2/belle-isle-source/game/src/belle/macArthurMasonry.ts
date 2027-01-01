@@ -109,9 +109,11 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
   (!m.precision||m.precision==='highp')&&!m.transparent&&!m.wireframe&&!m.polygonOffset&&!m.stencilWrite&&
   !m.alphaTest&&!m.alphaHash&&!m.alphaToCoverage&&!m.displacementMap&&!m.clippingPlanes?.length&&
   m.onBeforeRender===T.Material.prototype.onBeforeRender&&(m.blending===T.NormalBlending||m.blending===T.NoBlending);
- let armed:T.Camera|undefined,ready:T.Camera|undefined;
+ type Cover=(camera:T.PerspectiveCamera,width:number,height:number,draw:()=>void)=>void;
+ let armed:T.PerspectiveCamera|undefined,ready:T.Camera|undefined,cover:Cover|undefined;
+ let replayCalls=0,replayFrame=0;
  let epoch=0;
- function reset(){armed=ready=undefined;epoch++;}
+ function reset(){cover=undefined;armed=ready=undefined;epoch++;}
  function stockView(camera:T.PerspectiveCamera){
   const top=.08*Math.tan(Math.PI/6),right=top*camera.aspect;
   expected.makePerspective(-right,right,top,-top,.08,22000);
@@ -131,7 +133,7 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
    !owner.clippingPlanes.length&&owner.getCurrentViewport(current).equals(viewport)&&
    camera.matrixWorld.equals(cameraWorld)&&camera.matrixWorldInverse.equals(view)&&camera.projectionMatrix.equals(projection);
  }
- const arm=(camera:T.Camera)=>{
+ const arm=(camera:T.Camera,crop?:Cover)=>{
   if(!live||!(camera instanceof T.PerspectiveCamera)||camera.constructor!==T.PerspectiveCamera||camera.view?.enabled||
      camera.near!==.08||camera.far!==22000||camera.fov!==60||camera.zoom!==1||
      !(camera.aspect>0&&camera.aspect<=2)||camera.filmOffset!==0||camera.reversedDepth||!stockView(camera))return;
@@ -152,6 +154,7 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
   if(viewport.x||viewport.y||viewport.w<900||viewport.z<900||viewport.z!==gl.drawingBufferWidth||viewport.w!==gl.drawingBufferHeight||
      Math.abs(viewport.z-camera.aspect*viewport.w)>2)return;
   cameraWorld.copy(camera.matrixWorld);view.copy(camera.matrixWorldInverse);projection.copy(camera.projectionMatrix);armed=camera;
+  cover=crop;replayCalls=owner.info.render.calls;replayFrame=owner.info.render.frame;
  };
  // Three r185 forwards clearDepth() to clear(false,true,false).
  const clear=owner.clear;
@@ -171,9 +174,15 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
      base.geometry===deck&&base.material===concrete&&safe(concrete)&&concrete.side===T.FrontSide&&concrete.onBeforeCompile===cm&&
      concrete.customProgramCacheKey===ck&&base.matrixWorld.equals(identity)&&viewportMatches(camera)&&
      !group&&deck.drawRange.start===0&&deck.drawRange.count===Infinity){
-   armed=undefined;
+   const view=armed,crop=cover;
+   armed=undefined;cover=undefined;
    const span=epoch,calls=owner.info.render.calls,triangles=owner.info.render.triangles;
-   const result=direct.call(this,camera,world,geometry,material,object,group);
+   const submit=()=>direct.call(this,camera,world,geometry,material,object,group);
+   // The preceding depth draw fills every omitted sample closer than
+   // concrete. Together both strips still cover the entire deck.
+   const result=crop&&calls===replayCalls&&owner.info.render.frame===replayFrame&&index.stable()&&
+      concrete.defines?.STANDARD===''&&Object.keys(concrete.defines).length===1&&
+      (!concrete.precision||concrete.precision==='highp')?crop(view,viewport.z,viewport.w,submit):submit();
    if(epoch===span&&owner.info.render.calls===calls+1&&owner.info.render.triangles===triangles+300)ready=camera;
    return result;
   }
@@ -197,5 +206,5 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
   }
   return direct.call(this,camera,world,geometry,material,object,group);
  };
- return {arm,reset};
+ return {arm,reset,get epoch(){return epoch;}};
 }

@@ -33,7 +33,8 @@ import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
-import {primeMetalIsland} from './metalIslandPrime.ts';
+import {prelinkBridgeActors,primeMetalIsland} from './metalIslandPrime.ts';
+import {prelinkSpanMirror} from './spanMirror.mjs';
 import {primeTabletSky} from './tabletSky.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
@@ -361,6 +362,7 @@ import {installGalleryDoor} from './serengetiVenue.ts';
 import './serengeti.css';
 import {installJeffersonWalkers} from './jeffersonWalkers.ts';
 import {districtStops,installJeffersonBlocks,preloadJeffersonAssets} from './jeffersonBlocks.ts';
+const loadingSpan=new AbortController();
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
  // The island scene stays at the world origin. Leave children on Three's normal
  // update path so animated riders and moving scenery keep their own transforms.
@@ -460,7 +462,8 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  // Request the required district alongside world creation. Decode and install in the original order.
  const jeffersonAssets=appleTablet||(desktopMetal&&!ipad)?preloadJeffersonAssets():undefined;
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
- if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge,desktopMetal);
+ if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge,desktopMetal,
+  ()=>!ipad&&world.quality.effective==='high');
  const galleryBlock=installSerengetiBlock(scene,terrain);
  status('Setting up East Jefferson');
  const blockProbe=new URLSearchParams(location.search).get('profile')==='manual';
@@ -958,7 +961,10 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
   modelTasks[0],modelTasks[1],
   // Software GL can queue every cold program behind one unfinished link.
   // Reuse the bounded submission queue and still verify the entire inventory.
-  Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland(appleTablet||softwareStartup,appleTablet))
+  Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera,epoch=>{
+   if(desktopMetal&&!ipad&&!softwareStartup&&world.quality.effective==='high'&&graphics.value===(world.quality.ultraActive?'ultra':'high'))
+    prelinkSpanMirror(scene,renderer,camera,world.quality.ultraActive,epoch,loadingSpan.signal);
+  }):sceneWarmup.primeIsland(appleTablet||softwareStartup,appleTablet))
  ]);
  const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer,desktopMetal);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
  // The first acceleration uses the fitted riding rig, including its skinned
@@ -1697,7 +1703,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    const restorePatrol=stagePatrolForView(patrol,bridgeView);
    try{
     const restoreCyclist=stageBridgeUnicyclist(scene,x,z,heading);
-    try{primeMetalPipelines(renderer,scene,bridgeView);}
+    try{
+     if(desktopMetal&&!ipad&&world.quality.effective==='high'&&graphics.value===(world.quality.ultraActive?'ultra':'high'))
+      prelinkBridgeActors(renderer,scene,bridgeView,[restorePatrol?patrol:undefined,restoreCyclist?authoredUnicyclistWarmRoot:undefined]);
+     primeMetalPipelines(renderer,scene,bridgeView);
+    }
     finally{restoreCyclist?.();}
    }finally{restorePatrol?.();}
   });
@@ -2104,4 +2114,4 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  renderer.setAnimationLoop(frame);
 }
 // Give the title a painted frame before building the geographic scene.
-requestAnimationFrame(()=>requestAnimationFrame(()=>{void boot().catch(e=>{graphicsGuard.ready();console.error(e);startup.error(e instanceof Error?e.message:String(e));});}));
+requestAnimationFrame(()=>requestAnimationFrame(()=>{void boot().finally(()=>loadingSpan.abort()).catch(e=>{graphicsGuard.ready();console.error(e);startup.error(e instanceof Error?e.message:String(e));});}));

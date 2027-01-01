@@ -1,5 +1,31 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, bridge deck and first crossing · 2027-01-01 07:40 UTC
+
+**Hold release.** GPT-6 Codex with three supporting agents. Both [90-second rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53098155377) used fb5d97fd on test merge 00930b64, the same verified game archive and the unchanged driver. The requirement is at most 50 ms p95 and zero intervals over 250 ms in each preset.
+
+| Desktop preset | p95 | Previous p95 | Maximum | Above 250 ms | Hold | Intervals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53098155377/job/164434885884) | 101.0 ms | 117.2 ms | 269.5 ms | 1 | 90.009 s | 1,504 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53098155377/job/164434885866) | 139.2 ms | 117.7 ms | 254.5 ms | 1 | 90.010 s | 1,055 |
+
+High's longest gap ended near X429/Z774 on MacArthur Bridge, with 26.5 ms measured during the preceding callback. Ultra's ended near X18/Z33 on Jefferson after 28.1 ms in the preceding callback. The preceding callback took at most 50 ms for 100 of the 100 slowest High intervals and 96 of 100 on Ultra. The rides traveled different distances. Neither the CPU totals nor comparisons across hosted runners isolate the cause. Both passed GPS with no missing intervals or browser errors.
+
+The [separate High trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53098155377/job/164446134912) reported 92 of 92 sampled fences pending on the next poll. During the ride it recorded 0 compiles, 0 links and 0 program status operations. These checks alone do not measure GPU execution time. The Pages build passed at 1,023.9 MiB. Deployment was skipped.
+
+### Changes for the next pair
+
+- On desktop Metal High and Ultra, exclude lower rows of the concrete draw only when all 300 asphalt triangles were already submitted to the same depth buffer and the entire strip lies inside the known road footprint. A material, viewport, geometry or camera change, missing program or incomplete replay retains the full draw. The original deck, asphalt and rock streams, draw order, lighting and collision geometry are preserved.
+- On the descending island approach, validate the 26 m center strip before excluding the water underneath. Stop before Floral Clock Hill raises the ground. Preserve every visible wave and use the original draw if geometry, material, camera or draw order cannot establish coverage.
+- Request four linear reflection programs using temporary material owners before the existing island batches. Stage visible aircraft and unicyclist programs before the first covered bridge draw. Preserve all views, fences, deadlines and readiness checks. The two long tasks in the earlier diagnostic spanned the mirror and the covered display preparation. No native startup gain has been established.
+- Excluded the experimental surface coordinate change after mixed software timing results and kept far rocks unchanged. Their distance fade still permits sliver coverage.
+
+### Verification before native testing
+
+TypeScript and 141 focused checks passed. The full suite passed 3,805 with four existing skips. The eight-flag production build used the parent's media reference and produced 350 files and 346,737,398 bytes. All 317 non-code files matched the hosted build by SHA-256.
+
+In Chromium SwiftShader, six paired deck views and six paired island descent views at 1440 × 900 and 1800 × 1125 with 4× MSAA matched color and resolved depth over 19,926,000 pixels. A separate fixed-cut experiment reduced median time for the concrete draw alone by 21.3% on High and 21.9% on Ultra across 18 pairs per tier. The island water draw took less time in five of six single comparisons and more time in one Ultra view. Timing varied by order and these draws were not timed as a full route. Six isolated linear reflection captures matched all float RGBA values and moved the four first-use links earlier. The actor fixtures were CPU-only. Software comparisons cannot establish Metal timing or full-game equivalence. Physical iPad testing remains paused.
+
 ## #466 desktop Metal and water coverage · 2027-01-01 01:03 Detroit
 
 **Hold release.** GPT-6 Codex with three supporting agents. The [river workflow](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081388824) tested 286d1dde on merge dcb6e8ca. Both presets used the same build. Both completed the full foreground ride and GPS checks. Neither met the 50 ms p95 requirement. High also exceeded the 250 ms limit.

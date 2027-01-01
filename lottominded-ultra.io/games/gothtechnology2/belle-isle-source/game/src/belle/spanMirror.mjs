@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
+import {sameStillAtmosphere} from './atmosphereProgramIdentity.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 
 // These static, opaque bridge finishes use rigid vertex positions. The world
@@ -112,13 +113,35 @@ function outside(box,planes){
 
 // Reflection-only scene. Borrow the static arch meshes before spatial batching.
 // No land, shadows, whole-world update, nested water or game UI in this pass.
+const pending=new WeakMap();
+export function prelinkSpanMirror(world,renderer,camera,ultra,epoch,boot){
+ pending.get(world)?.(renderer,camera,ultra,epoch,boot);
+}
+
+// Material.clone() JSON-serializes userData. The six bridge finishes only
+// own plain scalar metadata. Unknown application data stays on the live draw.
+function cloneableFinish(m){
+ const d=Object.getOwnPropertyDescriptor(m,'userData')?.value;
+ return d&&Object.getPrototypeOf(d)===Object.prototype&&
+  Object.values(Object.getOwnPropertyDescriptors(d)).every(p=>
+   'value' in p&&['string','number','boolean'].includes(typeof p.value));
+}
+
+function makeMirror(width){
+ const result=new Reflector(new T.PlaneGeometry(1,1),{textureWidth:width,textureHeight:width/2,multisample:0,clipBias:.0001});
+ result.rotation.x=-Math.PI/2;result.updateMatrixWorld();
+ return result;
+}
+
 export function spanMirror(world,bridge,r){
  const scene=new T.Scene(),sun=new T.DirectionalLight(),fill=new T.HemisphereLight(0xdfeaf3,0x465152,1.05);
+ const finishes=new Map();
  scene.add(sun,fill);bridge.updateWorldMatrix(true,true);
  bridge.traverse(o=>{
   if(!o.isMesh||!/^MacArthur[ _]/i.test(o.name)||/rail|lamp/i.test(o.name))return;
   const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);
   trimReflection(copy,o.name);scene.add(copy);
+  if(fixedFinishes.has(o.name))finishes.set(o.name,{mesh:copy,compile:o.material.onBeforeCompile,key:o.material.customProgramCacheKey});
  });
  const probe=world.userData.dayProbe;
  const u=world.userData.bridgeReflection={biMirror:{value:null},biUV:{value:new T.Matrix4()},biReflect:{value:0}};
@@ -126,7 +149,53 @@ export function spanMirror(world,bridge,r){
  const bound=new T.Box3(new T.Vector3(74,-24,145),new T.Vector3(450,18,800));
  const capturedSun=new T.Vector3();
  let mirror,last=-Infinity,prevCamera=null,projection=0;
- return (camera,dir,q,ultra=false)=>{
+ // Only the first desktop High/Ultra crossing can opt in. Prelink the
+ // exact six static copies against their own two lights and linear target.
+ // r185 shares programs by key, but stores only the last uniform table per
+ // material. Temporary owners keep real uniforms in the original order.
+ let staged,release;
+ pending.set(world,(renderer,camera,ultra,epoch,boot)=>{
+  if(r!==renderer||T.REVISION!=='185'||mirror||staged||epoch.aborted||boot.aborted||
+     !probe?.islandPhoto.value||world.overrideMaterial||camera.constructor!==T.PerspectiveCamera||camera.layers.mask!==1||
+     camera.fov!==60||camera.zoom!==1||!Number.isFinite(camera.aspect)||camera.aspect<=0||camera.view?.enabled||camera.filmOffset!==0||
+     camera.near!==.08||camera.far!==22000||camera.userData.tabletFlightView||r.capabilities.precision!=='highp'||
+     r.xr.isPresenting||r.getRenderTarget()||r.getScissorTest()||r.getActiveCubeFace()||r.getActiveMipmapLevel()||
+     r.clippingPlanes.length||r.localClippingEnabled||!r.sortObjects||!r.autoClear)return;
+  if(finishes.size!==fixedFinishes.size||scene.children.length!==2+fixedFinishes.size)return;
+  const copies=Array.from(finishes.values()).sort((a,b)=>a.mesh.material.id-b.mesh.material.id);
+  if(!copies.every(({mesh:o,compile,key})=>{
+   const m=o.material;
+   return m?.constructor===T.MeshStandardMaterial&&cloneableFinish(m)&&m.visible&&!m.transparent&&!m.wireframe&&
+    // Static multi-draw batches may rewrap a shared bronze finish after
+    // registration. Only accept a known still owner and the original key.
+    ((m.onBeforeCompile===compile&&m.customProgramCacheKey===key)||
+     (m.onBeforeCompile!==compile&&m.customProgramCacheKey!==key&&sameStillAtmosphere(compile,m.onBeforeCompile)&&
+      m.customProgramCacheKey()===key.call(m)))&&m.onBeforeRender===T.Material.prototype.onBeforeRender&&
+    !m.displacementMap&&!m.envMap&&m.precision===null&&!m.clippingPlanes?.length&&
+    Object.keys(m.defines).length===1&&m.defines.STANDARD===''&&!o.geometry.groups.length;
+  }))return;
+  const width=ultra&&r.capabilities.maxTextureSize>=1536?1536:768;
+  const batch=new T.Group();
+  staged=makeMirror(width);
+  release=()=>{
+   epoch.removeEventListener('abort',release);boot.removeEventListener('abort',release);
+   for(const copy of batch.children)copy.material.dispose();
+   if(staged!==mirror){staged.dispose();staged.geometry.dispose();}
+   staged=release=undefined;
+  };
+  epoch.addEventListener('abort',release,{once:true});boot.addEventListener('abort',release,{once:true});
+  try{
+   for(const {mesh:{geometry,material}} of copies){
+    const m=material.clone();
+    m.onBeforeCompile=material.onBeforeCompile.bind(material);
+    m.customProgramCacheKey=material.customProgramCacheKey.bind(material);
+    batch.add(new T.Mesh(geometry,m));
+   }
+   try{r.setRenderTarget(staged.getRenderTarget());r.compile(batch,camera,scene);}
+   finally{r.setRenderTarget(null);}
+  }catch(error){release?.();throw error;}
+ });
+ function update(camera,dir,q,ultra=false){
   u.biReflect.value=0;
   const enhanced=ultra&&!r.xr.isPresenting&&camera.userData.tabletFlightView!==true&&r.capabilities.maxTextureSize>=1536;
   const width=enhanced?1536:768,height=width/2;
@@ -137,8 +206,7 @@ export function spanMirror(world,bridge,r){
   // invalidate GPU targets during distant, underwater or disabled views.
   if(mirror){const target=mirror.getRenderTarget();if(target.width!==width||target.height!==height){target.setSize(width,height);last=-Infinity;}}
   if(!mirror){
-   mirror=new Reflector(new T.PlaneGeometry(1,1),{textureWidth:width,textureHeight:height,multisample:0,clipBias:.0001});
-   mirror.rotation.x=-Math.PI/2;mirror.updateMatrixWorld();
+   mirror=staged?.getRenderTarget().width===width?staged:makeMirror(width);
    u.biMirror.value=mirror.getRenderTarget().texture;
    u.biUV.value=mirror.material.uniforms.textureMatrix.value;
    r.domElement.addEventListener('webglcontextrestored',()=>last=-Infinity)
@@ -157,5 +225,9 @@ export function spanMirror(world,bridge,r){
    capturedSun.copy(dir);prev.copy(camera.position);rot.copy(camera.quaternion);last=now;prevCamera=camera;projection=pv;
   }
   u.biReflect.value=(1-T.MathUtils.smoothstep(camera.position.distanceTo(center),620,720))*probe.islandPhoto.value;
+ }
+ return (camera,dir,q,ultra=false)=>{
+  if(!release)return update(camera,dir,q,ultra);
+  try{return update(camera,dir,q,ultra);}finally{release?.();}
  };
 }

@@ -14,17 +14,20 @@ function basis(axis:Axis){
 }
 const grade=(s:number)=>{const t=(s+180)/180;return 2+4*t*t*(3-2*t);};
 
-// Validate the continuous 26 m centre strip of the generated mainland apron.
+const descending=(d:number)=>{const t=d/110;return 6-4*t*t*(3-2*t);};
+
+// Validate the continuous 26 m centre strip of the generated apron.
+// Stop the island proof at row 26, before the clock hill changes its grade.
 // The rest of the slope, including the exposed wings, is never assumed solid.
-export function sealedApron(g:T.BufferGeometry,axis:Axis){
+export function sealedApron(g:T.BufferGeometry,axis:Axis,island=false){
  const b=basis(axis),p=g.attributes.position,index=g.index;
  if(!b||!(p instanceof T.BufferAttribute)||!(p.array instanceof Float32Array)||p.count!==2333||
     !index||!(index.array instanceof Uint16Array)||index.count!==12714)return;
  const {x,z,u,v}=b,pos=p.array,order=index.array,pv=p.version,iv=index.version;
- for(let row=0;row<=40;row++)for(let i=0;i<=12;i++){
-  const k=row*53+i+20,s=-180+row*4.5,w=-13+i*26/12;
+ for(let row=0;row<=(island?26:40);row++)for(let i=0;i<=12;i++){
+  const k=row*53+i+20,s=island?b.length+row*2.75:-180+row*4.5,w=-13+i*26/12;
   if(!(Math.abs(p.getX(k)-(x+s*u+w*v))<.0001&&Math.abs(p.getZ(k)-(z+s*v-w*u))<.0001&&
-       Math.abs(p.getY(k)-grade(s))<.0001))return;
+       Math.abs(p.getY(k)-(island?descending(s-b.length):grade(s)))<.0001))return;
   if(!row||!i)continue;
   const j=((row-1)*52+i+19)*6;
   if(order[j]!==k||order[j+1]!==k-54||order[j+2]!==k-1||order[j+3]!==k||
@@ -40,21 +43,25 @@ export function sealedApron(g:T.BufferGeometry,axis:Axis){
  * direction. The two metres below its minimum are never reached before
  * crossing the top. The near-water vertex waves reach at most 20 cm.
  * On the bridge a tilted plane bounds the descending deck too. Its
- * slope 0.019 exceeds 4π/699, and the concrete chords sit above grade.
+ * slope 0.019 exceeds 4π/699. On the island the slope 0.055 exceeds
+ * 6/110. The 2.75 m chords deviate by at most 0.002 m. Even at the end
+ * of the 71.5 m validated section the lower plane is over 1.9 m high.
  * The four corners suffice since each half-space test is linear in screen
  * coordinates after multiplying through by the positive downward slope. */
-export function approachScissor(axis:Axis){
+export function approachScissor(axis:Axis,halfWidth:9.5|12.5=12.5){
  const b=basis(axis);
  if(!b)return;
  const {x,z,u,v,length}=b,projection=new T.Matrix4(),inverse=new T.Matrix4();
- return (camera:T.PerspectiveCamera,width:number,height:number,bridge=false,lawn?: (x:number,z:number)=>boolean)=>{
+ return (camera:T.PerspectiveCamera,width:number,height:number,bridge=false,lawn?: (x:number,z:number)=>boolean,island=false)=>{
   if(camera.constructor!==T.PerspectiveCamera||camera.view?.enabled||camera.near!==.08||camera.far!==22000||
      camera.fov!==60||camera.zoom!==1||camera.filmOffset!==0||camera.reversedDepth||
      !(width>=900&&height>=900&&camera.aspect>=.8&&camera.aspect<=2&&Math.abs(width-height*camera.aspect)<=2))return 0;
   const m=camera.matrixWorld.elements,p=camera.projectionMatrix.elements;
   const s=(m[12]-x)*u+(m[14]-z)*v,w=(m[12]-x)*v-(m[14]-z)*u,h=m[13];
-  const rise=h-(bridge?6+4*Math.sin(Math.PI*s/length):grade(s));
-  if(lawn?!(s>811&&s<866&&Math.abs(w)<8&&h>3.5&&h<6):bridge?!(s>1&&s<b.length-1&&Math.abs(w)<6&&rise>1.5&&rise<3.5):
+  const rise=h-(island?descending(s-length):bridge?6+4*Math.sin(Math.PI*s/length):grade(s));
+  if(lawn?!(s>811&&s<866&&Math.abs(w)<8&&h>3.5&&h<6):
+     island?!(s>length+1&&s<length+69&&Math.abs(w)<10&&rise>1.5&&rise<4):
+     bridge?!(s>1&&s<b.length-1&&Math.abs(w)<6&&rise>1.5&&rise<3.5):
      !(s> -177&&s< -3&&Math.abs(w)<10&&rise>1.5&&rise<4))return 0;
   const y=.08*Math.tan(Math.PI/6),r=y*camera.aspect;
   projection.makePerspective(-r,r,y,-y,.08,22000);
@@ -76,10 +83,10 @@ export function approachScissor(axis:Axis){
     const t=(h-2)/-ry;
     return forward>.02&&t<24&&lawn(m[12]+rx*t,m[14]+rz*t);
    }
-   const slope=-ry-(bridge ? .019*forward : 0);
+   const slope=-ry-(island ? .055 : bridge ? .019 : 0)*forward;
    if(!(forward>.02&&slope>.1))return false;
    const t=(rise+.12)/slope;
-   return t<24&&s+forward*t<(bridge?length:0)-.5&&Math.abs(w+side*t)<12.5;
+   return t<24&&s+forward*t<(island?length+71.5:bridge?length:0)-.5&&Math.abs(w+side*t)<halfWidth;
   }
   const inside=(ny:number)=>hit(-1,ny)&&hit(1,ny);
   if(!inside(-1))return 0;
@@ -188,6 +195,12 @@ export function installApproachScissor(owner:T.WebGLRenderer,scene:T.Scene,view:
  for(let i=0;i<p.count;i++)if(!(Math.abs(p.getY(i))<.00001))return;
  const sealed=sealedApron(fg,axis),rows=approachScissor(axis);
  if(!sealed||!sealed()||!rows)return;
+ const second=scene.children.find(o=>o!==floor&&o.name==='Graded bridge approach');
+ const landing=second instanceof T.Mesh&&second.constructor===T.Mesh&&second.material===grass?second:undefined;
+ const lg=landing?.geometry;
+ const sealedLanding=lg&&sealedApron(lg,axis,true);
+ let islandLive=!!sealedLanding;
+ if(islandLive)lg.addEventListener('dispose',()=>{islandLive=false;});
  const gl=owner.getContext();
  if(!(gl.getParameter(gl.DEPTH_BITS)>=24&&gl.getParameter(gl.SUBPIXEL_BITS)>=4))return;
  const gc=grass.onBeforeCompile,wc=wave.onBeforeCompile,before=water.onBeforeRender,after=water.onAfterRender;
@@ -206,12 +219,15 @@ export function installApproachScissor(owner:T.WebGLRenderer,scene:T.Scene,view:
   if(object===water&&this===owner&&live&&camera===view&&world===scene&&geometry===g&&material===wave&&!group&&active()&&
      !owner.xr.isPresenting&&!owner.getRenderTarget()&&!owner.getScissorTest()&&!owner.clippingPlanes.length&&!scene.overrideMaterial){
    const bridge=hasDeckDepth(owner,view,deck,axis),flat=lawn?.take()??0;
-   const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight,cut=flat||rows(view,width,height,bridge);
+   const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
+   const cutPrimary=flat||rows(view,width,height,bridge);
+   const island=!cutPrimary&&!bridge&&islandLive&&landing&&rows(view,width,height,false,undefined,true);
+   const cut=cutPrimary||island,apron=island?landing:floor,ag=island?lg:fg;
    const m=water.matrixWorld.elements;
-   if(cut&&m[1]===0&&m[5]===1&&m[9]===0&&m[13]===0&&m[3]===0&&m[7]===0&&m[11]===0&&m[15]===1&&
-      floor.parent===scene&&water.parent===scene&&floor.visible&&floor.layers.test(view.layers)&&floor.matrixWorld.equals(identity)&&
-      floor.material===grass&&floor.geometry===fg&&sealed()&&floor.onBeforeRender===T.Object3D.prototype.onBeforeRender&&
-      floor.onAfterRender===T.Object3D.prototype.onAfterRender&&grass.onBeforeCompile===gc&&solid(grass)&&
+   if(cut&&apron&&m[1]===0&&m[5]===1&&m[9]===0&&m[13]===0&&m[3]===0&&m[7]===0&&m[11]===0&&m[15]===1&&
+      apron.parent===scene&&water.parent===scene&&apron.visible&&apron.layers.test(view.layers)&&apron.matrixWorld.equals(identity)&&
+      apron.material===grass&&apron.geometry===ag&&(island?sealedLanding?.():sealed())&&apron.onBeforeRender===T.Object3D.prototype.onBeforeRender&&
+      apron.onAfterRender===T.Object3D.prototype.onAfterRender&&grass.onBeforeCompile===gc&&solid(grass)&&
       water.material===wave&&water.geometry===g&&water.onBeforeRender===before&&water.onAfterRender===after&&
       wave.onBeforeCompile===wc&&wave.customProgramCacheKey()===waveProgram&&solid(wave)&&!wave.transmission&&
       g.attributes.position===p&&p.array===xyz&&p.version===pv&&p.itemSize===3&&!p.normalized&&
@@ -219,12 +235,12 @@ export function installApproachScissor(owner:T.WebGLRenderer,scene:T.Scene,view:
     owner.getCurrentViewport(viewport);
     const list=owner.renderLists.get(scene,0).opaque;
     // A completed deck or lawn draw already blocks every excluded water sample.
-    // On Jefferson the opaque grade is later in this same render list.
+    // On either approach the opaque grade is later in this same render list.
     let found=false,covered=bridge||flat>0;
     if(!covered)for(const entry of list){
      if(entry.object===water&&entry.geometry===g&&entry.material===wave&&!entry.group){found=true;continue;}
      if(!found)continue;
-     if(entry.object===floor){covered=entry.geometry===fg&&entry.material===grass&&!entry.group;break;}
+     if(entry.object===apron){covered=entry.geometry===ag&&entry.material===grass&&!entry.group;break;}
      const other=entry.material;
      // Three can blend an opaque-queue draw against the water and write
      // a closer depth that blocks the later apron from replacing its color.

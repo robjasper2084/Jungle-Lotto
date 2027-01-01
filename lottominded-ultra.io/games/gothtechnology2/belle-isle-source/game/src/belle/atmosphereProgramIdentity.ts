@@ -17,6 +17,15 @@ export function sameStillAtmosphere(a:T.Material['onBeforeCompile'],b:T.Material
  return !!first&&!!second&&!first.wind&&!second.wind&&first.owner===second.owner;
 }
 
+// The asphalt finish owns its source projection. Only the atmosphere
+// and realistic surface decorators may carry it to a new callback.
+const asphalt=new WeakSet<T.Material['onBeforeCompile']>();
+export function registerAsphaltFinish(material:T.Material){asphalt.add(material.onBeforeCompile);}
+export function inheritAsphaltFinish(material:T.Material,previous:T.Material['onBeforeCompile']){
+ if(asphalt.has(previous))registerAsphaltFinish(material);
+}
+export function hasAsphaltFinish(compile:T.Material['onBeforeCompile']){return asphalt.has(compile);}
+
 // A single non-wind atmosphere wrapper over Three's native shader does
 // not move vertices. Do not infer this from a cache key or pass it to
 // inherited wrappers, which may add their own position changes.
@@ -26,6 +35,7 @@ export function isStaticAtmosphereProgram(compile:T.Material['onBeforeCompile'])
 }
 
 export function registerAtmosphereProgram(material:T.Material,owner:object,wind:boolean,previous:T.Material['onBeforeCompile']):void {
+ if(!wind)inheritAsphaltFinish(material,previous);
  if(!wind&&previous===T.Material.prototype.onBeforeCompile)staticAtmosphere.add(material.onBeforeCompile);
  composed.set(material.onBeforeCompile,{owner,wind:wind||composed.get(previous)?.wind===true});
 }

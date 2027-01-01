@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {registerAsphaltFinish} from './atmosphereProgramIdentity.ts';
 import {ASPHALT_PATCH_DETAIL} from './asphaltPolish.ts';
 import {ART_ROAD_WETNESS} from './artDirection.ts';
 
@@ -27,6 +28,7 @@ export function finishAsphalt(material:T.MeshStandardMaterial){
     roughnessFactor=mix(roughnessFactor,.36,clamp(belleArtRoadWetness,0.,.55));
   `);
  };material.customProgramCacheKey=()=>'world-asphalt-weather-v6-art-mood';
+ registerAsphaltFinish(material);
 }
 
 /** Colour the exposed bank by elevation, not rows of flat-colour triangles. */
