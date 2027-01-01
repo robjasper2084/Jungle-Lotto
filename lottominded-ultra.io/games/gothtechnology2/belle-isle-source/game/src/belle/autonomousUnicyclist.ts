@@ -1,3 +1,4 @@
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {batchWheelDisplay} from './wheelDisplay.ts';
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -58,6 +59,7 @@ export class AutonomousUnicyclist{
  private lastTime:number|undefined;
  private accumulated=0;
  private modelNear=false;
+ private visualPosePending=false;
  private drawCalls=0;
  private readonly silhouetteMaterial=new T.MeshStandardMaterial({color:0x41596a,roughness:.88});
  private readonly silhouetteWheel:T.Mesh;
@@ -139,6 +141,13 @@ export class AutonomousUnicyclist{
     throw Error('Unicyclist attachment interrupted');
    batchWheelDisplay(wheel,this.group,asset.animations,true);
    this.group.userData.warmIslandShaders=true;
+   // Offscreen navigation leaves the authored rig alone. If another view
+   // posed it before hiding it again, publish those joint changes first.
+   cacheIdleVehicleMatrices(this.group,this.scene,()=>{
+    const pending=this.visualPosePending;
+    this.visualPosePending=false;
+    return pending;
+   });
    this.isLoaded=true;
   }catch(error){
    this.wheel=undefined;this.wheelPivot=undefined;this.rider=undefined;
@@ -172,6 +181,7 @@ export class AutonomousUnicyclist{
   this.actor.active=running&&pose.mode==='road';
   this.group.visible=mid;
   if(!mid)return;
+  this.visualPosePending=true;
   this.group.position.set(pose.x,pose.y,pose.z);
   this.group.rotation.set(0,pose.heading,0);
   if(!this.isLoaded&&near)void this.prepare();

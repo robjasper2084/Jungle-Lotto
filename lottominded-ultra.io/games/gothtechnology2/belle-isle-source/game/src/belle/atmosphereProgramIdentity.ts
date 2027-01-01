@@ -11,6 +11,12 @@ export function hasAtmosphereProgram(compile:T.Material['onBeforeCompile'],owner
  return identity?.owner===owner&&!identity.wind;
 }
 
+// Both callbacks must still belong to the same audited non-wind chain.
+export function sameStillAtmosphere(a:T.Material['onBeforeCompile'],b:T.Material['onBeforeCompile']){
+ const first=composed.get(a),second=composed.get(b);
+ return !!first&&!!second&&!first.wind&&!second.wind&&first.owner===second.owner;
+}
+
 // A single non-wind atmosphere wrapper over Three's native shader does
 // not move vertices. Do not infer this from a cache key or pass it to
 // inherited wrappers, which may add their own position changes.

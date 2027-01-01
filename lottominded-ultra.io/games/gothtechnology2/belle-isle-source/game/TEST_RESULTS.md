@@ -1,5 +1,24 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal and MacArthur Bridge · 2026-12-31 22:19 Detroit
+
+**Hold release.** GPT-6 Codex and three supporting agents. The [river run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52858220849) tested ebf3beee on merge 5fbb14a6. Both desktop presets used the same build. Both GPS checks passed. Both rides missed the required p95 of 50 ms and the limit of zero gaps above 250 ms.
+
+| Preset | Key hold | Intervals | Over 50 ms | p95 | Maximum | Over 250 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52858220849/job/163641678160) | 90.006 s | 1,169 | 1,012 | 132.7 ms | 333.1 ms | 2 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52858220849/job/163641678295) | 90.046 s | 1,009 | 957 | 133.5 ms | 301.4 ms | 2 |
+
+Three long gaps occurred on Jefferson Avenue and one on the bridge. The prior callback took at most 50 ms on 94 of the 100 slowest High intervals and 97 of the 100 slowest Ultra intervals. The [separate diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52858220849/job/163699576087) recorded zero shader compilations, links or program status checks during riding. All 93 sampled GPU fences were still pending at the next frame. The observations cannot identify a single responsible pass.
+
+### Changes for the next paired ride
+
+When the opaque concrete deck has actually drawn and the camera is safely over it, the desktop Metal color pass can skip limestone triangles entirely hidden beneath the deck. This preserves the original span order and restores the original index and draw range after each draw. Other views, shadows, reflections and collision geometry stay on their existing paths. The approach keeps the asphalt depth pass and all color passes while removing an extra concrete depth draw. The hidden unicyclist skips settled joint updates and still publishes a pending pose. These changes may reduce wasted work. Native performance remains unverified.
+
+- Strict TypeScript and all 140 focused checks passed. The full local suite passed 3,775 tests with four existing skips. After moving the four masonry cases into the river test pattern, all 59 tests in that group passed. The original 90-second driver, deadlines, preset settings and acceptance checks are unchanged.
+- Both local eight-flag builds produced 350 files. The candidate totaled 346,709,407 bytes. All 317 non-code files matched the parent by SHA-256, including all three Ultra color maps.
+- Isolated software WebGL2 checks at 1440 × 900 and 1800 × 1125 with 4× MSAA compared six views per tier. Across 19,926,000 pixels, none differed in color or resolved 24-bit depth. The chase view submitted 4,100 limestone triangles instead of 31,692. Side and underside views retained the original index. The comparisons use fixed lighting in a bridge fixture and exclude world shadows. No physical iPad test, merge or deployment was performed.
+
 ## #466 desktop Metal, shadow work and startup · 2026-12-30 17:44 Detroit
 
 **Hold release.** GPT-6 Codex. Four concurrent agents. The [river workflow](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52838397784) used f740f92d on test merge 0559312b. High and Ultra require 90 seconds at the original settings, p95 at or below 50 ms and no gaps above 250 ms on the same revision. iPad testing remains paused.

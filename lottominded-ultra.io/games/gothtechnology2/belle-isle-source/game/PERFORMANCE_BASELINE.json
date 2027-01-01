@@ -1,4 +1,269 @@
 {
+  "metal466AfterEbf3beee": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "localChecked": "2026-12-31 22:19 Detroit",
+    "requirements": {
+      "desktopMetal": true,
+      "durationSeconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false,
+      "iPad": "paused",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+    },
+    "officialParent": {
+      "head": "ebf3beeec546298ccec4aa72412f76a2285c20ec",
+      "merge": "5fbb14a6fd4d5742d48911bf6f5597a12f7e9c3c",
+      "run": 52858220849,
+      "attempt": 1,
+      "state": "failure",
+      "buildArtifact": 18286186907,
+      "buildDigest": "sha256:564d321166babc6ca1b509e96aee958708d320f1b4ea7959a5fd516dc5522dbd",
+      "high": {
+        "job": 163641678160,
+        "status": "failure",
+        "runner": 1000055435,
+        "steps": 12,
+        "waitSeconds": 6900,
+        "artifact": 18293841111,
+        "digest": "sha256:f97e5a03b6c957ae8bc13b1b08c34b2fbaa63efbb2c3e538c5b092fe5c2570ee",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "heldMs": 90006,
+        "frames": 1169,
+        "over50": 1012,
+        "over100": 190,
+        "over250": 2,
+        "frameMs": {
+          "mean": 76.9459,
+          "p50": 68.6,
+          "p95": 132.7,
+          "p99": 167.3,
+          "max": 333.1
+        },
+        "slowest": {
+          "place": "Jefferson Avenue · Bridge approach",
+          "x": 37.49,
+          "z": 67.72,
+          "frameMs": 333.1,
+          "priorCPUms": 259.5,
+          "priorSubmissionMs": 190.9
+        },
+        "gapsOver250": [
+          {
+            "place": "Jefferson Avenue · Bridge approach",
+            "x": 37.49,
+            "z": 67.72,
+            "frameMs": 333.1,
+            "priorCPUms": 259.5,
+            "priorSubmissionMs": 190.9
+          },
+          {
+            "place": "Jefferson Avenue · Bridge approach",
+            "x": 19.97,
+            "z": 36.08,
+            "frameMs": 267.2,
+            "priorCPUms": 21.1,
+            "priorSubmissionMs": 17.6
+          }
+        ],
+        "priorCPUatMost50InSlowest": 94,
+        "slowestCount": 100,
+        "submissionP95ms": 21.8
+      },
+      "ultra": {
+        "job": 163641678295,
+        "status": "failure",
+        "runner": 1000055472,
+        "steps": 11,
+        "waitSeconds": 9353,
+        "artifact": 18295074310,
+        "digest": "sha256:839d907f0fb41d38c13003ccb7a4227d8f7638ee19ba7a721f1d11ad70833244",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "heldMs": 90046,
+        "frames": 1009,
+        "over50": 957,
+        "over100": 275,
+        "over250": 2,
+        "frameMs": {
+          "mean": 89.1651,
+          "p50": 83.6,
+          "p95": 133.5,
+          "p99": 166.6,
+          "max": 301.4
+        },
+        "slowest": {
+          "place": "Jefferson Avenue · Bridge approach",
+          "x": 79.97,
+          "z": 144.45,
+          "frameMs": 301.4,
+          "priorCPUms": 13.5,
+          "priorSubmissionMs": 8
+        },
+        "gapsOver250": [
+          {
+            "place": "Jefferson Avenue · Bridge approach",
+            "x": 79.97,
+            "z": 144.45,
+            "frameMs": 301.4,
+            "priorCPUms": 13.5,
+            "priorSubmissionMs": 8
+          },
+          {
+            "place": "MacArthur Bridge",
+            "x": 228.56,
+            "z": 412.82,
+            "frameMs": 284.2,
+            "priorCPUms": 25.3,
+            "priorSubmissionMs": 22.3
+          }
+        ],
+        "priorCPUatMost50InSlowest": 97,
+        "slowestCount": 100,
+        "submissionP95ms": 24.3
+      },
+      "trace": {
+        "job": 163699576087,
+        "status": "failure",
+        "runner": 1000055488,
+        "steps": 10,
+        "waitSeconds": 3038,
+        "artifact": 18297201111,
+        "digest": "sha256:5c8f2eb5e37e6a9b761e07184665456d25bab2715c70ce5b86072c4c20374c9f",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90017,
+        "frames": 1108,
+        "over50": 991,
+        "over100": 256,
+        "over250": 0,
+        "frameMs": {
+          "mean": 81.1532,
+          "p50": 83.1,
+          "p95": 132.1,
+          "p99": 167.4,
+          "max": 216.7
+        },
+        "slowest": {
+          "place": "MacArthur Bridge",
+          "x": 308.43,
+          "z": 557.1,
+          "frameMs": 216.7,
+          "priorCPUms": 37.8,
+          "priorSubmissionMs": 31.1
+        },
+        "gapsOver250": [],
+        "priorCPUatMost50InSlowest": 95,
+        "slowestCount": 100,
+        "submissionP95ms": 25,
+        "diagnosticOnly": true,
+        "loopCoverage": {
+          "installed": true,
+          "completed": 1126,
+          "missing": 0
+        },
+        "wrapperMaxCpuMs": 65,
+        "nextFrame": {
+          "count": 93,
+          "pending": 93,
+          "ready": 0,
+          "delayMs": {
+            "n": 93,
+            "p50": 61.600000000034925,
+            "p95": 114.20000000001164,
+            "max": 132.10000000003492
+          },
+          "pollMs": {
+            "n": 93,
+            "p50": 0,
+            "p95": 0.1000000000349246,
+            "max": 0.30000000004656613
+          }
+        },
+        "matchedSlow": 13,
+        "matchedPending": 13,
+        "shaderOperations": {
+          "programCompile": 0,
+          "programLink": 0,
+          "programStatus": 0
+        },
+        "largestMatrixMs": 10.8
+      }
+    },
+    "candidate": {
+      "nativeResult": "pending",
+      "hypothesis": "Skip enclosed limestone under the opaque bridge deck, remove one redundant concrete depth replay on approach, and skip settled offscreen unicyclist transforms. These may reduce GPU and CPU work. They do not account for all measured long intervals.",
+      "strictTypeScript": true,
+      "focused": {
+        "tests": 140,
+        "pass": 140,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "suiteBeforeTestRename": {
+        "tests": 3779,
+        "pass": 3775,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "riverGroupAfterTestRename": {
+        "tests": 59,
+        "pass": 59,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "productionBuildComparison": {
+        "baseline": {
+          "files": 350,
+          "bytes": 346702055,
+          "noncode": 317,
+          "noncodeBytes": 337613462,
+          "assetDigest": "34b20926b62cc081f3107b7867fe5a030058a5d0ff2703d911c11809a52f7586"
+        },
+        "candidate": {
+          "files": 350,
+          "bytes": 346709407,
+          "noncode": 317,
+          "noncodeBytes": 337613462,
+          "assetDigest": "34b20926b62cc081f3107b7867fe5a030058a5d0ff2703d911c11809a52f7586"
+        },
+        "changes": []
+      },
+      "bridgeFixture": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "samples": 4,
+        "depth": 24,
+        "subpixels": 4,
+        "precision": "highp",
+        "three": "185",
+        "sourceBlobs": {
+          "macArthurDeckDepth.ts": "87d9046335b55c7fb0e919a8fb477d31dac8af14",
+          "macArthurMasonry.ts": "edcb39cef4ced220cccfd23592452f73cfc4c192",
+          "atmosphereProgramIdentity.ts": "3a22a6238488cef2507bc05994aa78f377f40c08"
+        },
+        "scope": "Local isolated software WebGL2 comparisons, not a full-scene test, a Metal performance test or acceptance evidence.",
+        "quality": "Explicitly exercise surface quality and matching render dimensions in SwiftShader. High uses the original authoring GLB. Ultra uses the production lossless Meshopt GLB with all three checked KTX2 maps. Neither test changes actual game settings or the acceptance verifier.",
+        "checkedPixels": 19926000,
+        "colorDifferences": 0,
+        "resolvedDepthDifferences": 0
+      },
+      "viewsPerTier": 6
+    }
+  },
   "metal466AfterF740f92d": {
     "pr": 466,
     "release": "HOLD",
