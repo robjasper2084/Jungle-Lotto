@@ -1,4 +1,310 @@
 {
+  "metal466After0b60beb7": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "localChecked": "2027-01-01 19:27 UTC",
+    "requirements": {
+      "desktopMetal": true,
+      "seconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false,
+      "iPad": "paused",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+    },
+    "parent": {
+      "head": "0b60beb787962854ee764de52ed0725c8aee2e41",
+      "base": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+      "merge": "d22e874f52bbf1fcee7b92cad96622dbdf5a92e0",
+      "run": 53162492871,
+      "source": {
+        "scope": "merge",
+        "headTree": "7f822fd39aa6809f22976d041b1f374f4f969b68",
+        "mergeTree": "7f822fd39aa6809f22976d041b1f374f4f969b68",
+        "matchedBy": "local head commit",
+        "blobs": {
+          "belle-detroit-river.yml": "1e85c62bb4697704997910cd36e6c53f98d18a1d",
+          "detroit-river-native.mjs": "2acb5711698f5b6a1e87474c35674dc748a93342",
+          "sustained-ride-profile.mjs": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+          "detroit-river-trace.mjs": "6cebe93926e620ad59629b62ae8c975e76035b4e",
+          "desktop-compositor.mjs": "f11240c47c68c66267fe8e047579d19a4930726e",
+          "desktop-compositor.test.mjs": "6decd786951c0df4b9e110c6e4d5565a6f544083",
+          "main.ts": "f2e98d8d3ae776a8aa4e0ea0ac13ba7565ca3177",
+          "localMetal.ts": "ea22ef909efd4f707297b439a16371b582ff5592",
+          "autonomousJetsonPatrol.ts": "5a03261f060e8fe853a7ecb72d97bdd9cea8ce0b",
+          "cadillacSuspension.ts": "08d460792a7a0f9a5d8fc74650df0d895b300bb0",
+          "cadillacUnderbody.test.mjs": "f15c1bdf274d12f0a7db605a4b36c4d86d19474d",
+          "patrolPilotBatches.ts": "2c0544b72fceb7de05e384b14854512fc0b4ef73",
+          "patrolSeatGroups.test.ts": "fadcf93e76e5670fe27b322cbc3300e378744ea4",
+          "patrolSeatGroups.ts": "b241a72b58fd171a26d4104fdc68b8c02e8f23e2"
+        },
+        "legacy": false
+      },
+      "buildArtifact": 18410408679,
+      "buildDigest": "sha256:ac291c6b29d44d737ee9191fa80cf3bc48acf9818454a70af98b9558668c488b",
+      "localBuildZipVerified": true,
+      "high": {
+        "status": "failure",
+        "job": 164629875512,
+        "runner": 1000056425,
+        "steps": 12,
+        "waitSeconds": 2748,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "gps": true,
+        "heldMs": 90028,
+        "frames": 920,
+        "over50": 899,
+        "over100": 334,
+        "over250": 9,
+        "frameMs": {
+          "mean": 97.78880434782607,
+          "p50": 86.20000000001164,
+          "p95": 151.59999999997672,
+          "p99": 249.89999999999418,
+          "max": 384.4000000000233
+        },
+        "submissionP95ms": 31.79999999998836,
+        "drawCalls": {
+          "mean": 402.77065217391305,
+          "p50": 399,
+          "p95": 432,
+          "p99": 462,
+          "max": 473
+        },
+        "triangles": {
+          "mean": 1338758.8869565218,
+          "p50": 1335193,
+          "p95": 1656595,
+          "p99": 1917970,
+          "max": 1945699
+        },
+        "distance": 829.5397430003409,
+        "artifact": 18413293332,
+        "digest": "sha256:10f15d8fae5327bf9fee325c35d181b42e19bfbda704f2c971869452ef825878",
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false,
+        "attempt": 1
+      },
+      "ultra": {
+        "status": "failure",
+        "job": 164700256635,
+        "runner": 1000056596,
+        "steps": 11,
+        "waitSeconds": 341,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "gps": true,
+        "heldMs": 90010,
+        "frames": 1069,
+        "over50": 987,
+        "over100": 225,
+        "over250": 1,
+        "frameMs": {
+          "mean": 83.96043030869971,
+          "p50": 83.29999999998836,
+          "p95": 134.10000000000582,
+          "p99": 183.8000000000029,
+          "max": 290.8999999999942
+        },
+        "submissionP95ms": 22.900000000023283,
+        "drawCalls": {
+          "mean": 405.932647333957,
+          "p50": 400,
+          "p95": 444,
+          "p99": 468,
+          "max": 478
+        },
+        "triangles": {
+          "mean": 1347185.1216089805,
+          "p50": 1337029,
+          "p95": 1658596,
+          "p99": 1885982,
+          "max": 1940223
+        },
+        "distance": 945.5396319568596,
+        "artifact": 18421515135,
+        "digest": "sha256:46a16b87f70dabef2dc5fbe98031faa11007641e2a643e1d5a84bf38714a095e",
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false,
+        "attempt": 3
+      },
+      "cancelledBeforeRunner": [
+        164629875448,
+        164669906961
+      ],
+      "highDiagnostic": {
+        "job": 164650588144,
+        "artifact": 18415632813,
+        "digest": "sha256:d484a3c3f294f31a3af6b0d7a0db84e39030615b36edd7381e547a9af8b76fea",
+        "frameMs": {
+          "mean": 70.09547934528449,
+          "p50": 66.79999999998836,
+          "p95": 116.39999999999418,
+          "p99": 146.79999999998836,
+          "max": 229.89999999999418
+        },
+        "over250": 0,
+        "diagnosticOnly": true,
+        "primaryGPU": {
+          "samples": 117,
+          "medianMs": 15.645583,
+          "p95ms": 20.374291,
+          "maxMs": 28.332791
+        },
+        "fences": {
+          "count": 108,
+          "pending": 108,
+          "ready": 0,
+          "delayMs": {
+            "n": 108,
+            "p50": 49.09999999997672,
+            "p95": 79.30000000004657,
+            "max": 105.29999999998836
+          },
+          "pollMs": {
+            "n": 108,
+            "p50": 0,
+            "p95": 0.1000000000349246,
+            "max": 3.3999999999650754
+          }
+        },
+        "shader": {
+          "programCompile": 0,
+          "programLink": 0,
+          "programStatus": 0
+        },
+        "compositor": {
+          "status": "complete",
+          "diagnosticOnly": true,
+          "observationsConfirmed": true,
+          "mainFrameTasks": 124,
+          "entries": 19,
+          "longGapMs": {
+            "count": 39,
+            "p50": 54.435,
+            "p95": 67.153,
+            "max": 67.433
+          },
+          "totalLongGapMs": 2156.479,
+          "note": "Chrome task gap observations only. No GPU duration or display timing."
+        },
+        "longGapOverlapPercent": {
+          "gpuProcessMainTasks": 99.5,
+          "webglService": 64.6,
+          "swap": 32.6,
+          "rendererMainTasks": 1.4
+        }
+      }
+    },
+    "candidate": {
+      "nativeResult": "pending",
+      "blobs": {
+        "src/belle/detroitRiverOrderedPanes.test.ts": "77bd1dcbfc8b6cbf003daa86af32cce5ebc78595",
+        "src/belle/jeffersonWalkers.test.ts": "2b09a24bd910a2587b23fe79f3588d755194f63d",
+        "src/belle/jeffersonWalkers.ts": "ab0cbcab7973f33606fc8ab4b6037faa0c234570",
+        "src/belle/main.ts": "0a31c32e935306c0bd0e5db02efde59fa21df056",
+        "src/belle/orderedPaneShader.ts": "65cf63c6f008186ef84d5ad72b3fab8d96912d5d",
+        "src/belle/orderedPanes.ts": "21c90cf5099f0b7ae058d5206413b3863b30965d"
+      },
+      "patchSha256": "152ad0714777d67036d2cb1510e09747a3cd35e98dd64823ced4282918bd6715",
+      "suite": {
+        "tests": 3821,
+        "pass": 3817,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "focused": {
+        "tests": 624,
+        "pass": 624,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      },
+      "build": {
+        "files": 351,
+        "bytes": 346762054,
+        "unchangedNoncodeFiles": 317,
+        "pagesViteDeltaBytes": 8288,
+        "estimatedPagesHeadroomBytes": 10173,
+        "nativeDeltaBytes": 8289
+      },
+      "glassSwiftShader": {
+        "high": {
+          "views": 22,
+          "headlampAndBerthChecks": 22,
+          "headlampAndBerthPixelMismatches": 0,
+          "contextResetMatched": true,
+          "changedPixels": 0,
+          "comparedPixels": 28512000,
+          "minNegativePixels": 39,
+          "callsBefore": 20,
+          "callsAfter": 1,
+          "triangles": 1968,
+          "localCpuSubmit": {
+            "faster": 24,
+            "pairs": 24,
+            "medianPairedDeltaMs": -1.04
+          },
+          "localReadback": {
+            "faster": 15,
+            "pairs": 24,
+            "medianPairedDeltaMs": -1.13
+          }
+        },
+        "ultra": {
+          "views": 22,
+          "headlampAndBerthChecks": 22,
+          "headlampAndBerthPixelMismatches": 0,
+          "contextResetMatched": true,
+          "changedPixels": 0,
+          "comparedPixels": 44550000,
+          "minNegativePixels": 59,
+          "callsBefore": 20,
+          "callsAfter": 1,
+          "triangles": 1968,
+          "localCpuSubmit": {
+            "faster": 24,
+            "pairs": 24,
+            "medianPairedDeltaMs": -1.12
+          },
+          "localReadback": {
+            "faster": 10,
+            "pairs": 24,
+            "medianPairedDeltaMs": 1.85
+          }
+        }
+      },
+      "glassCpuReplay": {
+        "installs": 8,
+        "restores": 4,
+        "privateReferencesReleased": 72,
+        "coveredViewsPerPreset": 9,
+        "eligibleRouteSamplesPerPreset": 12
+      },
+      "walkerReplay": {
+        "heldUploads": [
+          481,
+          7
+        ],
+        "heldBytes": [
+          1597440,
+          23296
+        ],
+        "movingUploads": [
+          511,
+          511
+        ],
+        "movingBytes": [
+          1688064,
+          1688064
+        ],
+        "byteMismatches": 0
+      }
+    }
+  },
   "metal466AfterC9129272": {
     "pr": 466,
     "release": "HOLD",

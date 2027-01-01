@@ -1,5 +1,28 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, Conservatory glass and Jefferson pedestrian uploads · 2027-01-01 19:27 UTC
+
+**Hold release.** GPT-6 Codex and supporting agents verified [the original 90-second desktop Metal tests](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53162492871) at 0b60beb7. The first two Ultra jobs ended in the queue without a runner. The third attempt ran only Ultra and used the same build artifact 18410408679. Both source trees matched. Acceptance requires p95 at most 50 ms and no gaps above 250 ms on both presets. iPad testing remains paused.
+
+| Preset | p95 | Maximum | Over 250 ms | Intervals | Held input |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53162492871/job/164629875512) | 151.6 ms | 384.4 ms | 9 | 920 | 90.028 s |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53162492871/job/164700256635) | 134.1 ms | 290.9 ms | 1 | 1069 | 90.010 s |
+
+High exceeded 50 ms on 899 of 920 intervals. Ultra exceeded 50 ms on 987 of 1,069 intervals. Its one 290.9 ms gap ended near X215/Z388 on MacArthur Bridge after 25.0 ms of recorded CPU work. Both rides passed GPS with zero invalid or dropped samples. Even replacing all intervals above 250 ms with fast ones would still leave p95 at 150.1 ms on High and 133.9 ms on Ultra at the same sample counts.
+
+The [supplemental trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53162492871/job/164650588144) measured 116.4 ms p95. Its 117 primary GPU queries had median 15.65 ms and p95 20.37 ms. All 108 next-frame fence polls were pending. During the sampled eight seconds, the GPU process ran tasks during 99.5% of the 39 long gaps between main frame tasks. WebGL service overlapped 64.6% of the gap time and swaps overlapped 32.6%. These times overlap. No shader compile, link or status operations were recorded. The diagnostic and the scored rides are separate measurements.
+
+### Local candidate for the next paired test
+
+Reduce recurring submission work on desktop Metal. When the ten distant Conservatory panes are contiguous, submit their triangles in the original sorted pane order with back faces then front faces per pane. Keep the original vertex attributes, normals, depth and lighting. The original path handles partial visibility, other passes and changed materials. On Jefferson, retain full skeleton updates and avoid redundant uploads only for unchanged reduced-motion poses.
+
+At 1440 × 900 and 1800 × 1125, all 73,062,000 pixels in 44 isolated day and night SwiftShader comparisons matched. Another 44 matched when alternating the vehicle headlamp and a controlled four-spotlight berth group. Each lighting variant compiled once per context. An intentional WebGL reset on each preset also matched the first restored image. The private buffers now release on context loss so cleanup cannot delete stale graphics handles. Hiding one pane changed at least 39 pixels in every comparison. Each eligible view kept 1,968 submitted triangles and went from 20 glass draws to one. CPU replay removed 19 program switches per eligible view. Each preset used the same glass shader for nine covered views and all 12 sampled eligible views along the forward route. A separate High camera turn toward the marina compiled a five-light variant. Across eight installations and four simulated context resets with a later pass installed, all 72 tracked private references were released.
+
+In the isolated software test, median CPU submission time fell by 1.04 ms on High and 1.12 ms on Ultra over 24 paired trials each. Time including pixel readback fell by 1.13 ms on High and rose by 1.85 ms on Ultra. Hardware timing remains open. The real walker replay matched every draw byte while reducing cold held uploads from 481 to 7 and keeping all 511 moving uploads.
+
+TypeScript and the build passed with 317 non-code files identical. A separate dry run with the Pages flags added 8,288 bytes to the Vite output. The previous Pages job had 18,461 bytes left. The new hosted package remains to be checked. The focused suite passed 624 checks. The full suite passed 3817 and skipped 4. Native timings for this candidate remain unmeasured. The first test registration triggered three runner identity failures. The new test now uses the existing river test discovery. The original runner, workflow, driver, deadlines, graphics and acceptance checks are unchanged.
+
 ## #466 desktop Metal, patrol draws and suspension transfers · 2027-01-01 15:12 UTC
 
 **Hold release.** GPT-6 Codex and supporting agents checked [both original 90-second Metal rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53149474178) at c9129272, merge 2a853ade. Both used the same verified archive, passed GPS, had no dropped samples or browser errors and exceeded 50 ms p95. High also exceeded the 250 ms stall limit.

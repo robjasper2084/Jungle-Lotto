@@ -275,3 +275,71 @@ test('desktop walkers share only the matching body and glove palette within one 
  desktop.layer.dispose();assert.equal(disposed,2);assert.equal(palettes(desktop.parts).size,4);
  assert.deepEqual(sources.map(p=>p.skeleton),owners);
 });
+
+test('only held private walker palettes skip identical uploads, and release restores the original rig',async t=>{
+ const models=await Promise.all([rig(suit),rig(hoodie)]);
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else Reflect.deleteProperty(globalThis,'matchMedia');});
+ Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:false})});
+ const scene=new T.Scene();scene.userData.batchOpaqueLandmarks=true;
+ const baseline=installJeffersonWalkers(scene,terrain,async()=>models);
+ await baseline.preloadLaunch();baseline.update(.05,true,110,198);
+ const held=baseline.root.getObjectByName('Jefferson walker 22')!.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh;
+ assert.equal(held.skeleton.update,T.Skeleton.prototype.update,'static poses alone must not enable the upload shortcut');
+ baseline.dispose();
+ const layer=installJeffersonWalkers(scene,terrain,async()=>models,true);
+ t.after(()=>layer.dispose());await layer.preloadLaunch();
+ const native=T.Skeleton.prototype.update;
+ const staged=layer.stageLaunch(0,2,0,0);
+ const skins=new Set(staged.meshes.flatMap(o=>o instanceof T.SkinnedMesh?[o.skeleton]:[]));
+ assert.equal(skins.size,2);
+ for(const s of skins)assert.equal(s.update,native);
+ staged.restore();
+ for(const [i,x,z] of [[22,110,198],[23,145,263]]){
+  const place=(still:boolean)=>{layer.update(.05,still,x,z);scene.updateMatrixWorld(true);};
+  place(true);
+  const actor=layer.root.getObjectByName('Jefferson walker '+i)!;
+  const mesh=actor.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh;
+  const s=mesh.skeleton;
+  const reference=new T.Skeleton(s.bones,s.boneInverses);
+  assert(skins.has(s));assert.notEqual(s.update,native);
+  s.update();s.computeBoneTexture();reference.computeBoneTexture();
+  function check(change:boolean){
+   const texture=s.boneTexture!,version=texture.version;
+   reference.update();s.update();
+   assert.equal(texture.version,version+Number(change));
+   assert.deepEqual(s.boneMatrices,reference.boneMatrices);
+  }
+  check(true);
+  for(let pass=0;pass<5;pass++){place(true);check(false);}
+  actor.position.y+=.25;scene.updateMatrixWorld(true);check(true);check(false);
+  place(true);check(true);
+  s.boneTexture!.needsUpdate=true;check(true);check(false);
+  const original=s.boneInverses;
+  s.boneInverses=reference.boneInverses=original.map(matrix=>matrix.clone());
+  s.boneInverses[0].elements[12]+=.125;check(true);check(false);
+  s.boneInverses=reference.boneInverses=original;check(true);
+  const texture=s.boneTexture!;
+  texture.onUpdate=()=>{};check(true);check(true);
+  texture.onUpdate=null;check(true);check(false);
+  texture.source.needsUpdate=true;check(true);check(false);
+  texture.addUpdateRange(0,4);check(true);check(true);
+  texture.clearUpdateRanges();check(true);check(false);
+  const before=reference.boneTexture!.version;
+  s.update.call(reference);assert.equal(reference.boneTexture!.version,before+1);
+  s.dispose();s.computeBoneTexture();assert.notEqual(s.boneTexture,texture);
+  check(true);check(false);
+  place(false);assert.equal(s.update,native);check(true);check(true);
+  place(true);check(true);check(false);
+  layer.update(0,true,5000,5000);assert.equal(s.update,native);
+  place(true);check(true);check(false);
+  reference.dispose();
+ }
+ for(const model of models)model.traverse(o=>{
+  if(o instanceof T.SkinnedMesh){
+   assert(!skins.has(o.skeleton));assert.equal(o.skeleton.update,native);assert.equal(o.skeleton.boneTexture,null);
+  }
+ });
+ layer.dispose();
+ for(const s of skins){assert.equal(s.update,native);assert.equal(s.boneTexture,null);}
+});

@@ -10,6 +10,7 @@ import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
+import {installOrderedPanes} from './orderedPanes.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {releaseRiverPassStorage} from './detroitRiverTargets.ts';
 import {installApproachScissor} from './detroitRiverApproach.ts';
@@ -471,7 +472,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  status('Setting up East Jefferson');
  const blockProbe=new URLSearchParams(location.search).get('profile')==='manual';
  const jeffersonDistrict=await installJeffersonBlocks(scene,terrain,camera,blockProbe,jeffersonAssets);
- const districtPeople=installJeffersonWalkers(scene,terrain);
+ const districtPeople=installJeffersonWalkers(scene,terrain,undefined,desktopMetal&&!ipad);
  window.addEventListener('pagehide',e=>{if(!e.persisted)districtPeople.dispose();});
  if(blockProbe)Object.defineProperty(window,'__belleBlocksProof',{value:jeffersonDistrict.proof,configurable:true});
  if(blockProbe)Object.defineProperty(window,"__belleStudioWarmups",{value:()=>rideShadowWarmupReceipts(renderer),configurable:true});
@@ -618,12 +619,14 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
  let jetsonBridgeWarmup:{quality:string;view:string;elapsedMs:number;stations:{x:number;z:number;wallMs:number}[]}|null=null;
+ const paneLaunchViews=new WeakSet<T.Camera>();
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    if(desktopMetal&&primeGameplay)stageGardenPackets(view);
+   if(desktopMetal&&!ipad&&primeGameplay)paneLaunchViews.add(view);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
@@ -1737,6 +1740,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // is a separate skeleton. Resume native traversal immediately on exit.
  if(appleTablet)cacheIdleVehicleMatrices(hero.root,scene,()=>!active||scenePreparing||!cadillac?.riding);
  if(desktopMetal||(ipad&&appleTouchGpu))installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
+ // The covered gameplay views also prepare the ordered glass program.
+ if(desktopMetal&&!ipad)installOrderedPanes(renderer,scene,true,view=>
+  (view===camera||paneLaunchViews.has(view))&&world.quality.effective==='high'&&
+  graphics.value===(world.quality.ultraActive?'ultra':'high'));
  if(desktopMetal)releaseRiverPassStorage(renderer,scene,()=>active&&!scenePreparing&&world.quality.effective==='high');
  if(desktopMetal)installApproachScissor(renderer,scene,camera,data.bridge,()=>active&&!scenePreparing&&world.quality.effective==='high');
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
