@@ -1,5 +1,30 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, private reflections and Chrome timing · 2027-01-01 12:05 UTC
+
+**Hold release.** The [90-second Metal rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53121420564) on bd3c54eb used the same verified build archive from merge 580a9dce and the unchanged desktop driver. Neither met the p95 limit of 50 ms and both had one gap above 250 ms. GPT-6 Codex and supporting agents verified the evidence.
+
+| Preset | p95 | Prior p95 | Maximum | Over 250 ms | Intervals | Held input |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53121420564/job/164503774207) | 116.2 ms | 132.4 ms | 250.8 ms | 1 | 1,440 | 90.008 s |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53121420564/job/164503774233) | 118.5 ms | 115.9 ms | 337.7 ms | 1 | 1,136 | 90.010 s |
+
+High's longest interval ended at Shelter #1 near X540/Z975 after 9.3 ms of recorded CPU work. Ultra's ended on the Jefferson approach near X12/Z21 after 19.1 ms. Both rides passed GPS with no dropped samples or recorded browser errors. Both excluded the supplemental timer. Runner and route variation prevent attributing timing changes to a single fix.
+
+The [separate High diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53121420564/job/164525381946) recorded 97 valid main view GPU queries with median 16.51 ms, p95 22.53 ms and maximum 34.14 ms. Its frame p95 was 133.6 ms. All 88 next-frame fence polls were pending. No runtime shader compilation, linking or program status checks were recorded. The query excludes the bridge reflection in world update and subsequent presentation. Availability latency is distinct from elapsed execution. The [Pages package](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53121420321) had 28,111 bytes of headroom. Deployment was skipped.
+
+### Candidate for the next paired run
+
+- Keep all six reflection finishes, both capture resolutions, cadence, lighting and the visible scene. During eligible desktop Metal captures omit the four upper finishes only where the continuous double-sided underside fully covers them in the reflected camera. Restore private visibility on return or throw.
+- Validate all 234 underside panels and bound each upper triangle at setup. Recheck the actual view, target, clipping, attribute versions, material and depth state at capture. Unknown views and insufficient precision keep the original draws. Four subpixel bits require the eye to be at least 430 m along the span on High. Ultra and higher precision High can start at 110 m. All stop after 675 m or 6 m off center. This relies on the game's immutable, versioned static geometry.
+- Only in the separate desktop diagnostic, request eight seconds of Chrome process events 30 seconds after trusted ride input. Count time overlapping gaps between completed main frame tasks using the trace clock. Discard raw events and report missing or ambiguous evidence. This probe cannot identify exact display presentation or establish a cause on its own. Both scored paths, workflows and deadlines remain unchanged. iPad testing remains paused.
+
+### Local verification
+
+TypeScript, 256 focused checks and the production build passed. The full suite passed 3,811 with 4 skips. All 317 non-code assets matched the previous hosted archive. The isolated Chrome control verified the primary page and excluded GPS.
+
+Across 18 fixed reflection comparisons, all 13,271,040 RGBA pixels matched. The four-bit software renderer applied the change in three High and seven Ultra captures. Six full camera controls also matched color and resolved depth over 9,963,000 pixels with identical display draw and triangle counts. In 12 alternating pairs per tier the isolated reflection plus one-pixel readback was faster in 10 High and 9 Ultra pairs. These are software WebGL2 observations. Native results remain pending.
+
 ## #466 desktop Metal, texture channels and approach water · 2027-01-01 09:47 UTC
 
 **Hold release.** Both [foreground rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53108243392) used cbd86086 on merge c97ffe6a, with the same verified game archive and the unchanged 90-second driver. Both recorded zero intervals above 250 ms. Both missed the maximum p95 of 50 ms. GPT-6 Codex and supporting agents reviewed the results.

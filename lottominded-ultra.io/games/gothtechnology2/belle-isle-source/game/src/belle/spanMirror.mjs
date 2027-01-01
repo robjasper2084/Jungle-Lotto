@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {prepareUnderDeck} from './spanUnderDeck.mjs';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {sameStillAtmosphere} from './atmosphereProgramIdentity.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
@@ -153,7 +154,7 @@ export function spanMirror(world,bridge,r){
  // exact six static copies against their own two lights and linear target.
  // r185 shares programs by key, but stores only the last uniform table per
  // material. Temporary owners keep real uniforms in the original order.
- let staged,release;
+ let staged,release,restoreUpper;
  pending.set(world,(renderer,camera,ultra,epoch,boot)=>{
   if(r!==renderer||T.REVISION!=='185'||mirror||staged||epoch.aborted||boot.aborted||
      !probe?.islandPhoto.value||world.overrideMaterial||camera.constructor!==T.PerspectiveCamera||camera.layers.mask!==1||
@@ -191,6 +192,7 @@ export function spanMirror(world,bridge,r){
     m.customProgramCacheKey=material.customProgramCacheKey.bind(material);
     batch.add(new T.Mesh(geometry,m));
    }
+   restoreUpper??=prepareUnderDeck(scene,r,finishes,()=>mirror?.getRenderTarget());
    try{r.setRenderTarget(staged.getRenderTarget());r.compile(batch,camera,scene);}
    finally{r.setRenderTarget(null);}
   }catch(error){release?.();throw error;}
@@ -221,7 +223,7 @@ export function spanMirror(world,bridge,r){
    try{
     r.setClearAlpha(0);r.shadowMap.needsUpdate=false;
     mirror.onBeforeRender(r,scene,camera);
-   }finally{r.setClearAlpha(alpha);r.shadowMap.needsUpdate=needs}
+   }finally{restoreUpper?.();r.setClearAlpha(alpha);r.shadowMap.needsUpdate=needs}
    capturedSun.copy(dir);prev.copy(camera.position);rot.copy(camera.quaternion);last=now;prevCamera=camera;projection=pv;
   }
   u.biReflect.value=(1-T.MathUtils.smoothstep(camera.position.distanceTo(center),620,720))*probe.islandPhoto.value;

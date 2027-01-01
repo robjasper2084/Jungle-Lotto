@@ -1,4 +1,634 @@
 {
+  "metal466AfterBd3c54eb": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "localChecked": "2027-01-01 12:05 UTC",
+    "requirements": {
+      "desktopMetal": true,
+      "seconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false,
+      "iPad": "paused",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+    },
+    "parent": {
+      "head": "bd3c54eb3ed58edc16305f2debbf078f574c32ca",
+      "base": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+      "merge": "580a9dce439dd58e879ba24e9ed716de2101c200",
+      "run": 53121420564,
+      "attempt": 1,
+      "state": "failure",
+      "buildArtifact": 18393974821,
+      "buildDigest": "sha256:2e0e2886d7bb3c93673892558fe0f6b88bd3ec87ff409f37a0e37414a4691625",
+      "high": {
+        "status": "failure",
+        "job": 164503774207,
+        "runner": 1000056056,
+        "steps": 12,
+        "waitSeconds": 3497,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90008,
+        "frames": 1440,
+        "over50": 943,
+        "over100": 121,
+        "over250": 1,
+        "frameMs": {
+          "mean": 62.47722222222221,
+          "p50": 65.70000000001164,
+          "p95": 116.19999999999709,
+          "p99": 150.70000000001164,
+          "max": 250.80000000001746
+        },
+        "submissionP95ms": 18.599999999976717,
+        "drawCalls": {
+          "mean": 392.44305555555553,
+          "p50": 397,
+          "p95": 445,
+          "p99": 464,
+          "max": 474
+        },
+        "triangles": {
+          "mean": 1329812.3270833334,
+          "p50": 1329237,
+          "p95": 1616005,
+          "p99": 1873788,
+          "max": 1932874
+        },
+        "distance": 1170.538975537285,
+        "slowest": {
+          "place": "Shelter #1",
+          "x": 539.63,
+          "z": 974.7,
+          "frameMs": 250.8,
+          "priorCPUms": 9.3,
+          "priorSubmissionMs": 7.1
+        },
+        "gapsOver250": [
+          {
+            "place": "Shelter #1",
+            "x": 539.63,
+            "z": 974.7,
+            "frameMs": 250.8,
+            "priorCPUms": 9.3,
+            "priorSubmissionMs": 7.1
+          }
+        ],
+        "priorCPUatMost50InSlowest": 96,
+        "slowestCount": 100,
+        "artifact": 18397224185,
+        "digest": "sha256:993dc9f8f94f20182f23c127197cf7c33f419c261ebc9891053b5324dfc031d7",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false
+      },
+      "ultra": {
+        "status": "failure",
+        "job": 164503774233,
+        "runner": 1000056024,
+        "steps": 11,
+        "waitSeconds": 552,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90010,
+        "frames": 1136,
+        "over50": 997,
+        "over100": 215,
+        "over250": 1,
+        "frameMs": {
+          "mean": 79.10836267605634,
+          "p50": 82.90000000002328,
+          "p95": 118.5,
+          "p99": 165.6999999999971,
+          "max": 337.6999999999971
+        },
+        "submissionP95ms": 20.899999999965075,
+        "drawCalls": {
+          "mean": 404.4348591549296,
+          "p50": 399,
+          "p95": 444,
+          "p99": 469,
+          "max": 478
+        },
+        "triangles": {
+          "mean": 1339293.400528169,
+          "p50": 1333534,
+          "p95": 1652949,
+          "p99": 1889455,
+          "max": 1952768
+        },
+        "distance": 982.570115425253,
+        "slowest": {
+          "place": "Jefferson Avenue · Bridge approach",
+          "x": 11.72,
+          "z": 21.17,
+          "frameMs": 337.7,
+          "priorCPUms": 19.1,
+          "priorSubmissionMs": 13.6
+        },
+        "gapsOver250": [
+          {
+            "place": "Jefferson Avenue · Bridge approach",
+            "x": 11.72,
+            "z": 21.17,
+            "frameMs": 337.7,
+            "priorCPUms": 19.1,
+            "priorSubmissionMs": 13.6
+          }
+        ],
+        "priorCPUatMost50InSlowest": 99,
+        "slowestCount": 100,
+        "artifact": 18394948816,
+        "digest": "sha256:18a02bc06abba4c6bd79d6d09df31bf7e9afe3ba882542676903349ecff33dc1",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false
+      },
+      "trace": {
+        "status": "failure",
+        "job": 164525381946,
+        "runner": 1000056067,
+        "steps": 10,
+        "waitSeconds": 455,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90014,
+        "frames": 1062,
+        "over50": 1001,
+        "over100": 213,
+        "over250": 3,
+        "frameMs": {
+          "mean": 84.68258003766478,
+          "p50": 83.20000000001164,
+          "p95": 133.60000000000582,
+          "p99": 183.5,
+          "max": 297.80000000001746
+        },
+        "submissionP95ms": 28.39999999999418,
+        "drawCalls": {
+          "mean": 404.9284369114878,
+          "p50": 399,
+          "p95": 441,
+          "p99": 462,
+          "max": 473
+        },
+        "triangles": {
+          "mean": 1338104.4378531072,
+          "p50": 1336641,
+          "p95": 1648090,
+          "p99": 1915952,
+          "max": 1945227
+        },
+        "distance": 952.0741158701121,
+        "slowest": {
+          "place": "Belle Isle · MacArthur Bridge island landing",
+          "x": 436.54,
+          "z": 788.5,
+          "frameMs": 297.8,
+          "priorCPUms": 58.4,
+          "priorSubmissionMs": 43.8
+        },
+        "gapsOver250": [
+          {
+            "place": "Belle Isle · MacArthur Bridge island landing",
+            "x": 436.54,
+            "z": 788.5,
+            "frameMs": 297.8,
+            "priorCPUms": 58.4,
+            "priorSubmissionMs": 43.8
+          },
+          {
+            "place": "MacArthur Bridge",
+            "x": 323.97,
+            "z": 585.16,
+            "frameMs": 265.5,
+            "priorCPUms": 58.2,
+            "priorSubmissionMs": 34.8
+          },
+          {
+            "place": "MacArthur Bridge",
+            "x": 320.27,
+            "z": 578.48,
+            "frameMs": 251.4,
+            "priorCPUms": 84.9,
+            "priorSubmissionMs": 74.2
+          }
+        ],
+        "priorCPUatMost50InSlowest": 87,
+        "slowestCount": 100,
+        "artifact": 18399260070,
+        "digest": "sha256:31896dc9a340884447d7b2340852da35c4dac80e48a0be92b9422433ad56d620",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "diagnosticOnly": true,
+        "loopCoverage": {
+          "installed": true,
+          "completed": 1070,
+          "missing": 0
+        },
+        "nextFrame": {
+          "count": 88,
+          "pending": 88,
+          "ready": 0,
+          "delayMs": {
+            "n": 88,
+            "p50": 56.29999999998836,
+            "p95": 83.40000000002328,
+            "max": 186.29999999998836
+          },
+          "pollMs": {
+            "n": 88,
+            "p50": 0,
+            "p95": 0.1000000000349246,
+            "max": 0.20000000001164153
+          }
+        },
+        "matchedSlow": 4,
+        "matchedPending": 4,
+        "matches": [
+          {
+            "sample": 224,
+            "location": [
+              82.9131955056414,
+              149.760843379308
+            ],
+            "previousStamp": 145778.4,
+            "state": "pending",
+            "interval": 219.8
+          },
+          {
+            "sample": 727,
+            "location": [
+              309.6311801945062,
+              559.2671516237091
+            ],
+            "previousStamp": 186085.2,
+            "state": "pending",
+            "interval": 177.4
+          },
+          {
+            "sample": 739,
+            "location": [
+              315.1799002170389,
+              569.2894524792297
+            ],
+            "previousStamp": 187560.9,
+            "state": "pending",
+            "interval": 118.4
+          },
+          {
+            "sample": 427,
+            "location": [
+              173.89527346979892,
+              314.0959970930145
+            ],
+            "previousStamp": 161344.9,
+            "state": "pending",
+            "interval": 116.9
+          }
+        ],
+        "wrapperMaxCpuMs": 127.09999999997672,
+        "shaderOperations": {
+          "programCompile": 0,
+          "programLink": 0,
+          "programStatus": 0
+        },
+        "largestMatrixMs": 7.199999999953434
+      },
+      "decision": "failed"
+    },
+    "candidate": {
+      "nativeResult": "pending",
+      "hypothesis": "Avoid submission of fully hidden upper finishes in the private span reflection. Observe Chrome process activity between main frame tasks in the separate diagnostic only.",
+      "sourceBlobs": {
+        "scripts/desktop-compositor.mjs": "f11240c47c68c66267fe8e047579d19a4930726e",
+        "scripts/desktop-compositor.test.mjs": "6decd786951c0df4b9e110c6e4d5565a6f544083",
+        "scripts/detroit-river-trace.mjs": "6cebe93926e620ad59629b62ae8c975e76035b4e",
+        "src/belle/spanMirror.mjs": "93647e5f3515a8d23947074ef101451ce2a3fb47",
+        "src/belle/spanMirrorOcclusion.test.mjs": "6c5bb195dc102e87a9370bdd4b85edcd4d682684",
+        "src/belle/spanUnderDeck.mjs": "3ada2a45adc866e89d53a07589e6b6dea9a164d4"
+      },
+      "patchSha256": "34e94ea8db231ecb0f0baf5313e9d956af2838e17bcee0b58c73a0cf1fa1bb47",
+      "local": {
+        "check": true,
+        "suite": {
+          "tests": 3815,
+          "pass": 3811,
+          "fail": 0,
+          "skipped": 4,
+          "cancelled": 0,
+          "todo": 0
+        },
+        "focused": {
+          "tests": 256,
+          "pass": 256,
+          "fail": 0,
+          "skipped": 0,
+          "cancelled": 0,
+          "todo": 0
+        },
+        "productionBuild": {
+          "files": 351,
+          "bytes": 346749986,
+          "unchangedNoncodeFiles": 317
+        },
+        "browserSlice": {
+          "softwareOnly": true,
+          "status": "complete",
+          "gpsExcluded": true,
+          "loss": false,
+          "series": 19
+        },
+        "softwareWebGL2": {
+          "subpixelBits": 4,
+          "mirror": {
+            "high": {
+              "views": 9,
+              "width": 768,
+              "matchingRgbaPixels": 2654208,
+              "omissionsPerCapture": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                71992,
+                65176,
+                60888,
+                0
+              ],
+              "pairs": 12,
+              "faster": 10,
+              "medianPairedWallSavingPercent": 14.4,
+              "scope": "Software only. Wall time for one private render and one pixel readback, alternating order at two positions. Excludes presentation."
+            },
+            "ultra": {
+              "views": 9,
+              "width": 1536,
+              "matchingRgbaPixels": 10616832,
+              "omissionsPerCapture": [
+                0,
+                91672,
+                87224,
+                81496,
+                76824,
+                71992,
+                65176,
+                60888,
+                0
+              ],
+              "pairs": 12,
+              "faster": 9,
+              "medianPairedWallSavingPercent": 9.3,
+              "scope": "Software only. Wall time for one private render and one pixel readback, alternating order at two positions. Excludes presentation."
+            }
+          },
+          "display": {
+            "high": [
+              {
+                "width": 1440,
+                "height": 900,
+                "s": 292,
+                "diff": {
+                  "colorDiff": 0,
+                  "depthDiff": 0,
+                  "filled": 1063912,
+                  "minDepth": 0.976749062538147,
+                  "maxDepth": 1
+                },
+                "rows": [
+                  {
+                    "alt": false,
+                    "privateTriangles": 126856,
+                    "calls": 233,
+                    "tris": 901266
+                  },
+                  {
+                    "alt": true,
+                    "privateTriangles": 126856,
+                    "calls": 233,
+                    "tris": 901266
+                  }
+                ],
+                "err": 0
+              },
+              {
+                "width": 1440,
+                "height": 900,
+                "s": 495,
+                "diff": {
+                  "colorDiff": 0,
+                  "depthDiff": 0,
+                  "filled": 1073906,
+                  "minDepth": 0.9767180681228638,
+                  "maxDepth": 1
+                },
+                "rows": [
+                  {
+                    "alt": false,
+                    "privateTriangles": 97192,
+                    "calls": 309,
+                    "tris": 1508998
+                  },
+                  {
+                    "alt": true,
+                    "privateTriangles": 25200,
+                    "calls": 309,
+                    "tris": 1508998
+                  }
+                ],
+                "err": 0
+              },
+              {
+                "width": 1440,
+                "height": 900,
+                "s": 598,
+                "diff": {
+                  "colorDiff": 0,
+                  "depthDiff": 0,
+                  "filled": 1089382,
+                  "minDepth": 0.976625382900238,
+                  "maxDepth": 1
+                },
+                "rows": [
+                  {
+                    "alt": false,
+                    "privateTriangles": 74856,
+                    "calls": 296,
+                    "tris": 1375830
+                  },
+                  {
+                    "alt": true,
+                    "privateTriangles": 9680,
+                    "calls": 296,
+                    "tris": 1375830
+                  }
+                ],
+                "err": 0
+              }
+            ],
+            "ultra": [
+              {
+                "width": 1800,
+                "height": 1125,
+                "s": 292,
+                "diff": {
+                  "colorDiff": 0,
+                  "depthDiff": 0,
+                  "filled": 1662377,
+                  "minDepth": 0.9767481088638306,
+                  "maxDepth": 1
+                },
+                "rows": [
+                  {
+                    "alt": false,
+                    "privateTriangles": 126856,
+                    "calls": 236,
+                    "tris": 906360
+                  },
+                  {
+                    "alt": true,
+                    "privateTriangles": 39632,
+                    "calls": 236,
+                    "tris": 906360
+                  }
+                ],
+                "err": 0
+              },
+              {
+                "width": 1800,
+                "height": 1125,
+                "s": 495,
+                "diff": {
+                  "colorDiff": 0,
+                  "depthDiff": 0,
+                  "filled": 1678576,
+                  "minDepth": 0.9767172336578369,
+                  "maxDepth": 1
+                },
+                "rows": [
+                  {
+                    "alt": false,
+                    "privateTriangles": 97192,
+                    "calls": 315,
+                    "tris": 1706112
+                  },
+                  {
+                    "alt": true,
+                    "privateTriangles": 25200,
+                    "calls": 315,
+                    "tris": 1706112
+                  }
+                ],
+                "err": 0
+              },
+              {
+                "width": 1800,
+                "height": 1125,
+                "s": 598,
+                "diff": {
+                  "colorDiff": 0,
+                  "depthDiff": 0,
+                  "filled": 1702970,
+                  "minDepth": 0.9766237735748291,
+                  "maxDepth": 1
+                },
+                "rows": [
+                  {
+                    "alt": false,
+                    "privateTriangles": 74856,
+                    "calls": 297,
+                    "tris": 1574278
+                  },
+                  {
+                    "alt": true,
+                    "privateTriangles": 9680,
+                    "calls": 297,
+                    "tris": 1574278
+                  }
+                ],
+                "err": 0
+              }
+            ]
+          }
+        },
+        "limitations": "Fixed-pose software WebGL controls cannot establish native Metal parity or performance. Versioned updates are required for changes to static buffers."
+      }
+    },
+    "parentPrimaryTimerDiagnosticOnly": {
+      "status": "observing",
+      "counterBits": 64,
+      "completed": 97,
+      "counts": {
+        "eligible": 1062,
+        "attempts": 97,
+        "busy": 0,
+        "disjoint": 0,
+        "interrupted": 0,
+        "expired": 0,
+        "invalid": 0,
+        "outstanding": 0
+      },
+      "timings": {
+        "gpuElapsedMs": {
+          "n": 97,
+          "mean": 17.313106412371134,
+          "p50": 16.506375,
+          "p95": 22.531416,
+          "max": 34.13825
+        },
+        "querySubmissionWallMs": {
+          "n": 97,
+          "mean": 16.4020618556674,
+          "p50": 13.799999999988358,
+          "p95": 27.699999999953434,
+          "max": 74.10000000003492
+        },
+        "lastPendingAfterEndMs": {
+          "n": 97,
+          "mean": 242.26391752577416,
+          "p50": 227.70000000001164,
+          "p95": 363.8999999999651,
+          "max": 393.70000000001164
+        },
+        "firstAvailableAfterEndMs": {
+          "n": 97,
+          "mean": 324.87525773195813,
+          "p50": 304.5999999999767,
+          "p95": 468.5999999999767,
+          "max": 524.5999999999767
+        }
+      },
+      "note": "Diagnostic only. Do not join ordinals to ride samples or external fences. Polls bound observed availability. No addition or subtraction of GPU, CPU and wall intervals."
+    },
+    "parentPackaging": {
+      "run": 53121420321,
+      "bytes": 1073713713,
+      "deploy": false
+    }
+  },
   "metal466AfterCbd86086": {
     "pr": 466,
     "release": "HOLD",

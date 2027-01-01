@@ -1,4 +1,5 @@
 // Supplemental timing only. Run in a separate checkout with the completed river build.
+import {browserSlice} from './desktop-compositor.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
@@ -23,6 +24,7 @@ export function installQueueSample(){
   cancelAnimationFrame(frame);
   release();
   sample.status=reason;
+  void window.belleTraceSlice?.(false);
   void window.belleTraceQueue(sample);
  }
  function poll(row,stage){
@@ -66,6 +68,7 @@ export function installQueueSample(){
   gl=document.querySelector('#game')?.getContext('webgl2');
   if(!gl){finish('no webgl2');return;}
   active=true;
+  void window.belleTraceSlice?.(true);
   post=requestAnimationFrame(tail);
  },true);
  window.addEventListener('keyup',event=>{
@@ -93,7 +96,7 @@ export function queueSummary(sample){
   readyIntervalsMs:stats(rows.filter(r=>r.nextFrame?.result==='ready').map(r=>r.intervalMs))};
 }
 
-export function observeDesktop(browser,onSample){
+export function observeDesktop(browser,onSample,onSlice){
  const seen={primary:0,gps:0};
  const newPage=browser.newPage.bind(browser),newContext=browser.newContext.bind(browser);
  let original;
@@ -104,6 +107,11 @@ export function observeDesktop(browser,onSample){
   assert.equal(options.deviceScaleFactor,1);
   if(onSample){
    await page.exposeFunction('belleTraceQueue',onSample);
+   if(onSlice){
+    const observe=browserSlice(browser,onSlice);
+    await page.exposeFunction('belleTraceSlice',observe);
+    page.once('close',()=>observe(false));
+   }
    await page.addInitScript(installQueueSample);
   }
   const goto=page.goto.bind(page);
@@ -175,10 +183,10 @@ async function run(){
  assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),'c722b5810a7693e5ece72ed00b4401e7cde7267a');
  const {chromium}=createRequire(resolve(game,'../../package.json'))('@playwright/test');
  const launch=chromium.launch.bind(chromium);
- let seen,queue;
+ let seen,queue,compositor={diagnosticOnly:true,status:'missing'};
  chromium.launch=async options=>{
   const browser=await launch(options);
-  seen=observeDesktop(browser,sample=>{queue=sample;});
+  seen=observeDesktop(browser,sample=>{queue=sample;},slice=>{compositor=slice;});
   return browser;
  };
  // The unchanged harness owns all controls, timing, GPS checks and exit status.
@@ -186,6 +194,8 @@ async function run(){
  const report=JSON.parse(readFileSync(resolve(output,'report.json'),'utf8'));
  const summary=summarize(report,seen,process.env.GITHUB_SHA);
  writeFileSync(resolve(output,'diagnostic-only.json'),JSON.stringify(summary,null,2)+'\n');
+ writeFileSync(resolve(output,'compositor-observations.json'),JSON.stringify({head:report.sourceHead,...compositor},null,2)+'\n');
+ console.log('Supplemental Chrome trace',compositor.status,JSON.stringify(compositor.longGapMs));
  const bounds=queueSummary(queue);
  writeFileSync(resolve(output,'queue-observations.json'),JSON.stringify({bounds,queue},null,2)+'\n');
  console.log('Supplemental queue bounds',JSON.stringify(bounds));
