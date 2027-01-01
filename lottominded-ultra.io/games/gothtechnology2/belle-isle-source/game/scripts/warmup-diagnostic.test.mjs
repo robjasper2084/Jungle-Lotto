@@ -18,7 +18,13 @@ const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
 ]);
 const executable=source=>stripTypeScriptTypes(source,{mode:'transform'}).replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,'');
 const colorCalls={legacy:'renderer.render(scene,launchView)',scoped:'renderCoveredScreenWarmup(renderer,scene,launchView)'};
-const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,warmup
+const scopedGull=`else{
+     const restoreGull=desktopMetal&&fullLaunchDraw&&!softwareStartup?stageBridgeGull(scene,x,z):undefined;
+     try{renderCoveredScreenWarmup(renderer,scene,launchView);}
+     finally{restoreGull?.();}
+    }`;
+const plainWarmup=warmup.replace(scopedGull,"else "+colorCalls.scoped+";");
+const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,plainWarmup
  .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
  .replace(/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/,call.replace('launchView','view'))]));
 
@@ -79,6 +85,37 @@ test('receipt and legacy diagnostic calls preserve metrics and reject ambiguous 
  const tagged=instrumentWarmup(warmup);
  assert.equal(tagged.includes('verifyWarmDrawPrograms(renderer,epoch,receipt.programs)'),warmup.includes('verifyWarmDrawPrograms(renderer,epoch,receipt.programs)'));
  assert.throws(()=>instrumentWarmup(warmup.replace('gate.submitted()','gate.changed()')),/anchor/);
+});
+
+test('observing the covered Metal draw leaves the gull scope and restoration intact',async()=>{
+ const call=colorCalls.scoped;
+ assert.ok(warmup.includes(scopedGull));
+ const result=instrumentWarmup(warmup);
+ const tagged='warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>'+call.replace('launchView)','launchView!)')+',launchView)';
+ assert.ok(result.includes(scopedGull.replace(call,tagged)));
+ for(const invalid of [scopedGull+scopedGull,scopedGull.replace('finally','if(false)'),scopedGull.replace('restoreGull?.();',''),scopedGull.replace('stageBridgeGull(scene,x,z)','stageBridgeGull(scene,x,x)')])
+  assert.throws(()=>instrumentWarmup(warmup.replace(scopedGull,invalid)),/anchor|color preparation/);
+ for(const fail of [false,true]){
+  const logs=[];
+  for(const observed of [false,true]){
+   const f=fixture(observed,'success',warmup),order=[],render=f.context.renderCoveredScreenWarmup;
+   f.context.stageBridgeGull=(scene,x,z)=>{
+    assert.equal(scene,f.scene);assert.equal(x,209.8698);assert.equal(z,369.5784);
+    order.push('stage');
+    return ()=>order.push('restore');
+   };
+   f.context.renderCoveredScreenWarmup=(...args)=>{
+    order.push('covered');
+    if(fail)throw Error('covered draw failed');
+    return render(...args);
+   };
+   const draw=f.context.warmRideShadows(f.renderer,f.scene,f.rider,209.8698,369.5784,f.view,true,false,false,true);
+   if(fail)await assert.rejects(draw,/covered draw failed/);else await draw;
+   assert.deepEqual(order,['stage','covered','restore']);
+   logs.push(f.log);
+  }
+  assert.deepEqual(logs[0],logs[1]);
+ }
 });
 
 test('legacy and scoped color observations parse without substituting either original render call',()=>{

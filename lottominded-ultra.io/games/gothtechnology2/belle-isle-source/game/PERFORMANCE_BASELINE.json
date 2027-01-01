@@ -1,4 +1,293 @@
 {
+  "downtownMetalFollowup20270101": {
+    "model": "GPT-6 Codex",
+    "date": "2027-01-01",
+    "previousHead": "42042327d0cb45d54a452bbbae8ffe777cd4d07f",
+    "previousMerge": "b650f07fbd4c53c246226f764526d998e90ffb79",
+    "previousMetalRun": 53081593652,
+    "previousMetal": {
+      "high": {
+        "job": 164378499498,
+        "artifact": 18379544721,
+        "zipSha256": "af9414bac29d6c4bb04606036301d4e5f2123c736fb17ba30142738c2f4bf716",
+        "frames": 1078,
+        "p50Ms": 83.2,
+        "p95Ms": 134.2,
+        "p99Ms": 213.6,
+        "maxMs": 459.1,
+        "over50ms": 948,
+        "over250ms": 5,
+        "renderSubmitP95Ms": 24.8,
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "architecture": [],
+        "gps": true,
+        "stalls": [
+          {
+            "x": 288.5,
+            "z": 521.1,
+            "ms": 459.1
+          },
+          {
+            "x": 191.5,
+            "z": 345.9,
+            "ms": 316
+          },
+          {
+            "x": 282,
+            "z": 509.4,
+            "ms": 275.7
+          },
+          {
+            "x": 154.2,
+            "z": 278.4,
+            "ms": 270.5
+          },
+          {
+            "x": 290.3,
+            "z": 524.4,
+            "ms": 267.1
+          }
+        ]
+      },
+      "ultra": {
+        "job": 164378499490,
+        "artifact": 18379859790,
+        "zipSha256": "31cee277e858d210b75a3df330076122aa75e2a3b6ae9f2dbf433ddd2b7f292f",
+        "frames": 903,
+        "p50Ms": 99.6,
+        "p95Ms": 149.4,
+        "p99Ms": 197.7,
+        "maxMs": 269.8,
+        "over50ms": 879,
+        "over250ms": 3,
+        "renderSubmitP95Ms": 26.7,
+        "pixelRatio": 1.25,
+        "adaptiveScale": 1,
+        "architecture": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "gps": true,
+        "stalls": [
+          {
+            "x": 97.7,
+            "z": 176.5,
+            "ms": 269.8
+          },
+          {
+            "x": 391.5,
+            "z": 707.2,
+            "ms": 268.4
+          },
+          {
+            "x": 71.6,
+            "z": 129.3,
+            "ms": 265.4
+          }
+        ]
+      }
+    },
+    "candidate": {
+      "localRuntime": "4fd7515450251cd9f113f782a399090a97664d77",
+      "driver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "entryHash": "eb5e7aa30b3f3c75bd4a4b96a966ebdc5e5ddde595fa415fdc4760e6a4ef0e93",
+      "buildReceiptSHA256": "234670e9efdbde5573f11edc79bececa844658bf73d658df8f055a96c302fb76",
+      "typeCheck": true,
+      "focusedTests": 314,
+      "deliveryFiles": 350,
+      "unchangedNonJsNonHtmlFiles": 320,
+      "priorLocalDeliveryBytes": 346728292,
+      "localDeliveryBytes": 346736883,
+      "probeOnly": "The prior Windows replay sampled 5351 positions with four timing offsets. A shorter wake loop checked 82.99 to 88.42 percent fewer candidate slots. This is a count of iterations on that replay, not a timing result.",
+      "nativeHighP95Ms": null,
+      "nativeUltraP95Ms": null
+    },
+    "gate": {
+      "fullRideSeconds": 90,
+      "highAndUltraP95MsAtMost": 50,
+      "maxStallsOver250ms": 0
+    },
+    "releaseCleared": false
+  },
+  "downtownMetalFollowup20261231": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-31",
+    "previousHead": "4d64a81e771d85ef235f514d97a4dc07c68e0e38",
+    "previousMerge": "40f8d30cf652718f2f7a4e94205c846c70ed2573",
+    "previousMetalRun": 52868001926,
+    "previousMetal": {
+      "high": {
+        "job": 163672843753,
+        "artifact": 18297509397,
+        "frames": 997,
+        "p50Ms": 83.6,
+        "p95Ms": 163.7,
+        "maxMs": 283.3,
+        "over50ms": 895,
+        "over250ms": 2,
+        "renderSubmitP95Ms": 28,
+        "gps": true
+      },
+      "ultra": {
+        "job": 163672843764,
+        "artifact": 18291697505,
+        "frames": 1042,
+        "p50Ms": 83.3,
+        "p95Ms": 139.4,
+        "maxMs": 385.8,
+        "over50ms": 928,
+        "over250ms": 4,
+        "renderSubmitP95Ms": 24.7,
+        "gps": true
+      }
+    },
+    "candidate": {
+      "localRuntime": "beae5fcaef7f7dea83e0f3d9864a8bb17d4804c9",
+      "driver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "buildReceiptSHA256": "5813e7f27e8f6d71c20422c2e08ea9a45653b05680d21c83480b294fb604e346",
+      "focusedTests": 315,
+      "windowsLinkFixturesBlocked": 3,
+      "typeCheck": true,
+      "coveredGullDraw": true,
+      "unchangedSettings": true,
+      "replayPositions": 208,
+      "matchedVegetationSlotsAndWeights": true,
+      "screenEntryReplayNegativeControls": 14,
+      "nativeHighP95Ms": null,
+      "nativeUltraP95Ms": null
+    },
+    "gate": {
+      "fullRideSeconds": 90,
+      "highAndUltraP95MsAtMost": 50,
+      "maxStallsOver250ms": 0
+    },
+    "releaseCleared": false
+  },
+  "downtownHartPlazaIntegration20261230": {
+    "date": "2026-12-30",
+    "model": "GPT-6 Codex",
+    "priorHead": "85837e644bb6a750388b2ffde2e314c3255ddd7a",
+    "productionParent": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+    "originalMetal": {
+      "job": 160605883911,
+      "highP95Ms": 116.7,
+      "phoneGalleryJob": 160605899115,
+      "phoneResult": "graphics recovery before first capture"
+    },
+    "fullRideDriver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "gate": {
+      "p95Ms": 50,
+      "maxOver250": 0,
+      "seconds": 90
+    },
+    "integration": {
+      "typeCheck": true,
+      "focusedChecks": 431,
+      "buildInputs": 1775,
+      "checkedOutputs": 350,
+      "ultraTextures": 3
+    },
+    "earlierWindowsHigh": {
+      "revision": "local df8759a before final river and lighting work",
+      "gpu": "RTX 3080 / ANGLE D3D11",
+      "frames": 5386,
+      "p95Ms": 16.8,
+      "maxMs": 33.4,
+      "over250ms": 0,
+      "gpsPassed": true
+    },
+    "firstCapture": {
+      "revision": "local 97d5042 before final performance integration",
+      "tier": "ultra",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "hours": [
+        12,
+        22
+      ],
+      "frames": 8,
+      "graphicsErrors": 0,
+      "reviewCamera": true
+    },
+    "localDesktopValidation": {
+      "date": "2026-12-30",
+      "model": "GPT-6 Codex",
+      "pullRequestHead": "4d64a81e771d85ef235f514d97a4dc07c68e0e38",
+      "runtimeSource": "18d74c679cfd405e98d8286d1f57e05510a25865",
+      "entrySHA256": "b4f4642503fb1cc582141f769c98f9c12a9f0b160db20eac3339c2ab5c7d9696",
+      "buildReceiptSHA256": "6e5eaf93c98503e26dbe63d5d86eae28f771f84bf27051be61886a83efd4dcca",
+      "differenceFromPullRequest": "TEST_RESULTS.md and PERFORMANCE_BASELINE.json only",
+      "scope": "Windows Chrome, RTX 3080, ANGLE D3D11. Locally verified asset cache. Original 90-second foreground route and synthetic GPS. Separate camera build and separate phone-viewport run.",
+      "high": {
+        "frames": 5400,
+        "holdMs": 90010,
+        "activeSeconds": 90,
+        "movingSeconds": 67.6,
+        "distanceMetres": 1243,
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "p99Ms": 16.9,
+        "maxMs": 33.3,
+        "over250ms": 0,
+        "gpsPassed": true,
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "textureBytes": 0,
+        "reportSha256": "8a003fe32f89e75ffd0d240198aafac7096941236e1b44e3a0c97587a68a089b"
+      },
+      "ultra": {
+        "frames": 5406,
+        "holdMs": 90013,
+        "activeSeconds": 90.2,
+        "movingSeconds": 67.6,
+        "distanceMetres": 1243,
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "p99Ms": 16.9,
+        "maxMs": 33.3,
+        "over250ms": 0,
+        "gpsPassed": true,
+        "pixelRatio": 1.25,
+        "adaptiveScale": 1,
+        "textureBytes": 67108944,
+        "reportSha256": "38702989240a57668396c2a7267e8c692692c68b325f6811d854c30ce4814898"
+      },
+      "screenshots": {
+        "quality": "ultra",
+        "pixels": [
+          1920,
+          1080
+        ],
+        "times": [
+          12,
+          22
+        ],
+        "matchedPairs": 10,
+        "reportedErrors": 0,
+        "renderer": "D3D11",
+        "reviewCameraPairs": 9,
+        "guidePairs": 1
+      },
+      "simulatedPhoneGallery": {
+        "visits": 10,
+        "sidewalks": 3,
+        "failedRequests": 0,
+        "passed": true,
+        "physicalDevice": false
+      },
+      "nativeCheckRun": 52868001926,
+      "streetGalleryRun": 52868001788,
+      "releaseCleared": false
+    },
+    "nativeHighP95Ms": null,
+    "nativeUltraP95Ms": null,
+    "desktopMetalCertified": false,
+    "performanceCleared": false
+  },
   "eastJeffersonPagesDelivery20261229": {
     "date": "2026-12-29",
     "model": "GPT-6 Codex",
@@ -3422,5 +3711,450 @@
     },
     "releaseQualified": false,
     "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
+  },
+  "skylineAndWarmup20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "64310cae5f55dfb55eab83e05fdd6347b6e062c3",
+    "scope": "Isolated Detroit and Windsor skyline. Software rendering only.",
+    "tests": {
+      "waterfront": 7,
+      "warmup": 31,
+      "diagnostics": 33,
+      "failed": 0
+    },
+    "atlasRequestsPerSky": {
+      "before": 2,
+      "after": 1
+    },
+    "scene": {
+      "renderer": "Mesa llvmpipe GLES 3.2",
+      "size": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "atlasFiltering": "trilinear in the comparison harness only",
+      "shots": 8,
+      "programs": 9,
+      "errors": 0,
+      "baselineAndCandidate": {
+        "islandZoomAndBridge": {
+          "draws": 5,
+          "triangles": 40988
+        },
+        "flight": {
+          "draws": 8,
+          "triangles": 63419
+        }
+      }
+    },
+    "liveBaseline": {
+      "entry": "main-jzNKtyR4.js",
+      "startup": "GPU completion timeout, then context loss on retry",
+      "fenceWallMs": 23762.1,
+      "polls": 1
+    },
+    "candidateNativeP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "oneDetroitCenterAndSoftwareStart20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "priorHead": "c2948ea19d9026163fa776cd123ebe34fc447480",
+    "priorDesktopShoal": {
+      "job": 160415180967,
+      "qualityJob": "high",
+      "status": "OneWheel launch timeout before quality selection",
+      "depthCalls": 8,
+      "depthTriangles": 7,
+      "depthWallMs": 17.6,
+      "fenceWallMs": null
+    },
+    "targetedNodeTests": {
+      "passed": 219,
+      "failed": 0,
+      "skipped": 0
+    },
+    "fenceDeadlineMs": 3000,
+    "geometry": {
+      "trimCylinders": [
+        291,
+        1
+      ],
+      "trimBytesUnchanged": 288672,
+      "trimOnlyIdenticalShots": 8,
+      "newTriangles": 452,
+      "additionalDrawCalls": 0,
+      "mappedPeakY": 186.9,
+      "outlinePoints": 18
+    },
+    "isolatedConstruction": {
+      "node": "24.24.0",
+      "three": "0.185.1",
+      "pairedRunsPerExperiment": 200,
+      "warmupsPerVersion": 20,
+      "order": "alternating",
+      "timings": "Each pair lists original then updated. Construction only, no rendering or loading.",
+      "trimOnly": {
+        "medianMs": [
+          3.927,
+          0.545
+        ],
+        "p95Ms": [
+          6.997,
+          1.038
+        ]
+      },
+      "trimWithNewGables": {
+        "medianMs": [
+          5.153,
+          1.558
+        ],
+        "p95Ms": [
+          16.848,
+          4.686
+        ]
+      }
+    },
+    "pairedRenders": {
+      "renderer": "Mesa llvmpipe GLES 3.2",
+      "size": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "views": 6,
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "programsPerVersion": 9,
+      "errors": 0,
+      "islandZoomAndBridge": {
+        "draws": 5,
+        "triangles": 41440
+      },
+      "flight": {
+        "draws": 8,
+        "triangles": 63871
+      }
+    },
+    "hostedRerunPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "downtownLandmarks20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "c75f8c944b84683b122f9bccfbddf45d61faa77d",
+    "scope": "Isolated Detroit skyline display meshes. Guardian, Greater Penobscot and Hudson’s Tower.",
+    "localTests": {
+      "passed": 250,
+      "failed": 0,
+      "skipped": 0,
+      "skyline": 12,
+      "focusedStrictTypes": true
+    },
+    "addedTriangles": 996,
+    "distantWallTriangles": [
+      11697,
+      12693
+    ],
+    "extraDraws": 0,
+    "extraTextures": 0,
+    "extraLights": 0,
+    "construction": {
+      "node": "v24.24.0",
+      "three": "185",
+      "baseline": "c75f8c94",
+      "warmups": 20,
+      "iterations": 200,
+      "order": "paired, alternating first version, fresh deep clones",
+      "scope": "CPU wall time for crown, optional downtown landmarks and skyline dressing. Excludes GLB parsing, clone setup, disposal, textures, shader compilation and rendering.",
+      "results": [
+        {
+          "path": "previous",
+          "landmarks": false,
+          "farTriangles": 11697,
+          "medianMs": 2.381494499999917,
+          "p95Ms": 6.384575000000041
+        },
+        {
+          "path": "src/belle",
+          "landmarks": true,
+          "farTriangles": 12693,
+          "medianMs": 3.492782499999862,
+          "p95Ms": 9.510888000000023
+        }
+      ]
+    },
+    "softwareComparison": {
+      "renderer": "Mesa 25.0.7 llvmpipe GLES 3.2",
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "cameraPairs": 10,
+      "framePairs": 20,
+      "programsPerVersionBySet": [
+        8,
+        10
+      ],
+      "glErrors": 0,
+      "unchangedDrawCountPairs": 20,
+      "packedAttributeMatches": 12,
+      "controlMatches": 12,
+      "wideSunsetPointChangedPixels": [
+        416,
+        416
+      ],
+      "islandZoomAndBridgeZoom": {
+        "draws": 5,
+        "triangles": 42436
+      },
+      "aerialApproach": {
+        "draws": 8,
+        "triangles": 64867
+      }
+    },
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "highUltraVisualReview": null,
+    "finalPagesPackageMiB": null,
+    "releaseQualified": false
+  },
+  "historicTowersRiverfront20261225": {
+    "date": "2026-12-25",
+    "model": "GPT-6 Codex",
+    "base": "ec33b06819a38e56cb9f5a460149b2bfe0aa6c87",
+    "scope": "David Stott Building, Book Tower, Huntington Place, Hart Plaza and RiverWalk",
+    "localTests": {
+      "passed": 257,
+      "failed": 0,
+      "skipped": 0,
+      "skyline": 17,
+      "plazaTerrain": 2,
+      "focusedStrictTypes": true
+    },
+    "terrain": {
+      "probes": 144,
+      "sampledLand": 7620,
+      "floorGrid": 40205,
+      "mismatch": 0,
+      "oldBoxesMatched": true,
+      "decorativeObstacleBoxesAdded": 0
+    },
+    "addedTriangles": {
+      "historicTowers": 630,
+      "waterfrontIncludingPlaza": 9714,
+      "total": 10344
+    },
+    "distantWallTriangles": [
+      12693,
+      23037
+    ],
+    "distantWallVertices": 47293,
+    "extraDraws": 0,
+    "extraTextures": 0,
+    "extraLights": 0,
+    "construction": {
+      "node": "v24.24.0",
+      "three": "185",
+      "baseline": "ec33b068",
+      "warmups": 20,
+      "iterations": 200,
+      "order": "paired, alternating first version, fresh deep clones",
+      "scope": "CPU wall time for crown, optional downtown landmarks and skyline dressing. Excludes GLB parsing, clone setup, disposal, textures, shader compilation and rendering.",
+      "results": [
+        {
+          "path": "prior4",
+          "landmarks": true,
+          "farTriangles": 12693,
+          "medianMs": 3.3792570000000524,
+          "p95Ms": 10.277084000000286
+        },
+        {
+          "path": "src/belle",
+          "landmarks": true,
+          "farTriangles": 23037,
+          "medianMs": 7.7339569999999185,
+          "p95Ms": 19.347081000000117
+        }
+      ]
+    },
+    "softwareComparison": {
+      "renderer": "Mesa 25.0.7 llvmpipe GLES 3.2",
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "filterInHarness": "trilinear",
+      "lighting": [
+        "day",
+        "night"
+      ],
+      "cameraCount": 10,
+      "framePairs": 20,
+      "programsPerVersion": 9,
+      "glErrors": 0,
+      "unchangedDrawCountPairs": 20,
+      "controlMatches": 20,
+      "wideSunsetPointChangedPixels": [
+        327,
+        327
+      ],
+      "islandZoomAndBridgeZoom": {
+        "draws": 6,
+        "triangles": 52812
+      },
+      "riverApproach": {
+        "draws": 7,
+        "triangles": 28164
+      }
+    },
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "highUltraVisualReview": null,
+    "finalPagesPackageMiB": null,
+    "releaseQualified": false
+  },
+  "hartPlazaReplayAndPausedSelector20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "comparedTo": "10ea0691746d14417b4021e9383191aaa99c74fa",
+    "environment": "Node 24.24.0, focused local runs, mocked DOM for selector tick counts",
+    "distinctTestsPassed": 415,
+    "previouslyFailingCasesPassed": 18,
+    "terrainSurfaceMisses": 0,
+    "terrainSurfaceSamples": 40205,
+    "connectedTerrainChecks": 144,
+    "interiorSamples": 7620,
+    "interiorObstructed": 0,
+    "interiorOverWater": 0,
+    "savedGraphicsNegativeCasesRejected": 9,
+    "softwareSelector": {
+      "ticks": 60,
+      "pausedDefaultDrawRequests": [
+        2,
+        1
+      ],
+      "pausedScenicDrawRequests": [
+        2,
+        2
+      ],
+      "movingDrawRequests": [
+        60,
+        60
+      ]
+    },
+    "graphicsSettingsChanged": false,
+    "hostedBuildPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false,
+    "registrationFollowUp": {
+      "revisionTestedBeforeFix": "8d08205ce8dee80d77d905b8c7919b59186c2c3b",
+      "localContactFailuresBefore": 1,
+      "restoredRunnerMatches": "10ea0691",
+      "contactAndWaterfrontPassed": 46,
+      "skips": 0,
+      "matchingIsolatedSkylineFrames": 20,
+      "isolatedSkylineFrames": 20,
+      "productionModulesChanged": false
+    }
+  },
+  "hartPlazaJeffersonForecourt20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "comparedTo": "298b4adb2c36b25f67f9d2d62fd4723ddf0424ab",
+    "environment": "Node 24.24.0 and Mesa 25.0.7 GLES 3.2 llvmpipe, isolated skyline scene",
+    "focusedTests": [
+      257,
+      76
+    ],
+    "jefferson": {
+      "rejectedTrianglesBefore": 211760,
+      "rejectedTrianglesAfter": 0,
+      "surfaces": 345,
+      "curbRuns": 860,
+      "supportTriangles": 28670,
+      "curbTriangles": 9452,
+      "heightSamples": 74623,
+      "onRaisedPlaza": 0,
+      "maxFitErrorM": 0.014981456656201875
+    },
+    "plaza": {
+      "samples": 40205,
+      "misses": 0,
+      "connectedProbes": 144,
+      "interiorSamples": 6887,
+      "overWater": 0,
+      "blocked": 0,
+      "railPostsChecked": 92
+    },
+    "render": {
+      "resolution": [
+        1560,
+        720
+      ],
+      "samples": 4,
+      "pairs": 20,
+      "equalDrawCounts": 20,
+      "pixelIdenticalPairs": 12,
+      "glErrors": 0,
+      "programs": 9,
+      "riverApproachTriangles": [
+        28164,
+        29297
+      ]
+    },
+    "pendingSimulatedFencePolls": 200,
+    "graphicsSettingsChanged": false,
+    "hostedSoftwareLaunchPassed": null,
+    "nativeDesktopP95Ms": null,
+    "nativeMetalP95Ms": null,
+    "physicalM1iPadVerified": false,
+    "releaseQualified": false
+  },
+  "rideClockAfterTitleFence20261226": {
+    "date": "2026-12-26",
+    "model": "GPT-6 Codex",
+    "source": "6d6522327d7318714f9e8049fc85b6742f88075e",
+    "scope": "Local fixture verification, unchanged production code",
+    "rideClockTests": 24,
+    "failedBefore": 10,
+    "failedAfter": 0,
+    "additionalSuitesPassed": [
+      257,
+      76
+    ],
+    "uninterruptedStallTestMs": 300,
+    "hostedPhoneGalleryPassed": true,
+    "hostedTrialsPassed": [
+      "desktop-reduced",
+      "phone"
+    ],
+    "desktopPolishHttpStatus": 503,
+    "verifiedUltraBuildArtifact": 17907482550,
+    "runtimeChanged": false,
+    "graphicsSettingsChanged": false,
+    "releaseQualified": false
   }
 }

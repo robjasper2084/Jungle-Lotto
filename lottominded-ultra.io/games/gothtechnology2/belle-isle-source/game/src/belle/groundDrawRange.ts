@@ -31,6 +31,13 @@ export function orderPavementIndices(indices:number[],position:T.BufferAttribute
  return ranges;
 }
 
+// Early depth may cover a subset of the colour draw, never any other surface.
+// Only expose our own selector while both original hooks are still installed.
+const pavementSelectors=new WeakMap<T.Mesh,(camera:T.Camera,joins:boolean)=>boolean>();
+export function selectPavementDepth(mesh:T.Mesh,camera:T.Camera,joins=false){
+ return pavementSelectors.get(mesh)?.(camera,joins)===true;
+}
+
 /** Trim the two ends of a large static index buffer for each camera. Any
  * offscreen geometry between visible runs is left in the single draw. */
 export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
@@ -52,6 +59,48 @@ export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
   g.setDrawRange(0,Infinity);
   after.apply(this,args);
  };
+ // The colour selector above retains everything between its first and last
+ // intersecting cells. A single intersecting cell must be a subset of that
+ // range. Validate the offsets once before using any interior boundary.
+ if((mesh.name==='Joined island pavement · asphalt'||mesh.name==='Joined island pavement · concrete')&&
+    before===T.Object3D.prototype.onBeforeRender&&
+    after===T.Object3D.prototype.onAfterRender&&ranges[ranges.length-1].end===g.index.count&&
+    ranges.every(r=>r.start>=0&&r.end>r.start&&Number.isInteger(r.end)&&r.end%3===0)){
+  const setup=mesh.onBeforeRender,restore=mesh.onAfterRender,index=g.index,version=index.version;
+  const ahead=new T.Vector3(),nearby=new T.Vector3(),inverse=new T.Matrix4();
+  pavementSelectors.set(mesh,(camera,joins)=>{
+   if(mesh.geometry!==g||mesh.onBeforeRender!==setup||mesh.onAfterRender!==restore||
+      g.index!==index||index.version!==version||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity)return false;
+   // Only the near foreground is worth a second submission. Bias the
+   // choice into the view so a cell behind the rider cannot win at a join.
+   const frustum=localViewFrustum(camera,mesh.matrixWorld);
+   ahead.set(0,0,-24).applyMatrix4(camera.matrixWorld).applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
+   let best:typeof ranges[number]|undefined,limit=48;
+   for(const cell of ranges){
+    const distance=cell.box.distanceToPoint(ahead);
+    if(distance<limit&&frustum.intersectsBox(cell.box)){
+     best=cell;limit=distance;if(!distance)break;
+    }
+   }
+   if(!best)return false;
+   let {start,end}=best;
+   if(joins){
+    // At a cell boundary another strip can cover the camera foreground.
+    // Both endpoints must intersect the same frustum as the colour range,
+    // which retains all intervening triangles. Keep this a single draw and
+    // bound extra work when adjacent cells are far apart in index order.
+    nearby.set(0,0,-6).applyMatrix4(camera.matrixWorld).applyMatrix4(inverse);
+    const budget=end-start+4096*3;
+    for(const cell of ranges){
+     if(cell===best||cell.box.distanceToPoint(nearby)>2.5||!frustum.intersectsBox(cell.box))continue;
+     const lo=Math.min(start,cell.start),hi=Math.max(end,cell.end);
+     if(hi-lo<=budget){start=lo;end=hi;}
+    }
+   }
+   g.setDrawRange(start,end-start);
+   return true;
+  });
+ }
  if(mesh.castShadow){
   const beforeShadow=mesh.onBeforeShadow,afterShadow=mesh.onAfterShadow;
   mesh.onBeforeShadow=function(...args){beforeShadow.apply(this,args);select(args[3]);};

@@ -1,3 +1,4 @@
+import {hartPlazaHeight} from './hartPlazaGround.ts';
 import {BOAT_CLUB,CLUB_PIERS,clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {makeSmallBridgePlan,SmallBridgeCollision} from './smallBridges.ts';
 import {FlightSolids,bridgeRay,type RockSupportCenter} from './flightCollision.ts';
@@ -173,7 +174,7 @@ export class ParkTerrain implements TerrainSampler{
  boxes:{minX:number;maxX:number;minZ:number;maxZ:number;height:number;base?:number;points?:Point[]}[]=[];
  bridge(x:number,z:number){const b=this.map.bridge,dx=b.b[0]-b.a[0],dz=b.b[1]-b.a[1],t=((x-b.a[0])*dx+(z-b.a[1])*dz)/(b.length*b.length),side=((x-b.a[0])*dz-(z-b.a[1])*dx)/b.length;return{t,side,active:t>=-1e-7&&t<=1+1e-7&&Math.abs(side)<=13.05};}
  height(x:number,z:number,referenceY?:number){
-  const mainlandY=this.connectedMainland?(districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;
+  const mainlandY=this.connectedMainland?(hartPlazaHeight(x,z)??districtHeight(x,z)??greenwayHeight(x,z,referenceY)):undefined;
   if(mainlandY!==undefined)return mainlandY;
   const club=nearClub(x,z);
   if(club){

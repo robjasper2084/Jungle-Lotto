@@ -10,6 +10,108 @@ import {applyLeafOutline,referenceLeafDisplay,type ReferenceLeafDisplay} from '.
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {hasAtmosphereProgram,registerAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
+// On the ordinary near/far river meshes, the dry mask, bridge reflection,
+// swell and atmosphere each interpolate the same displaced world position.
+// Only fold the known r185 sequence. A custom transform between projection
+// and world position, an instance or a batch needs its original coordinates.
+const project='#include <project_vertex>',world='#include <worldpos_vertex>';
+const physicalVertex=T.ShaderLib.physical.vertexShader;
+const projection=physicalVertex.slice(physicalVertex.indexOf(project),physicalVertex.indexOf(world)+world.length);
+const riverProjection=projection.replace(project,project+`
+ detroitXZ=(modelMatrix*vec4(transformed,1.)).xz;
+ vec4 biLocal=vec4(transformed,1.);
+ #ifdef USE_INSTANCING
+  biLocal=instanceMatrix*biLocal;
+ #endif
+ biP=(modelMatrix*biLocal).xyz;`)+
+ '\nriverWorld=(modelMatrix*vec4(transformed,1.)).xyz;';
+const riverDeclarations=['varying vec2 detroitXZ;','varying vec3 biP;','varying vec3 riverWorld;'];
+const riverAliases='#define detroitXZ belleAtmosphereWorld.xz\n#define biP belleAtmosphereWorld\n#define riverWorld belleAtmosphereWorld\n';
+function shareRiverPosition(shader:Shader){
+ if(T.REVISION!=='185'||shader.instancing!==false||shader.batching!==false||
+    !shader.vertexShader.includes('varying vec3 riverWorld;'))return;
+ let v=shader.vertexShader,f=shader.fragmentShader;
+ const start=v.indexOf(project),last=v.indexOf('riverWorld='),end=v.indexOf(';',last)+1;
+ if(start<0||last<start||end<=last||v.slice(start,end).replace(/\s+/g,'')!==riverProjection.replace(/\s+/g,''))return;
+ v=v.slice(0,start)+projection+v.slice(end);
+ for(const token of riverDeclarations){
+  if(v.split(token).length!==2||f.split(token).length!==2)return;
+  v=v.replace(token,'');f=f.replace(token,'');
+ }
+ if(/\b(?:detroitXZ|biP|biLocal|riverWorld)\b/.test(v))return;
+ shader.vertexShader=v;shader.fragmentShader=riverAliases+f;
+}
+
+// r185 recalculates positions in camera space even for the four unlit road
+// slots. The pooled fragment loop checks zero RGB before reading position.
+// Give Three's own uniform cache stable positions only in that case. Never
+// modify the render state's lights, which can also feed other materials.
+function cacheDarkRoadPositions(shader:Shader){
+ const slot=shader.uniforms.pointLights;
+ if(T.REVISION!=='185'||!slot||!Array.isArray(slot.value)||shader.numPointLights!==4||
+    shader.numPointLightShadows!==0||shader.vertexShader.includes('pointLights')||
+    !shader.fragmentShader.includes('if (pointLights[i].color == vec3(0.0)) continue;')||
+    shader.fragmentShader.split('pointLights').length!==3)return;
+ let live=slot.value;
+ const black={position:new T.Vector3(),color:new T.Color(0),distance:42,decay:2};
+ const dark=[black,black,black,black];
+ shader.uniforms.pointLights={...slot,
+  set value(lights){live=lights;},
+  get value(){
+   if(!Array.isArray(live)||live.length!==4)return live;
+   for(let i=0;i<4;i++){
+    const light=live[i];
+    if(light?.distance!==42||light.decay!==2||light.color?.r!==0||light.color.g!==0||light.color.b!==0)return live;
+   }
+   return dark;
+  }
+ };
+ // When all four lights are black, every iteration takes the first
+ // continue. Use the very same predicate for the loop bound. A live
+ // light keeps all four slots, including their original order and tests.
+ const loop='for (int i = 0; i < NUM_POINT_LIGHTS; ++i) {';
+ if(shader.fragmentShader.split(loop).length!==2||shader.fragmentShader.includes('belleRoadLightCount')||
+    'belleRoadLightCount' in shader.uniforms)return;
+ const lights=shader.uniforms.pointLights as T.IUniform&{needsUpdate?:boolean};
+ // Three marks lights dirty on program or camera changes. Keep the two
+ // uploads together, regardless of the linker's uniform reflection order.
+ const count={
+  get needsUpdate(){return lights.needsUpdate;},
+  get value(){return lights.value===dark?0:4;}
+ };
+ shader.uniforms.belleRoadLightCount=count;
+ shader.fragmentShader='uniform int belleRoadLightCount;\n'+shader.fragmentShader.replace(
+  loop,'for (int i = 0; i < belleRoadLightCount; ++i) {');
+}
+// r185's unshadowed vehicle headlamp remains in the program when switched
+// off. Only its position is parked, and only inside the existing RGB guard.
+// Keep the camera-space light and every other material's uniforms untouched.
+function cacheDarkHeadlampPosition(shader:Shader){
+ const slot=shader.uniforms.spotLights;
+ if(T.REVISION!=='185'||shader.numSpotLights!==1||shader.numSpotLightShadows!==0||shader.numSpotLightMaps!==0||
+    !slot||!('properties' in slot)||slot.properties!==T.UniformsLib.lights.spotLights.properties||
+    !Array.isArray(Object.getOwnPropertyDescriptor(slot,'value')?.value)||slot.value.length!==0||
+    /\bspotLights?\b/.test(shader.vertexShader)||
+    !shader.fragmentShader.includes('spotLight = spotLights[ i ];\n if (spotLight.color != vec3(0.0)) {')||
+    shader.fragmentShader.match(/\bspotLights?\b/g)?.length!==5)return;
+ let live=slot.value;
+ const parked={position:new T.Vector3(),direction:new T.Vector3(),color:new T.Color(0),
+  distance:24,decay:1,coneCos:Math.cos(.45),penumbraCos:Math.cos(.45*(1-.65))};
+ const dark=[parked];
+ shader.uniforms.spotLights={...slot,
+  set value(lights){live=lights;},
+  get value(){
+   if(!Array.isArray(live)||live.length!==1)return live;
+   const light=live[0];
+   if(light?.distance!==parked.distance||light.decay!==parked.decay||
+      light.coneCos!==parked.coneCos||light.penumbraCos!==parked.penumbraCos||
+      light.color?.r!==0||light.color.g!==0||light.color.b!==0||
+      !light.position?.isVector3||!light.direction?.isVector3)return live;
+   parked.direction=light.direction;parked.color=light.color;
+   return dark;
+  }
+ };
+}
 type Wind={time:T.IUniform<number>;amount:T.IUniform<number>;range:T.IUniform<T.Vector2>;amplitude:number;crown:boolean;leaves?:ReferenceLeafDisplay;crownPhase?:T.IUniform<T.Vector4>};
 /** Scene-local shader composition; never mutates Three's shared ShaderChunk table. */
 export class WorldAtmosphere {
@@ -94,10 +196,13 @@ export class WorldAtmosphere {
    Object.assign(shader.uniforms,this.uniforms);
    shader.fragmentShader=physicalLighting(shader.fragmentShader);
    if(!shader.vertexShader.includes('varying vec3 belleAtmosphereWorld;')){
+    shareRiverPosition(shader);
     const pointPool=shader.numPointLightShadows===0&&shader.numPointLights>1;
     const guardSpotLighting=shader.numSpotLightShadows===0&&shader.numSpotLightMaps===0&&shader.numSpotLights>1;
     const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,pointPool,guardSpotLighting,this.scene.userData.tabletBerths===true);
     shader.vertexShader=result.vertex;shader.fragmentShader=result.fragment;
+    if(pointPool&&result.applied)cacheDarkRoadPositions(shader);
+    if(result.applied)cacheDarkHeadlampPosition(shader);
    }
    const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);if(weather.liveEarthSurface){
     if(snowSurfaceName(material.name))shader.fragmentShader=snowSurfaceShader(shader.fragmentShader);

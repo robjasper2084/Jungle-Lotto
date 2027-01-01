@@ -1,3 +1,4 @@
+import {prepareJeffersonShadow} from './jeffersonShadowRange.ts';
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {gunzip} from 'fflate';
@@ -268,6 +269,7 @@ export async function loadJeffersonArchitecture(mainCamera:T.Camera,probe=false,
 
 export async function installJeffersonBlocks(scene:T.Scene,terrain:ParkTerrain,mainCamera:T.Camera,probe=false,pending?:ReturnType<typeof preloadJeffersonAssets>){
  const district=await loadJeffersonArchitecture(mainCamera,probe,pending);
+ for(const tile of district.root.children)if(tile instanceof T.Mesh)prepareJeffersonShadow(tile);
  district.root.add(jeffersonBanners(district.seconds,district.motion));
  scene.add(district.root);
  districtCollisions(terrain);

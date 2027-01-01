@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {createPavementGeometry,type PavementPart} from './pavement.ts';
-import {limitGroundDrawRange} from './groundDrawRange.ts';
+import {limitGroundDrawRange,selectPavementDepth} from './groundDrawRange.ts';
 import {RoadContactSurface} from './roadContactSurface.ts';
 
 const meta=JSON.parse(readFileSync(new URL('../../public/belle/pavement.json',import.meta.url),'utf8')) as {stride:number;groups:PavementPart[]};
@@ -114,4 +114,70 @@ test('actual asphalt camera ranges, hook restoration and road contact are unchan
  assert.equal(mesh.material,material);assert(mesh.receiveShadow);assert.equal(mesh.castShadow,false);
  assert.deepEqual(geometry.index!.array,indices);assert.equal(JSON.stringify(asphalt.ranges),originalRanges);
  t.after(()=>{geometry.dispose();original.dispose();material.dispose();});
+});
+
+test('early Jefferson depth draws one nearby authored cell with the full colour range intact',t=>{
+ const g=createPavementGeometry(buffer,asphalt,meta.stride),material=new T.MeshStandardMaterial();
+ const mesh=new T.Mesh(g,material),scene=new T.Scene();
+ mesh.name='Joined island pavement · asphalt';scene.add(mesh);scene.updateMatrixWorld(true);
+ limitGroundDrawRange(mesh,asphalt.ranges);
+ const camera=new T.PerspectiveCamera(60,1.6,.08,22000);
+ const args=[{} as T.WebGLRenderer,scene,camera,g,material,null!] as const;
+ const indices=g.index!.array.slice(),ranges=asphalt.ranges!;
+ const cells=ranges.map(([end],i)=>({start:i?ranges[i-1][0]:0,end}));
+ function measure(){
+  const selected=selectPavementDepth(mesh,camera);
+  const {start,count}=g.drawRange;g.setDrawRange(0,Infinity);
+  mesh.onBeforeRender(...args);
+  const full={...g.drawRange};mesh.onAfterRender(...args);
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  if(selected){
+   assert(count>0&&count%3===0&&start%3===0);
+   assert(cells.some(c=>c.start===start&&c.end===start+count));
+   assert(start>=full.start&&start+count<=full.start+full.count);
+  }
+  return {selected,count,full};
+ }
+ const heading=Math.atan2(88.7,160.2),dx=Math.sin(heading),dz=Math.cos(heading);
+ for(const [x,y,z] of [[0,5,0],[19.6,5.2,35.4],[64,8,115.6],[67.3,8.4,121.6],[88.7,9,160.2]]){
+  camera.position.set(x-4.8*dx,y,z-4.8*dz);camera.lookAt(x,y-1.7,z);camera.updateMatrixWorld();
+  const {selected,count,full}=measure();
+  assert(selected);assert(count<full.count/10);assert(count===1774*3);
+ }
+ for(let i=0;i<36;i++){
+  const angle=i*Math.PI/18;
+  camera.position.set(56,7,110);camera.lookAt(56+Math.sin(angle),6.8,110+Math.cos(angle));camera.updateMatrixWorld();measure();
+ }
+ camera.position.set(50000,5,50000);camera.lookAt(51000,4,51000);camera.updateMatrixWorld();
+ assert(!measure().selected);assert.deepEqual(g.index!.array,indices);
+ t.after(()=>{g.dispose();material.dispose();});
+});
+
+test('Jefferson foreground joins stay inside the queued colour range for both actual pavement finishes',()=>{
+ const camera=new T.PerspectiveCamera(60,1.6,.08,22000),scene=new T.Scene();
+ for(const kind of ['asphalt','concrete']){
+  const part=meta.groups.find(p=>p.kind===kind)!,g=createPavementGeometry(buffer,part,meta.stride);
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial());mesh.name='Joined island pavement · '+kind;
+  limitGroundDrawRange(mesh,part.ranges);mesh.updateMatrixWorld();
+  const indices=g.index!.array.slice(),args=[{} as T.WebGLRenderer,scene,camera,g,mesh.material,null!] as const;
+  const heading=Math.atan2(88.7,160.2),dx=Math.sin(heading),dz=Math.cos(heading);
+  let joined=false;
+  for(const distance of [0,2,8,16,30,64,99,162,195])for(let i=0;i<24;i++){
+   const angle=heading+i*Math.PI/12,x=distance*dx,z=distance*dz;
+   camera.position.set(x-4.8*Math.sin(angle),5+distance/45,z-4.8*Math.cos(angle));
+   camera.lookAt(x,camera.position.y-1.7,z);camera.updateMatrixWorld();
+   const one=selectPavementDepth(mesh,camera),single={...g.drawRange};g.setDrawRange(0,Infinity);
+   const selected=selectPavementDepth(mesh,camera,true),depth={...g.drawRange};g.setDrawRange(0,Infinity);
+   assert.equal(selected,one);
+   mesh.onBeforeRender(...args);const colour={...g.drawRange};mesh.onAfterRender(...args);
+   assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+   if(!selected)continue;
+   assert(depth.start>=colour.start&&depth.start+depth.count<=colour.start+colour.count);
+   assert(depth.start<=single.start&&depth.start+depth.count>=single.start+single.count);
+   assert(depth.count%3===0&&depth.start%3===0&&depth.count<=single.count+4096*3);
+   if(distance===0&&i===0)joined=depth.count>single.count;
+  }
+  assert(joined,kind+' covers the foreground join at spawn');assert.deepEqual(g.index!.array,indices);
+  g.dispose();mesh.material.dispose();
+ }
 });

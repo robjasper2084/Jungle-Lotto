@@ -3,6 +3,9 @@ import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {cadillacHeroModel} from './cadillacHero.ts';
+import {installPatrolBounds} from './pilotBounds.ts';
+import {sharePatrolPalettes} from './patrolPilotBatches.ts';
+import {walkerSphere} from './jeffersonSphere.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {walkerRoutes,walkJoints,walkCycles} from './jeffersonWalkData.ts';
 
@@ -33,7 +36,7 @@ function heightAt(profile:number[],u:number){
  return (profile[j-1]+(profile[j+1]-profile[j-1])*(t-profile[j-2])/(profile[j]-profile[j-2]))*.001;
 }
 
-export function createActor(source:T.Object3D,kind:number){
+export function createActor(source:T.Object3D,kind:number,shareSuit=false){
  const root=cloneRig(source),cycle=walkCycles[kind];
  const skeletons=new Set<T.Skeleton>();
  root.traverse(object=>{
@@ -60,7 +63,14 @@ export function createActor(source:T.Object3D,kind:number){
   const k=Math.floor(2*frame),lift=cycle.lift;
   return T.MathUtils.lerp(cycle.restY,T.MathUtils.lerp(lift[k],lift[k+1],2*frame-k),weight);
  }
- return {root,kind,pose,dispose(){root.removeFromParent();for(const s of skeletons)s.dispose();}};
+ // The first visible pose differs from the covered launch pose. Reuse the
+ // patrol's exact per-bone products on this private clone for both queries.
+ const restoreBounds=installPatrolBounds(root,walkerSphere);
+ // The suit and its two gloves share a skin. SkeletonUtils creates one
+ // palette per primitive. Keep each walker independent and restore the
+ // original owners before disposing the rig.
+ const restorePalettes=shareSuit&&kind===0?sharePatrolPalettes(root):undefined;
+ return {root,kind,pose,dispose(){restoreBounds();restorePalettes?.();root.removeFromParent();for(const s of skeletons)s.dispose();}};
 }
 type Actor=ReturnType<typeof createActor>;
 
@@ -84,6 +94,8 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
  scene.add(root);
  const routes=walkerRoutes.map((r,index)=>routeInfo(r,index,terrain));
  const pool:Actor[][]=[[],[]],actors:Actor[]=[];
+ const shareSuit=scene.userData.batchOpaqueLandmarks===true&&
+  typeof matchMedia==='function'&&!matchMedia('(pointer:coarse)').matches;
  let models:Sources|undefined,loading:Promise<void>|undefined,disposed=false,clock=0,retryAt=0;
  const frustum=new T.Frustum(),projection=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),1.6);
  const stats={routes:routes.length,active:0,loaded:false,errors:0};
@@ -105,7 +117,7 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
  function acquire(kind:number){
   let actor=pool[kind].pop();
   if(!actor){
-   actor=createActor(models![kind]!,kind);
+   actor=createActor(models![kind]!,kind,shareSuit);
    actors.push(actor);
   }
   return actor;
@@ -115,7 +127,12 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
  // actor that is already assigned to a path.
  function stageLaunch(x:number,y:number,z:number,heading:number){
   const staged:Actor[]=[],meshes:T.Mesh[]=[];
+  // A temporary first draw can populate a skinned mesh's pose-dependent
+  // bounding sphere. Do not carry a launch pose into the live pool.
+  const bounds=new Map<T.SkinnedMesh,T.SkinnedMesh['boundingSphere']>();
   function restore(){
+   for(const [mesh,sphere] of bounds)mesh.boundingSphere=sphere;
+   bounds.clear();
    for(const actor of staged){
     actor.root.removeFromParent();
     if(!disposed)pool[actor.kind].push(actor);
@@ -132,7 +149,10 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
     actor.root.rotation.y=heading;
     actor.root.scale.setScalar(1);
     root.add(actor.root);
-    actor.root.traverseVisible(child=>{if(child instanceof T.Mesh)meshes.push(child);});
+    actor.root.traverseVisible(child=>{
+     if(child instanceof T.SkinnedMesh)bounds.set(child,child.boundingSphere);
+     if(child instanceof T.Mesh)meshes.push(child);
+    });
    }
    return {meshes,restore};
   }catch(error){restore();throw error;}

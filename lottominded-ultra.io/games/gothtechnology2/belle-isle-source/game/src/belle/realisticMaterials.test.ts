@@ -306,3 +306,64 @@ test('4K admission is GPU capability based, not desktop-only, and rejects unsupp
  assert.equal(ultraColorSupported(renderer(2048,'WEBGL_compressed_texture_etc')),false);
  assert.equal(ultraColorSupported(renderer(8192,'WEBGL_compressed_texture_astc')),false);
 });
+
+test('native desktop Metal skips only the unused colour channels, with no shader or quality changes',async t=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'matchMedia',original);else Reflect.deleteProperty(globalThis,'matchMedia');});
+ const metal='ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)';
+ const loaded=new Map<string,T.Texture>();
+ t.mock.method(T.TextureLoader.prototype,'loadAsync',async(url:string)=>{
+  const texture=new T.Texture({width:1024,height:1024});texture.name=url;loaded.set(url,texture);return texture;
+ });
+ async function load(label:string,gpu:string|null){
+  const api=await import(new URL('./realisticMaterials.ts?'+label,import.meta.url).href) as typeof import('./realisticMaterials.ts');
+  const uploads=new Set<T.Texture>();let queries=0;
+  const gl={getExtension:()=>({UNMASKED_RENDERER_WEBGL:0x9246}),getParameter:(p:number)=>{
+   queries++;assert.equal(p,0x9246);if(gpu===null)throw Error('GPU description blocked');return gpu;
+  }};
+  const renderer={capabilities:{getMaxAnisotropy:()=>8},getContext:()=>gl,initTexture:(texture:T.Texture)=>uploads.add(texture)} as unknown as T.WebGLRenderer;
+  loaded.clear();await api.loadRealisticMaterials(renderer);await api.loadRealisticMaterials(renderer);
+  assert.equal(loaded.size,57);assert.equal(queries,1);
+  const textures=new Map(loaded);
+  t.after(()=>{for(const texture of textures.values())texture.dispose();});
+  function compile(name:string){
+   const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({name}));
+   const source=mesh.material;api.applyRealisticMaterials(mesh);
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader} as Parameters<T.Material['onBeforeCompile']>[0];
+   mesh.material.onBeforeCompile(shader,renderer);
+   const key=mesh.material.customProgramCacheKey();
+   source.dispose();mesh.material.dispose();mesh.geometry.dispose();
+   return {...shader,key};
+  }
+  return {renderer,uploads,textures,compile,queries:()=>queries};
+ }
+ Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:false})});
+ const baseline=await load('software',metal+' SwiftShader');
+ assert.equal(baseline.uploads.size,57);
+ assert.equal((await load('unknown',null)).uploads.size,57);
+ const native=await load('metal',metal);
+ assert.equal(native.uploads.size,44);
+ for(const [url,texture] of native.textures)if(!url.endsWith('-color.webp'))assert(native.uploads.has(texture),url);
+ const families=[...native.textures.keys()].filter(u=>u.endsWith('-detail.webp')).map(u=>u.split('/').at(-1)!.split('-')[0]);
+ const aliases:Record<string,string>={skin:'skin hand',fur:'deer fur',scales:'fish scales',roof:'roof tile'};
+ const unused=new Set<string>();
+ for(const ultra of [false,true,false]){
+  setUltraSurfaceQuality(native.renderer,ultra);
+  for(const kind of families){
+   const name=aliases[kind]??kind;assert.equal(surfaceKind(name,''),kind);
+   const source=baseline.compile(name),live=native.compile(name),u=live.uniforms;
+   assert.equal(live.key,source.key);assert.equal(live.vertexShader,source.vertexShader);assert.equal(live.fragmentShader,source.fragmentShader);
+   assert.deepEqual(u.skinProfile.value,source.uniforms.skinProfile.value);assert.equal(u.belleUltraSurface.value,Number(ultra));
+   const detail=native.textures.get('./belle/skins/'+kind+'-detail.webp')!,color=native.textures.get('./belle/skins/'+kind+'-color.webp')!;
+   const pigment=u.skinProfile.value.y>0;
+   if(!pigment)unused.add(kind);
+   assert.equal(native.uploads.has(color),pigment,kind);
+   assert.equal(u.skinDetail.value,detail);assert.equal(u.skinColor.value,pigment?color:detail);
+  }
+ }
+ assert.equal(unused.size,13);
+ const field=native.compile('Ballfield infield sand').uniforms;
+ assert.equal(field.skinProfile.value.y,.25);assert(native.uploads.has(field.skinColor.value));
+ assert.equal(native.compile('Ballfield infield rubber tire').uniforms.skinColor.value,native.textures.get('./belle/skins/rubber-color.webp'));
+ assert.equal(native.queries(),1);
+});

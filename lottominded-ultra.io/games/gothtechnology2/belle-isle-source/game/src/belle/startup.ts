@@ -83,8 +83,11 @@ export function createStartup(){
  count.after(scenery);
  function sceneryMode(on:boolean){
   if(on){picker.open=false;const menu=screen.querySelector<HTMLDetailsElement>('#river-events');if(menu)menu.open=false;}
+  // Ready reapplies the menu state after the first island frame. Preserve
+  // that painted view on a paused flyover unless the state actually changed.
+  if(screen.classList.contains('scenic')!==on)sceneRevision++;
   screen.classList.toggle('scenic',on);
-  scenery.textContent=on?'Show menu · H':'Hide menu · H';sceneRevision++;
+  scenery.textContent=on?'Show menu · H':'Hide menu · H';
  }
  scenery.onclick=()=>sceneryMode(!screen.classList.contains('scenic'));
  window.addEventListener('resize',()=>{sceneRevision++;});
@@ -177,7 +180,17 @@ export function createStartup(){
   },
   leave(onComplete:()=>void){
    if(!ready||leaving)return;leaving=true;preview?.dispose();previewEnabled=false;preview=undefined;picker.open=false;setup.disable(true);screen.dataset.state='leaving';start.disabled=true;next.disabled=true;clearTimeout(leaveTimer);
-   const finish=()=>{screen.hidden=true;document.body.classList.remove('at-start');if(!motionOff)document.body.classList.add('entering-ride');onComplete();setTimeout(()=>document.body.classList.remove('entering-ride'),1000);};
+   const finish=()=>{
+    screen.hidden=true;document.body.classList.remove('at-start');
+    // The snapshot already dissolves over the live game. Arming the fallback
+    // as well would fade the game from transparent when the snapshot leaves.
+    if(motionOff)entry.remove();
+    else if(!document.body.classList.contains('entry-dissolve')){
+     document.body.classList.add('entering-ride');
+     leaveTimer=setTimeout(()=>document.body.classList.remove('entering-ride'),1000);
+    }
+    onComplete();
+   };
    if(motionOff)finish();else leaveTimer=setTimeout(finish,260);
   },
   show(){

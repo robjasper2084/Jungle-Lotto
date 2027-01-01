@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import fixture from '../../scripts/ultra-world-source-projection.json' with {type:'json'};
 import terrain from '../../scripts/jefferson-terrain-source-projection-20261229.json' with {type:'json'};
 import safari from '../../scripts/safari-source-projection-20261220.json' with {type:'json'};
+import hartPlaza from '../../scripts/hart-plaza-source-projection-20261226.json' with {type:'json'};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 type Projection=Pick<typeof fixture,'integratedBlob'|'previousBlob'|'edits'>;
 export const safariProjectionInputs:Readonly<Partial<Record<string,Projection>>>=safari.inputs;
@@ -14,7 +15,13 @@ export const ultraWorldProjectionInput=fixture;
 export function reviewedSafariSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,bytes,safariProjectionInputs[file]);
 }
+// Only historical replays predate the walkable plaza. Native terrain and
+// browser proofs must continue to use the complete production source.
+export function reviewedHartPlazaSource(file:string,bytes:Buffer):Buffer{
+ return file===hartPlaza.file?reverseExact(file,bytes,hartPlaza):bytes;
+}
 export function reviewedUltraWorldSource(file:string,bytes:Buffer):Buffer{
+ bytes=reviewedHartPlazaSource(file,bytes);
  // This exact draft introduced spatial bounds around the original terrain
  // contacts. Historical collision tests still require the pre-bounds bytes.
  if(file==='src/belle/terrain.ts')bytes=reverseExact(file,bytes,terrain);

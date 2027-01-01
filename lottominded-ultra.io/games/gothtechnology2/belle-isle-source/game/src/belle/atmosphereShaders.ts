@@ -2,7 +2,13 @@
 export const WORLD_VERTEX=`
 varying vec3 belleAtmosphereWorld;
 `;
+// The stock r185 worldpos_vertex chunk runs immediately before this code.
+// Use its result for lighting, shadow and transmission variants. Variants
+// without a world position retain the same batched and instanced transforms.
 export const WORLD_POSITION=`
+#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+belleAtmosphereWorld=worldPosition.xyz;
+#else
 vec4 belleWorld=vec4(transformed,1.0);
 #ifdef USE_BATCHING
  belleWorld=batchingMatrix*belleWorld;
@@ -11,6 +17,7 @@ vec4 belleWorld=vec4(transformed,1.0);
  belleWorld=instanceMatrix*belleWorld;
 #endif
 belleAtmosphereWorld=(modelMatrix*belleWorld).xyz;
+#endif
 `;
 export const WORLD_FRAGMENT=`
 varying vec3 belleAtmosphereWorld;
@@ -95,6 +102,15 @@ export function atmosphereShader(vertex:string,fragment:string,directionalChunk=
     return assignment+'\n if (spotLight.color != vec3(0.0)) {\n'+lightBody+'\n }';
    });
  let directional=localLights.replace(/getDirectionalLightInfo\(\s*directionalLight,\s*directLight\s*\);/g,'$&\n directLight.color*=belleCloudShade();');
+ // The physical program already returns for zero N·L without clearcoat.
+ // Test the same normal before the five PCF samples. Keep the cloud lookup
+ // outside the branch so its implicit derivatives remain well defined.
+ if(fragment.includes('#define BELLE_FIXED_PCF_LEVEL'))directional=directional.replace(
+  'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap',
+  `#if defined( SHADOWMAP_TYPE_PCF ) && !defined( USE_CLEARCOAT )
+  if (directionalLightShadow.shadowIntensity != 0.0 && saturate( dot( geometryNormal, directLight.direction ) ) != 0.0)
+  #endif
+  $&`);
  if(usePointPool)directional=directional.replace(unrolledPointLights,pooledPointLights);
  if(guardSpotLighting&&tabletBerths)directional=directional.replace(unrolledSpots,pooledSpots);
  if(directional!==directionalChunk)fragment=fragment.replace('#include <lights_fragment_begin>',directional);

@@ -1,3 +1,4 @@
+import {cloudTexture} from './skyCloudTexture.ts';
 import {REFERENCE_STYLE,SUNSET_REFERENCE} from './sunsetReferencePolicy.ts';
 import {LiveCloudMotion} from './liveCloudMotion.ts';
 import {sampleLiveAtmosphere,type LiveAtmosphereProfile} from './liveAtmosphereProfile.ts';
@@ -5,6 +6,8 @@ import {DetroitLiveClock,DetroitCloudObservations,cloudTransition} from './detro
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
+import {addDowntownLandmarks} from './downtownLandmarks.ts';
+import {addDetroitCenterCrown} from './detroitCenter.ts';
 import {DAY_HDR,takeTabletSky} from './tabletSky.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
@@ -27,14 +30,6 @@ import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {advanceHour,normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,cloudShape,type CloudShape,type SkySettings} from './skyModel.ts';
 import {SharedSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
 
-// Lightweight cloud field remains available as an explicitly selected fallback.
-function cloudTexture(){
- const size=512,pixels=new Uint8Array(size*size*4);
- const hash=(x:number,y:number)=>{let n=Math.imul(x,374761393)^Math.imul(y,668265263);n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295;};
- const noise=(x:number,y:number,n:number)=>{let ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;u=u*u*(3-2*u);v=v*v*(3-2*v);const h=(a:number,b:number)=>hash((a+n)%n,(b+n)%n);return T.MathUtils.lerp(T.MathUtils.lerp(h(ix,iy),h(ix+1,iy),u),T.MathUtils.lerp(h(ix,iy+1),h(ix+1,iy+1),u),v);};
- for(let y=0;y<size;y++)for(let x=0;x<size;x++){let f=0,amp=.55;for(let o=0;o<5;o++){const n=8<<o;f+=noise(x/size*n,y/size*n,n)*amp;amp*=.5;}const i=(y*size+x)*4;pixels[i]=Math.round(f*255);pixels[i+1]=Math.round(noise(x/size*64,y/size*64,64)*255);pixels[i+2]=Math.round(noise(x/size*128,y/size*128,128)*255);pixels[i+3]=255;}
- const texture=new T.DataTexture(pixels,size,size);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;return texture;
-}
 const fragment=`
 uniform vec3 zenith,horizon,warm,cloudColor,sunColor,sunDirection,moonDirection,meteorHead,meteorTail;
 uniform sampler2D cloudNoise,volumeRadiance;
@@ -202,7 +197,11 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
  const liveHorizon={enabled:{value:0},color:uniforms.horizon};
  const nightUniform={value:0},skyLife=new SkyLife(scene);
- function dressSkyline(root:T.Object3D){dressDetroitSkyline(root,nightUniform,liveHorizon);}
+ function dressSkyline(root:T.Object3D){
+  const center=addDetroitCenterCrown(root);
+  const sites=addDowntownLandmarks(root);
+  dressDetroitSkyline(root,nightUniform,liveHorizon,center,sites);
+ }
  function configure(next:Partial<SkySettings>){setLiveEarth(false);goldLight=false;settings=normalizeSky({...settings,hour,...next});hour=settings.hour;try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
  function setArtStyle(next:ArtStyleId,applyTime=true){artStyle=normalizeArtStyle(next);if(applyTime)configure(artStyleSkyPreset(artStyle));try{localStorage.setItem(ART_STYLE_KEY,artStyle);}catch{/* local-only */}}
  function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);hour=advanceHour(hour,seconds,settings,running);

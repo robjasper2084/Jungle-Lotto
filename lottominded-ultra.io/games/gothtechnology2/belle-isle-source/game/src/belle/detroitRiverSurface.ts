@@ -79,6 +79,21 @@ export function attachDetroitRiverSurface(scene:T.Scene,material:T.MeshPhysicalM
  material.onBeforeCompile=function(shader:Shader,renderer:T.WebGLRenderer){
   compile.call(this,shader,renderer);Object.assign(shader.uniforms,uniforms);
   let f=shader.fragmentShader;
+  // The ship-wake normal kernel is shared by the near and far surfaces.
+  // Its shape.z > 0 guard excludes zero-power slots. Derive the loop end
+  // once per uniform upload, preserving gaps and the original addition order.
+  const shape=shader.uniforms.shipShape;
+  const loop='for(int j=0;j<4;j++){vec4 origin=shipWake[j],shape=shipShape[j];';
+  if(shape&&f.includes(loop)&&f.includes('if(shape.z>0.&&aft>0.&&aft<shape.x&&abs(side)<shape.y+aft*.32)')){
+   shader.uniforms.detroitShipSlots={get value(){
+    const slots=shape.value;
+    if(!Array.isArray(slots)||slots.length!==4)return 4;
+    let end=4;
+    while(end&&slots[end-1] instanceof T.Vector4&&slots[end-1].z===0)end--;
+    return end;
+   }};
+   f='uniform int detroitShipSlots;\n'+f.replace(loop,loop.replace('j<4','j<detroitShipSlots'));
+  }
   // Preserve the shared normal samplers and their original derivatives. Drift
   // their lookup coordinates downstream; geometry and wake positions stay put.
   f=f.replace('mat2(.94,-.342,.342,.94)*p*.033','mat2(.94,-.342,.342,.94)*(p-detroitCurrent*riverTime)*.033')

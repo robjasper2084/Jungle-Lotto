@@ -7,8 +7,42 @@ type SkyFrame={sun:T.Vector3;zenith:T.Color;horizon:T.Color;warm:T.Color;sunColo
 function volumeNoise(){
  const n=64,data=new Uint8Array(n*n*n*4);
  const hash=(x:number,y:number,z:number)=>{let a=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1442695041);a=Math.imul(a^(a>>>13),1274126177);return((a^(a>>>16))>>>0)/4294967295;};
- const noise=(x:number,y:number,z:number,size:number)=>{const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z);let u=x-ix,v=y-iy,w=z-iz;u*=u*(3-2*u);v*=v*(3-2*v);w*=w*(3-2*w);const h=(a:number,b:number,c:number)=>hash((a+size)%size,(b+size)%size,(c+size)%size);const mix=T.MathUtils.lerp;return mix(mix(mix(h(ix,iy,iz),h(ix+1,iy,iz),u),mix(h(ix,iy+1,iz),h(ix+1,iy+1,iz),u),v),mix(mix(h(ix,iy,iz+1),h(ix+1,iy,iz+1),u),mix(h(ix,iy+1,iz+1),h(ix+1,iy+1,iz+1),u),v),w);};
- for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=((z*n+y)*n+x)*4;const a=noise(x/8,y/8,z/8,8),b=noise(x/4,y/4,z/4,16),c=noise(x/2,y/2,z/2,32);data[i]=Math.round((a*.66+b*.25+c*.09)*255);data[i+1]=Math.round(b*255);data[i+2]=Math.round(c*255);data[i+3]=255;}
+ // The three noise grids have integral cell widths. Reuse each interpolated
+ // XY plane across its Z cell. Float64 and X → Y → Z preserve the original
+ // arithmetic, including byte rounding at half-integer boundaries.
+ function octave(step:number){
+  const size=n/step,mix=T.MathUtils.lerp;
+  const fade=Float64Array.from({length:step},(_,i)=>{const t=i/step;return t*(t*(3-2*t));});
+  const row=new Float64Array(size),rows=new Float64Array(size*n);
+  const plane=(z:number,out:Float64Array)=>{
+   for(let y=0;y<size;y++){
+    for(let x=0;x<size;x++)row[x]=hash(x,y,z);
+    for(let x=0;x<size;x++)for(let i=0;i<step;i++)
+     rows[y*n+x*step+i]=mix(row[x],row[(x+1)%size],fade[i]);
+   }
+   for(let y=0;y<n;y++){
+    const low=Math.floor(y/step),high=(low+1)%size;
+    for(let x=0;x<n;x++)out[y*n+x]=mix(rows[low*n+x],rows[high*n+x],fade[y%step]);
+   }
+  };
+  let a=new Float64Array(n*n),b=new Float64Array(n*n);
+  const result=new Float64Array(n*n);
+  plane(0,b);
+  return (z:number)=>{
+   if(z%step===0){const previous=a;a=b;b=previous;plane((z/step+1)%size,b);}
+   for(let i=0;i<result.length;i++)result[i]=mix(a[i],b[i],fade[z%step]);
+   return result;
+  };
+ }
+ const broad=octave(8),medium=octave(4),fine=octave(2);
+ for(let z=0;z<n;z++){
+  const a=broad(z),b=medium(z),c=fine(z);
+  for(let p=0;p<n*n;p++){
+   const i=(z*n*n+p)*4;
+   data[i]=Math.round((a[p]*.66+b[p]*.25+c[p]*.09)*255);
+   data[i+1]=Math.round(b[p]*255);data[i+2]=Math.round(c[p]*255);data[i+3]=255;
+  }
+ }
  const tex=new T.Data3DTexture(data,n,n,n);tex.format=T.RGBAFormat;tex.type=T.UnsignedByteType;tex.minFilter=tex.magFilter=T.LinearFilter;tex.wrapS=tex.wrapT=tex.wrapR=T.RepeatWrapping;tex.unpackAlignment=1;tex.needsUpdate=true;return tex;
 }
 const vertex='in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';

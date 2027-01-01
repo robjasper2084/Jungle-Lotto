@@ -8,7 +8,7 @@ import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {galleryNeedsMetal,galleryRenderer} from './gallery-renderer.mjs';
 import {launchFrameTargetNativeBrowser} from './frame-target-native-browser.mjs';
-import {FRAME_TARGET_RECEIPT,verifyFrameTargetBuildReceipt} from './frame-target-build.mjs';
+import {FRAME_TARGET_RECEIPT,verifyConsumedFrameModules,verifyFrameTargetBuildReceipt} from './frame-target-build.mjs';
 import {installFrameTargetObserver,assertGraphicsState,assertFreshInterior,summarizeFrames,assertFocusRoundTrip} from './frame-target-evidence.mjs';
 
 const game=resolve(import.meta.dirname,'..');
@@ -146,7 +146,8 @@ try{
  const url=origin+'/?profile=1&gds-capture=1';
  stage='initial-load';
  const response=await page.goto(url,{waitUntil:'domcontentloaded'});assert(response);
- report.initialHTML={status:response.status(),sha256:hash(await response.body())};assert.equal(report.initialHTML.status,200);
+ const initialBytes=await response.body();
+ report.initialHTML={status:response.status(),sha256:hash(initialBytes)};assert.equal(report.initialHTML.status,200);
  assert.equal(report.initialHTML.sha256,files.get('index.html').sha256,'Browser HTML differs from the recorded build');
  await page.bringToFront();await page.locator('#welcome[data-state="ready"]').waitFor({timeout:180000});
  report.renderer=await galleryRenderer(page);
@@ -186,7 +187,7 @@ try{
  }
  await Promise.all([...pending]);assert.deepEqual(report.errors,[]);
  assert.deepEqual(await page.evaluate(()=>window.__belleFrameTargetEvidence.read().errors),[],'Camera observation failed');
- for(const name of ['index','main','wintergarden'])assert(report.modules.some(row=>new RegExp('/'+name+'-[^/]+\\.js$').test('/'+row.file)&&row.sha256),'Missing browser-consumed '+name+' module');
+ report.consumedEntry=verifyConsumedFrameModules(initialBytes.toString('utf8'),report.modules,files);
  await verifyFrameTargetBuildReceipt(game,receipt);
  report.integrationPassed=true;
 }catch(error){

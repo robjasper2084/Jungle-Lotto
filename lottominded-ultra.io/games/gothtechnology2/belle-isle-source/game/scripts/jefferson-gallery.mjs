@@ -199,6 +199,9 @@ async function configure(hour){
  await page.locator('#quality').selectOption(quality,{timeout:remaining()});
  await page.locator('#fps').selectOption(fps,{timeout:remaining()});
  await page.locator('[data-close="settings"]').click({timeout:remaining()});
+ // A closed dialog does not imply the new shader layout has rendered.
+ // Confirm active gameplay and the actual GPU fence before Guide travel.
+ return painted();
 }
 async function travel(site){
  await openMenu();await page.locator('#map-open').click({timeout:remaining()});
@@ -321,13 +324,16 @@ try{
  await page.getByRole('button',{name:'Use this ride',exact:true}).click({timeout:remaining()});
  await page.locator('#start').click({timeout:remaining()});
  await expect(page.locator('body')).not.toHaveClass(/at-start/,{timeout:remaining()});
+ currentPhase='first ride frame';
+ await expect(page.locator('#profile')).toHaveAttribute('data-active-frames',/^\d+$/,{timeout:remaining()});
+ report.launchFrame=await painted();
  let currentHour;
  for(let i=0;i<scheduled.length;i++){
   const {site,light,hour}=scheduled[i],entry=report.visits[i];if(!entry.selected)continue;
   if(performance.now()>=deadline){entry.status='not-attempted';entry.failure='Fixed gallery budget exhausted';continue;}
   currentPhase=site.id+'/'+light;entry.status='attempting';entry.startedAtMs=elapsed();
   try{
-   if(hour!==currentHour){await configure(hour);currentHour=hour;}
+   if(hour!==currentHour){entry.settingsFrame=await configure(hour);currentHour=hour;}
    entry.destination=await travel(site);entry.frame=await painted();
    await expect.poll(()=>page.locator('#profile').getAttribute('data-quality'),{timeout:remaining()}).toBe(quality);
    entry.cameraBefore=await camera();entry.position=positionReceipt(entry.cameraBefore,site);
@@ -371,7 +377,7 @@ try{
   if(performance.now()>=deadline){entry.status='not-attempted';entry.failure='Fixed gallery budget exhausted';continue;}
   currentPhase=site.id+'/sidewalk-closeup';entry.status='attempting';entry.startedAtMs=elapsed();
   try{
-   if(currentHour!=='12'){await configure('12');currentHour='12';}
+   if(currentHour!=='12'){entry.settingsFrame=await configure('12');currentHour='12';}
    entry.destination=await travel(site);entry.travelFrame=await painted();entry.travelCamera=await camera();
    entry.travelPosition=positionReceipt(entry.travelCamera,site);
    await dragSidewalkView(entry);entry.frame=await painted();
@@ -445,6 +451,6 @@ const sidewalkCards=report.sidewalkVisits.map(entry=>'<article><h2>'+escape(entr
  '<details><summary>Observed camera and native input</summary><pre>'+escape(JSON.stringify({camera:entry.cameraBefore,nativeInput:entry.nativeInput,frame:entry.frame},null,2))+'</pre></details></article>').join('');
 await writeFile(resolve(output,'index.html'),'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jefferson actual-game gallery</title><style>body{margin:0;padding:28px;background:#111921;color:#e7edf2;font:16px/1.5 system-ui,sans-serif}header{max-width:1000px}h1{font-size:32px;margin:0 0 10px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:22px}article{background:#1a2632;border:1px solid #46596b;border-radius:10px;padding:18px;overflow:hidden}img{display:block;width:100%;height:auto}a{color:#85d7ff}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.missing{color:#f0c797}h2{font-size:20px}</style><header><h1>Jefferson Avenue — actual game captures</h1><p>'+escape(device)+' · '+escape(quality)+' · '+escape(report.status)+'. Captured '+report.visits.filter(v=>v.passed).length+' of '+report.visits.length+' scheduled views.</p><p>These images come from the built game and its public Guide travel controls. Partial selections remain marked. Visual likeness and the original sustained performance release gates are separate.</p><p><a href="report.json">Open the complete evidence report</a></p></header><main>'+cards+'</main>'+(sidewalks?'<section><h2>Additional sidewalk close-ups</h2><p>'+report.sidewalkVisits.filter(v=>v.passed).length+' of '+report.sidewalkVisits.length+' captured after the original views, using normal Guide travel and native canvas look input. Original framing evidence above is retained.</p><main>'+sidewalkCards+'</main></section>':'')+'</html>');
 console.log(JSON.stringify({output,passed:report.passed,selectedCoveragePassed:report.selectedCoveragePassed,partialSelection:report.partialSelection,
- status:report.status,renderer:report.renderer,captured:report.visits.filter(v=>v.passed).map(v=>v.screenshot),coverageGaps:report.coverageGaps,
+ status:report.status,renderer:report.renderer,graphicsFailure:report.graphicsFailure,captured:report.visits.filter(v=>v.passed).map(v=>v.screenshot),coverageGaps:report.coverageGaps,
  sidewalksRequested:sidewalks,sidewalkCoverageComplete:report.sidewalkCoverageComplete,sidewalkCaptured:report.sidewalkVisits.filter(v=>v.passed).map(v=>v.screenshot),sidewalkCoverageGaps:report.sidewalkCoverageGaps,errors:report.errors.slice(0,4)}));
 if(!report.selectedCoveragePassed||(sidewalks&&!report.sidewalkCoverageComplete))process.exitCode=1;

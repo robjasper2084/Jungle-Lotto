@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {proveGalleryFrame} from './gallery-renderer.mjs';
 
@@ -54,4 +55,28 @@ test('zone capture requires a live context, confirmed fence and both presentatio
   return proveGalleryFrame(canvas).finally(restore);
  };
  assert.equal(await check(runner),10);
+});
+
+test('Jefferson waits for the game frame after settings and propagates a failed GPU proof before travel',async()=>{
+ const source=readFileSync(new URL('./jefferson-gallery.mjs',import.meta.url),'utf8');
+ const begin=source.indexOf('async function configure('),end=source.indexOf('async function travel(',begin);
+ assert.ok(begin>0&&end>begin);
+ const start=source.indexOf('await page.locator(\'#start\').click');
+ const first=source.indexOf('report.launchFrame=await painted()',start);
+ assert.ok(start>0&&first>start&&first<source.indexOf('let currentHour;',start));
+ const configure=new Function('page','openMenu','quality','fps','remaining','painted',
+  source.slice(begin,end)+';return configure;');
+ for(const fail of [true,false]){
+  const events=[],page={locator:selector=>({
+   click:async()=>events.push(selector),isChecked:async()=>false,
+   selectOption:async value=>events.push(selector+'='+value)
+  })};
+  const proof={activeFramesBefore:4,activeFramesAfter:7,gpuFence:{complete:true}};
+  const setup=configure(page,async()=>events.push('menu'),'smooth','30',()=>5000,async()=>{
+   events.push('fence');if(fail)throw Error('lost context');return proof;
+  });
+  if(fail)await assert.rejects(setup('12'),/lost context/);
+  else assert.deepEqual(await setup('12'),proof);
+  assert.deepEqual(events,['menu','#settings-open','#sky-preset=12','#quality=smooth','#fps=30','[data-close="settings"]','fence']);
+ }
 });

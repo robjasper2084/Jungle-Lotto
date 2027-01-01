@@ -140,6 +140,21 @@ test('wind anchors the garment top and frees only its lower region',()=>{assert.
 test('cloud shader affects directional light without dimming emission or point lights',()=>{const begin='getPointLightInfo( pointLight, geometryPosition, directLight );\ngetDirectionalLightInfo( directionalLight, directLight );';const result=atmosphereShader('#include <worldpos_vertex>','#include <lights_fragment_begin>\n#include <fog_fragment>',begin);assert.ok(result.applied);assert.match(result.fragment,/getDirectionalLightInfo[\s\S]*directLight.color\*=belleCloudShade/);assert.match(result.fragment,/getPointLightInfo\( pointLight, geometryPosition, directLight \);\ngetDirectional/);assert.ok(!result.fragment.includes('totalEmissiveRadiance*='));});
 test('height fog retains the normal linear-fog fallback',()=>{assert.match(HEIGHT_FOG,/FOG_EXP2/);assert.match(HEIGHT_FOG,/smoothstep\(fogNear,fogFar,vFogDepth\)/);});
 test('world projection supports instanced and batched meshes',()=>{const s=atmosphereShader('#include <worldpos_vertex>','#include <fog_fragment>');assert.match(s.vertex,/instanceMatrix\*belleWorld/);assert.match(s.vertex,/batchingMatrix\*belleWorld/);});
+test('atmosphere reuses the exact r185 world position guard and keeps the unlit fallback',()=>{
+ const base=ShaderLib.standard,marker='#include <worldpos_vertex>';
+ const {vertex}=atmosphereShader(base.vertexShader,base.fragmentShader);
+ const guard=ShaderChunk.worldpos_vertex.trim().split('\n')[0];
+ const inserted=vertex.split(marker)[1].split('#include <shadowmap_vertex>')[0];
+ assert.ok(inserted.trimStart().startsWith(guard+'\nbelleAtmosphereWorld=worldPosition.xyz;\n#else'));
+ // Compare the transform order and every guard in the original Three chunk
+ // with our fallback, including batched instances and model-space offsets.
+ const original=ShaderChunk.worldpos_vertex.trim().slice(guard.length).trim().replace(/#endif$/,'');
+ const fallback=inserted.split('#else')[1].split('belleAtmosphereWorld=')[0];
+ const compact=(s:string)=>s.replace(/\s+/g,'').replaceAll('worldPosition','belleWorld');
+ assert.equal(compact(original),compact(fallback+'belleWorld=modelMatrix*belleWorld;'));
+ assert.ok(inserted.includes('belleAtmosphereWorld=(modelMatrix*belleWorld).xyz;'));
+ assert.equal(vertex.split(marker).length,2);
+});
 test('unknown custom shaders are not rewritten',()=>{const s=atmosphereShader('void main(){}','void main(){}');assert.equal(s.applied,false);assert.equal(s.fragment,'void main(){}');});
 test('wind happens before skinning and is available to depth passes',()=>{const s=windVertex('#include <begin_vertex>\n#include <skinning_vertex>');assert.ok(s.indexOf('transformed.x+=')<s.indexOf('#include <skinning_vertex>'));assert.ok(!s.includes('objectNormal'));});
 

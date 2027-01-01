@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {BoxGeometry,Group,Mesh,MeshStandardMaterial,Scene,Texture,TextureLoader,type WebGLRenderer} from 'three';
+import {BoxGeometry,Group,Mesh,MeshStandardMaterial,PerspectiveCamera,Vector4,Scene,Texture,TextureLoader,type WebGLRenderer} from 'three';
 import {applyRealisticMaterials,loadRealisticMaterials} from './realisticMaterials.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {addBirds} from './birds.ts';
+import {bridgeMetalPrelude} from './bridgeGameplayWarmupPlan.ts';
+import {warmRideShadows} from './rideShadowWarmup.ts';
 import {addGulls} from './gulls.ts';
 import {inside,segment,type ParkMap,type ParkTerrain} from './terrain.ts';
 import {LAKE_SWANS,SHORE_BIRDS,AVIAN_FLIGHT_SECONDS,avianFlightHeight,shoreBirdWander} from './avianPopulationPlan.ts';
@@ -148,4 +150,57 @@ test('proximity takeoff and landing remain bounded, finite and nonblocking',()=>
  const idle=shoreBirdWander(3.5,12);
  assert(Math.abs(idle.along)<.28&&Math.abs(idle.across)<.16);
  assert.deepEqual(idle,shoreBirdWander(3.5,12),'animation deterministic; no per-frame random walk');
+});
+
+test('covered Metal approach binds both shared gull geometries without advancing the flock or adding a fence',async t=>{
+ const prior=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const paint=new Proxy({},{get:()=>()=>{}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>paint})}});
+ t.after(()=>{if(prior)Object.defineProperty(globalThis,'document',prior);else Reflect.deleteProperty(globalThis,'document');});
+ const scene=new Scene(),gulls=addGulls(scene),rider=new Group(),view=new PerspectiveCamera();
+ const {a,b,width}=map.bridge,stations=bridgeMetalPrelude(a,b,[map.spawn.x,map.spawn.z],width);
+ const station=stations[1];
+ gulls.update(0,station.x,station.z);
+ const root=scene.children.find(o=>o.userData.warmIslandShaders)!;
+ const meshes:Mesh[]=[];
+ root.traverse(o=>{if(o instanceof Mesh)meshes.push(o);});
+ assert.equal(meshes.length,3);
+ assert.equal(root.visible,false);
+ assert.equal(gulls.stats.visible,0);
+ const original=meshes.map(m=>m.frustumCulled);
+ const stats={...gulls.stats},position=root.position.clone(),children=scene.children.slice();
+ const failure=new Error('covered colour fault');
+ let visible=false,fail=false,draws=0,fences=0;
+ const restored=()=>{
+  assert.deepEqual(meshes.map(m=>m.frustumCulled),original);
+  assert.equal(root.visible,false);
+  assert.ok(root.position.equals(position));
+  assert.deepEqual(scene.children,children);
+  assert.deepEqual(gulls.stats,stats);
+ };
+ const renderer={
+  renderBufferDirect(){},shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+  getContext:()=>({isContextLost:()=>false,fenceSync(){restored();fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  render(){
+   draws++;
+   assert.equal(root.visible,visible);
+   if(visible)assert.ok(meshes.every(m=>!m.frustumCulled));
+   if(fail)throw failure;
+  }
+ };
+ const prepare=(point:typeof station,desktop=true,full=true)=>warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,point.x,point.z,view,full,false,false,desktop);
+ await prepare(station,false);
+ await prepare(station,true,false);
+ for(const point of stations){visible=point===station;await prepare(point);}
+ assert.equal(draws,stations.length+2);assert.equal(fences,draws);
+ visible=fail=true;await assert.rejects(prepare(station),e=>e===failure);restored();
+ assert.equal(fences,draws-1);
+ // The live bird at the measured first-use position must use the same buffers.
+ gulls.update(1,228,412);
+ assert.equal(gulls.stats.visible,2);
+ const active:Mesh[]=[];
+ scene.traverseVisible(o=>{if(o instanceof Mesh&&o.material===meshes[0].material)active.push(o);});
+ assert.equal(active.length,6);
+ for(let i=0;i<active.length;i++)assert.equal(active[i].geometry,meshes[i%3].geometry);
 });

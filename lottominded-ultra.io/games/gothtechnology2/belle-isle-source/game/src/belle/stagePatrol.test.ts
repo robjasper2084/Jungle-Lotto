@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {stagePatrolForView,queuePatrolDraw,takePatrolDraw} from './stagePatrol.ts';
+import {queueBridgeCadillac,stagePatrolForView,queuePatrolDraw,takePatrolDraw} from './stagePatrol.ts';
 import {prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 
@@ -39,3 +39,60 @@ for(const mode of ['covered','colour','full-colour'])for(const fail of [false,tr
   restored();assert.equal(takePatrolDraw(view),undefined);assert.equal(rendered,1);assert.equal(fences,fail?0:1);
  });
 }
+
+test('Fleetwood preparation borrows only the hidden ambient actor with no lights or pending patrol',()=>{
+ const scene=new T.Scene(),view=new T.PerspectiveCamera(),car=new T.Group(),jet=new T.Group();
+ scene.add(car,jet);jet.visible=false;car.visible=false;
+ assert.equal(queueBridgeCadillac(scene,view,undefined),false);
+ assert.equal(queueBridgeCadillac(scene,view,car),false);
+ car.name='Ambient gray Cadillac';car.visible=true;
+ assert.equal(queueBridgeCadillac(scene,view,car),false);
+ car.visible=false;car.matrixAutoUpdate=false;
+ assert.equal(queueBridgeCadillac(scene,view,car),false);
+ car.matrixAutoUpdate=true;
+ const lamp=new T.SpotLight();car.add(lamp);
+ assert.equal(queueBridgeCadillac(scene,view,car),false);
+ assert.equal(takePatrolDraw(view),undefined);
+ car.remove(lamp);queuePatrolDraw(view,jet);
+ assert.equal(queueBridgeCadillac(scene,view,car),false);
+ const restore=takePatrolDraw(view)!();
+ assert(jet.visible&&!car.visible);restore?.();
+ assert.equal(queueBridgeCadillac(new T.Scene(),view,car),false);
+});
+
+for(const fail of [false,true])test('covered Metal Fleetwood restores before the original fence and preserves both lighting layouts, fail='+fail,async()=>{
+ const scene=new T.Scene(),view=new T.PerspectiveCamera(60,1.6,.08,22000);
+ const rider=new T.Group(),car=new T.Group(),sun=new T.DirectionalLight();
+ car.name='Ambient gray Cadillac';car.position.set(-42,0,700);car.rotation.y=.4;car.visible=false;
+ const glass=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({transparent:true})),trim=new T.Mesh();
+ const inactive=new T.Mesh();inactive.visible=false;
+ car.add(trim,glass,inactive);sun.castShadow=true;scene.add(sun,rider,car);
+ view.position.set(100,12,250);view.lookAt(110,7,275);scene.updateMatrixWorld(true);
+ const before=car.matrixWorld.clone(),paint=glass.material;
+ const restored=()=>{assert(!car.visible);assert(car.matrixWorld.equals(before));assert.equal(car.parent,scene);
+  assert.equal(glass.material,paint);assert.equal(trim.castShadow,false);assert.equal(inactive.visible,false);};
+ let target:T.WebGLRenderTarget|null=null,fences=0,depth=0,screen=0;
+ const gl={isContextLost:()=>false,fenceSync(){restored();fences++;return {};},flush(){},ALREADY_SIGNALED:1,clientWaitSync(){return 1;},deleteSync(){}};
+ for(const lamps of [1,5]){
+  const lights=Array.from({length:lamps},()=>new T.SpotLight());scene.add(...lights);
+  const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect(){},
+   getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(t:T.WebGLRenderTarget|null)=>{target=t;},
+   getScissor:(v:T.Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+   render(world:T.Scene,camera:T.Camera){
+    assert.equal(world,scene);assert.equal(camera,view);
+    if(target){depth++;restored();return;}
+    screen++;assert(car.visible);
+    const current:T.SpotLight[]=[],drawn:T.Mesh[]=[];
+    scene.traverseVisible(o=>{if(o instanceof T.SpotLight)current.push(o);if(o instanceof T.Mesh)drawn.push(o);});
+    assert.deepEqual(current,lights);assert.deepEqual(drawn,[trim,glass]);
+    assert(car.getWorldPosition(new T.Vector3()).distanceTo(view.position.clone().addScaledVector(view.getWorldDirection(new T.Vector3()),16))<1e-6);
+    if(fail)throw Error('interrupted Fleetwood draw');
+   }
+  } as unknown as T.WebGLRenderer;
+  assert(queueBridgeCadillac(scene,view,car));
+  const warm=warmRideShadows(renderer,scene,rider,100,250,view,true,false,false,true);
+  if(fail)await assert.rejects(warm,/interrupted Fleetwood draw/);else await warm;
+  restored();assert.equal(takePatrolDraw(view),undefined);scene.remove(...lights);
+ }
+ assert.equal(depth,2);assert.equal(screen,2);assert.equal(fences,fail?0:2);
+});

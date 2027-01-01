@@ -126,8 +126,13 @@ test('the covered launch primes both first-use bridge rigs and reuses the exact 
  camera.position.set(0,5.1,-4.8);camera.lookAt(0,3.4,0);camera.updateMatrixWorld(true);
  scene.updateMatrixWorld(true);
  const cone=new T.Frustum().setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+ const skins=staged.meshes.filter((m):m is T.SkinnedMesh=>m instanceof T.SkinnedMesh);
+ assert.ok(skins.length>0);
+ const previousBounds=skins.map(m=>m.boundingSphere);
  assert.ok(staged.meshes.every(m=>cone.intersectsObject(m)));
+ assert.ok(skins.every(m=>m.boundingSphere!==null));
  staged.restore();staged.restore();
+ skins.forEach((mesh,i)=>assert.strictEqual(mesh.boundingSphere,previousBounds[i]));
  assert.equal(layer.root.children.length,0);
  // Use the measured iPad approach positions and a representative walking
  // phase. The trace does not expose the exact pedestrian animation clock.
@@ -161,4 +166,112 @@ test('a failed pedestrian transfer frees launch and the same layer retries by pr
  await layer.preload();
  layer.update(.1,false,x,z);assert.ok(layer.stats.active>0);
  layer.dispose();
+});
+
+test('covered and live Jefferson skin bounds match Three with one matrix product per bone',async()=>{
+ const scene=new T.Scene(),models=await Promise.all([rig(suit),rig(hoodie)]);
+ const layer=installJeffersonWalkers(scene,terrain,async()=>models);
+ await layer.preloadLaunch();
+ const staged=layer.stageLaunch(0,2,0,0);
+ const skins=staged.meshes.filter((mesh):mesh is T.SkinnedMesh=>mesh instanceof T.SkinnedMesh);
+ const native=T.SkinnedMesh.prototype.computeBoundingSphere;
+ const camera=new T.PerspectiveCamera(60,1194/740,.08,22000);
+ const frustum=new T.Frustum();
+ function check(){
+  scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+  frustum.setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+  for(const mesh of skins){
+   assert.equal(mesh.boundingSphere,null);
+   native.call(mesh);
+   const expected:T.Sphere=mesh.boundingSphere;
+   const visible=frustum.intersectsObject(mesh);
+   // r185 uses null to request a first-pose bound, including after staging.
+   (mesh as {boundingSphere:T.Sphere|null}).boundingSphere=null;
+   const multiply=T.Matrix4.prototype.multiplyMatrices;
+   let products=0;
+   try{
+    T.Matrix4.prototype.multiplyMatrices=function(a,b){products++;return multiply.call(this,a,b);};
+    assert.equal(frustum.intersectsObject(mesh),visible);
+   }finally{T.Matrix4.prototype.multiplyMatrices=multiply;}
+   assert.ok(expected.equals(mesh.boundingSphere),mesh.name);
+   assert.equal(products,mesh.skeleton.bones.length,mesh.name);
+  }
+ }
+ try{
+  assert.equal(skins.length,4);
+  for(const model of models)model.traverse(o=>{
+   if(o instanceof T.SkinnedMesh)assert.equal(o.computeBoundingSphere,native);
+  });
+  camera.position.set(0,5.1,-4.8);camera.lookAt(0,3.4,0);
+  try{check();}finally{staged.restore();}
+  camera.position.set(76,9,137);camera.lookAt(149,8,269);
+  layer.update(10.6,false,79.002502,142.697205,camera);
+  assert.ok(skins.every(mesh=>layer.root.getObjectById(mesh.id)===mesh));
+  check();
+ }finally{layer.dispose();}
+ assert.ok(skins.every(mesh=>mesh.computeBoundingSphere===native));
+});
+
+test('desktop walkers share only the matching body and glove palette within one actor',async t=>{
+ const models=await Promise.all([rig(suit),rig(hoodie)]);
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else Reflect.deleteProperty(globalThis,'matchMedia');});
+ const skins=(root:T.Object3D)=>{
+  const parts:T.SkinnedMesh[]=[];
+  root.traverse(o=>{if(o instanceof T.SkinnedMesh)parts.push(o);});
+  return parts;
+ };
+ const palettes=(parts:T.SkinnedMesh[])=>new Set(parts.map(p=>p.skeleton));
+ const sources=models.flatMap(skins),owners=sources.map(p=>p.skeleton);
+ async function setup(enabled:boolean,coarse=false){
+  const scene=new T.Scene();scene.userData.batchOpaqueLandmarks=enabled;
+  Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:(query:string)=>{
+   assert.equal(query,'(pointer:coarse)');return {matches:coarse};
+  }});
+  const layer=installJeffersonWalkers(scene,terrain,async()=>models);
+  t.after(()=>layer.dispose());await layer.preloadLaunch();
+  const launch=layer.stageLaunch(0,2,0,0),parts=skins(layer.root);
+  assert.equal(parts.length,4);scene.updateMatrixWorld(true);
+  return {scene,layer,launch,parts};
+ }
+ const native=await setup(false),coarse=await setup(true,true),desktop=await setup(true);
+ assert.equal(palettes(native.parts).size,4);assert.equal(palettes(coarse.parts).size,4);
+ assert.equal(palettes(desktop.parts).size,2);
+ const active=palettes(desktop.parts);
+ let disposed=0;
+ for(const s of active){
+  assert(!owners.includes(s));s.computeBoneTexture();
+  s.boneTexture!.addEventListener('dispose',()=>disposed++);
+ }
+ for(const s of palettes(native.parts))s.computeBoneTexture();
+ function check(){
+  for(const rig of [native,desktop]){
+   rig.scene.updateMatrixWorld(true);
+   for(const s of palettes(rig.parts))s.update();
+  }
+  desktop.parts.forEach((mesh,i)=>{
+   const ref=native.parts[i];
+   assert.equal(mesh.name,ref.name);assert.equal(mesh.geometry,ref.geometry);assert.equal(mesh.material,ref.material);
+   assert(mesh.castShadow&&mesh.receiveShadow);
+   assert.deepEqual(mesh.skeleton.boneMatrices,ref.skeleton.boneMatrices);
+   assert.deepEqual(mesh.bindMatrixInverse.elements,ref.bindMatrixInverse.elements);
+   for(const j of [0,mesh.geometry.attributes.position.count-1])
+    assert.deepEqual(mesh.getVertexPosition(j,new T.Vector3()),ref.getVertexPosition(j,new T.Vector3()));
+  });
+ }
+ check();
+ for(const rig of [native,desktop,coarse])rig.launch.restore();
+ for(const dt of [10.6,.08,.09,.12]){
+  for(const {layer,parts} of [native,desktop]){
+   layer.update(dt,false,79.002502,142.697205);
+   assert(parts.every(o=>layer.root.getObjectById(o.id)===o));
+  }
+  check();
+ }
+ desktop.layer.update(.1,false,-490,250);
+ const suited=desktop.layer.root.children.map(skins).filter(parts=>parts.length===3);
+ assert(suited.length>=2);
+ assert.equal(palettes(suited.flat()).size,suited.length);
+ desktop.layer.dispose();assert.equal(disposed,2);assert.equal(palettes(desktop.parts).size,4);
+ assert.deepEqual(sources.map(p=>p.skeleton),owners);
 });

@@ -1,4 +1,7 @@
-import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+// Exercise live waterfront terrain alongside the historical replay checks.
+import './hartPlazaGround.test.ts';
+import './hartPlazaSourceProjection.test.mjs';
+import {reviewedHartPlazaSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import jeffersonTerrain from '../../scripts/jefferson-terrain-source-projection-20261229.json' with {type:'json'};
 import assert from 'node:assert/strict';
@@ -512,7 +515,9 @@ test('only the three reviewed river edits reconstruct the forest world source',a
 });
 
 test('Jefferson contact bounds project only the exact reviewed terrain to its unmodified parent',async()=>{
- const file='src/belle/terrain.ts',raw=await readFile(new URL('./terrain.ts',import.meta.url)),saved=Buffer.from(raw);
+ const file='src/belle/terrain.ts',live=await readFile(new URL('./terrain.ts',import.meta.url)),raw=reviewedHartPlazaSource(file,live),saved=Buffer.from(raw);
+ assert.equal(collisionSourceBlob(live),'ea2cc045801baec3a446a851c4278c804094d587');
+ assert.deepEqual(reviewedUltraWorldSource(file,live),reviewedUltraWorldSource(file,raw));
  assert.equal(collisionSourceBlob(raw),'17aa6cc0a7b7588c9f88238fa9a5f9d166ac1f31');
  const parent=reviewedUltraWorldSource(file,raw);
  assert.equal(collisionSourceBlob(parent),'cd9dfde54ce7295293045639f7c731c76d0a53f0');

@@ -41,7 +41,10 @@ export function raceDayOpening(movie:HTMLVideoElement,ending:()=>boolean,continu
    if(parts[next]>time+12||(parts[next]>=32&&time<31&&ending()))return;
    const start=parts[next++];
    const file=start===0?'0.mp4':start+'.m4s';
-   const response=await fetch(base+file,{priority:start===0?'high':'low'});
+   const url=start===0
+    ?new URL((import.meta.env?.PROD?'./assets/reel/':'./src/belle/loadingShots/')+'race-day/'+file,document.baseURI).href
+    :base+file;
+   const response=await fetch(url,{priority:start===0?'high':'low'});
    if(!response.ok)throw Error('Missing Race Day segment');
    // Drain the single outstanding segment on Skip, but never append it or
    // schedule the next one after the player has released the decoder.

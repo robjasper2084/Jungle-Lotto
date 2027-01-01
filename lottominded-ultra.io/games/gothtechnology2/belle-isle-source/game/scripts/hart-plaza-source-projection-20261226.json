@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "previousRevision": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+  "file": "src/belle/terrain.ts",
+  "integratedBlob": "ea2cc045801baec3a446a851c4278c804094d587",
+  "previousBlob": "17aa6cc0a7b7588c9f88238fa9a5f9d166ac1f31",
+  "edits": [
+    {
+      "offset": 0,
+      "length": 54,
+      "currentText": "import {hartPlazaHeight} from './hartPlazaGround.ts';\n",
+      "previousText": ""
+    },
+    {
+      "offset": 16586,
+      "length": 22,
+      "currentText": "hartPlazaHeight(x,z)??",
+      "previousText": ""
+    }
+  ]
+}

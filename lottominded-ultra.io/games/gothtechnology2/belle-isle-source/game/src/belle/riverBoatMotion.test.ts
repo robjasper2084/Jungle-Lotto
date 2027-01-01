@@ -133,3 +133,37 @@ test('all traffic holds attitude and foam while paused and switches navigation l
   }
  }finally{traffic.dispose();}
 });
+
+test('packed wake prefix preserves every row, patch tag, draw order and partial upload',()=>{
+ const surface=new DisplayedWaterSurface(map);
+ surface.adaptive=true;
+ for(const v of fleet.filter(v=>!v.anchored)){
+  const motion=new RiverBoatMotion(v),trail=v.kind==='fishing'?18:Math.min(240,v.length*1.5);
+  const breadth=v.width+Math.max(12,trail*.5);
+  const stern=new WaterWakeGrid(trail,breadth,true),bow=new WaterWakeGrid(motion.bowLength,motion.bowBreadth,true);
+  const grid=new RiverFoamGrid(motion,trail,breadth,true),g=grid.geometry;
+  const position=g.attributes.position as T.BufferAttribute,tag=g.attributes.forePatch,index=g.index!;
+  const uploaded=new Float32Array(position.array.length);
+  try{
+   for(const [sx,sz,bx,bz,angle] of [[810,888,900,900,0],[811,889,901,901,.4],[0,0,0,90,.66],[5,25,690,800,1.2],[800,800,-10,0,4.83],[15,-10,25,60,Math.PI],[800,800,900,900,2.3]]){
+    surface.prepare(1,0,0,5,true,false,0);
+    stern.update(sx,sz,angle,trail,breadth,surface);
+    bow.update(bx,bz,angle,motion.bowLength,motion.bowBreadth,surface);
+    grid.update(sx,sz,bx,bz,angle,surface);
+    if(g.drawRange.count===12)assert.deepEqual(position.updateRanges,[{start:0,count:24}]);
+    for(const r of position.updateRanges)uploaded.set(position.array.subarray(r.start,r.start+r.count),r.start);
+    let cursor=0;
+    for(const patch of [stern,bow]){
+     const source=patch.geometry;
+     for(let i=0;i<source.drawRange.count;i++){
+      const a=source.index!.getX(i),b=index.getX(cursor++);
+      assert.equal(tag.getX(b),patch===stern?0:1);
+      for(let k=0;k<3;k++)assert.equal(uploaded[b*3+k],source.attributes.position.array[a*3+k]);
+     }
+    }
+    assert.equal(cursor,g.drawRange.count);
+    position.clearUpdateRanges();
+   }
+  }finally{grid.dispose();bow.geometry.dispose();stern.geometry.dispose();}
+ }
+});
