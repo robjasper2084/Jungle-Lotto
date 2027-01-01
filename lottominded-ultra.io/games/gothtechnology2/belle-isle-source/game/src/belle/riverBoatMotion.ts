@@ -66,7 +66,7 @@ export class RiverFoamGrid {
   this.position=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
   this.index=new T.BufferAttribute(new Uint32Array(count*6),1).setUsage(T.DynamicDrawUsage);
   this.geometry.setAttribute('position',this.position);
-  this.geometry.setAttribute('forePatch',new T.BufferAttribute(new Uint8Array(count).fill(1,stern.capacity),1));
+  this.geometry.setAttribute('forePatch',new T.BufferAttribute(new Uint8Array(count).fill(1,0,4).fill(1,stern.capacity+4),1));
   this.geometry.setIndex(this.index);this.geometry.setDrawRange(0,0);
  }
  update(sternX:number,sternZ:number,bowX:number,bowZ:number,heading:number,surface:DisplayedWaterSurface){
@@ -84,17 +84,28 @@ export class RiverFoamGrid {
   const sn=stern.geometry.drawRange.count,bn=bow.geometry.drawRange.count;
   const sc=stern.geometry.index!.getX(1),bc=bow.geometry.index!.getX(1);
   const rebuild=sn!==this.sternCount||bn!==this.bowCount||sc!==this.sternColumns||bc!==this.bowColumns;
-  let base=0,count=0;
+  // Each patch always has at least four vertices. Keep the first four
+  // bow vertices next to the stern so two flat quads use one 96-byte
+  // upload. This is a fixed permutation, including unused storage.
+  // Triangle order, positions and the per-vertex bow tag stay together.
+  const si=stern.geometry.index!.array,bi=bow.geometry.index!.array;
+  const sp=stern.geometry.attributes.position.array,bp=bow.geometry.attributes.position.array;
+  const sternEnd=(si[sn-1]+1)*3,bowEnd=(bi[bn-1]+1)*3;
+  const target=this.position.array,offset=stern.capacity;
+  target.set(bp.subarray(0,12),0);
+  target.set(sp.subarray(0,sternEnd),12);
   this.position.clearUpdateRanges();
-  for(const patch of this.patches){
-   const g=patch.geometry,n=g.drawRange.count,indices=g.index!.array;
-   // Both flat and displaced grids end with the bottom-right vertex.
-   const size=(indices[n-1]+1)*3;
-   this.position.array.set(g.attributes.position.array.subarray(0,size),base*3);
-   this.position.addUpdateRange(base*3,size);
-   if(rebuild)for(let i=0;i<n;i++)this.index.array[count+i]=base+indices[i];
-   count+=n;
-   base+=patch.capacity;
+  this.position.addUpdateRange(0,sternEnd+12);
+  if(bowEnd>12){
+   const start=(offset+4)*3;
+   target.set(bp.subarray(12,bowEnd),start);
+   this.position.addUpdateRange(start,bowEnd-12);
+  }
+  const count=sn+bn;
+  if(rebuild){
+   const out=this.index.array;
+   for(let i=0;i<sn;i++)out[i]=si[i]+4;
+   for(let i=0;i<bn;i++)out[sn+i]=bi[i]<4?bi[i]:bi[i]+offset;
   }
   this.position.needsUpdate=true;
   if(rebuild){
