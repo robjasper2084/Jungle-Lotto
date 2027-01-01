@@ -81,6 +81,11 @@ function fixture(mainlandDepth=false,sidewalk=false){
   path.name='Joined island pavement · concrete';path.receiveShadow=true;scene.add(path);
   limitGroundDrawRange(path,[[6,-10,0,40,10,10,80],[12,-10,0,-140,10,10,-70]]);
  }
+ const originalPath={
+  compile:path.material.onBeforeCompile,cache:path.material.customProgramCacheKey,
+  key:path.material.customProgramCacheKey(),version:path.material.version,
+  before:path.onBeforeRender,after:path.onAfterRender,
+ };
  const streetProgram=p.material.onBeforeCompile;
  p.material.onBeforeCompile=function(shader,r){assert.equal(this,p.material);streetProgram.call(this,shader,r);};
  const prior=road.material.onBeforeCompile;
@@ -90,7 +95,7 @@ function fixture(mainlandDepth=false,sidewalk=false){
  const shader={uniforms:{} as Record<string,T.IUniform>,vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
  road.material.onBeforeCompile(shader as Parameters<T.Material['onBeforeCompile']>[0],gl);
  const before=()=>gl.render(scene,eye);
- return {base,road,lawn,eye,scene,renderer,opaque,draws,state,shader,before,key,p,g,path};
+ return {base,road,lawn,eye,scene,renderer,opaque,draws,state,shader,before,key,p,g,path,originalPath};
 }
 
 test('deck depth uses the real asphalt program and leaves both colours and road buffers untouched',()=>{
@@ -205,26 +210,40 @@ function approach(enabled=true){
   assert.equal(camera,eye);assert.equal(scene,f.scene);assert.equal(object.geometry,geometry);
   assert.equal(object.material,material);assert.equal(material.colorWrite,false);
   assert.deepEqual(geometry.drawRange,{start:6,count:6});
-  assert(programs[object===p?0:1].uniforms.belleDeckDepth.value);
+  assert.equal(object,p);assert(programs[0].uniforms.belleDeckDepth.value);
   draws.push(object);
-  if(object===path&&f.state.fail)throw Error('concrete failed');
+  if(f.state.fail)throw Error('asphalt failed');
  };
  return {...f,programs,surfaces,draws};
 }
 
-test('Jefferson replays only the two queued static finishes and restores both after a failed concrete submission',()=>{
+test('Jefferson restores asphalt after a failed replay and leaves the queued concrete draw untouched',()=>{
  const f=approach(),queue=f.opaque.slice();
  const clean=()=>{
   for(const mesh of f.surfaces){
    assert(mesh.material.colorWrite);
    assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
   }
-  for(const program of f.programs)assert.equal(program.uniforms.belleDeckDepth.value,false);
+  assert.equal(f.programs[0].uniforms.belleDeckDepth.value,false);
+  const {path,originalPath:original}=f;
+  assert.equal(path.material.onBeforeCompile,original.compile);
+  assert.equal(path.material.customProgramCacheKey,original.cache);
+  assert.equal(path.material.customProgramCacheKey(),original.key);
+  assert.equal(path.material.version,original.version);
+  assert.equal(path.onBeforeRender,original.before);assert.equal(path.onAfterRender,original.after);
+  assert(!f.programs[1].uniforms.belleDeckDepth);
+  assert.equal(f.programs[1].vertexShader,T.ShaderLib.standard.vertexShader);
+  assert.equal(f.programs[1].fragmentShader,T.ShaderLib.standard.fragmentShader);
+  const args=[f.renderer as unknown as T.WebGLRenderer,f.scene,f.eye,path.geometry,path.material,null!] as const;
+  path.onBeforeRender(...args);
+  assert.deepEqual(path.geometry.drawRange,{start:6,count:6});
+  path.onAfterRender(...args);
+  assert.deepEqual(path.geometry.drawRange,{start:0,count:Infinity});
   assert.deepEqual(f.opaque,queue);
  };
  f.state.nest=true;f.state.fail=true;
- assert.throws(f.before,/concrete failed/);assert.deepEqual(f.draws,f.surfaces);clean();
- f.state.fail=false;f.draws.length=0;f.before();assert.deepEqual(f.draws,f.surfaces);clean();
+ assert.throws(f.before,/asphalt failed/);assert.deepEqual(f.draws,[f.p]);clean();
+ f.state.fail=false;f.draws.length=0;f.before();assert.deepEqual(f.draws,[f.p]);clean();
 });
 
 test('changed or missing concrete keeps the original asphalt replay and other backends do not patch concrete',()=>{

@@ -42,7 +42,17 @@ export function instrumentWarmup(source){
  const colors=colorCalls.map(call=>({call,count:source.split(call).length-1})).filter(({count})=>count);
  if(colors.length!==1||colors[0].count!==1)throw Error('Diagnostic color preparation call must occur once in one recognized shape');
  const colorCall=colors[0].call;
- source=once(source,'else '+colorCall+';','else warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>'+colorCall.replace('launchView)','launchView!)')+',launchView);');
+ // Keep the timer inside the covered draw so the original finally clause
+ // restores the flock even if the driver throws. Historical sources use
+ // the direct else arm. Both forms must identify exactly one native call.
+ const measured='warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>'+colorCall.replace('launchView)','launchView!)')+',launchView)';
+ const guarded=`else{
+     const restoreGull=desktopMetal&&fullLaunchDraw&&!softwareStartup?stageBridgeGull(scene,x,z):undefined;
+     try{renderCoveredScreenWarmup(renderer,scene,launchView);}
+     finally{restoreGull?.();}
+    }`;
+ const anchor=source.includes('restoreGull')?guarded:'else '+colorCall+';';
+ source=once(source,anchor,anchor.replace(colorCall,measured));
  source=once(source,'renderer.setRenderTarget(previousTarget,cube,mip);','warmupDiagnostic.measure("restoreRenderTarget",()=>renderer.setRenderTarget(previousTarget,cube,mip));');
  source=once(source,'target?.dispose();','warmupDiagnostic.measure("disposeScratchTarget",()=>target?.dispose());');
  source=observeOne(source,['',',receipt.programs'].map(extra=>{

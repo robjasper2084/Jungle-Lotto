@@ -1,4 +1,116 @@
 {
+  "downtownMetalFollowup20270101": {
+    "model": "GPT-6 Codex",
+    "date": "2027-01-01",
+    "previousHead": "42042327d0cb45d54a452bbbae8ffe777cd4d07f",
+    "previousMerge": "b650f07fbd4c53c246226f764526d998e90ffb79",
+    "previousMetalRun": 53081593652,
+    "previousMetal": {
+      "high": {
+        "job": 164378499498,
+        "artifact": 18379544721,
+        "zipSha256": "af9414bac29d6c4bb04606036301d4e5f2123c736fb17ba30142738c2f4bf716",
+        "frames": 1078,
+        "p50Ms": 83.2,
+        "p95Ms": 134.2,
+        "p99Ms": 213.6,
+        "maxMs": 459.1,
+        "over50ms": 948,
+        "over250ms": 5,
+        "renderSubmitP95Ms": 24.8,
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "architecture": [],
+        "gps": true,
+        "stalls": [
+          {
+            "x": 288.5,
+            "z": 521.1,
+            "ms": 459.1
+          },
+          {
+            "x": 191.5,
+            "z": 345.9,
+            "ms": 316
+          },
+          {
+            "x": 282,
+            "z": 509.4,
+            "ms": 275.7
+          },
+          {
+            "x": 154.2,
+            "z": 278.4,
+            "ms": 270.5
+          },
+          {
+            "x": 290.3,
+            "z": 524.4,
+            "ms": 267.1
+          }
+        ]
+      },
+      "ultra": {
+        "job": 164378499490,
+        "artifact": 18379859790,
+        "zipSha256": "31cee277e858d210b75a3df330076122aa75e2a3b6ae9f2dbf433ddd2b7f292f",
+        "frames": 903,
+        "p50Ms": 99.6,
+        "p95Ms": 149.4,
+        "p99Ms": 197.7,
+        "maxMs": 269.8,
+        "over50ms": 879,
+        "over250ms": 3,
+        "renderSubmitP95Ms": 26.7,
+        "pixelRatio": 1.25,
+        "adaptiveScale": 1,
+        "architecture": [
+          "concrete",
+          "limestone",
+          "brick"
+        ],
+        "gps": true,
+        "stalls": [
+          {
+            "x": 97.7,
+            "z": 176.5,
+            "ms": 269.8
+          },
+          {
+            "x": 391.5,
+            "z": 707.2,
+            "ms": 268.4
+          },
+          {
+            "x": 71.6,
+            "z": 129.3,
+            "ms": 265.4
+          }
+        ]
+      }
+    },
+    "candidate": {
+      "localRuntime": "4fd7515450251cd9f113f782a399090a97664d77",
+      "driver": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "entryHash": "eb5e7aa30b3f3c75bd4a4b96a966ebdc5e5ddde595fa415fdc4760e6a4ef0e93",
+      "buildReceiptSHA256": "234670e9efdbde5573f11edc79bececa844658bf73d658df8f055a96c302fb76",
+      "typeCheck": true,
+      "focusedTests": 314,
+      "deliveryFiles": 350,
+      "unchangedNonJsNonHtmlFiles": 320,
+      "priorLocalDeliveryBytes": 346728292,
+      "localDeliveryBytes": 346736883,
+      "probeOnly": "The prior Windows replay sampled 5351 positions with four timing offsets. A shorter wake loop checked 82.99 to 88.42 percent fewer candidate slots. This is a count of iterations on that replay, not a timing result.",
+      "nativeHighP95Ms": null,
+      "nativeUltraP95Ms": null
+    },
+    "gate": {
+      "fullRideSeconds": 90,
+      "highAndUltraP95MsAtMost": 50,
+      "maxStallsOver250ms": 0
+    },
+    "releaseCleared": false
+  },
   "downtownMetalFollowup20261231": {
     "model": "GPT-6 Codex",
     "date": "2026-12-31",

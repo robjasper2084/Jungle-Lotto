@@ -21,3 +21,16 @@ export function takePatrolDraw(view:T.Camera){
  const root=pending.get(view);pending.delete(view);
  if(root&&view instanceof T.PerspectiveCamera)return ()=>stagePatrolForView(root,view);
 }
+
+/** The hidden traffic Fleetwood shares the patrol's covered colour pass,
+ * after the shadow selection and before its fence. Keep the original light
+ * list, and never displace another actor queued for this camera. */
+export function queueBridgeCadillac(scene:T.Scene,view:T.PerspectiveCamera,car:T.Object3D|undefined){
+ if(!car||car.name!=='Ambient gray Cadillac'||car.parent!==scene||car.visible||
+    !car.matrixAutoUpdate||pending.has(view))return false;
+ let hasLight=false;
+ car.traverse(o=>{if(o instanceof T.Light)hasLight=true;});
+ if(hasLight)return false;
+ queuePatrolDraw(view,car);
+ return true;
+}

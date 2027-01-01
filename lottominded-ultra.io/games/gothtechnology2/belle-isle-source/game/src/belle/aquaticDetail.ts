@@ -107,6 +107,14 @@ export function planAquaticPatches(map:ParkMap,terrain:ParkTerrain,surface:Displ
  return patches;
 }
 
+// The plant atlas is a regular material map. Its matching vertex sampler
+// lives in onBeforeCompile, outside the texture collector's normal view.
+const shorelineMaps=new WeakMap<T.Scene,{material:T.MeshLambertMaterial;flex:T.Texture}>();
+export function includeShorelineFlex(scene:T.Scene){
+ const entry=shorelineMaps.get(scene);
+ if(entry)Object.assign(entry.material,{leafFlex:entry.flex});
+}
+
 export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,surface:DisplayedWaterSurface,shelf?:BeachShelf){
  const loader=new T.TextureLoader();
  const scales=loader.load(new URL('./aquatic/scales.webp',import.meta.url).href);
@@ -120,6 +128,7 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
  const cell=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage);
  geom.setAttribute('plantCell',cell);
  const material=new T.MeshLambertMaterial({map:flora,alphaTest:.52,side:T.DoubleSide});
+ shorelineMaps.set(scene,{material,flex});
  const clock={value:0};
  material.onBeforeCompile=s=>{
   s.uniforms.plantTime=clock;s.uniforms.leafFlex={value:flex};
@@ -184,6 +193,6 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
    }
    if(mesh.visible){mesh.instanceMatrix.needsUpdate=true;cell.needsUpdate=true;}
   },
-  dispose(){mesh.removeFromParent();mesh.dispose();geom.dispose();material.dispose();scales.dispose();relief.dispose();flora.dispose();flex.dispose();}
+  dispose(){if(shorelineMaps.get(scene)?.material===material)shorelineMaps.delete(scene);mesh.removeFromParent();mesh.dispose();geom.dispose();material.dispose();scales.dispose();relief.dispose();flora.dispose();flex.dispose();}
  };
 }

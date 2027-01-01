@@ -222,3 +222,40 @@ test('post preparation cannot extend the original hard deadline or accept expire
  assert.throws(()=>riverPreparationBudget(100,90_100),/deadline expired/);
  assert.throws(()=>riverPreparationBudget(100,Infinity),/deadline expired/);
 });
+
+test('Detroit wake normals stop after the final powered slot and preserve the four-slot body',()=>{
+ for(const preview of [false,true])for(const weather of [false,true]){
+  const f=fixture(true,true,weather,preview),base=fixture(false,true,weather,preview);
+  const near=f.compile(f.near.material),far=f.compile(f.far.material),source=base.compile(base.near.material);
+  const block=(text:string)=>text.slice(text.indexOf('vec4 origin=shipWake[j]'),text.indexOf('envelope*.10;}}')+'envelope*.10;}}'.length);
+  assert(block(source.fragmentShader).includes('shape.z>0.'));
+  for(const pass of [near,far]){
+   assert.equal(pass.uniforms.detroitShipSlots.value,0);
+   assert(pass.fragmentShader.includes('uniform int detroitShipSlots;'));
+   assert(pass.fragmentShader.includes('for(int j=0;j<detroitShipSlots;j++)'));
+   assert.equal(block(pass.fragmentShader),block(source.fragmentShader));
+  }
+  assert.equal(source.uniforms.detroitShipSlots,undefined);
+  const slots=Array.from({length:5},(_,i)=>({x:i,z:7-i,dx:.6,dz:.8,length:5+i,width:2+i,power:1}));
+  for(let mask=15;mask>=0;mask--){
+   const live=slots.map((w,i)=>({...w,power:(mask&(1<<i)) ? .25 : 0}));
+   f.water.setShipWakes(live);
+   const count=32-Math.clz32(mask);
+   for(const pass of [near,far]){
+    assert.equal(pass.uniforms.detroitShipSlots.value,count);
+    for(let i=0;i<4;i++){
+     const w=live[i];
+     assert.deepEqual(pass.uniforms.shipWake.value[i].toArray(),[w.x,w.z,w.dx,w.dz]);
+     assert.deepEqual(pass.uniforms.shipShape.value[i].toArray(),[w.length,w.width,w.power,0]);
+    }
+   }
+  }
+  f.water.setShipWakes(slots);
+  assert.equal(near.uniforms.detroitShipSlots.value,4);
+  f.water.setShipWakes(slots.slice(0,1));
+  assert.equal(far.uniforms.detroitShipSlots.value,1);
+  f.water.setShipWakes([]);
+  assert.equal(near.uniforms.detroitShipSlots.value,0);
+  assert.equal(far.uniforms.detroitShipSlots.value,0);
+ }
+});

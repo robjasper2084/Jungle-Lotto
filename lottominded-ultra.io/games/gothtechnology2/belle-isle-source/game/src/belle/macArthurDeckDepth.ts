@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bindMasonry} from './macArthurMasonry.ts';
 import {selectPavementDepth} from './groundDrawRange.ts';
 
 type Axis={a:readonly number[];b:readonly number[]};
@@ -72,16 +73,17 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
   if(!(finish instanceof T.MeshStandardMaterial)||finish.name!==finishName||finish===concrete||!plain(finish))return;
   return {surface,finish,name,compile:finish===asphalt?compile:addDepthBranch(finish)};
  }
+ const masonry=mainlandDepth?bindMasonry(owner,scene,base,axis):undefined;
  const street=mainlandDepth?joined('Joined island pavement · asphalt','Island asphalt'):undefined;
- const path=street?joined('Joined island pavement · concrete','Concrete pathways'):undefined;
  // r185 keeps a separate queue for nested render calls. Never use the
  // top-level queue to infer which meshes a secondary camera can see.
  const draw=owner.render;
  let level=0,view:T.Camera|undefined;
  owner.render=function(root,camera){
+  masonry?.reset();
   if(++level===1&&root===scene)view=camera;
   try{draw.call(owner,root,camera);}
-  finally{if(--level===0)view=undefined;}
+  finally{masonry?.reset();if(--level===0)view=undefined;}
  };
  const eye=new T.Vector3();
  base.onBeforeRender=function(renderer,world,camera,geometry,material,group){
@@ -120,7 +122,7 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
     if(approach)g.setDrawRange(0,Infinity);
    }
   }
-  if(!approach){replay(road,asphalt);return;}
+  if(!approach){replay(road,asphalt);masonry?.arm(camera);return;}
   function pavement({surface,finish,name,compile}:NonNullable<typeof street>){
    if(surface.name!==name||surface.parent!==scene||!surface.visible||!surface.layers.test(camera.layers)||
       surface.morphTargetInfluences||surface.material!==finish||!plain(finish)||finish.onBeforeCompile!==compile||
@@ -131,6 +133,6 @@ export function installMacArthurDeckDepth(owner:T.WebGLRenderer,scene:T.Scene,ba
    replay(surface,finish);
    return true;
   }
-  if(street&&pavement(street)&&path)pavement(path);
+  if(street)pavement(street);
  };
 }

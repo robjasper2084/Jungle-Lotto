@@ -69,3 +69,40 @@ test('production bridge warmup and navigation remain on the original actor and l
  assert.match(src,/wheel.visible=false;rider.root.visible=false/);
  assert.match(src,/wheel.userData.warmIslandShaders=true;rider.root.userData.warmIslandShaders=true/);
 });
+
+test('idle explorer skips only settled hidden walks and publishes a pose between views',async t=>{
+ const {Group,Matrix4,Scene}=await import('three');
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const {AutonomousUnicyclist}=await import('./autonomousUnicyclist.ts');
+ const pivot=new Group();pivot.name='Wheel_Pivot';
+ t.mock.method(GLTFLoader.prototype,'loadAsync',async url=>{
+  const scene=new Group();if(url.includes('DS_EUC_01'))scene.add(pivot);
+  return {scene,animations:[]};
+ });
+ const map={island:[[-100,-100],[700,-100],[700,700],[-100,700]],roads:[
+  {name:'Drive',points:[[0,0],[50,0],[100,0],[150,0]],width:8.2,highway:'residential'}
+ ]};
+ const scene=new Scene();scene.matrixAutoUpdate=false;
+ const actor=new AutonomousUnicyclist(scene,{land:()=>true,obstructed:()=>false,height:()=>2},map);
+ t.after(()=>actor.dispose());
+ const root=await actor.preload();assert(root);
+ const visits=t.mock.method(pivot,'updateMatrixWorld');
+ const walk=force=>{const old=visits.mock.callCount();scene.updateMatrixWorld(force);return visits.mock.callCount()-old;};
+ const near=time=>actor.update(time,0,0,true),far=time=>actor.update(time,1300,1300,true);
+ near(0);near(.1);assert(root.visible);assert.equal(walk(),1);
+ far(.1);assert(!root.visible);walk();walk();
+ for(let i=0;i<4;i++)assert.equal(walk(),0);
+ const oldRoot=root.matrix.clone(),oldWheel=pivot.matrix.clone();
+ // A paused camera updates the wheel without advancing navigation.
+ // The root stays fixed, so a root-only cache would miss the joint change.
+ actor.update(.2,0,0,false);far(.2);assert(!root.visible);
+ const expected=new Matrix4().compose(pivot.position,pivot.quaternion,pivot.scale);
+ assert(!expected.equals(oldWheel));assert.equal(walk(),1);
+ assert(root.matrix.equals(oldRoot));assert(pivot.matrix.equals(expected));
+ assert(pivot.matrixWorld.equals(new Matrix4().multiplyMatrices(pivot.parent.matrixWorld,expected)));
+ walk();assert.equal(walk(),0);assert.equal(walk(true),1);
+ const distance=actor.diagnostics.distanceMetres;
+ far(.6);assert(actor.diagnostics.distanceMetres>distance);
+ walk();assert.equal(walk(),0);
+ near(.6);assert(root.visible);assert.equal(walk(),1);
+});

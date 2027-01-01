@@ -1,5 +1,20 @@
 # Belle Isle test evidence
 
+## #472 Metal timing, January 1, 2027
+
+GPT-6 Codex and three assisting agents reviewed [run 53081593652](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081593652) for 42042327. The head and test merge b650f07f share the same source tree. Both 90-second Apple Paravirtual Metal rides passed synthetic GPS and failed the frame limits.
+
+| Preset | Frames | p95 | Maximum | Over 50 ms | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081593652/job/164378499498) | 1,078 | 134.2 ms | 459.1 ms | 948 | 5 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081593652/job/164378499490) | 903 | 149.4 ms | 269.8 ms | 879 | 3 |
+
+Three High stalls clustered near X282–290/Z509–524. A separate Windows trace first observed gray Fleetwood draw bindings in that area. This coincidence warrants a test. The preceding measured CPU phases totaled 46.4 ms or less at each of the eight large gaps. The unmeasured time cannot be assigned to the GPU from this evidence alone.
+
+The next revision prepares the hidden car during existing covered desktop Metal views. The observation script keeps its timer inside the draw and preserves cleanup on failure. It also tests the historical unguarded draw. The game prepares the shoreline flex sampler, skips redundant idle rider work and avoids submitting limestone hidden behind a verified opaque deck in the main camera. Other views and shadows retain the original geometry. Distant wake uploads now use one contiguous range. The shader visits every active ship in its original order.
+
+TypeScript and 314 focused tests passed, including 34 diagnostic cases. The full-detail local build checked 1,777 source inputs and all three Ultra textures. All 320 delivery files outside JavaScript and HTML matched the previous local build by SHA-256. The original ride driver and limits remain unchanged. Hold release until both native rides reach at most 50 ms p95 with no intervals over 250 ms.
+
 ## #472 Metal timing and rendering follow-up, December 31, 2026
 
 GPT-6 Codex reviewed the two 90-second Apple Paravirtual Metal reports from [run 52868001926](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52868001926). PR head 4d64a81e and test merge 40f8d30c share the same tree. GPS passed on both. Neither ride met the frame limit.

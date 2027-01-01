@@ -8,6 +8,7 @@ import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {bindMacArthurDeckDepth} from './macArthurDeckDepth.ts';
+import {includeShorelineFlex} from './aquaticDetail.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {releaseRiverPassStorage} from './detroitRiverTargets.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
@@ -36,7 +37,7 @@ import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeGameplayDraws,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
-import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
+import {queueBridgeCadillac,queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,rideShadowWarmupReceipts,warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeMetalPrelude,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
@@ -590,7 +591,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    if(desktopMetal&&primeGameplay)stageGardenPackets(view);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
-   let primeMetalStation=false;
+   let primeMetalStation=false,primeFleetwood=desktopMetal&&primeGameplay;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,stageBoatClub=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -664,6 +665,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
         traffic.push(...walkers.meshes);
        }
        await warmTrafficPrograms(renderer,traffic,view,scene);
+       // Linking misses the hidden car's actual trim, glass and wheel bindings.
+       // Use the approach and the existing landing view by the berth lights.
+       if(car&&(primeFleetwood||Math.hypot(x-data.bridge.b[0],z-data.bridge.b[1])<data.bridge.width)){
+        if(queueBridgeCadillac(scene,view,car))primeFleetwood=false;
+       }
       }
       // The final D3D11 view is scissored. Link the two off-camera skins
       // explicitly so the first Jefferson draw never has to wait for them.
@@ -1648,6 +1654,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }
  const riverWarmupStarted=performance.now();
  status('Warming up island lighting');
+ if(desktopMetal&&!ipad&&!softwareStartup&&world.quality.effective==='high'&&graphics.value===(world.quality.ultraActive?'ultra':'high'))
+  includeShorelineFlex(scene);
  // The two water launch warmups below still upload every map. Leave land
  // launches free of hidden fish/plant uploads during peak shader linking.
  if(appleTablet&&world.quality.ultraActive&&!startup.choice.water)
