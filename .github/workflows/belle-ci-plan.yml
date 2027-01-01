@@ -1,0 +1,44 @@
+name: Belle Isle CI scheduling checks
+
+on:
+  # Exercise the planner on CI review branches without submitting a game job.
+  push:
+    branches: ['upgrade-redesign-belle-*-ci']
+    paths:
+      - '.github/belle-ci/**'
+      - '.github/workflows/belle-*.yml'
+      - '.github/workflows/gds-real-capture.yml'
+  workflow_call:
+    outputs:
+      lanes:
+        value: ${{ jobs.plan.outputs.lanes }}
+      metal:
+        value: ${{ jobs.plan.outputs.metal }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      lanes: ${{ steps.select.outputs.lanes }}
+      metal: ${{ steps.select.outputs.metal }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test path selection and evidence safeguards
+        run: node --test .github/belle-ci/queue.test.mjs
+      - name: Select every applicable review
+        if: github.event_name == 'pull_request'
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/belle-ci/plan.mjs

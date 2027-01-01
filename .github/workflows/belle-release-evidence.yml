@@ -1,20 +1,46 @@
 name: Belle Isle release evidence
 
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**'
-      - 'scripts/belle-release-pages*.mjs'
-      - '.github/workflows/belle-release-evidence.yml'
-      - '.github/workflows/belle-public-verification.yml'
-      - '.github/workflows/pages.yml'
+  workflow_call:
+
 permissions:
   contents: read
 concurrency:
   group: belle-release-evidence-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      proof: ${{ steps.proof.outputs.proof }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate public bundle provenance tests
+        run: node --test scripts/belle-release-pages.test.mjs
+      - name: Validate the common source before expanding the matrix
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+        run: |
+          npm ci
+          npm run check
+      - name: Identify this exact test context
+        id: proof
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+        run: node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" publish
+
   acceptance:
+    needs: source-checks
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -26,17 +52,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Validate public bundle provenance tests
-        run: node --test scripts/belle-release-pages.test.mjs
       - name: Build exact game candidate
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
+          SOURCE_PROOF: ${{ needs.source-checks.outputs.proof }}
           BELLE_PAGES_DISTRICT_ASSETS: '1'
           VITE_POLYHAVEN_ROCK_PREVIEW: '1'
           VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
         run: |
           npm ci
-          npm run check
+          if ! node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" match "$SOURCE_PROOF"; then
+            npm run check
+          fi
           npm run build
           node --check scripts/release-evidence.mjs
       - name: Install existing browser runtime

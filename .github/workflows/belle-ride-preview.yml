@@ -1,13 +1,7 @@
 name: Belle Isle ride chooser previews
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideSetup*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/startup.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/vehicles/models.ts'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/ride-preview-browser-smoke.mjs'
-      - '.github/workflows/belle-ride-preview.yml'
+  workflow_call:
+
 permissions:
   contents: read
 concurrency:

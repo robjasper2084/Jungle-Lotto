@@ -1,11 +1,7 @@
 name: Belle Isle polish review
 
 on:
-  pull_request:
-    paths:
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/**'
-      - '.github/workflows/belle-polish.yml'
+  workflow_call:
 
 permissions:
   contents: read
