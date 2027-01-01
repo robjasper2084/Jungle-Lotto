@@ -14,6 +14,7 @@ import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {releaseRiverPassStorage} from './detroitRiverTargets.ts';
 import {installApproachScissor} from './detroitRiverApproach.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
+import {queueBridgeGull} from './gulls.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
 import {cinematicRider,glowVehicle} from './referenceActors.ts';
@@ -27,6 +28,7 @@ import {createLocationPerformancePanel} from './locationPerformance.ts';
 import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
 import {documentDialogState} from './openDialogState.ts';
 import './rideMedia.css';
+import {includeShorelineFlex} from './aquaticDetail.ts';
 import {yieldStartupTask,warmObjectTextures} from './startupWork.ts';
 import {prepareLoadingRider,prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';
@@ -779,6 +781,11 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
      // The first bridge view and the first full Boat Club light layout
      // each encountered a cold GPU timeout on native ANGLE Metal.
      primeMetalStation=needsBridgePreflight(fraction);
+     // These stations share a frozen simulation clock. The 125 ms gull
+     // update skips this view even though it is inside the near-bird radius.
+     if(desktopMetal&&!ipad&&fraction===.46&&!primeMetalStation&&!fullScreen&&
+        world.quality.effective==='high'&&graphics.value===(world.quality.ultraActive?'ultra':'high'))
+      queueBridgeGull(scene,view);
      await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);
      primeMetalStation=false;
     }
@@ -1714,6 +1721,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }
  const riverWarmupStarted=performance.now();
  status('Warming up island lighting');
+ if(desktopMetal&&!ipad&&!softwareStartup&&world.quality.effective==='high'&&graphics.value===(world.quality.ultraActive?'ultra':'high'))
+  includeShorelineFlex(scene);
  // The two water launch warmups below still upload every map. Leave land
  // launches free of hidden fish/plant uploads during peak shader linking.
  if(appleTablet&&world.quality.ultraActive&&!startup.choice.water)

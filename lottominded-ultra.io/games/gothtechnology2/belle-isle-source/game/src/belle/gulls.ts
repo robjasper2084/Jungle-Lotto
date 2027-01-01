@@ -1,6 +1,15 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createBirdImpostor} from './birdImpostor.ts';
+import {queuePatrolDraw} from './stagePatrol.ts';
+
+// The permanent hidden gull shares both geometries and the feather material
+// with the river pair. The existing covered pass restores it before its fence.
+const warmRoots=new WeakMap<T.Scene,T.Group>();
+export function queueBridgeGull(scene:T.Scene,view:T.PerspectiveCamera){
+ const root=warmRoots.get(scene);
+ if(root?.parent===scene&&!root.visible&&root.matrixAutoUpdate)queuePatrolDraw(view,root);
+}
 
 /** Shared, lightweight gull meshes: body and two articulated wings, no texture download. */
 export function addGulls(scene:T.Scene){
@@ -15,7 +24,7 @@ export function addGulls(scene:T.Scene){
  // Keep the MacArthur gull loop over the river, clear of the bridge deck.
  const anchors=[[199,1310],[207,507],[800,900],[1950,700],[2390,150],[3100,80],[3930,-185],[1885,257],[3755,-243]];
  const birds=anchors.flatMap(([x,z],j)=>Array.from({length:2},(_,i)=>{const root=new T.Group();root.name='Seagull · circling water';root.add(new T.Mesh(body,material));const wings=[-1,1].map(side=>{const pivot=new T.Group();pivot.scale.x=side;pivot.add(new T.Mesh(wing,material));root.add(pivot);return pivot;});root.visible=false;
-  if(j===0&&i===0){root.userData.warmIslandShaders=true;scene.add(root);}
+  if(j===0&&i===0){root.userData.warmIslandShaders=true;scene.add(root);warmRoots.set(scene,root);}
   return{root,wings,x,z,phase:j*1.17+i*2.4,height:18+i*7,radius:30+i*14};}));
  const far=createBirdImpostor(scene,'gull',12);let maxNear=4,maxFar=10,lastUpdate=-Infinity;
  const stats={instances:birds.length,maxDraws:13,visible:0,billboards:0,updateIntervalMs:125};

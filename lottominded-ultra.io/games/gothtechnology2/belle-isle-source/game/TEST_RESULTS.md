@@ -1,5 +1,30 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal, bridge and shoreline first use · 2027-01-01 13:52 UTC
+
+**Hold release.** The [paired Metal rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53136053875) on b22783d9 used the same verified build archive from merge 57108c05 and the original 90-second driver. Both exceeded 50 ms p95 and both had a gap above 250 ms. GPT-6 Codex and supporting agents reviewed the evidence.
+
+| Preset | p95 | Prior p95 | Maximum | Over 250 ms | Intervals | Held input |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53136053875/job/164548461978) | 145.4 ms | 116.2 ms | 250.2 ms | 1 | 1,060 | 90.009 s |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53136053875/job/164548461934) | 133.6 ms | 118.5 ms | 317.0 ms | 1 | 1,072 | 90.006 s |
+
+High's longest interval ended at X228.73/Z413.13 on MacArthur Bridge after 24.3 ms of recorded CPU work. Ultra's ended at X228.79/Z413.25 after 120.5 ms. Both passed GPS and had no dropped samples or recorded browser errors. The two largest gaps are close in space. That does not establish a cause. A further 986 High and 931 Ultra intervals exceeded 50 ms.
+
+The [separate High diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53136053875/job/164561007945) measured 117.9 ms p95. Its 106 primary GPU queries had a median of 16.76 ms and p95 of 29.50 ms. All 98 next-frame fence polls were pending. There were no recorded runtime program compile, link or status calls. During the eight-second Chrome slice, 66 gaps of at least 50 ms between main frame tasks totaled 4,693 ms. GPU process WebGL work overlapped 65.6% of that time, swaps 30.4% and renderer main tasks 2.3%. These overlaps can coincide. They do not isolate GPU execution or display latency. The [Pages package](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53136053894) had 22,238 bytes of headroom. Deployment was skipped.
+
+### Candidate for the next paired run
+
+- Use an existing covered desktop Metal High or Ultra view to prepare the shared circling gull body and wing buffers. The station sequence holds simulation time fixed, so the normal bird update can miss this view. Restore the hidden representative before leaving preparation. Keep all bird visibility and simulation rules in gameplay.
+- Include the shoreline plants' vertex flex texture in the normal pending-image and texture warmup path. The texture is referenced by a custom shader hook, so the collector previously missed it until the shelter approach. Keep all sampling, lighting, shadows, geometry, collisions and graphics presets unchanged.
+- The changes target first use. The widespread slow frames still need investigation. Both scored paths, workflows, timers and requirements remain unchanged. iPad testing stays paused.
+
+### Local verification
+
+TypeScript, 373 focused tests and the production build passed. The full suite passed 3,812 with 4 skipped. All 317 non-code assets matched the previous hosted archive.
+
+Isolated software WebGL2 controls on both tiers moved seven buffer allocations totaling 95,364 bytes and one 512 × 256 texture upload into covered preparation. Display draws, triangle counts, color and resolved depth matched across 19,926,000 pixels in 12 comparisons. These include four route views and two nonempty closeups per tier. Some route views contained no visible plant pixels. Native Metal performance and visual parity remain unverified.
+
 ## #466 desktop Metal, private reflections and Chrome timing · 2027-01-01 12:05 UTC
 
 **Hold release.** The [90-second Metal rides](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53121420564) on bd3c54eb used the same verified build archive from merge 580a9dce and the unchanged desktop driver. Neither met the p95 limit of 50 ms and both had one gap above 250 ms. GPT-6 Codex and supporting agents verified the evidence.

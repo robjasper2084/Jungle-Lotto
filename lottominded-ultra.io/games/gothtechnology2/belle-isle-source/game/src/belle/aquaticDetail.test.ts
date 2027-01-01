@@ -5,7 +5,8 @@ import * as T from 'three';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {createBeachShelf} from './shorelineDepth.ts';
-import {aquaticCandidates,isFloating,planAquaticPatches,skinCoordinates} from './aquaticDetail.ts';
+import {warmObjectTextures} from './startupWork.ts';
+import {createAquaticDetail,includeShorelineFlex,aquaticCandidates,isFloating,planAquaticPatches,skinCoordinates} from './aquaticDetail.ts';
 import {createNativeFishGeometry,NATIVE_FISH,type NativeFishSpecies} from './nativeFish.ts';
 
 test('aquatic candidate cells preserve all nearby patches in authored order across boundaries and quality changes',()=>{
@@ -56,4 +57,54 @@ test('deterministic vegetation stays in mapped water and off bridges, with no pa
    assert(p.bottom+p.size<0);assert(shelf.sample(p.x,p.z));
   }else assert.equal(surface.datum(p.x,p.z),1.05);
  }
+});
+
+test('shoreline flex uses the plant owner and the existing startup cache only when selected',async()=>{
+ const scene=new T.Scene(),map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+ const terrain=new ParkTerrain(map),surface=registerDisplayedWater(scene,map,terrain);
+ const load=T.TextureLoader.prototype.load,images=new Map<string,T.Texture>();
+ T.TextureLoader.prototype.load=function(url){
+  const texture=new T.Texture();
+  images.set(url.split('/').pop()!,texture);
+  return texture;
+ } as typeof load;
+ let plants:ReturnType<typeof createAquaticDetail>;
+ try{plants=createAquaticDetail(scene,map,terrain,surface);}
+ finally{T.TextureLoader.prototype.load=load;}
+ const flex=images.get('flex.webp')!,atlas=images.get('flora.webp')!;
+ const {mesh}=plants,material=mesh.material;
+ const bind=()=>{
+  const shader={uniforms:{} as Record<string,{value:unknown}>,vertexShader:T.ShaderLib.lambert.vertexShader,fragmentShader:T.ShaderLib.lambert.fragmentShader};
+  material.onBeforeCompile(shader as Parameters<typeof material.onBeforeCompile>[0],{} as T.WebGLRenderer);
+  assert.equal(shader.uniforms.leafFlex.value,flex);
+  return [shader.vertexShader,shader.fragmentShader,material.customProgramCacheKey(),material.version];
+ };
+ const original=bind(),uploaded:T.Texture[]=[];
+ const domElement=new EventTarget(),renderer={domElement,initTexture(t:T.Texture){uploaded.push(t);}};
+ const ready=(t:T.Texture)=>{t.image={width:8,height:8};t.needsUpdate=true;};
+ try{
+  ready(atlas);ready(flex);
+  await warmObjectTextures(renderer,scene);
+  assert.deepEqual(uploaded,[atlas]);
+  includeShorelineFlex(scene);
+  await warmObjectTextures(renderer,scene,undefined,new Set([mesh]));
+  await warmObjectTextures(renderer,scene,undefined,undefined,new Set([material]));
+  assert.deepEqual(uploaded,[atlas]);
+  flex.image=null;
+  await warmObjectTextures(renderer,scene);
+  assert.deepEqual(uploaded,[atlas]);
+  ready(flex);
+  await assert.rejects(warmObjectTextures(renderer,scene,AbortSignal.abort()),{name:'AbortError'});
+  assert.deepEqual(uploaded,[atlas]);
+  await warmObjectTextures(renderer,scene);
+  await warmObjectTextures(renderer,scene);
+  assert.deepEqual(uploaded,[atlas,flex]);
+  domElement.dispatchEvent(new Event('webglcontextlost'));
+  await assert.rejects(warmObjectTextures(renderer,scene),/context lost/);
+  domElement.dispatchEvent(new Event('webglcontextrestored'));
+  await warmObjectTextures(renderer,scene);
+  assert.deepEqual(uploaded,[atlas,flex,atlas,flex]);
+  assert.deepEqual(bind(),original);
+  assert.equal(mesh.visible,false);assert.equal(mesh.count,0);
+ }finally{plants.dispose();}
 });
