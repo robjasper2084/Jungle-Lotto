@@ -2,6 +2,10 @@ name: Belle Isle co-op review
 
 on:
   workflow_call:
+    inputs:
+      source_proof:
+        type: string
+        default: ''
 
   workflow_dispatch:
 
@@ -34,9 +38,13 @@ jobs:
           mkdir -p output/coop
           node --experimental-strip-types src/belle/coop/assetBridge.mjs "$GITHUB_WORKSPACE" > output/coop/rig-inspection.json
       - name: Strict full-game check and all registered regressions
+        env:
+          SOURCE_PROOF: ${{ inputs.source_proof }}
         run: |
-          npm run check
-          npm test
+          if ! node "$GITHUB_WORKSPACE/.github/belle-ci/source-checks.mjs" match "$SOURCE_PROOF"; then
+            npm run check
+            npm test
+          fi
       - name: Build the real island
         run: npm run build
       - name: Install existing browser runtime

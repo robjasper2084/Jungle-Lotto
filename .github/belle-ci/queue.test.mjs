@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { matcher, route, changed, select, decision } from './plan.mjs'
 import { fingerprint, sameRun, priorTypecheck } from './source-checks.mjs'
@@ -27,6 +27,60 @@ test('warmup verifies the head once before building all three diagnostic revisio
   assert.ok(builds.includes('Apply guarded observations only in the diagnostic copy'))
 })
 
+test('only the warmup guard narrows checkout before the three diagnostic builds', () => {
+  const [guard, builds] = workflow('belle-warmup-diagnostic.yml').split('\n  build:\n')
+  assert.match(guard, /sparse-checkout-cone-mode: false/)
+  const checkout = guard.split('sparse-checkout: |\n')[1].split('\n      - uses:')[0]
+  const files = checkout.trim().split(/\n\s*/)
+  assert.deepEqual(files, [
+    'package.json', 'scripts/warmup-diagnostic*', 'src/belle/rideShadowWarmup.ts',
+    'src/belle/main.ts', 'src/belle/landmarkPrograms.ts', 'src/belle/startupWork.ts',
+    'src/belle/detroitAssets.ts'
+  ].map(path => '/' + game + path))
+  assert.doesNotMatch(builds.split('\n  native:\n')[0], /sparse-checkout/)
+})
+
+test('co-op shares only successful default checks and keeps both suites per device', () => {
+  const file = fileOf('coop')
+  assert.deepEqual(route([{ filename: '.github/workflows/' + file }]), ['coop'])
+  assert.ok(block('default-source').includes("'|coop|'"))
+  const job = block('coop')
+  assert.match(job, /needs: \[plan, native-desktop, default-source\]/)
+  assert.match(job, /source_proof: .*needs\.default-source\.result == 'success' && needs\.default-source\.outputs\.proof \|\| ''/)
+  const review = workflow(file)
+  assert.match(review, /source_proof:\s+type: string\s+default: ''/)
+  assert.match(review, /SOURCE_PROOF: .*inputs\.source_proof/)
+  assert.match(review, /fail-fast: false\s+matrix:\s+device: \[desktop, phone\]/)
+  assert.match(review, /npm ci[^]*assetBridge\.mjs[^]*match "\$SOURCE_PROOF"[^]*\n        run: npm run build/)
+  for (const suite of ['euc', 'hover']) {
+    assert.ok(review.split('\n').some(line => line.trim().startsWith('BELLE_COOP_SUITE=' + suite + ' ') &&
+      line.endsWith('scripts/coop-browser-smoke.mjs')))
+  }
+  assert.match(review, /if: always\(\)\s+with:\s+name: belle-coop-gameplay-/)
+})
+
+// Run the actual co-op shell block with stand-ins for the proof command and
+// expensive suite. Exercise the same error handling as a hosted run step.
+if (process.platform === 'linux') test('co-op fallback runs both checks and propagates failures', () => {
+  const review = workflow(fileOf('coop'))
+  const script = review.split('SOURCE_PROOF:')[1].split('run: |\n')[1].split('\n      - name:')[0]
+  const commands = [
+    'node() { [[ "$2" == match && "$3" == valid ]]; }',
+    'npm() { echo "$*"; if [[ "$*" == "$FAIL" ]]; then return 42; fi; }',
+    script
+  ].join('\n')
+  for (const [proof, fail, calls] of [
+    ['valid', '', ''], ['', '', 'run check\ntest'], ['stale', '', 'run check\ntest'],
+    ['', 'run check', 'run check'], ['', 'test', 'run check\ntest']
+  ]) {
+    const result = spawnSync('bash', ['-e'], {
+      input: commands, encoding: 'utf8', env: { ...process.env, SOURCE_PROOF: proof, FAIL: fail }
+    })
+    assert.equal(result.status, fail ? 42 : 0, result.stderr)
+    assert.equal(result.stdout.trim(), calls)
+  }
+})
+
 test('CI branch validation cannot start a render, and every shared check has a local fallback', () => {
   const planner = workflow('belle-ci-plan.yml')
   assert.match(planner, /runs-on: ubuntu-latest/)
@@ -44,7 +98,7 @@ test('CI branch validation cannot start a render, and every shared check has a l
       if (process.platform === 'linux') execFileSync('bash', ['-n'], { input: script })
     }
   }
-  assert.equal(guarded, 10)
+  assert.equal(guarded, 11)
 })
 
 test('exactly one PR entry for each original filter and one protected Mac ride', () => {

@@ -130,6 +130,7 @@ jobs:
       ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|environment-gallery|') ||
       contains(needs.plan.outputs.lanes, '|hud-layout|') ||
       contains(needs.plan.outputs.lanes, '|canal-bridges|') ||
+      contains(needs.plan.outputs.lanes, '|coop|') ||
       contains(needs.plan.outputs.lanes, '|sustained-profile|') ||
       contains(needs.plan.outputs.lanes, '|jefferson-gallery|') ||
       contains(needs.plan.outputs.lanes, '|island-zones|') ||
@@ -194,10 +195,12 @@ jobs:
     uses: ./.github/workflows/belle-cinematic-review.yml
 
   coop:
-    needs: [plan, native-desktop]
+    needs: [plan, native-desktop, default-source]
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' && (needs.plan.result != 'success' || !needs.plan.outputs.lanes || contains(needs.plan.outputs.lanes, '|coop|')) }}
     uses: ./.github/workflows/belle-coop.yml
+    with:
+      source_proof: ${{ needs.default-source.result == 'success' && needs.default-source.outputs.proof || '' }}
 
   environment-gallery:
     needs: [plan, native-desktop, default-source]
