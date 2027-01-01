@@ -1,4 +1,640 @@
 {
+  "metal466After286d1dde": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "localChecked": "2027-01-01 01:03 Detroit",
+    "requirements": {
+      "desktopMetal": true,
+      "seconds": 90,
+      "p95LimitMs": 50,
+      "allowedOver250Ms": 0,
+      "qualityReductionAllowed": false,
+      "iPad": "paused",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a"
+    },
+    "parent": {
+      "head": "286d1dde39715a9dcf3ec2ed1e4d5ecc2d4cbf80",
+      "base": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+      "merge": "dcb6e8cab13d46bde52bee08c44f38007619a76b",
+      "run": 53081388824,
+      "attempt": 1,
+      "state": "failure",
+      "buildArtifact": 18379081664,
+      "buildDigest": "sha256:69f709e7f7b2e251d4f68b9321903601158029784044d5c9d345060ff0835f26",
+      "high": {
+        "status": "failure",
+        "job": 164376374553,
+        "runner": 1000055679,
+        "steps": 12,
+        "waitSeconds": 3315,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90013,
+        "frames": 1206,
+        "over50": 1042,
+        "over100": 180,
+        "over250": 1,
+        "frameMs": {
+          "mean": 74.57189054726368,
+          "p50": 67.59999999997672,
+          "p95": 117.20000000001164,
+          "p99": 166.60000000000582,
+          "max": 402
+        },
+        "submissionP95ms": 19.79999999998836,
+        "drawCalls": {
+          "mean": 402.8615257048093,
+          "p50": 400,
+          "p95": 448,
+          "p99": 465,
+          "max": 475
+        },
+        "triangles": {
+          "mean": 1344692.7147595356,
+          "p50": 1341861,
+          "p95": 1635121,
+          "p99": 1893015,
+          "max": 1944479
+        },
+        "distance": 1032.2360604288508,
+        "slowest": {
+          "place": "Floral Clock Hill · Bridge Entrance",
+          "x": 494.27,
+          "z": 892.76,
+          "frameMs": 402,
+          "priorCPUms": 109.1,
+          "priorSubmissionMs": 68.2
+        },
+        "gapsOver250": [
+          {
+            "place": "Floral Clock Hill · Bridge Entrance",
+            "x": 494.27,
+            "z": 892.76,
+            "frameMs": 402,
+            "priorCPUms": 109.1,
+            "priorSubmissionMs": 68.2
+          }
+        ],
+        "priorCPUatMost50InSlowest": 96,
+        "slowestCount": 100,
+        "artifact": 18382045076,
+        "digest": "sha256:e3c4b32beda3c77233de4f3bc9c5ab322693f97162ef26ff99b0120bb9dbf916",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false
+      },
+      "ultra": {
+        "status": "failure",
+        "job": 164376374557,
+        "runner": 1000055697,
+        "steps": 11,
+        "waitSeconds": 4968,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90009,
+        "frames": 1179,
+        "over50": 1006,
+        "over100": 192,
+        "over250": 0,
+        "frameMs": {
+          "mean": 76.29262086513997,
+          "p50": 82.29999999998836,
+          "p95": 117.70000000001164,
+          "p99": 151.30000000001746,
+          "max": 216.79999999998836
+        },
+        "submissionP95ms": 20.900000000023283,
+        "drawCalls": {
+          "mean": 404.84223918575066,
+          "p50": 400,
+          "p95": 446,
+          "p99": 472,
+          "max": 482
+        },
+        "triangles": {
+          "mean": 1352936.5122985581,
+          "p50": 1346817,
+          "p95": 1656689,
+          "p99": 1928920,
+          "max": 1965176
+        },
+        "distance": 1005.2382093819355,
+        "slowest": {
+          "place": "MacArthur Bridge",
+          "x": 211.55,
+          "z": 382.11,
+          "frameMs": 216.8,
+          "priorCPUms": 34.1,
+          "priorSubmissionMs": 27.4
+        },
+        "gapsOver250": [],
+        "priorCPUatMost50InSlowest": 98,
+        "slowestCount": 100,
+        "artifact": 18382032856,
+        "digest": "sha256:fec993a09814c5faba17ebb1ca9120a99a92623e99a45f1cf091dd8631ca4afd",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "nativeVerifier": "Frame p95 must be at most 50 ms",
+        "acceptance": false
+      },
+      "trace": {
+        "status": "failure",
+        "job": 164396870813,
+        "runner": 1000055705,
+        "steps": 10,
+        "waitSeconds": 1956,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)",
+        "passed": false,
+        "gps": true,
+        "heldMs": 90018,
+        "frames": 1399,
+        "over50": 985,
+        "over100": 120,
+        "over250": 0,
+        "frameMs": {
+          "mean": 64.29413867047892,
+          "p50": 66.59999999999127,
+          "p95": 114.5,
+          "p99": 150.1999999999971,
+          "max": 217.10000000000582
+        },
+        "submissionP95ms": 19,
+        "drawCalls": {
+          "mean": 396.07934238741956,
+          "p50": 398,
+          "p95": 448,
+          "p99": 465,
+          "max": 476
+        },
+        "triangles": {
+          "mean": 1343466.8749106505,
+          "p50": 1342189,
+          "p95": 1638694,
+          "p99": 1886571,
+          "max": 1944542
+        },
+        "distance": 1152.4262897037472,
+        "slowest": {
+          "place": "MacArthur Bridge",
+          "x": 186.47,
+          "z": 336.81,
+          "frameMs": 217.1,
+          "priorCPUms": 14.3,
+          "priorSubmissionMs": 9.7
+        },
+        "gapsOver250": [],
+        "priorCPUatMost50InSlowest": 98,
+        "slowestCount": 100,
+        "artifact": 18382897115,
+        "digest": "sha256:e76fefa60c19a2fc9ee7ec4033293170d9d3608c797a4b5d7bd32c552fc95c79",
+        "invalidSamples": 0,
+        "droppedFrameSamples": 0,
+        "errors": {
+          "errors": 0,
+          "probeErrors": 0,
+          "failedRequests": 0
+        },
+        "diagnosticOnly": true,
+        "loopCoverage": {
+          "installed": true,
+          "completed": 1420,
+          "missing": 0
+        },
+        "nextFrame": {
+          "count": 118,
+          "pending": 118,
+          "ready": 0,
+          "delayMs": {
+            "n": 118,
+            "p50": 44.5,
+            "p95": 76.30000000001746,
+            "max": 210.70000000001164
+          },
+          "pollMs": {
+            "n": 118,
+            "p50": 0,
+            "p95": 0.1000000000349246,
+            "max": 0.20000000001164153
+          }
+        },
+        "matchedSlow": 9,
+        "matchedPending": 9,
+        "matches": [
+          {
+            "sample": 1352,
+            "location": [
+              540.2388133528603,
+              975.7990850618698
+            ],
+            "previousStamp": 182041.4,
+            "state": "pending",
+            "interval": 216.6
+          },
+          {
+            "sample": 415,
+            "location": [
+              148.51921011937714,
+              268.2608242254183
+            ],
+            "previousStamp": 119642.7,
+            "state": "pending",
+            "interval": 185.9
+          },
+          {
+            "sample": 797,
+            "location": [
+              304.56018217259845,
+              550.1077297017301
+            ],
+            "previousStamp": 144674.6,
+            "state": "pending",
+            "interval": 132.4
+          },
+          {
+            "sample": 558,
+            "location": [
+              209.57807780824524,
+              378.54758214259755
+            ],
+            "previousStamp": 129974.5,
+            "state": "pending",
+            "interval": 117.9
+          },
+          {
+            "sample": 284,
+            "location": [
+              97.00798823218695,
+              175.21937302722614
+            ],
+            "previousStamp": 112123.9,
+            "state": "pending",
+            "interval": 117.5
+          },
+          {
+            "sample": 201,
+            "location": [
+              64.80652624600573,
+              117.05591574292566
+            ],
+            "previousStamp": 107008,
+            "state": "pending",
+            "interval": 116.7
+          },
+          {
+            "sample": 36,
+            "location": [
+              4.227557612339006,
+              7.635969034813353
+            ],
+            "previousStamp": 97173.7,
+            "state": "pending",
+            "interval": 101.2
+          },
+          {
+            "sample": 225,
+            "location": [
+              73.92253152859683,
+              133.52157758414825
+            ],
+            "previousStamp": 108507,
+            "state": "pending",
+            "interval": 100.9
+          },
+          {
+            "sample": 1130,
+            "location": [
+              449.19102163949447,
+              811.3452367731569
+            ],
+            "previousStamp": 168757.8,
+            "state": "pending",
+            "interval": 100.5
+          }
+        ],
+        "wrapperMaxCpuMs": 77.79999999998836,
+        "shaderOperations": {
+          "programCompile": 0,
+          "programLink": 0,
+          "programStatus": 0
+        },
+        "largestMatrixMs": 17.39999999999418
+      },
+      "decision": "failed"
+    },
+    "candidate": {
+      "nativeResult": "pending",
+      "hypothesis": "Reduce occluded near-water fragments and redundant instance, skin and offscreen work without altering visible rendering or timing. Overlap required district transfers and yield between Metal startup batches.",
+      "sourceBlobs": {
+        "src/belle/armoredSkinning.ts": "445ecf66a10547082cf4b88bd4e895c220bcd138",
+        "src/belle/beach.ts": "def4e59ee8854307f1594bd5afcf06ca01c0aeaf",
+        "src/belle/detroitRiverApproach.test.ts": "2b737cccce9ae0e47a0e14d99596950fa03e6b0c",
+        "src/belle/detroitRiverApproach.ts": "03fd71bb2e3fb306b258002770c488892b79387c",
+        "src/belle/detroitRiverArmoredSun.test.ts": "59f23233bcebdc8e2bd2be40eef543820249f033",
+        "src/belle/detroitRiverMasonry.test.ts": "46a38c80187a896624585bb95568d9b390d2cd3b",
+        "src/belle/detroitRiverRiprap.test.ts": "8dd20037272b24043f77a0590893e444f0c864a6",
+        "src/belle/emptyColourDraws.ts": "fed244cc478019c2c122347923793df4bb9ca943",
+        "src/belle/farTreeVisibility.test.ts": "2c5a22f5f178f2c02e40fdfa769f73c84212f5bf",
+        "src/belle/groundDrawRange.test.ts": "bdd3393a262a55e04f66a6cfd55f5c8dec00f74f",
+        "src/belle/groundDrawRange.ts": "7d0ad31c7744e876c4ea53e3c944b733e1b97187",
+        "src/belle/macArthurMasonry.ts": "dd3aeff38f7d3448f2d7eeffc5d864d46b5ac220",
+        "src/belle/macArthurRiprap.ts": "f0d5435f67d83b40c022751414aa62ea79eea325",
+        "src/belle/main.ts": "34b2559619b271928204de1738f2be5459088a57",
+        "src/belle/metalIslandPrime.ts": "8f4b814d95b8ef118d78eea908cd3fe454ea9e17",
+        "src/belle/metalStaticDraws.test.ts": "39ee4dd8ee2f0533f94ec9737da0e0e16897d2e7",
+        "src/belle/nature.ts": "d5a9ad7d5425ce34038141752f34634d236fce89",
+        "src/belle/natureViewSelection.ts": "be796866de81555f879de3af7960f75bfaae5cba",
+        "src/belle/referenceActors.ts": "49c321f7d24e759ebcafae234390970a5c213fbc",
+        "src/belle/shoreDetail.ts": "aadf335591d1c3bb5c34eb26e6a857f77fdaeb6c",
+        "src/belle/streetLighting.ts": "9c83ecf46a1a28023e23bca39d23c90a61cc950d"
+      },
+      "verification": {
+        "strictTypes": true,
+        "focus": {
+          "tests": 217,
+          "pass": 217,
+          "fail": 0,
+          "skipped": 0,
+          "cancelled": 0,
+          "todo": 0
+        },
+        "suite": {
+          "tests": 3803,
+          "pass": 3799,
+          "fail": 0,
+          "skipped": 4,
+          "cancelled": 0,
+          "todo": 0
+        },
+        "localEightFlagBuild": {
+          "files": 350,
+          "bytes": 346730200,
+          "unchangedNoncodeFiles": 317
+        },
+        "isolatedWorld": {
+          "renderer": "Chromium WebGL2 SwiftShader, 4x MSAA. Fixed world views with guarded near water, deck rocks and bounds enabled vs disabled. No Metal or full game timing.",
+          "pairs": [
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": -110.5823,
+              "candidateFirst": false,
+              "waterRowsExcluded": 392,
+              "avoidedTriangles": 13576,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 289,
+              "candidateFirst": false,
+              "waterRowsExcluded": 384,
+              "avoidedTriangles": 8784,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 641,
+              "candidateFirst": false,
+              "waterRowsExcluded": 400,
+              "avoidedTriangles": 66312,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 832.455,
+              "candidateFirst": false,
+              "waterRowsExcluded": 368,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 833.4111,
+              "candidateFirst": false,
+              "waterRowsExcluded": 328,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": -110.5823,
+              "candidateFirst": false,
+              "waterRowsExcluded": 488,
+              "avoidedTriangles": 13576,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 289,
+              "candidateFirst": false,
+              "waterRowsExcluded": 488,
+              "avoidedTriangles": 8784,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 641,
+              "candidateFirst": false,
+              "waterRowsExcluded": 496,
+              "avoidedTriangles": 66312,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 832.455,
+              "candidateFirst": false,
+              "waterRowsExcluded": 464,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 833.4111,
+              "candidateFirst": false,
+              "waterRowsExcluded": 416,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": -110.5823,
+              "candidateFirst": true,
+              "waterRowsExcluded": 392,
+              "avoidedTriangles": 13576,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 289,
+              "candidateFirst": true,
+              "waterRowsExcluded": 384,
+              "avoidedTriangles": 8784,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 641,
+              "candidateFirst": true,
+              "waterRowsExcluded": 400,
+              "avoidedTriangles": 66312,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 832.455,
+              "candidateFirst": true,
+              "waterRowsExcluded": 368,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "High",
+              "width": 1440,
+              "height": 900,
+              "station": 833.4111,
+              "candidateFirst": true,
+              "waterRowsExcluded": 328,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": -110.5823,
+              "candidateFirst": true,
+              "waterRowsExcluded": 488,
+              "avoidedTriangles": 13576,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 289,
+              "candidateFirst": true,
+              "waterRowsExcluded": 488,
+              "avoidedTriangles": 8784,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 641,
+              "candidateFirst": true,
+              "waterRowsExcluded": 496,
+              "avoidedTriangles": 66312,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 832.455,
+              "candidateFirst": true,
+              "waterRowsExcluded": 464,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            },
+            {
+              "preset": "Ultra",
+              "width": 1800,
+              "height": 1125,
+              "station": 833.4111,
+              "candidateFirst": true,
+              "waterRowsExcluded": 416,
+              "avoidedTriangles": 2952,
+              "changedColorPixels": 0,
+              "changedResolvedDepthPixels": 0
+            }
+          ],
+          "pixelsChecked": 33210000
+        },
+        "isolatedArmorPairs": 10,
+        "nearbyCPUModel": {
+          "steps": 1160,
+          "highUltraWritesBefore": [
+            2556,
+            2600
+          ],
+          "highUltraWritesAfter": [
+            1652,
+            1694
+          ]
+        },
+        "priorSlowestCameraEstimatesOnly": {
+          "high": {
+            "previousPoseAvailable": 100,
+            "estimatedCuts": 84
+          },
+          "ultra": {
+            "previousPoseAvailable": 99,
+            "estimatedCuts": 78
+          }
+        }
+      }
+    }
+  },
   "metal466AfterEbf3beee": {
     "pr": 466,
     "release": "HOLD",

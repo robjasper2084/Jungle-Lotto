@@ -3,7 +3,7 @@ import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
-import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
+import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,reuseNearbyInstanceSelection,type NatureInstanceSelection,type NearbyInstanceSelection} from './natureViewSelection.ts';
 import {TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {installMapleShadowReuse} from './mapleShadowReuse.ts';
 import {NatureSpatialIndex,selectedPlantPools} from './natureSpatialIndex.ts';
@@ -27,7 +27,7 @@ import {natureBudget,type Plant,type NaturePlan} from './naturePlan.ts';
 import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts';
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
-type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
+type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;nearSelection?:NearbyInstanceSelection;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
 const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
 /** An optional preview registers its visual replacements before world startup.
  * Capture the identities per scene; the original source/collision plan remains. */
@@ -224,8 +224,26 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const treePools=selectedPlantPools(treeCandidates,selected),groundPools=selectedPlantPools(groundCandidates,selected);
   for(const pool of pools){
    const near=(pool.far?treePools:groundPools).get(pool.id)??[];
-   for(const mesh of pool.meshes){mesh.count=near.length;near.forEach((p,i)=>{if(mesh.userData.seasonalLeaf)mesh.setMatrixAt(i,matrix(p,false,true));else mesh.setMatrixAt(i,matrix(p));mesh.setColorAt(i,plantTint(p));});uploadInstancePrefix(mesh.instanceMatrix,mesh.count);const weights=mesh.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute|undefined;if(weights){near.forEach((p,i)=>weights.setX(i,treeBlend(Math.sqrt(d(p)),cutoff)));uploadInstancePrefix(weights,mesh.count);}const canopy=mesh.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;if(canopy){near.forEach((p,i)=>canopy.setX(i,growth(p).density));uploadInstancePrefix(canopy,mesh.count);}uploadInstancePrefix(mesh.instanceColor,mesh.count);}
-   pool.nearVisibility?.capture();
+   // Keep the complete source capture when the same placements and float
+   // fades occupy the same slots. Each camera still compacts and tests shadows.
+   const nearby=reuseNearbyInstanceSelection(pool.nearSelection,near,p=>pool.far?treeBlend(Math.sqrt(d(p)),cutoff):1);
+   if(nearby!==pool.nearSelection){
+    for(const mesh of pool.meshes){
+     mesh.count=near.length;
+     near.forEach((p,i)=>{
+      if(mesh.userData.seasonalLeaf)mesh.setMatrixAt(i,matrix(p,false,true));else mesh.setMatrixAt(i,matrix(p));
+      mesh.setColorAt(i,plantTint(p));
+     });
+     uploadInstancePrefix(mesh.instanceMatrix,mesh.count);
+     const weights=mesh.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute|undefined;
+     if(weights){weights.array.set(nearby.weights);uploadInstancePrefix(weights,mesh.count);}
+     const canopy=mesh.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;
+     if(canopy){near.forEach((p,i)=>canopy.setX(i,growth(p).density));uploadInstancePrefix(canopy,mesh.count);}
+     uploadInstancePrefix(mesh.instanceColor,mesh.count);
+    }
+    pool.nearVisibility?.capture();
+    pool.nearSelection=nearby;
+   }
    // Select once per pool so trunks, crowns and stable source IDs share one list.
    if(pool.far){
     const radius=diagnostic?PERF_PROBE_REDUCTIONS.farRange:cards?.end??horizon;

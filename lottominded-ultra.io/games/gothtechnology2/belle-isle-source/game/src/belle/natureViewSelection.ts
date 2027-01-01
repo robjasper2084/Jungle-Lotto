@@ -1,3 +1,5 @@
+import type {Plant} from './naturePlan.ts';
+
 export const NATURE_VIEW_REFRESH_METRES=6;
 
 /** Detail belongs to the view being rendered, not a different rider/ground
@@ -29,4 +31,24 @@ export function reuseNatureInstanceSelection<T>(
  if(previous&&previous.sources.length===sources.length&&sources.every((source,i)=>
   source===previous.sources[i]&&Object.is(Math.fround(weight(source)),previous.weights[i])))return previous;
  return {sources,weights:Float32Array.from(sources,weight)};
+}
+
+export type NearbyInstanceSelection=NatureInstanceSelection<Plant>&{inputs:readonly Plant[]};
+
+function sameNearbyPlacement(a:Plant,b:Plant){
+ return a.id===b.id&&Object.is(a.x,b.x)&&Object.is(a.y,b.y)&&Object.is(a.z,b.z)&&
+  Object.is(a.yaw,b.yaw)&&Object.is(a.scale,b.scale)&&Object.is(a.heightScale,b.heightScale)&&
+  Object.is(a.tint,b.tint)&&Object.is(a.canopyTone,b.canopyTone);
+}
+
+/** Near sources can retain their identities while a tree site changes. Keep a
+ * snapshot of the placement inputs separately from the live selected plants. */
+export function reuseNearbyInstanceSelection(
+ previous:NearbyInstanceSelection|undefined,sources:readonly Plant[],weight:(source:Plant)=>number
+):NearbyInstanceSelection{
+ const selected=reuseNatureInstanceSelection(previous,sources,weight);
+ const inputs=previous?.inputs;
+ const unchanged=inputs&&inputs.length===sources.length&&sources.every((p,i)=>sameNearbyPlacement(p,inputs[i]));
+ if(previous&&selected===previous&&unchanged)return previous;
+ return {sources,weights:selected.weights,inputs:unchanged?inputs:sources.map(p=>({...p}))};
 }

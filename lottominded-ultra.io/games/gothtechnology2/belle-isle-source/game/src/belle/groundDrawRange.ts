@@ -38,6 +38,49 @@ export function selectPavementDepth(mesh:T.Mesh,camera:T.Camera,joins=false){
  return pavementSelectors.get(mesh)?.(camera,joins)===true;
 }
 
+const registered=new WeakMap<T.Object3D,T.BufferGeometry>();
+const staticBounds=new WeakMap<T.Object3D,(geometry:T.BufferGeometry,material:T.Material,camera:T.Camera)=>boolean>();
+
+/** A long static strip can pass Three's sphere test well outside the view.
+ * Use only for owned, rigid indexed meshes with no vertex displacement.
+ * Keep the original sphere, draw order, picking data and material callbacks. */
+export function limitStaticDrawToBounds(mesh:T.Mesh){
+ registered.set(mesh,mesh.geometry);
+}
+
+// World construction replaces the original sand and metal finishes. Capture
+// their final material and shader once, after setup and before playing.
+export function prepareStaticDrawBounds(scene:T.Scene){
+ scene.traverse(mesh=>{
+  if(mesh instanceof T.Mesh&&registered.get(mesh)===mesh.geometry)bindStaticBounds(mesh);
+ });
+}
+
+function bindStaticBounds(mesh:T.Mesh){
+ const g=mesh.geometry,position=g.getAttribute('position'),material=mesh.material;
+ if(!g.index||!position?.count||position.itemSize!==3||
+    position.normalized||g.groups.length||g.morphAttributes.position||mesh.constructor!==T.Mesh||
+    !(material instanceof T.MeshStandardMaterial))return;
+ const data=position instanceof T.InterleavedBufferAttribute?position.data:position;
+ const array=data.array,version=data.version,compile=material.onBeforeCompile;
+ const offset=position instanceof T.InterleavedBufferAttribute?position.offset:0;
+ const stride=position instanceof T.InterleavedBufferAttribute?position.data.stride:3;
+ const point=new T.Vector3(),box=new T.Box3();
+ for(let i=0;i<position.count;i++)box.expandByPoint(point.fromBufferAttribute(position,i));
+ box.expandByScalar(.02);
+ // Leave drawRange intact even when a material callback or submission throws
+ // before Three can call onAfterRender. Picking always sees every triangle.
+ staticBounds.set(mesh,(geometry,m,camera)=>geometry===g&&mesh.geometry===g&&m===material&&
+  mesh.material===material&&material.onBeforeCompile===compile&&!material.displacementMap&&g.attributes.position===position&&
+  data.array===array&&data.version===version&&!position.normalized&&position.itemSize===3&&
+  (!(position instanceof T.InterleavedBufferAttribute)||position.data===data&&position.offset===offset&&position.data.stride===stride)&&
+  !g.groups.length&&!g.morphAttributes.position&&!localViewFrustum(camera,mesh.matrixWorld).intersectsBox(box));
+}
+
+export function outsideStaticBounds(mesh:T.Object3D,g:T.BufferGeometry,m:T.Material,camera:T.Camera){
+ return staticBounds.get(mesh)?.(g,m,camera)===true;
+}
+
 /** Trim the two ends of a large static index buffer for each camera. Any
  * offscreen geometry between visible runs is left in the single draw. */
 export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){

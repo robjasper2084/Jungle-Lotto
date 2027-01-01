@@ -1,3 +1,5 @@
+import {outsideStaticBounds,prepareStaticDrawBounds} from './groundDrawRange.ts';
+import {armoredSunIndex} from './armoredSkinning.ts';
 import {macArthurSunIndex} from './macArthurSunIndex.ts';
 import {jeffersonShadowRange} from './jeffersonShadowRange.ts';
 import * as T from 'three';
@@ -6,15 +8,17 @@ import {nearTreeDepthPrefix} from './farTreeVisibility.ts';
 /** r185 resolves instance counts in the object's pre-render hook, before the
  * direct draw. Only elide shader setup for a known-empty, already warmed
  * colour draw, or a warmed depth draw with no vertices in the world shadow pass. */
-export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,playing:()=>boolean,shadowPlaying?:()=>boolean){
+export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,playing:()=>boolean,shadowPlaying?:()=>boolean,staticBounds=false){
  const direct=renderer.renderBufferDirect;
  if(T.REVISION!=='185'||!renderer.properties?.get)return;
+ if(staticBounds)prepareStaticDrawBounds(scene);
  const sun=shadowPlaying?scene.children.find((o):o is T.DirectionalLight=>o instanceof T.DirectionalLight&&o.castShadow):undefined;
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){
   const instances=object as T.InstancedMesh;
   const batch=object as T.BatchedMesh&{_multiDrawCount?:number};
   if(world===scene&&this===renderer&&
-    (((object as T.Mesh).isMesh===true&&!batch.isBatchedMesh&&geometry.drawRange.count===0)||
+    (((object as T.Mesh).isMesh===true&&!batch.isBatchedMesh&&
+       (geometry.drawRange.count===0||staticBounds&&!group&&outsideStaticBounds(object,geometry,material,camera)))||
      (instances.isInstancedMesh===true&&instances.count===0)||
      (batch.isBatchedMesh===true&&batch._multiDrawCount===0))&&
     playing()&&!scene.overrideMaterial&&!renderer.xr.isPresenting&&
@@ -32,7 +36,7 @@ export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,play
    // Keep the same index for the covered depth warmup and gameplay. r185
    // binds the selected index in the direct draw, after span selection.
    if(group===null&&geometry.drawRange.count!==0&&renderer.shadowMap?.type===T.PCFShadowMap){
-    const shadow=macArthurSunIndex(object,geometry,material);
+    const shadow=macArthurSunIndex(object,geometry,material)??armoredSunIndex(object,geometry,material);
     if(shadow){
      const original=geometry.index;
      geometry.index=shadow;

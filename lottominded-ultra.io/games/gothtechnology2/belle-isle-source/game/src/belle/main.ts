@@ -12,6 +12,7 @@ import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installGardenPackets,stageGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {releaseRiverPassStorage} from './detroitRiverTargets.ts';
+import {installApproachScissor} from './detroitRiverApproach.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
@@ -456,8 +457,8 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
   window.addEventListener('pagehide',()=>graphicsGuard.pageHidden(renderer));
   window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
  }
- // Overlap only the tablet's required district transfers with island startup.
- const jeffersonAssets=appleTablet?preloadJeffersonAssets():undefined;
+ // Request the required district alongside world creation. Decode and install in the original order.
+ const jeffersonAssets=appleTablet||(desktopMetal&&!ipad)?preloadJeffersonAssets():undefined;
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet,graphics.value==='ultra',!!startup.choice.water);
  if(appleTablet||desktopMetal||desktopD3D11)bindMacArthurDeckDepth(renderer,scene,data.bridge,desktopMetal);
  const galleryBlock=installSerengetiBlock(scene,terrain);
@@ -959,7 +960,7 @@ if(startupDetail)readWarmups=()=>rideShadowWarmupReceipts(renderer);
   // Reuse the bounded submission queue and still verify the entire inventory.
   Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland(appleTablet||softwareStartup,appleTablet))
  ]);
- const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
+ const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer,desktopMetal);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
  // The first acceleration uses the fitted riding rig, including its skinned
  // boot soles. Prepare it once while the loading screen owns the frame.
  status('Fitting your rider');await yieldStartupTask();
@@ -1717,9 +1718,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(appleTablet)cacheIdleVehicleMatrices(hero.root,scene,()=>!active||scenePreparing||!cadillac?.riding);
  if(desktopMetal||(ipad&&appleTouchGpu))installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(desktopMetal)releaseRiverPassStorage(renderer,scene,()=>active&&!scenePreparing&&world.quality.effective==='high');
+ if(desktopMetal)installApproachScissor(renderer,scene,camera,data.bridge,()=>active&&!scenePreparing&&world.quality.effective==='high');
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
   ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
-  ()=>active&&!scenePreparing&&world.quality.effective==='high');
+  ()=>active&&!scenePreparing&&world.quality.effective==='high',desktopMetal);
  // Metal and iPad keep the authored buffers across quality changes.
  // On desktop D3D11, Ultra can draw the original buffers directly without
  // revalidating the shared geometry layout for every visible draw.

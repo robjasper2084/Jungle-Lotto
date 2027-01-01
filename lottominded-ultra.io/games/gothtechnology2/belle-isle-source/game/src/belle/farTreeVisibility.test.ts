@@ -5,7 +5,7 @@ import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
 import {FarTreeVisibility,TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {readFileSync} from 'node:fs';
-import {reuseNatureInstanceSelection} from './natureViewSelection.ts';
+import {reuseNatureInstanceSelection,reuseNearbyInstanceSelection} from './natureViewSelection.ts';
 
 function view(x=0,y=4,z=0,targetZ=-100){
  const camera=new T.PerspectiveCamera(60,1.5,.1,1000);
@@ -337,4 +337,20 @@ for(const fixture of farTreeFixtures)test(fixture.name+' vertices visible after 
   }
  }
  assert(checked>100000,'the parity check exercised actual rejected tree geometry');
+});
+
+test('nearby pools reuse identical placements and GPU fades but detect edits to the same tree',()=>{
+ const tree={id:'birch',x:1,y:2,z:3,yaw:0,scale:1,heightScale:1,tint:.9,canopyTone:.8};
+ const weight=()=>.75;
+ let selected=reuseNearbyInstanceSelection(undefined,[tree],weight);
+ assert.equal(reuseNearbyInstanceSelection(selected,[tree],()=>.75+Number.EPSILON),selected);
+ assert.notEqual(reuseNearbyInstanceSelection(selected,[tree],()=>.5),selected);
+ assert.notEqual(reuseNearbyInstanceSelection(selected,[{...tree}],weight),selected);
+ for(const field of ['x','y','z','yaw','scale','heightScale','tint','canopyTone'] as const){
+  tree[field]+=.25;
+  const next=reuseNearbyInstanceSelection(selected,[tree],weight);
+  assert.notEqual(next,selected,field);
+  assert.equal(reuseNearbyInstanceSelection(next,[tree],weight),next);
+  selected=next;
+ }
 });

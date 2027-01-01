@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import * as T from 'three';
 import {registerAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {installMacArthurDeckDepth} from './macArthurDeckDepth.ts';
-import {masonryIndex} from './macArthurMasonry.ts';
+import {hasDeckDepth,masonryIndex} from './macArthurMasonry.ts';
 import {cullMacArthurSpans} from './macArthurSpanCulling.ts';
 
 const axis=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')).bridge;
@@ -187,5 +187,32 @@ test('the original span survives unaudited hooks, incomplete or cleared depth an
   run();
   assert.equal(seen[0].index,original,reason);
   assert.equal(seen[0].start,47916,reason);assert.equal(seen[0].count,31692*3,reason);
+ }
+});
+
+test('near water may rely only on this pass, original bridge, unchanged camera and an intact deck draw',()=>{
+ for(const reason of ['valid','partial','depth','camera','viewport','dispose','moved']){
+  const {owner,camera,deck,config,install,run,viewport}=fixture();
+  const proven=()=>hasDeckDepth(owner,camera,deck,axis);
+  install();
+  assert.equal(proven(),false);
+  if(reason==='partial')config.deckTriangles=299;
+  let checks=0;
+  config.afterReplay=()=>assert.equal(proven(),false);
+  config.afterDeck=()=>{
+   checks++;
+   assert.equal(proven(),reason!=='partial');
+   assert.equal(hasDeckDepth(owner,camera.clone(),deck,axis),false);
+   assert.equal(hasDeckDepth(owner,camera,deck.clone(),axis),false);
+   assert.equal(hasDeckDepth(owner,camera,deck,{...axis}),false);
+   if(reason==='depth')owner.clear(false,true,false);
+   if(reason==='camera')camera.matrixWorld.elements[13]+=.1;
+   if(reason==='viewport')viewport.w--;
+   if(reason==='dispose')deck.geometry.dispose();
+   if(reason==='moved')deck.matrixWorld.elements[12]=10;
+   assert.equal(proven(),reason==='valid',reason);
+  };
+  run();assert.equal(checks,1);
+  assert.equal(proven(),false);
  }
 });

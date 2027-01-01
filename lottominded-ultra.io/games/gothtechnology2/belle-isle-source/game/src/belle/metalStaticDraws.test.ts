@@ -181,3 +181,46 @@ test('the desktop Jefferson approach covers the road-side bird before the origin
  assert.equal(approach.heading,original[0].heading);
  assert(Math.abs(approach.x*Math.cos(approach.heading)-approach.z*Math.sin(approach.heading))<1e-6);
 });
+
+test('desktop Metal priming yields between complete batches and checks context loss before resuming',async t=>{
+ const page={hidden:false},tasks:Array<()=>void>=[];
+ let blocked=false,opened=0,closed=0;
+ class PortPair{
+  constructor(){opened++;}
+  port1={close(){closed++;},onmessage:undefined as undefined|(()=>void)};
+  port2={close(){closed++;},postMessage:()=>{
+   if(blocked)throw Error('Message ports unavailable');
+   tasks.push(()=>this.port1.onmessage!());
+  }};
+ }
+ for(const [key,value] of Object.entries({window:{},document:page,navigator:{maxTouchPoints:0},MessageChannel:PortPair})){
+  const old=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{value,configurable:true});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
+ }
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+ const mesh=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial()),meshes=Array.from({length:129},()=>mesh.clone());
+ scene.add(...meshes);
+ let lost=false,flushes=0;
+ const draws:T.Object3D[]=[];
+ const gl={getExtension:()=>({}),flush(){flushes++;},isContextLost:()=>lost};
+ const prime=()=>primeMetalIsland({shadowMap:{enabled:true},getContext:()=>gl,
+  compile(root:T.Object3D){root.traverse(o=>draws.push(o));}
+ } as unknown as T.WebGLRenderer,scene,camera);
+ const pending=prime();
+ await Promise.resolve();
+ assert.equal(flushes,1);assert.deepEqual(draws,meshes.slice(0,128));assert.equal(tasks.length,1);
+ lost=true;tasks.shift()!();await assert.rejects(pending,/context lost/);
+ assert.equal(flushes,1);assert.equal(draws.length,128);
+ lost=false;
+ for(const reason of ['visible','hidden','blocked']){
+  page.hidden=reason==='hidden';blocked=reason==='blocked';
+  draws.length=0;flushes=0;
+  const next=prime();
+  assert.equal(tasks.length,reason==='visible'?1:0);
+  tasks.shift()?.();await next;
+  assert.equal(flushes,2);assert.deepEqual(draws,meshes);
+ }
+ assert.equal(opened,3);assert.equal(closed,2*opened);
+ mesh.geometry.dispose();mesh.material.dispose();
+});

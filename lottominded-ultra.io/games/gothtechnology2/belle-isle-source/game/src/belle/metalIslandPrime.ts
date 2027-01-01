@@ -20,11 +20,30 @@ export async function primeMetalIsland(renderer:WebGLRenderer,scene:Scene,camera
  assertPreparationEpoch(renderer,epoch);
  const objects:Object3D[]=[];
  scene.traverse(object=>{if('material' in object)objects.push(object);});
- for(let start=0;start<objects.length;start+=128){
-  if(start)await yieldStartupTask();
-  assertPreparationEpoch(renderer,epoch);
-  renderer.compile(new MaterialBatch(objects.slice(start,start+128)),camera,scene);
-  gl.flush();
-  assertPreparationEpoch(renderer,epoch);
+ // Only batch boundaries move to a posted task. Use a private channel per
+ // prime so a concurrent context restore cannot consume another wake-up.
+ let channel:MessageChannel|undefined;
+ const pause=()=>{
+  if(typeof window==='undefined'||typeof document==='undefined'||document.hidden||
+     typeof navigator==='undefined'||navigator.maxTouchPoints!==0||
+     typeof MessageChannel==='undefined')return yieldStartupTask();
+  try{
+   const pair=channel??=new MessageChannel();
+   const next=new Promise<void>(resolve=>{pair.port1.onmessage=()=>resolve();});
+   pair.port2.postMessage(null);
+   return next;
+  }catch{return yieldStartupTask();}
+ };
+ try{
+  for(let start=0;start<objects.length;start+=128){
+   if(start)await pause();
+   assertPreparationEpoch(renderer,epoch);
+   renderer.compile(new MaterialBatch(objects.slice(start,start+128)),camera,scene);
+   gl.flush();
+   assertPreparationEpoch(renderer,epoch);
+  }
+ }finally{
+  channel?.port1.close();
+  channel?.port2.close();
  }
 }

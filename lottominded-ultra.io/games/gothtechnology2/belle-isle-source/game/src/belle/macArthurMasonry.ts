@@ -1,7 +1,15 @@
 import * as T from 'three';
+import {installDeckRocks} from './macArthurRiprap.ts';
 import {sameStillAtmosphere} from './atmosphereProgramIdentity.ts';
 
 type Axis={a:readonly number[];b:readonly number[]};
+
+// A proof belongs to one renderer, bridge, top-level pass and unchanged
+// camera. It is valid only after all 300 triangles reach the depth buffer.
+const deckPass=new WeakMap<T.WebGLRenderer,(camera:T.Camera,deck:T.Mesh,axis:Axis)=>boolean>();
+export function hasDeckDepth(owner:T.WebGLRenderer,camera:T.Camera,deck:T.Mesh,axis:Axis){
+ return deckPass.get(owner)?.(camera,deck,axis)===true;
+}
 
 /** Validate the actual 26 m strip, including every triangle and its winding.
  * Unrecognized or mutable geometry uses the full, existing span selection. */
@@ -90,8 +98,9 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
  const fm=finish.onBeforeCompile,cm=concrete.onBeforeCompile,before=mesh.onBeforeRender,after=mesh.onAfterRender;
  const fk=finish.customProgramCacheKey,ck=concrete.customProgramCacheKey;
  const expected=new T.Matrix4(),inverse=new T.Matrix4(),parent=mesh.parent;
+ const lifetime=new AbortController();
  let live=true;
- function release(){live=false;}
+ function release(){live=false;lifetime.abort();}
  deck.addEventListener('dispose',release);g.addEventListener('dispose',release);
  owner.domElement?.addEventListener('webglcontextlost',release,{once:true});
  const identity=new T.Matrix4(),view=new T.Matrix4(),projection=new T.Matrix4(),eye=new T.Vector3(),cameraWorld=new T.Matrix4();
@@ -150,6 +159,10 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
   if(depth!==false)reset();
   return clear.call(this,color,depth,stencil);
  };
+ deckPass.set(owner,(camera,surface,route)=>ready===camera&&surface===base&&route===axis&&live&&
+  base.parent===scene&&base.geometry===deck&&base.material===concrete&&base.matrixWorld.equals(identity)&&
+  viewportMatches(camera)&&index.stable());
+ const rocks=installDeckRocks(owner,axis,concrete,lifetime.signal);
  const direct=owner.renderBufferDirect;
  owner.renderBufferDirect=function(camera,world,geometry,material,object,group){
   if(ready&&(camera!==ready||world!==scene||material.depthWrite&&(!material.depthTest||
@@ -164,6 +177,10 @@ export function bindMasonry(owner:T.WebGLRenderer,scene:T.Scene,base:T.Mesh,axis
    if(epoch===span&&owner.info.render.calls===calls+1&&owner.info.render.triangles===triangles+300)ready=camera;
    return result;
   }
+  if(this===owner&&ready===camera&&world===scene&&object instanceof T.InstancedMesh&&!group&&
+     material instanceof T.MeshStandardMaterial&&material.userData.shoreRockSkins===true&&live&&viewportMatches(camera)&&
+     base.matrixWorld.equals(identity)&&index.stable()&&safe(material)&&
+     rocks(camera,object,material,geometry,()=>direct.call(this,camera,world,geometry,material,object,group)))return;
   if(this===owner&&ready===camera&&object===mesh&&world===scene&&geometry===g&&material===finish&&!group){
    ready=undefined;
    const {start,count}=g.drawRange,end=start+count;

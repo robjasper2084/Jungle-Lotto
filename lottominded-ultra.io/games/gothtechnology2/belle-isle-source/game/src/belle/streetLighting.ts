@@ -1,3 +1,4 @@
+import {limitStaticDrawToBounds} from './groundDrawRange.ts';
 import {freezeStaticWorldTransforms} from './worldPerformancePolicy.ts';
 import * as T from 'three';
 import type {ArtStyleId} from './artDirection.ts';
@@ -62,7 +63,7 @@ export function addStreetLighting(scene:T.Scene,map:ParkMap){
  const pieces:T.BufferGeometry[]=[];const instance=new T.Matrix4();
  for(const mesh of[posts,feet,arms,shades])for(let i=0;i<lamps.length;i++){mesh.getMatrixAt(i,instance);pieces.push(new T.BufferGeometry().copy(mesh.geometry).applyMatrix4(instance));}
  const metalGeometry=mergeGeometries(pieces,false)!;for(const piece of pieces)piece.dispose();
- metalGeometry.computeBoundingSphere();const fixtures=new T.Mesh(metalGeometry,metal);fixtures.name='Streetlight fixtures '+key;cell.add(fixtures);
+ metalGeometry.computeBoundingSphere();const fixtures=new T.Mesh(metalGeometry,metal);fixtures.name='Streetlight fixtures '+key;limitStaticDrawToBounds(fixtures);cell.add(fixtures);
  bulbs.computeBoundingSphere();cell.add(bulbs);
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  geometry.computeBoundingSphere();

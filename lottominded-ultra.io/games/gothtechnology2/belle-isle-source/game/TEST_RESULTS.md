@@ -1,5 +1,31 @@
 # Belle Isle test evidence
 
+## #466 desktop Metal and water coverage · 2027-01-01 01:03 Detroit
+
+**Hold release.** GPT-6 Codex with three supporting agents. The [river workflow](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081388824) tested 286d1dde on merge dcb6e8ca. Both presets used the same build. Both completed the full foreground ride and GPS checks. Neither met the 50 ms p95 requirement. High also exceeded the 250 ms limit.
+
+| Preset | Key hold | Intervals | Over 50 ms | p95 | Maximum | Over 250 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| [High](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081388824/job/164376374553) | 90.013 s | 1,206 | 1,042 | 117.2 ms | 402.0 ms | 1 |
+| [Ultra](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081388824/job/164376374557) | 90.009 s | 1,179 | 1,006 | 117.7 ms | 216.8 ms | 0 |
+
+The independent browser callback log also recorded High's 402 ms gap near X494/Z893 on Floral Clock Hill. The preceding callback measured 109.1 ms, including 68.2 ms in render submission. The rest of the gap is unattributed. Ultra's longest gap was on MacArthur Bridge at X212/Z382. The preceding callback used at most 50 ms in 96 of High's and 98 of Ultra's 100 slowest intervals. In the [separate diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53081388824/job/164396870813), all 118 sampled GPU fences remained pending at the next poll. It recorded no program compile, link or status operations during riding. These observations do not identify the cause of the High gap. The site build passed at 1,023.9 MiB. No deployment.
+
+### Changes for the next paired run
+
+The candidate tests whether omitting covered near-water fragments and redundant geometry work improves delivery. It retains the original water shader, draw order, render dimensions, texture sets, vegetation, shadow maps, reflections and collision assets. Covered startup still performs every distinct view and completion check. The original driver, deadlines and release limits are unchanged. Physical iPad testing remains paused.
+
+- A scoped scissor excludes only near-water rows hidden by the Jefferson approach, a verified bridge depth draw or an intact island lawn triangle. Prior-pose reconstructions suggest eligibility at 84 of 100 High anchors and 78 of 99 available Ultra anchors. These are estimates. The first Ultra interval has no preceding pose.
+- Deck occlusion also permits a shorter near-rock stream. A covered view at station 641 m drew 302 of 500 near rocks. Camera and resource changes fall back to the original data. For streetlights and the beach, conservative bounds can skip warmed, offscreen draws without changing the geometry range. A forced submission failure preserves picking. The armored rider's opaque sun pass reuses matching joints, positions and weights while retaining all triangles and color inputs.
+- The nearby vegetation path reuses only identical ordered placements and float fades. CPU replay over 1,160 steps per preset reduced nearby buffer writes from 2,556 to 1,652 on High and 2,600 to 1,694 on Ultra. There was no evidence that these writes caused the 402 ms gap.
+- Desktop Metal overlaps six mandatory Jefferson transfers with world construction and posts startup batch yields on a private channel with a fallback. Two spawn checks remain because a vehicle can finish loading between them. The standalone desktop cinematic check timed out in river preparation. A local traced software replay timed out later. Changing software submission overlap did not resolve it and is excluded.
+
+### Local verification before native testing
+
+Strict TypeScript and 217 focused checks passed. The full suite passed 3,799 with four existing skips. The eight-flag production build produced 350 files and 346,730,200 bytes. All 317 non-code files matched the previous hosted build by SHA-256.
+
+Fixed world views isolated the water, bounds and near-rock changes. Twenty paired WebGL2 comparisons in Chromium SwiftShader at 1440 × 900 and 1800 × 1125 with 4× MSAA found zero color or resolved D24 differences across 33,210,000 pixels. They covered the approach, bridge, shoreline and both High gap positions, with the candidate tested both first and second. Both series used the final candidate code. Ten separate armored-rider comparisons matched display color and directional shadow depth. These comparisons do not establish native speed or full-game parity.
+
 ## #466 desktop Metal and MacArthur Bridge · 2026-12-31 22:19 Detroit
 
 **Hold release.** GPT-6 Codex and three supporting agents. The [river run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/52858220849) tested ebf3beee on merge 5fbb14a6. Both desktop presets used the same build. Both GPS checks passed. Both rides missed the required p95 of 50 ms and the limit of zero gaps above 250 ms.

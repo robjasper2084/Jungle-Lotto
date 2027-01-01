@@ -5,11 +5,11 @@ import {prepareArmoredSkin} from './armoredSkinning.ts';
 /** Cinematic photoreal mode: preserve the original GLTF physically-based materials,
  * authored texture maps, exact geometry and rig. No cartoon shader or outline draw.
  */
-export function cinematicRider(root:T.Object3D,renderer?:Pick<T.WebGLRenderer,'initTexture'>){
+export function cinematicRider(root:T.Object3D,renderer?:Pick<T.WebGLRenderer,'initTexture'>,desktopMetal=false){
  const meshes:T.Mesh[]=[];
  root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.referenceInk)meshes.push(o);});
  shareRiderPalettes(meshes,renderer);
- prepareArmoredSkin(root);
+ prepareArmoredSkin(root,desktopMetal);
  return {meshes:meshes.length,unchangedMaterials:true,addedOutlines:0};
 }
 
