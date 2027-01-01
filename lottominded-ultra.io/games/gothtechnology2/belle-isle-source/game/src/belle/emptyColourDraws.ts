@@ -1,4 +1,4 @@
-import {outsideStaticBounds,prepareStaticDrawBounds} from './groundDrawRange.ts';
+import {staticDrawSelector,prepareStaticDrawBounds} from './groundDrawRange.ts';
 import {armoredSunIndex} from './armoredSkinning.ts';
 import {macArthurSunIndex} from './macArthurSunIndex.ts';
 import {jeffersonShadowRange} from './jeffersonShadowRange.ts';
@@ -16,15 +16,26 @@ export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,play
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){
   const instances=object as T.InstancedMesh;
   const batch=object as T.BatchedMesh&{_multiDrawCount?:number};
+  const select=staticBounds&&world===scene&&group==null?staticDrawSelector(object):undefined;
   if(world===scene&&this===renderer&&
     (((object as T.Mesh).isMesh===true&&!batch.isBatchedMesh&&
-       (geometry.drawRange.count===0||staticBounds&&!group&&outsideStaticBounds(object,geometry,material,camera)))||
+       (geometry.drawRange.count===0||select))||
      (instances.isInstancedMesh===true&&instances.count===0)||
      (batch.isBatchedMesh===true&&batch._multiDrawCount===0))&&
     playing()&&!scene.overrideMaterial&&!renderer.xr.isPresenting&&
     renderer.getRenderTarget()===null&&camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)){
    const state=renderer.properties.get(material) as {currentProgram?:unknown;__version?:number};
-   if(state?.currentProgram&&state.__version===material.version)return;
+   if(state?.currentProgram&&state.__version===material.version){
+    if(!select||geometry.drawRange.count===0)return;
+    const cut=select(geometry,material,camera);
+    if(cut===null)return;
+    if(cut){
+     const original=geometry.index;
+     geometry.index=cut.index;geometry.setDrawRange(0,cut.count);
+     try{return direct.call(this,camera,world,geometry,material,object,group);}
+     finally{geometry.index=original;geometry.setDrawRange(0,Infinity);}
+    }
+   }
   }
 
   // r185 passes a null scene for depth submissions after the object's shadow

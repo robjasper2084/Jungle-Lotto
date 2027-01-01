@@ -64,9 +64,11 @@ export class RiverFoamGrid {
   this.patches=[stern,bow];
   const count=stern.capacity+bow.capacity;
   this.position=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
-  this.index=new T.BufferAttribute(new Uint32Array(count*6),1).setUsage(T.DynamicDrawUsage);
+  // 0xffff is the fixed restart index in WebGL2. Never address it as a vertex.
+  const Index=count<=0xffff?Uint16Array:Uint32Array;
+  this.index=new T.BufferAttribute(new Index(count*6),1).setUsage(T.DynamicDrawUsage);
   this.geometry.setAttribute('position',this.position);
-  this.geometry.setAttribute('forePatch',new T.BufferAttribute(new Uint8Array(count).fill(1,stern.capacity),1));
+  this.geometry.setAttribute('forePatch',new T.BufferAttribute(new Uint8Array(count).fill(1,4,4+bow.capacity),1));
   this.geometry.setIndex(this.index);this.geometry.setDrawRange(0,0);
  }
  update(sternX:number,sternZ:number,bowX:number,bowZ:number,heading:number,surface:DisplayedWaterSurface){
@@ -84,20 +86,25 @@ export class RiverFoamGrid {
   const sn=stern.geometry.drawRange.count,bn=bow.geometry.drawRange.count;
   const sc=stern.geometry.index!.getX(1),bc=bow.geometry.index!.getX(1);
   const rebuild=sn!==this.sternCount||bn!==this.bowCount||sc!==this.sternColumns||bc!==this.bowColumns;
-  let base=0,count=0;
+  // Put the first four stern vertices, the bow and the rest of the stern in
+  // that order. Both distant quads now fit in a single contiguous upload.
+  // This fixed permutation also preserves stale slots used by Three's bounds.
+  const si=stern.geometry.index!.array,bi=bow.geometry.index!.array;
+  const sp=stern.geometry.attributes.position.array,bp=bow.geometry.attributes.position.array;
+  const ss=(si[sn-1]+1)*3,bs=(bi[bn-1]+1)*3,count=sn+bn;
   this.position.clearUpdateRanges();
-  for(const patch of this.patches){
-   const g=patch.geometry,n=g.drawRange.count,indices=g.index!.array;
-   // Both flat and displaced grids end with the bottom-right vertex.
-   const size=(indices[n-1]+1)*3;
-   this.position.array.set(g.attributes.position.array.subarray(0,size),base*3);
-   this.position.addUpdateRange(base*3,size);
-   if(rebuild)for(let i=0;i<n;i++)this.index.array[count+i]=base+indices[i];
-   count+=n;
-   base+=patch.capacity;
+  this.position.array.set(sp.subarray(0,12),0);
+  this.position.array.set(bp.subarray(0,bs),12);
+  this.position.addUpdateRange(0,12+bs);
+  if(ss>12){
+   const tail=12+bow.capacity*3;
+   this.position.array.set(sp.subarray(12,ss),tail);
+   this.position.addUpdateRange(tail,ss-12);
   }
   this.position.needsUpdate=true;
   if(rebuild){
+   for(let i=0;i<sn;i++)this.index.array[i]=si[i]<4?si[i]:si[i]+bow.capacity;
+   for(let i=0;i<bn;i++)this.index.array[sn+i]=bi[i]+4;
    this.sternCount=sn;this.bowCount=bn;this.sternColumns=sc;this.bowColumns=bc;
    this.index.clearUpdateRanges();this.index.addUpdateRange(0,count);this.index.needsUpdate=true;
    this.geometry.setDrawRange(0,count);

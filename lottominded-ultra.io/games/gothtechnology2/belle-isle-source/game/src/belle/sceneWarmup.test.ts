@@ -824,3 +824,40 @@ test('station diagnostics are scoped to confirmed tablet batch links, '+mode,asy
   assert.equal(enabled,eligible?false:initial.checkShaderErrors);
  }
 });
+
+for(const mode of ['warm','new program','slow','deadline','desktop','missing extension'] as const)
+test('tablet lighting groups only cheap batches and still visits every drawable in order, '+mode,async t=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();
+ const meshes=Array.from({length:576},()=>new Mesh());
+ scene.add(...meshes);
+ const programs:{program:object;getUniforms:()=>void}[]=[],seen:Object3D[]=[],sizes:number[]=[];
+ let clock=0,reflections=0;
+ t.mock.method(performance,'now',()=>clock);
+ const gl={LINK_STATUS:2,getExtension:()=>mode==='missing extension'?null:{COMPLETION_STATUS_KHR:1},
+  isContextLost:()=>false,flush(){},getProgramParameter:()=>true};
+ const renderer={info:{programs},getContext:()=>gl,shadowMap:{enabled:true},
+  compile(root:Group,view:PerspectiveCamera,target:Scene){
+   assert.equal(view,camera);assert.equal(target,scene);
+   const before=seen.length;
+   root.traverse(mesh=>{
+    seen.push(mesh);
+    if(mode==='new program'&&seen.length===65)programs.push({program:{},getUniforms(){reflections++;}});
+    if(mode==='slow'&&seen.length===65)clock=8;
+    if(mode==='deadline'&&seen.length===65)clock=45000;
+   });
+   sizes.push(seen.length-before);
+  }};
+ const warm=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ if(mode!=='desktop')await warm.primeIsland(true,true);
+ if(mode==='deadline'){
+  await assert.rejects(warm.prepare(),/too long/);
+  assert.equal(seen.length,128);
+  return;
+ }
+ await warm.prepare();
+ assert.deepEqual(seen,meshes);
+ if(mode==='desktop'||mode==='missing extension')assert.deepEqual(sizes,Array(9).fill(64));
+ else if(mode==='warm')assert.deepEqual(sizes,[256,256,64]);
+ else assert.deepEqual(sizes,[128,256,192]);
+ assert.equal(reflections,mode==='new program'?1:0);
+});

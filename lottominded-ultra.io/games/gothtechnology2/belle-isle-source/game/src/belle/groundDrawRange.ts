@@ -39,7 +39,64 @@ export function selectPavementDepth(mesh:T.Mesh,camera:T.Camera,joins=false){
 }
 
 const registered=new WeakMap<T.Object3D,T.BufferGeometry>();
-const staticBounds=new WeakMap<T.Object3D,(geometry:T.BufferGeometry,material:T.Material,camera:T.Camera)=>boolean>();
+type Cut={index:T.BufferAttribute;count:number};
+type Selector=(geometry:T.BufferGeometry,material:T.Material,camera:T.Camera)=>Cut|null|undefined;
+const staticBounds=new WeakMap<T.Object3D,Selector>();
+
+// Each lamp part has a multiple of twelve triangles. Use the first vertex
+// only to group them. Each box includes every referenced vertex. The private
+// order is regenerated on cell crossings, never on a stable visibility mask.
+function fixtureOrder(geometry:T.BufferGeometry,index:T.BufferAttribute,position:T.BufferAttribute|T.InterleavedBufferAttribute){
+ const order=index.array,version=index.version,step=36;
+ if(!(order instanceof Uint16Array)||index.itemSize!==1||index.normalized||order.length%step||
+    geometry.dispose!==T.BufferGeometry.prototype.dispose||Object.hasOwn(geometry,'dispose')||
+    !Object.isExtensible(geometry)||'fixtureOrder' in geometry.attributes)return;
+ type Cell={box:T.Box3;visible:boolean};
+ const groups=new Map<number,Cell>(),blocks:Cell[]=[],p=new T.Vector3();
+ for(let start=0;start<order.length;start+=step){
+  p.fromBufferAttribute(position,order[start]);
+  const key=Math.floor(p.x/256)*65536+Math.floor(p.z/256);
+  let group=groups.get(key);
+  if(!group)groups.set(key,group={box:new T.Box3(),visible:false});
+  for(let i=start;i<start+step;i++)group.box.expandByPoint(p.fromBufferAttribute(position,order[i]));
+  blocks.push(group);
+ }
+ for(const {box} of groups.values())box.expandByScalar(.02);
+ const cut:Cut={index:new T.BufferAttribute(new Uint16Array(order.length),1).setUsage(T.DynamicDrawUsage),count:0};
+ // r185 only frees the current index and named attributes. Expose this
+ // extra index to its disposal listener only, never as a vertex input.
+ // No WebGL handles survive restoration: r185 uploads into its new cache.
+ const dispose=geometry.dispose;
+ geometry.dispose=function release(){
+  if(this!==geometry)return dispose.call(this);
+  if(this.dispose===release)Reflect.deleteProperty(this,'dispose');
+  const attributes=this.attributes;
+  this.attributes={...attributes,fixtureOrder:cut.index};
+  try{dispose.call(this);}finally{this.attributes=attributes;}
+ };
+ return (view:T.Frustum,g:T.BufferGeometry)=>{
+  if(g.index!==index||index.version!==version||index.array!==order||index.itemSize!==1||index.normalized||
+     g.drawRange.start!==0||g.drawRange.count!==Infinity)return;
+  let changed=false;
+  for(const cell of groups.values()){
+   const visible=view.intersectsBox(cell.box);
+   if(cell.visible!==visible){changed=true;cell.visible=visible;}
+  }
+  if(changed){
+   const dst=cut.index.array;
+   let n=0;
+   for(let j=0;j<blocks.length;j++)if(blocks[j].visible){
+    const end=(j+1)*step;
+    for(let i=end-step;i<end;i++)dst[n++]=order[i];
+   }
+   cut.count=n;
+   if(n&&n<order.length){
+    cut.index.clearUpdateRanges();cut.index.addUpdateRange(0,n);cut.index.needsUpdate=true;
+   }
+  }
+  return cut.count===order.length?undefined:cut.count?cut:null;
+ };
+}
 
 /** A long static strip can pass Three's sphere test well outside the view.
  * Use only for owned, rigid indexed meshes with no vertex displacement.
@@ -70,16 +127,21 @@ function bindStaticBounds(mesh:T.Mesh){
  box.expandByScalar(.02);
  // Leave drawRange intact even when a material callback or submission throws
  // before Three can call onAfterRender. Picking always sees every triangle.
- staticBounds.set(mesh,(geometry,m,camera)=>geometry===g&&mesh.geometry===g&&m===material&&
+ const select=mesh.name.startsWith('Streetlight fixtures ')?fixtureOrder(g,g.index,position):undefined;
+ staticBounds.set(mesh,(geometry,m,camera)=>{
+  if(!(geometry===g&&mesh.geometry===g&&m===material&&
   mesh.material===material&&material.onBeforeCompile===compile&&!material.displacementMap&&g.attributes.position===position&&
   data.array===array&&data.version===version&&!position.normalized&&position.itemSize===3&&
   (!(position instanceof T.InterleavedBufferAttribute)||position.data===data&&position.offset===offset&&position.data.stride===stride)&&
-  !g.groups.length&&!g.morphAttributes.position&&!localViewFrustum(camera,mesh.matrixWorld).intersectsBox(box));
+  !g.groups.length&&!g.morphAttributes.position))return;
+  const view=localViewFrustum(camera,mesh.matrixWorld);
+  if(!view.intersectsBox(box))return null;
+  if(!material.wireframe)return select?.(view,g);
+ });
+ g.addEventListener('dispose',function clear(){staticBounds.delete(mesh);g.removeEventListener('dispose',clear);});
 }
 
-export function outsideStaticBounds(mesh:T.Object3D,g:T.BufferGeometry,m:T.Material,camera:T.Camera){
- return staticBounds.get(mesh)?.(g,m,camera)===true;
-}
+export function staticDrawSelector(mesh:T.Object3D){return staticBounds.get(mesh);}
 
 /** Trim the two ends of a large static index buffer for each camera. Any
  * offscreen geometry between visible runs is left in the single draw. */

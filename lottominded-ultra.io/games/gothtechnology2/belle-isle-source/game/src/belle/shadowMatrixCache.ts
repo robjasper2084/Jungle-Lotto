@@ -4,6 +4,7 @@ type Call=(this:unknown,...args:unknown[])=>unknown;
 type Uniform={id:string;type:number;size:number;addr:unknown;setValue:Call};
 type Program={getUniforms():{map?:Record<string,unknown>}};
 type Renderer={
+ capabilities?:{maxTextures:number};
  getContext():unknown;
  renderBufferDirect:Call;
  dispose:Call;
@@ -70,7 +71,34 @@ function restore(target:object,name:string,own:PropertyDescriptor,wrapper:Call){
  try{if(Object.getOwnPropertyDescriptor(target,name)?.value===wrapper)Object.defineProperty(target,name,own);}catch{}
 }
 
-/** Cache only the measured directional-shadow and three named water arrays in Three r185.
+// Three r185 normally packs samplers in reflection order. On consecutive
+// materials this repeatedly replaces the same scene textures in different
+// units. Reserve three slots only for small standard-material layouts.
+// WebGLTextures still sees every allocation, texture update and bind request.
+const sceneUnits=new Map([['dfgLUT',13],['envMap',14],['belleCloudNoise',15]]);
+type Textures={allocateTextureUnit():number;setTexture2D(texture:unknown,unit:number):void};
+function fitsSceneUnits(uniforms:Record<string,unknown>){
+ let units=0;
+ function visit(map:Record<string,unknown>):boolean{
+  for(const value of Object.values(map)){
+   if(!isObject(value))return false;
+   const {type,size,id,map:children}=value as Uniform&{map?:Record<string,unknown>};
+   if(children){if(!visit(children))return false;continue;}
+   // Numeric leaves, including light structs, consume no texture units.
+   if(type===0x1406||type===0x1404||type===0x1405||(type>=0x8b50&&type<=0x8b5c)||
+      (type>=0x8dc6&&type<=0x8dc8))continue;
+   // The single directional shadow is assigned once ahead of skinning
+   // and can be assigned again during the material refresh.
+   if(id==='directionalShadowMap'&&size===1&&(type===0x8b62||type===0x8b5e))units+=2;
+   else if(type===0x8b5e&&size===undefined)units++;
+   else return false;
+  }
+  return units<=13;
+ }
+ return visit(uniforms);
+}
+
+/** Cache the measured arrays and stabilize shared 2D sampler slots in Three r185.
  *
  * Three owns these programs and uniform locations, just as for its existing
  * single-uniform caches. No raw GL method, shader, draw, timer, fence, or frame
@@ -114,6 +142,33 @@ export function installShadowMatrixCache(target:object):()=>void {
   programs.add(program);
   const uniforms=program.getUniforms()?.map;if(!uniforms)return;
   for(const spec of uniformSpecs)observeUniform(uniforms[spec.id],spec);
+  if((renderer.capabilities?.maxTextures??0)>=16&&
+     (material as {isMeshStandardMaterial?:boolean}).isMeshStandardMaterial===true&&
+     uniforms.dfgLUT&&fitsSceneUnits(uniforms)){
+   for(const [id,unit] of sceneUnits){
+    const node=uniforms[id] as Uniform|undefined;
+    if(node?.id!==id||node.type!==0x8b5e||node.size!==undefined||states.has(node))continue;
+    const own=ownFunction(node,'setValue');if(!own)continue;
+    const original=own.value as Call;
+    let owner:Textures|undefined,adapter:Textures|undefined;
+    const state:State={own,wrapper:noop,cache:null,method:null,location:null,serial:0,epoch};
+    state.wrapper=function(context,value,source){
+     if(stopped||state.epoch!==epoch||context!==gl||this!==node||!source)
+      return original.call(this,context,value,source);
+     const textures=source as Textures;
+     if(owner!==textures){
+      owner=textures;
+      adapter={
+       allocateTextureUnit(){textures.allocateTextureUnit();return unit;},
+       setTexture2D(texture,slot){textures.setTexture2D(texture,slot);}
+      };
+     }
+     return original.call(this,context,value,adapter);
+    };
+    Object.defineProperty(node,'setValue',{...own,value:state.wrapper});
+    states.set(node,state);nodes.add(new WeakRef(node));
+   }
+  }
  }
  function observeUniform(value:unknown,spec:UniformSpec){
   if(!isObject(value))return;

@@ -144,3 +144,80 @@ test('failed cold or visible static draws cannot suppress picking or future visi
  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
  assert.equal(hits(),2);
 });
+
+test('warmed bridge views retain each visible fixture triangle in order, restoring every original index',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {addStreetLighting}=await import('./streetLighting.ts');
+ const {ParkTerrain}=await import('./terrain.ts');
+ const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+ const scene=new T.Scene(),terrain=new ParkTerrain(map,true);
+ addStreetLighting(scene,map);scene.updateMatrixWorld(true);
+ const camera=new T.PerspectiveCamera(60,1.6,.08,22000);
+ const fixtures:T.Mesh[]=[];
+ scene.traverse(o=>{if(o instanceof T.Mesh&&o.name.startsWith('Streetlight fixtures '))fixtures.push(o);});
+ const point=new T.Vector3(),box=new T.Box3(),view=new T.Frustum();
+ let cuts=0,omitted=0,submitted:T.BufferAttribute|undefined,count=0,fail=false,playing=true,warm=true;
+ let target:T.WebGLRenderTarget|null=null;
+ const renderer={properties:{get:(m:T.Material)=>({currentProgram:warm?{}:undefined,__version:m.version})},
+  xr:{isPresenting:false},getRenderTarget:()=>target,
+  renderBufferDirect(_camera:T.Camera,_scene:T.Scene,g:T.BufferGeometry){
+   submitted=g.index!;count=Math.min(submitted.count,g.drawRange.count);
+   if(fail)throw Error('fixture draw failed');
+  }
+ } as unknown as T.WebGLRenderer;
+ skipEmptyColourDraws(renderer,scene,()=>playing,undefined,true);
+ function draw(mesh:T.Mesh){
+  count=0;submitted=undefined;
+  const g=mesh.geometry as T.BufferGeometry,original=g.index,range={...g.drawRange};
+  try{renderer.renderBufferDirect(camera,scene,g,mesh.material as T.Material,mesh,null!);}
+  finally{assert.equal(g.index,original);assert.deepEqual(g.drawRange,range);}
+  return submitted as T.BufferAttribute|undefined;
+ }
+ const u=Math.sin(map.spawn.heading),v=Math.cos(map.spawn.heading);
+ for(const s of [0,95,185,361,470,600,738,900,1000,0]){
+  const x=s*u,z=s*v,y=terrain.height(x,z);
+  camera.position.set(x-u*4.8,y+3.1,z-v*4.8);camera.lookAt(x,y+1.4,z);camera.updateMatrixWorld(true);
+  view.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for(const mesh of fixtures){
+   if(!view.intersectsObject(mesh))continue;
+   const g=mesh.geometry as T.BufferGeometry,index=g.index!,position=g.getAttribute('position');
+   const snapshot=index.array.slice(),result=draw(mesh);
+   if(result===index)continue;
+   if(result){
+    cuts++;
+    const version=result.version;
+    assert.equal(draw(mesh),result);assert.equal(result.version,version);
+   }
+   // Walk the ORIGINAL stream in triples. Anything absent must fit wholly
+   // outside a world-space clipping plane with room for transform rounding.
+   let j=0;
+   for(let i=0;i<snapshot.length;i+=3){
+    if(result&&j<count&&snapshot[i]===result.array[j]&&snapshot[i+1]===result.array[j+1]&&snapshot[i+2]===result.array[j+2]){j+=3;continue;}
+    box.makeEmpty();
+    for(let k=i;k<i+3;k++)box.expandByPoint(point.fromBufferAttribute(position,snapshot[k]).applyMatrix4(mesh.matrixWorld));
+    assert(!view.intersectsBox(box.expandByScalar(.019)));omitted++;
+   }
+   assert.equal(j,count);assert.deepEqual(index.array,snapshot);
+  }
+ }
+ assert(cuts>0&&omitted>10000);
+ const mesh=fixtures.find(o=>{const index=draw(o);return index&&index!==o.geometry.index;});assert(mesh);
+ const g=mesh.geometry as T.BufferGeometry,index=g.index!,m=mesh.material as T.MeshStandardMaterial;
+ fail=true;assert.throws(()=>draw(mesh),/fixture draw failed/);fail=false;
+ playing=false;assert.equal(draw(mesh),index);playing=true;
+ warm=false;assert.equal(draw(mesh),index);warm=true;
+ target=new T.WebGLRenderTarget(2,2);assert.equal(draw(mesh),index);target.dispose();target=null;
+ renderer.xr.isPresenting=true;assert.equal(draw(mesh),index);renderer.xr.isPresenting=false;
+ m.wireframe=true;assert.equal(draw(mesh),index);m.wireframe=false;
+ g.setDrawRange(0,36);assert.equal(draw(mesh),index);g.setDrawRange(0,Infinity);
+ const compile=m.onBeforeCompile;m.onBeforeCompile=()=>{};assert.equal(draw(mesh),index);m.onBeforeCompile=compile;
+ const privateOrder=draw(mesh);
+ assert(privateOrder&&privateOrder!==index);
+ index.needsUpdate=true;assert.equal(draw(mesh),index);
+ const attributes=g.attributes;
+ let disposed=false;
+ g.addEventListener('dispose',()=>{disposed=g.attributes.fixtureOrder===privateOrder;});
+ g.dispose();
+ assert(disposed);assert.equal(g.attributes,attributes);
+ assert.equal(g.dispose,T.BufferGeometry.prototype.dispose);
+});

@@ -118,6 +118,43 @@ test('moving a wake reuses indices until either patch changes shape',()=>{
  }finally{grid.dispose();}
 });
 
+test('distant wakes upload together and preserve the live vertex stream on every near/far transition',()=>{
+ const motion=new RiverBoatMotion(fleet[0]),surface=new DisplayedWaterSurface(map);
+ surface.adaptive=true;
+ const grid=new RiverFoamGrid(motion,240,143,true),g=grid.geometry;
+ const stern=new WaterWakeGrid(240,143,true),bow=new WaterWakeGrid(motion.bowLength,motion.bowBreadth,true);
+ const position=g.getAttribute('position') as T.BufferAttribute,tag=g.getAttribute('forePatch'),index=g.index!;
+ // Apply only the requested ranges to separate buffers, as in WebGLAttributes.
+ const gpuPosition=new Float32Array(position.array.length),gpuIndex=new Uint32Array(index.array.length);
+ function upload(input:T.BufferAttribute,out:Float32Array|Uint32Array){
+  for(const {start,count} of input.updateRanges)out.set(input.array.subarray(start,start+count),start);
+  input.clearUpdateRanges();
+ }
+ try{
+  surface.prepare(1,0,0,5,true,false,0);
+  for(const [sx,bx,heading] of [[800,900,0],[801,901,0],[0,901,.85],[0,100,1.3],[800,12,.4],[0,70,3.7],[802,905,0]]){
+   grid.update(sx,8,bx,24,heading,surface);
+   stern.update(sx,8,heading,240,143,surface);
+   bow.update(bx,24,heading,motion.bowLength,motion.bowBreadth,surface);
+   if(g.drawRange.count===12)assert.deepEqual(position.updateRanges,[{start:0,count:24}]);
+   upload(position,gpuPosition);upload(index,gpuIndex);
+   let n=0;
+   for(const source of [stern,bow]){
+    const patch=source.geometry,original=patch.getAttribute('position').array;
+    for(let j=0;j<patch.drawRange.count;j++){
+     const before=patch.index!.getX(j),after=gpuIndex[n++];
+     assert.equal(tag.getX(after),Number(source===bow));
+     for(let k=0;k<3;k++)assert.equal(gpuPosition[after*3+k],original[before*3+k]);
+    }
+   }
+   assert.equal(n,g.drawRange.count);
+  }
+  assert(index.array instanceof Uint16Array);
+  const wide=new RiverFoamGrid(motion,550,230,true);
+  try{assert(wide.geometry.index!.array instanceof Uint32Array);}finally{wide.dispose();}
+ }finally{grid.dispose();stern.geometry.dispose();bow.geometry.dispose();}
+});
+
 test('all traffic holds attitude and foam while paused and switches navigation lamps at dusk',()=>{
  const scene=new T.Scene(),traffic=createRiverTraffic(scene,map);
  try{

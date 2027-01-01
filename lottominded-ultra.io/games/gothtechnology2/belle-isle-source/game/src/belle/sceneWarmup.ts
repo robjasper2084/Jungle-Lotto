@@ -47,6 +47,24 @@ class IslandWarmupRoot extends Group {
  }
  override traverse(callback:(object:Object3D)=>void){for(const object of this.drawables)callback(object);}
 }
+// Three walks the entire visible target scene for lights on every compile.
+// During the joined tablet pass, reuse that scan across up to four adjacent
+// groups while the material cache stays hot. Stop as soon as one group
+// submits new programs, so the existing link queue retains its bounds.
+class TabletWarmupSlice extends Group {
+ private roots:Object3D[];
+ private first:number;
+ private canContinue:()=>boolean;
+ end:number;
+ constructor(roots:Object3D[],first:number,canContinue:()=>boolean){
+  super();this.roots=roots;this.first=first;this.end=first+1;this.canContinue=canContinue;
+ }
+ override traverse(callback:(object:Object3D)=>void){
+  this.roots[this.first].traverse(callback);
+  const limit=Math.min(this.roots.length,this.first+4);
+  while(this.end<limit&&this.canContinue())this.roots[this.end++].traverse(callback);
+ }
+}
 // Avoid putting the entire island's cold shader queue into one WebKit task.
 // Preserve submission order and keep the live scene as the sole light source.
 // WebKit translates GLSL in its GPU process. A task yield alone does not
@@ -315,7 +333,7 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
  };
  for(const enabled of policies){
   setShadows(enabled);
-  for(const [i,root] of roots.entries()){
+  for(let i=0;i<roots.length;){
    if(i)await yieldStartupTask();
    checkCurrent();
    onStage('submitting island shader batch '+(i+1)+'/'+roots.length+(enabled?' with shadows':' without shadows'));
@@ -323,8 +341,12 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
    if(model)model.visible=true;
    const start=renderer.info.programs.length;
    checkSubmission();
-   try{renderer.compile(root,camera,scene);}
+   const sliceEnd=performance.now()+8;
+   const slice=joinedIsland&&extension?new TabletWarmupSlice(roots,i,()=>
+    !signal.aborted&&!epoch.aborted&&renderer.info?.programs?.length===start&&performance.now()<sliceEnd):undefined;
+   try{renderer.compile(slice??roots[i],camera,scene);}
    finally{if(model)model.visible=visible!;}
+   i=slice?.end??i+1;
    checkCurrent();
    if(tablet&&renderer.info.programs.length>start)await drainTablet(start);
    checkSubmission();

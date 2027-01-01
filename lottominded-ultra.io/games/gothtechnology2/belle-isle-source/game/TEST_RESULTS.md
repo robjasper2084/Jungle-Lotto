@@ -1,5 +1,20 @@
 # Belle Isle test evidence
 
+## #466 shared textures, river wakes and tablet preparation · January 1, 2027
+
+**Hold release.** GPT-6 Codex and three supporting agents checked 3f39323d. The [desktop Metal Ultra ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53188234354/job/164712479390) measured 133.3 ms p95 with two intervals over 250 ms. High was queued at the check. Keep the original 90-second tests, both full presets, 50 ms p95 ceiling and zero intervals above 250 ms.
+
+On the physical M1 at 2388 × 1480, the first High launch hit the shader submission watchdog. Ultra reached welcome in 223.125 s and measured 97 ms p95 with one 369 ms gap over 91.59 s. The High retry reached welcome in 133.156 s and measured 96 ms p95 with a 209 ms maximum over 91.248 s. These are parent results. Cache state differed between launches.
+
+### Candidate
+
+- Reserve stable slots for three shared textures on small standard-material layouts. Keep Three's per-draw allocations, texture updates and original shader code. Across eight isolated camera and lighting pairs, 13,284,000 pixels matched on each of SwiftShader and RTX 3080 D3D11. Changing cloud noise changed every comparison image.
+- Pack the two distant wake quads together and use narrow indices when safe. A paired replay matched all 68,712 indexed references and reduced buffer updates from 11,442 to 5,721.
+- Group adjacent tablet shader batches while the existing programs stay warm. Retain every drawable, link check and deadline. The 10,000-object synthetic replay took 40 compile calls instead of 157 with the same ten links.
+- On desktop Metal only, trim offscreen streetlight groups from the main color pass. Twenty isolated software comparisons at both display sizes matched color and resolved depth across 33,210,000 pixels. Preserve original indices for picking and other passes.
+
+Strict TypeScript and 267 focused tests passed. Separate instrumented D3D11 High rides with the sampler and wake changes sampled 27 original and 25 modified frames between Z1 and Z780. Mean texture binds fell from 594 to 440.9. Frame p95 rose from 16.8 to 33.2 ms. The first run's GPS follow-up overlapped the next test, so timing is inconclusive. These checks cannot establish full-scene Metal or iPad acceptance.
+
 ## #466 desktop Metal, Conservatory glass and Jefferson pedestrian uploads · 2027-01-01 19:27 UTC
 
 **Hold release.** GPT-6 Codex and supporting agents verified [the original 90-second desktop Metal tests](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53162492871) at 0b60beb7. The first two Ultra jobs ended in the queue without a runner. The third attempt ran only Ultra and used the same build artifact 18410408679. Both source trees matched. Acceptance requires p95 at most 50 ms and no gaps above 250 ms on both presets. iPad testing remains paused.

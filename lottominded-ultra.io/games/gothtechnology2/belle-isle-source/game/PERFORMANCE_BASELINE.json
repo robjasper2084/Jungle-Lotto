@@ -1,4 +1,86 @@
 {
+  "metal466After3f39323d": {
+    "pr": 466,
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "date": "2027-01-01",
+    "parent": "3f39323dfe4b07b3fcdf95e9b925d5cf7758bb90",
+    "base": "dafac29bbabddf408c1e2c942fcfee9c26aa8f2e",
+    "requirements": {
+      "seconds": 90,
+      "p95Ms": 50,
+      "maxGapsOver250": 0,
+      "qualityReduction": false
+    },
+    "priorDesktopMetal": {
+      "run": 53188234354,
+      "ultra": {
+        "job": 164712479390,
+        "p95Ms": 133.3,
+        "maxMs": 265.6,
+        "over250": 2
+      },
+      "high": {
+        "job": 164712479417,
+        "statusAtCheck": "queued"
+      }
+    },
+    "priorPhysicalM1": {
+      "width": 2388,
+      "height": 1480,
+      "highFirst": "tablet shader submission timeout",
+      "highRetry": {
+        "p95Ms": 96,
+        "maxMs": 209,
+        "over250": 0,
+        "seconds": 91.248,
+        "welcomeSeconds": 133.156
+      },
+      "ultra": {
+        "p95Ms": 97,
+        "maxMs": 369,
+        "over250": 1,
+        "seconds": 91.59,
+        "welcomeSeconds": 223.125
+      }
+    },
+    "diagnostics": {
+      "typecheck": true,
+      "testsPassed": 267,
+      "renderSubset": {
+        "platform": "Windows D3D11 High with GL observers",
+        "baseSamples": 27,
+        "candidateSamples": 25,
+        "zRange": [
+          1,
+          780
+        ],
+        "meanBinds": [
+          594,
+          440.9
+        ],
+        "meanActiveTexture": [
+          577.4,
+          417.8
+        ],
+        "p95Ms": [
+          16.8,
+          33.2
+        ],
+        "sameWorkloadGuaranteed": false
+      },
+      "wakeReplay": {
+        "calls": [
+          11442,
+          5721
+        ],
+        "matchedReferences": 68712
+      },
+      "samplerPixelsPerBackend": 13284000,
+      "fixtureColorDepthPixels": 33210000
+    },
+    "candidate": "Unverified on Metal. No acceptance result transferred."
+  },
   "metal466After0b60beb7": {
     "pr": 466,
     "release": "HOLD",
