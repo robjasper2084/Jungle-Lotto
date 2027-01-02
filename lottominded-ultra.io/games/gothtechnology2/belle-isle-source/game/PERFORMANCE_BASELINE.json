@@ -1,4 +1,23 @@
 {
+  "metal466After434e82bf": {
+    "date": "2027-01-01",
+    "release": "HOLD",
+    "model": "GPT-6 Codex",
+    "localRideCommit": "434e82bf11c6d716f1a111ba78239a1420379c22",
+    "p95LimitMs": 50,
+    "maxGapsOver250": 0,
+    "iPadM1": {
+      "resolution": [2388, 1480],
+      "high": {"welcomeSeconds": 89.994, "seconds": 91.020, "frames": 1647, "over50ms": 1013, "p95Ms": 81, "maxMs": 274, "over250ms": 1},
+      "ultra": {"welcomeSeconds": 89.165, "seconds": 91.648, "frames": 1680, "over50ms": 946, "p95Ms": 79, "maxMs": 183, "over250ms": 0}
+    },
+    "windowsD3D11": {
+      "high": {"seconds": 90.001, "frames": 5301, "p95Ms": 16.8, "maxMs": 50.1, "over250ms": 0, "gps": true},
+      "ultra": {"seconds": 90.118, "frames": 5407, "p95Ms": 16.8, "maxMs": 17, "over250ms": 0, "gps": true}
+    },
+    "desktopMetalParent": {"head": "3f39323dfe4b07b3fcdf95e9b925d5cf7758bb90", "run": 53188234354, "highP95Ms": 133.2, "ultraP95Ms": 133.3},
+    "canopyObserver": {"diagnosticOnly": true, "testsPassed": 14, "matchedImagePairs": 8, "hostedVerificationPending": true}
+  },
   "metal466Trees20270101": {
     "release": "HOLD",
     "model": "GPT-6 Codex",

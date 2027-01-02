@@ -1,5 +1,26 @@
 # Belle Isle test evidence
 
+## #466 native retest and canopy timing, January 1, 2027
+
+**Hold release.** GPT-6 Codex and three supporting agents reviewed 434e82bf. The original [Metal run on 3f39323d](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/53188234354) finished at 133.2 ms High with zero gaps over 250 ms and 133.3 ms Ultra with two. The optional trace measured 108 whole display queries at 21.29 ms p95. These GPU samples exclude presentation and cannot explain the full frame interval by themselves.
+
+### Local tests of 434e82bf
+
+| Platform | Quality | Welcome | Active | Frames | p95 | Maximum | Over 250 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| M1 Safari 2388 × 1480 | High | 89.994 s | 91.020 s | 1,647 | 81 ms | 274 ms | 1 |
+| M1 Safari 2388 × 1480 | Ultra | 89.165 s | 91.648 s | 1,680 | 79 ms | 183 ms | 0 |
+| RTX 3080 D3D11 | High | — | 90.001 s | 5,301 | 16.8 ms | 50.1 ms | 0 |
+| RTX 3080 D3D11 | Ultra | — | 90.118 s | 5,407 | 16.8 ms | 17 ms | 0 |
+
+Each physical ride covered 1,243 m with native resolution throughout. High recorded 1,013 intervals over 50 ms, including 274 ms near X243 Z439. Ultra recorded 946 intervals over 50 ms. Both had a gap near X78 Z141 on Jefferson. Neither met the 50 ms limit. The Windows rides passed their GPS checks. Each pair ran sequentially on its own GPU. The iPad and Windows sessions shared a host for local file delivery. Treat timings as specific to each test.
+
+### Separate diagnostic
+
+The earlier nature counter excludes the Sunset Point maples and Jefferson cottonwood and sycamore canopies. To check their contribution, alternate between these two groups on the existing loopback desktop Metal diagnostic only. Measure the first contiguous display run between whole-frame samples for camera X285–470. Record elapsed GPU time, calls and triangles in canopyRows separately. A group sample can include intervening work and does not measure all foliage or the whole frame. A missing sample has no timing value. The original driver, quality settings, deadlines and frame checks are unchanged.
+
+Strict TypeScript and all 14 observer tests passed. A local RTX 3080 WebGL2 fixture retained 6 draws and 28,800 triangles on all 75 frames with complete submission coverage. Eight image comparisons matched. Tiny two-call batches first returned some zero-duration queries, which the observer rejected. At 9,600 triangles per group both sets reported valid timings. Among all 351 delivery files, only the diagnostic module differed after normalizing hashed JS references. With Pages flags the local Vite delta against 3f39323d is +5,528 bytes. Verify the final artifact on GitHub. The two-slot pigment and detail experiment added more sampler writes than the texture operations it saved and is excluded.
+
 ## #466 tree workload and route checks, January 1, 2027
 
 **Keep release on hold.** The full-resolution M1 iPad rides on 3f4dd602 (the sampler, wake and startup changes) both exceeded 50 ms p95. Neither showed a pause longer than 250 ms. The first launch of the parent and the later launches had different cache states. The Windows evidence below covers cf212627, which additionally trims offscreen desktop Metal streetlights. Windows results cannot verify Apple Metal.

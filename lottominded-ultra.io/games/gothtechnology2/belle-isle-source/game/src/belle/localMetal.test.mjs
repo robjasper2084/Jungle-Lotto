@@ -36,12 +36,72 @@ function fixture(m={}){
  const renderer={domElement:new EventTarget(),info:{render:{calls:425,triangles:1301000}},xr:{isPresenting:false},
   rt:null,scissor:false,getRenderTarget(){return this.rt;},getScissorTest(){return this.scissor;},
   getContext(){calls.push(['context']);return gl;},render:original};
+ if(m.direct)renderer.renderBufferDirect=m.direct;
  if(m.frozen)Object.freeze(renderer);
  const observe=()=>localMetal(renderer,scene,view,m.metal??true,m.coarse??false,m.noGate?undefined:gate);
  const api=observe();
  const tally=(k)=>calls.filter(([name])=>name===k).length;
  return {gpu,scene,view,gate,renderer,original,draws,calls,allocated,api,stats:api?.stats,observe,tally,draw:()=>renderer.render(scene,view)};
 }
+
+test('diagnostic canopy timers isolate the first contiguous display group between full samples',()=>{
+ const seen=[];
+ const direct=function(camera,scene,geo,material,object){
+  seen.push([object.name,!!f.gpu.current]);
+  this.info.render.calls++;this.info.render.triangles+=object.count*2;
+ };
+ const f=fixture({direct,render(){
+  function tree(name,c=f.view,s=f.scene){
+   f.renderer.renderBufferDirect(c,s,{},{},{name,count:2400,isInstancedMesh:true},null);
+  }
+  tree('Sunset Point maple leaves 1',{},null);
+  tree('Sunset Point maple leaves 1');tree('Sunset Point maple leaves 2');
+  tree('Another material');tree('Sunset Point maple leaves 3');
+  tree('Jefferson cottonwood canopy');tree('Jefferson sycamore canopy');tree('Other');
+ }});
+ f.view.position.x=335;
+ for(let i=1;i<=24;i++)f.draw();
+ assert.deepEqual(f.stats.rows.map(r=>r.eligibleOrdinal),[1,12,23]);
+ assert.deepEqual(f.stats.canopyRows.map(r=>[r.group,r.calls,r.triangles,r.elapsedNs]),[
+  ['sunset',2,9600,f.gpu.ns],['jefferson',2,9600,f.gpu.ns]
+ ]);
+ assert.deepEqual(seen.slice(32,40).map(x=>x[1]),[false,true,true,false,false,false,false,false]);
+ assert.equal(seen.length,24*8);
+ assert.equal(f.allocated.size,0);
+ f.api.dispose();assert.equal(f.renderer.renderBufferDirect,direct);
+});
+
+test('unfinished, disjoint or failed tree draws provide no timing and never block the next full query',()=>{
+ for(const kind of ['expire','disjoint','error','lost','hidden','otherView','outside','nested']){
+  let fail=false;
+  const f=fixture({direct(){
+   if(kind==='error'&&fail)throw Error('original draw failure');
+   if(kind==='lost'&&fail){
+    // WebGL invalidates every query on context loss, including active ones.
+    assert(f.gpu.current);f.gpu.lost=true;f.gpu.current=null;f.allocated.clear();
+    f.renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+   }
+   this.info.render.calls++;this.info.render.triangles+=4800;
+  },render(){
+   if(!fail)return;
+   f.renderer.renderBufferDirect(kind==='otherView'?{}:f.view,f.scene,{},{},{name:'Sunset Point maple leaves 1',isInstancedMesh:true},null);
+   if(kind==='nested')f.renderer.renderBufferDirect({},null,{},{},{name:'nested'},null);
+  }});
+  f.view.position.x=kind==='outside'?222:326;
+  for(let i=0;i<4;i++)f.draw();
+  fail=true;
+  if(kind==='hidden')globalThis.document.hidden=true;
+  if(kind==='error')assert.throws(f.draw,/original draw failure/);else f.draw();
+  fail=false;globalThis.document.hidden=false;
+  if(kind==='expire')f.gpu.ready=false;
+  if(kind==='disjoint')f.gpu.disjoint=true;
+  for(let i=0;i<6;i++)f.draw();
+  f.gpu.ready=true;f.draw();f.draw();f.draw();
+  assert.equal(f.allocated.size,0,kind);assert.equal(f.gpu.current,null,kind);
+  assert.deepEqual(f.stats.canopyRows,[],kind);
+  assert.equal(f.stats.rows.length,kind==='lost'?1:2);
+ }
+});
 
 test('other origins, ordinary profile, GPS, duplicate/manual flags, coarse input and non-Metal get no hook or GL access',()=>{
  for(const m of [{url:loopback.replace('127.0.0.1','example.test')},{url:loopback.replace('127.0.0.1','127.0.0.1.bad')},

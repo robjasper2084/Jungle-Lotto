@@ -1,17 +1,19 @@
 /** Optional elapsed-time samples from the local desktop render trace. */
 import type {WebGLRenderer,Camera,Scene} from 'three';
-type Renderer=Pick<WebGLRenderer,'getContext'|'render'|'getRenderTarget'|'getScissorTest'|'xr'|'info'|'domElement'>;
+type Renderer=Pick<WebGLRenderer,'getContext'|'render'|'renderBufferDirect'|'getRenderTarget'|'getScissorTest'|'xr'|'info'|'domElement'>;
+type Canopy='sunset'|'jefferson';
 type Ext={TIME_ELAPSED_EXT:number;GPU_DISJOINT_EXT:number;QUERY_COUNTER_BITS_EXT:number};
 type Row={
  eligibleOrdinal:number;eyeX:number;eyeZ:number;calls:number;triangles:number;elapsedNs:number;
  beginMs:number;endMs:number;lastPendingPollMs:number|null;firstAvailablePollMs:number
 };
-type Ticket={query:WebGLQuery;row:Row;polls:number};
+type Ticket={query:WebGLQuery;row:Row;polls:number;group?:Canopy};
 type State='unsupported'|'no-counter'|'observing'|'budget'|'lost'|'stopped'|'error';
 export type LocalReceipt={
  diagnosticOnly:true;status:State;counterBits:number|null;
  eligible:number;attempts:number;disjoint:number;busy:number;expired:number;
- invalid:number;interrupted:number;outstanding:number;rows:Row[];note:string
+ invalid:number;interrupted:number;outstanding:number;rows:Row[];note:string;
+ canopyAttempts:number;canopyRows:(Row&{group:Canopy})[]
 };
 const MAX=160,EVERY=11,POLLS=6;
 const installed=new WeakSet<object>();
@@ -30,11 +32,15 @@ export function localMetal(
  if(qs.size!==3||qs.get('profile')!=='1'||qs.get('locationPerf')!=='1'||qs.get('renderTrace')!=='1')return;
  const stats:LocalReceipt={diagnosticOnly:true,status:'unsupported',counterBits:null,
   eligible:0,attempts:0,disjoint:0,busy:0,expired:0,invalid:0,interrupted:0,outstanding:0,rows:[],
+  canopyAttempts:0,canopyRows:[],
   note:'GPU elapsed queries cover sampled primary display renders including nested passes and any GPU idle. Earlier world updates and presentation are excluded. '+
+   'Separate canopyRows time the first contiguous display run of the named group, including any intervening work, never total vegetation cost. '+
    'Page performance.now() stamps bracket query submission. Poll stamps bound observed availability only. They do not measure GPU duration or presentation. '+
    'Never join eligibleOrdinal to ride samples or external fences. Instrumentation can perturb timing. Missing results are unknown.'};
  let gl:WebGL2RenderingContext,ext:Ext,waiting:Ticket|undefined,current:Ticket|undefined;
  const original=renderer.render;
+ const direct=renderer.renderBufferDirect;
+ let target:Canopy|undefined;
  let inside=false,stopped=false;
  const stopLost=()=>stop('lost');
  const stopPage=()=>stop('stopped');
@@ -50,6 +56,7 @@ export function localMetal(
   if(status==='lost'){if(waiting)stats.interrupted++;waiting=undefined;stats.outstanding=0;}
   else interrupt();
   try{if(renderer.render===wrapped)renderer.render=original;}catch{}
+  try{if(renderer.renderBufferDirect===draw)renderer.renderBufferDirect=direct;}catch{}
   try{renderer.domElement.removeEventListener('webglcontextlost',stopLost);}catch{}
   try{renderer.domElement.removeEventListener('webglcontextrestored',stopLost);}catch{}
   try{globalThis.removeEventListener?.('pagehide',stopPage);}catch{}
@@ -74,6 +81,7 @@ export function localMetal(
    const n=gl.getQueryParameter(pending.query,gl.QUERY_RESULT);
    if(gl.isContextLost()){stop('lost');return;}
    if(!Number.isSafeInteger(n)||n<=0||n>=2**stats.counterBits!)stats.invalid++;
+   else if(pending.group)stats.canopyRows.push({...row,group:pending.group,firstAvailablePollMs:after,elapsedNs:n});
    else stats.rows.push({...row,firstAvailablePollMs:after,elapsedNs:n});
   }
   release(pending.query);waiting=undefined;stats.outstanding=0;
@@ -85,8 +93,16 @@ export function localMetal(
   if(waiting)poll();
   if(stopped||waiting)return;
   if(stats.attempts>=MAX){stop('budget');return;}
+  // Leave the six original polls before the next full-frame sample free
+  // to drain a single optional query. No overlap and no blocking waits.
+  if((ordinal-1)%EVERY===4&&stats.canopyAttempts<20&&view.position.x>=285&&view.position.x<=470){
+   target=Math.floor((ordinal-1)/EVERY)%2?'jefferson':'sunset';
+  }
   if((ordinal-1)%EVERY!==0)return;
   stats.attempts++;
+  issue(ordinal);
+ }
+ function issue(ordinal:number,group?:Canopy){
   if(gl.isContextLost()){stop('lost');return;}
   if(gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)!==null){stats.busy++;return;}
   if(gl.getParameter(ext.GPU_DISJOINT_EXT)!==false){stats.disjoint++;return;}
@@ -98,7 +114,7 @@ export function localMetal(
    const beginMs=performance.now();
    if(!Number.isFinite(beginMs)||beginMs<0){stats.invalid++;release(query);return;}
    gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
-   current={query,polls:0,row:{eligibleOrdinal:ordinal,eyeX,eyeZ,elapsedNs:0,calls:0,triangles:0,
+   current={query,polls:0,group,row:{eligibleOrdinal:ordinal,eyeX,eyeZ,elapsedNs:0,calls:0,triangles:0,
     beginMs,endMs:0,lastPendingPollMs:null,firstAvailablePollMs:0}};
   }catch(error){release(query);throw error;}
   stats.outstanding=1;
@@ -114,7 +130,8 @@ export function localMetal(
    ticket.row.endMs=performance.now();
    if(!Number.isFinite(ticket.row.endMs)||ticket.row.endMs<ticket.row.beginMs){stats.invalid++;return;}
    if(stopped||!success||!gate!.active){stats.interrupted++;return;}
-   const {calls,triangles}=renderer.info.render;
+   let {calls,triangles}=renderer.info.render;
+   if(ticket.group){calls-=ticket.row.calls;triangles-=ticket.row.triangles;}
    if(!Number.isSafeInteger(calls)||calls<1||!Number.isSafeInteger(triangles)||triangles<0){stats.invalid++;return;}
    ticket.row.calls=calls;ticket.row.triangles=triangles;
    waiting=ticket;kept=true;
@@ -122,6 +139,25 @@ export function localMetal(
    if(!kept){stats.outstanding=0;if(stats.status!=='lost')release(ticket.query);}
   }
  }
+ const draw:WebGLRenderer['renderBufferDirect']=function(this:WebGLRenderer,camera,world,geo,material,object,group){
+  if(!stopped&&inside&&(target||current?.group)){
+   try{
+    const kind=current?.group??target;
+    const display=this===renderer&&camera===view&&world===scene&&renderer.getRenderTarget()===null&&
+     !renderer.getScissorTest()&&!renderer.xr.isPresenting&&gate!.active&&!globalThis.document?.hidden;
+    const match=display&&group==null&&'isInstancedMesh' in object&&object.isInstancedMesh===true&&
+     (kind==='sunset'?object.name.startsWith('Sunset Point maple leaves '):
+      object.name==='Jefferson cottonwood canopy'||object.name==='Jefferson sycamore canopy');
+    if(current?.group&&!match)finish(display);
+    else if(match&&target){
+     const selected=target;target=undefined;stats.canopyAttempts++;
+     issue(stats.eligible,selected);
+     if(current){current.row.calls=renderer.info.render.calls;current.row.triangles=renderer.info.render.triangles;}
+    }
+   }catch{stop('error');}
+  }
+  return direct.call(this,camera,world,geo,material,object,group);
+ };
  const wrapped:WebGLRenderer['render']=function(this:Renderer,root,camera){
   if(stopped||inside||this!==renderer||root!==scene||camera!==view)return original.call(this,root,camera);
   inside=true;
@@ -130,7 +166,11 @@ export function localMetal(
    try{begin();}catch{stop('error');}
    const result=original.call(this,root,camera);success=true;return result;
   }finally{
-   try{finish(success);}catch{stop('error');}
+   target=undefined;
+   try{
+    finish(success);
+    if(!success&&waiting?.group)interrupt();
+   }catch{stop('error');}
    inside=false;
   }
  };
@@ -151,6 +191,7 @@ export function localMetal(
   renderer.domElement.addEventListener('webglcontextrestored',stopLost);
   globalThis.addEventListener?.('pagehide',stopPage);
   renderer.render=wrapped;
+  if(typeof direct==='function')renderer.renderBufferDirect=draw;
   installed.add(renderer);
   stats.status='observing';
  }catch{stop('error');}
