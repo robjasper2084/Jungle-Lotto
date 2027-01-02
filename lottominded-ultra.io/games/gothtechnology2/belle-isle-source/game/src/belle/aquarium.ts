@@ -25,7 +25,11 @@ export function aquariumRay(c:AquariumLayout,o:{x:number;y:number;z:number},d:{x
 
 /** Support exactly matches the authored tread tops; the existing motor accepts 15 cm steps. */
 export function aquariumFloor(c:AquariumLayout,x:number,z:number):number|null{
- const s=c.stairs;if(!s)return null;const {u,v}=aquariumLocal(c,x,z);
+ const s=c.stairs;if(!s)return null;
+ // Sum of the stair extents encloses the rotated treads, with room for rounding.
+ const reach=s.width/2+Math.max(Math.abs(s.outsideStart),Math.abs(s.insideEnd))+1;
+ if(Math.abs(x-c.center[0])>reach||Math.abs(z-c.center[1])>reach)return null;
+ const {u,v}=aquariumLocal(c,x,z);
  if(Math.abs(u)>s.width/2||v<s.outsideStart||v>s.insideEnd)return null;
  const height=s.rise*s.count;
  if(v<s.landingStart)return 2+s.rise*Math.min(s.count,Math.floor((v-s.outsideStart+1e-8)/s.tread)+1);

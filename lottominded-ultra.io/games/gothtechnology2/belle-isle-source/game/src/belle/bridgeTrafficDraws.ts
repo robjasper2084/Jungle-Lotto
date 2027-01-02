@@ -13,7 +13,7 @@ export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclis
    if(root===jetson){const fade=jetsonBladeFadeDraw(object);if(fade)meshes.push(fade);}
   });
  }
- collect(jetson,(mesh,name)=>mesh.name==='Jetson_Rotor_Blur'||mesh.name==='JetsonCanopyGlass'||mesh.name==='Dash_Dynamic_Surface'||/Carbon fiber 2x2 twill|Master_Standard_Industrial_Paint|06 \| Ivory seat upholstery|Pilot_Armor/i.test(name));
+ collect(jetson,(mesh,name)=>mesh.name==='Jetson_Rotor_Blur'||mesh.name==='Jetson_Motor_Haze'||mesh.name==='JetsonCanopyGlass'||mesh.name==='Dash_Dynamic_Surface'||/Carbon fiber 2x2 twill|Master_Standard_Industrial_Paint|06 \| Ivory seat upholstery|Pilot_Armor/i.test(name));
  // The fitted suspension uses a double-sided vertex-color program distinct
  // from the tires and clearcoat. Use the actual mesh even while parked offscreen.
  collect(cadillac,(mesh,name)=>name==='Whitewall and tread'||name==='Fleetwood silver'||

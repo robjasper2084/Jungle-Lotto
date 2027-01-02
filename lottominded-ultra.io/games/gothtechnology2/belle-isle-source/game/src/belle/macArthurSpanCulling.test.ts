@@ -73,3 +73,41 @@ test('Authored spandrel order survives block 256 and a partial last block',()=>{
   assert.equal(mesh.geometry.attributes.position.getY(vertex),position.getY(i));
  }
 });
+
+test('Desktop bridge draws reuse only identical static inputs and keep every corner in order',t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else Reflect.deleteProperty(globalThis,'matchMedia');});
+ for(const variant of ['barrier','bars','disabled','touch','unapproved','extra','dynamic','changed','other']){
+  Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:(query:string)=>{
+   assert.equal(query,'(pointer:coarse)');return {matches:variant==='touch'};
+  }});
+  const scene=new T.Scene(),root=new T.Group();
+  scene.userData.batchOpaqueLandmarks=variant!=='disabled';scene.add(root);
+  const geometry=new T.BufferGeometry(),material=new T.MeshStandardMaterial({side:T.DoubleSide});
+  const points=[0,0,0,150,0,0,0,1,0],normals=[0,0,1,0,0,1,0,0,1];
+  const position=new T.Float32BufferAttribute([...points,...points,-0,...points.slice(1)],3);
+  const normal=new T.Float32BufferAttribute([...normals,...normals,...normals],3);
+  // Equal coordinates alone do not join a hard edge, including signed zero.
+  normal.setX(7,-0);normal.setY(8,1);
+  geometry.setAttribute('position',position).setAttribute('normal',normal);
+  geometry.setIndex([0,1,2,3,4,5,6,7,8]);
+  if(variant==='extra')geometry.setAttribute('color',new T.Float32BufferAttribute([...normals,...normals,...normals],3));
+  if(variant==='dynamic')position.setUsage(T.DynamicDrawUsage);
+  const mesh=new T.Mesh(geometry,material);
+  mesh.name=variant==='bars'?'MacArthur_Painted_steel_glazing_bars':
+   variant==='other'?'MacArthur fixture':'MacArthur_MacArthur_galvanized_crash_barrier';
+  const receipts=new Map([[mesh,{geometry,material,compile:material.onBeforeCompile,key:material.customProgramCacheKey}]]);
+  if(variant==='changed')material.onBeforeCompile=()=>{};
+  root.add(mesh);cullMacArthurSpans(root,variant==='unapproved'?undefined:receipts);
+  const order=mesh.geometry.index!.array;
+  assert.deepEqual([...geometry.index!.array],[0,1,2,3,4,5,6,7,8]);
+  assert.deepEqual([...order],variant==='bars'||variant==='barrier'?[0,1,2,0,1,2,6,7,8]:[0,1,2,3,4,5,6,7,8],variant);
+  for(const attribute of [position,normal]){
+   const bits=new Uint32Array(attribute.array.buffer,attribute.array.byteOffset,attribute.array.length);
+   for(let k=0;k<order.length;k++)for(let axis=0;axis<3;axis++)assert.equal(bits[3*order[k]+axis],bits[3*k+axis]);
+  }
+  const ray=new T.Raycaster(new T.Vector3(5,.2,5),new T.Vector3(0,0,-1));
+  assert.deepEqual(ray.intersectObject(mesh).map(hit=>hit.face?.a),[0,3,6]);
+  geometry.dispose();mesh.geometry.dispose();material.dispose();
+ }
+});

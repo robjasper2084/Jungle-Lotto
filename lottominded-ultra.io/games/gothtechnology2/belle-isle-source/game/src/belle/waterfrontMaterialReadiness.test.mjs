@@ -1,4 +1,6 @@
-import {reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import joinedWarmup from '../../scripts/tablet-joined-warmup-source-projection-20261227.json' with {type:'json'};
+import tabletWarmup from '../../scripts/tablet-warmup-source-projection-20261227.json' with {type:'json'};
+import {terrainParent,reviewedBridgeSource,reviewedJoinedWarmupSource,reviewedTabletWarmupSource,reviewedSafariSource,safariProjectionInputs,reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import jeffersonTerrain from '../../scripts/jefferson-terrain-source-projection-20261229.json' with {type:'json'};
 import assert from 'node:assert/strict';
@@ -19,7 +21,7 @@ import woodland from '../../scripts/woodland-source-projection-20261212.json' wi
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
 import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
-import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
+import {reviewedExplorationSource,reviewedIpadStartupSource,reviewedTerrainBoundsSource} from './productionSourceProjection.test-support.ts';
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -390,7 +392,7 @@ test('autonomous additions reconstruct exact original world and reject every unp
 test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{
  for(const [file,pin] of Object.entries(productionProjectionInputs)){
   const current=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(current);
-  const raw=reviewedIpadStartupSource(file,current);
+  const raw=reviewedIpadStartupSource(file,reviewedTerrainBoundsSource(file,current));
   // A reviewed candidate must pass both exact historical source identities.
   // Independently reconstruct the intervening bytes before testing the old pin.
   const candidate=gpuCandidate.inputs[file];
@@ -511,8 +513,87 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  }
 });
 
+test('joined island preparation and tablet task dispatch restore only the two reviewed sources',async()=>{
+ const expected={
+  'src/belle/sceneWarmup.ts':['1808e0a41e21859fd5c242a08082a17bd8f2fc48','5796d58225cdea771951f503e6543fd62d712904',29],
+  'src/belle/startupWork.ts':['67c8360449457976c8e2d6d44df65961e71565b0','9c07619b3cb2e2c869fe27ed5ede8145ec325033',1],
+ };
+ assert.equal(joinedWarmup.version,1);
+ assert.deepEqual(Object.keys(joinedWarmup.inputs).sort(),Object.keys(expected).sort());
+ for(const [file,[integrated,parent,count]] of Object.entries(expected)){
+  const pin=joinedWarmup.inputs[file];
+  assert.equal(pin.integratedBlob,integrated,file);
+  assert.equal(pin.previousBlob,parent,file);
+  assert.equal(parent,(tabletWarmup.inputs[file]??safariProjectionInputs[file]).integratedBlob,file);
+  assert.equal(pin.edits.length,count,file);
+  const current=reviewedBridgeSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(current);
+  assert.equal(collisionSourceBlob(current),integrated,file);
+  const restored=reviewedJoinedWarmupSource(file,current);
+  assert.equal(collisionSourceBlob(restored),parent,file);
+  assert.deepEqual(current,saved);
+  assert.deepEqual(reviewedJoinedWarmupSource(file,restored),restored);
+  for(const other of [...Object.keys(expected),'src/belle/unreviewed.ts']){
+   if(other!==file)assert.deepEqual(reviewedJoinedWarmupSource(other,current),current);
+  }
+  const prior=[reviewedTabletWarmupSource,reviewedSafariSource,reviewedProductionSource];
+  for(const project of prior)assert.deepEqual(project(file,current),project(file,restored),file);
+  const offsets=new Set([0,current.length-1]);
+  for(const edit of pin.edits){
+   assert.equal(edit.length,Buffer.byteLength(edit.currentText));
+   assert.deepEqual(current.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText));
+   for(const edge of [edit.offset,edit.offset+edit.length]){
+    if(edge>0)offsets.add(edge-1);
+    if(edge<current.length)offsets.add(edge);
+   }
+  }
+  const reject=changed=>{
+   assert.notDeepEqual(changed,current);
+   for(const project of [reviewedJoinedWarmupSource,...prior])assert.deepEqual(project(file,changed),changed,file);
+  };
+  reject(Buffer.concat([current,Buffer.from('\n')]));
+  reject(current.subarray(0,current.length-1));
+  for(const offset of offsets){
+   const changed=Buffer.from(current);changed[offset]^=1;
+   reject(changed);
+  }
+  assert.deepEqual(current,saved);
+ }
+});
+
+test('only the four reviewed tablet warmup edits reconstruct the Safari release bytes',async()=>{
+ const file='src/belle/sceneWarmup.ts',pin=tabletWarmup.inputs[file];
+ assert.deepEqual(Object.keys(tabletWarmup.inputs),[file]);
+ assert.equal(pin.integratedBlob,'5796d58225cdea771951f503e6543fd62d712904');
+ assert.equal(pin.previousBlob,'55926eb626631fd7c6e4f14aa80805b9a0463ab2');
+ assert.equal(pin.previousBlob,safariProjectionInputs[file].integratedBlob);
+ assert.equal(pin.edits.length,4);
+ const current=reviewedJoinedWarmupSource(file,await readFile(new URL('./sceneWarmup.ts',import.meta.url))),saved=Buffer.from(current);
+ assert.equal(collisionSourceBlob(current),pin.integratedBlob);
+ const restored=reviewedTabletWarmupSource(file,current);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(current,saved);
+ assert.deepEqual(reviewedTabletWarmupSource(file,restored),restored);
+ assert.deepEqual(reviewedTabletWarmupSource('src/belle/unreviewed.ts',current),current);
+ assert.deepEqual(reviewedSafariSource(file,current),reviewedSafariSource(file,restored));
+ const changes=[Buffer.concat([current,Buffer.from('\n')])];
+ for(const edit of pin.edits){
+  assert.equal(edit.length,Buffer.byteLength(edit.currentText));
+  assert.deepEqual(current.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText));
+ }
+ for(const offset of [0,...pin.edits.flatMap(e=>[e.offset-1,e.offset,e.offset+e.length-1,e.offset+e.length]),current.length-1]){
+  const changed=Buffer.from(current);changed[offset]^=1;
+  assert.notDeepEqual(changed,current);
+  changes.push(changed);
+ }
+ for(const changed of changes){
+  assert.deepEqual(reviewedTabletWarmupSource(file,changed),changed);
+  assert.deepEqual(reviewedSafariSource(file,changed),changed);
+  assert.deepEqual(reviewedProductionSource(file,changed),changed);
+ }
+});
+
 test('Jefferson contact bounds project only the exact reviewed terrain to its unmodified parent',async()=>{
- const file='src/belle/terrain.ts',raw=await readFile(new URL('./terrain.ts',import.meta.url)),saved=Buffer.from(raw);
+ const file='src/belle/terrain.ts',raw=terrainParent(file,await readFile(new URL('./terrain.ts',import.meta.url)),'jefferson'),saved=Buffer.from(raw);
  assert.equal(collisionSourceBlob(raw),'17aa6cc0a7b7588c9f88238fa9a5f9d166ac1f31');
  const parent=reviewedUltraWorldSource(file,raw);
  assert.equal(collisionSourceBlob(parent),'cd9dfde54ce7295293045639f7c731c76d0a53f0');
@@ -543,7 +624,7 @@ test('the Safari release restores five exact parent files and rejects every chan
  };
  assert.deepEqual(Object.keys(safariProjectionInputs).sort(),Object.keys(parents).sort());
  for(const [file,parent] of Object.entries(parents)){
-  const pin=safariProjectionInputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  const pin=safariProjectionInputs[file],raw=reviewedTabletWarmupSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const original=reviewedSafariSource(file,raw);
   assert.equal(collisionSourceBlob(original),parent,file);

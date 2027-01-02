@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
+import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {patrolPilotBatches,sharePatrolPalettes} from './patrolPilotBatches.ts';
@@ -131,5 +132,69 @@ test('the patrol keeps the exact ordered visible triangles while the pilot cross
   pilot.end();assert(pilot.groups.every(g=>!g.batch.visible&&g.parts.every(p=>p.visible)));
  }
  assert(partial>0&&outside>0);
+ pilot.dispose();
+});
+
+test('pilot index uploads keep exact triangle order across camera switches, skipped draws and empty views',async()=>{
+ type Indices=Uint16Array|Uint32Array;
+ type Store={data:Indices};
+ let bound:Store|undefined,calls=0,sent=0,full=0,empty=0,partial=0,skipped=0;
+ const gl={
+  ELEMENT_ARRAY_BUFFER:0x8893,UNSIGNED_SHORT:0x1403,UNSIGNED_INT:0x1405,
+  createBuffer:()=>({}),bindBuffer:(_target:number,buffer:Store)=>{bound=buffer;},
+  bufferData:(_target:number,array:Indices)=>{bound!.data=array.slice();},
+  bufferSubData:(_target:number,offset:number,array:Indices,start=0,count=array.length)=>{
+   calls++;sent+=count;full+=array.length;
+   bound!.data.set(array.subarray(start,start+count),offset/array.BYTES_PER_ELEMENT);
+  }
+ };
+ const buffers=new WebGLAttributes(gl as unknown as WebGL2RenderingContext);
+ const {root,pilot,camera,model}=await fixture(),other=camera.clone();
+ const mixer=new T.AnimationMixer(root);mixer.clipAction(model.animations[0]).play();
+ const projection=new T.Matrix4(),point=new T.Vector4(),frustum=new T.Frustum();
+ const expected=pilot.groups.map(({batch,parts})=>{
+  let base=0;
+  const offsets=new Map(parts.map(p=>{
+   const offset=base;base+=p.geometry.attributes.position.count;
+   return [p,offset] as const;
+  }));
+  return {offsets,data:batch.geometry.index!.array.slice()};
+ });
+ for(let i=0;i<100;i++){
+  const view=i%4===0?other:camera;
+  view.position.set(1,1,6);view.lookAt(i<55?0:5*Math.sin(i*.12),.4,i%17===2?20:0);
+  view.updateMatrixWorld(true);
+  mixer.update(1/30);root.rotation.y=.034*i;root.updateMatrixWorld(true);
+  projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(projection,T.WebGLCoordinateSystem,view.reversedDepth);
+  pilot.begin(view);
+  for(const [k,{batch,parts}] of pilot.groups.entries()){
+   const visible=parts.filter(p=>!p.frustumCulled||frustum.intersectsObject(p));
+   const index=batch.geometry.index!,{data,offsets}=expected[k];
+   if(!visible.length){empty++;assert(!batch.visible);continue;}
+   assert(batch.visible);
+   if(visible.length<parts.length)partial++;
+   const z=(p:typeof parts[number])=>point.set(p.boundingSphere!.center.x,p.boundingSphere!.center.y,p.boundingSphere!.center.z,1)
+    .applyMatrix4(p.matrixWorld).applyMatrix4(projection).z;
+   visible.sort((a,b)=>z(a)-z(b)||a.id-b.id);
+   let end=0;
+   for(const part of visible){
+    const base=offsets.get(part)!;
+    for(const id of part.geometry.index!.array)data[end++]=id+base;
+   }
+   assert.equal(Math.min(index.count,batch.geometry.drawRange.count),end);
+   assert.deepEqual(index.array,data);
+   assert(index.updateRanges.length<=1);
+   if(i%7===4||i%7===5){if(index.updateRanges.length)skipped++;continue;}
+   const before=calls,previous=buffers.get(index),changed=previous&&previous.version!==index.version;
+   buffers.update(index,gl.ELEMENT_ARRAY_BUFFER);
+   assert.equal(calls-before,changed?1:0);
+   if(changed)assert.equal(index.updateRanges.length,0);
+   const stored=buffers.get(index)!.buffer as unknown as Store;
+   assert.deepEqual(stored.data,data);
+  }
+  pilot.end();
+ }
+ assert(empty&&partial&&skipped&&sent>0&&sent<full);
  pilot.dispose();
 });

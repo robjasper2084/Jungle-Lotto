@@ -3,6 +3,9 @@ import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {cadillacHeroModel} from './cadillacHero.ts';
+import {installPatrolBounds} from './pilotBounds.ts';
+import {sharePatrolPalettes} from './patrolPilotBatches.ts';
+import {walkerSphere} from './jeffersonSphere.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {walkerRoutes,walkJoints,walkCycles} from './jeffersonWalkData.ts';
 
@@ -33,7 +36,45 @@ function heightAt(profile:number[],u:number){
  return (profile[j-1]+(profile[j+1]-profile[j-1])*(t-profile[j-2])/(profile[j]-profile[j-2]))*.001;
 }
 
-export function createActor(source:T.Object3D,kind:number){
+// On the private desktop clones, reduced motion can hold one pose for
+// many frames. Run Three's original matrix math every time, but dirty the
+// texture only when its exact upload changed. No GL state is cached here.
+function holdWalkerPalette(skin:T.Skeleton){
+ const native=T.Skeleton.prototype.update;
+ if(T.REVISION!=='185'||skin.constructor!==T.Skeleton||skin.update!==native||
+    Object.hasOwn(skin,'update')||!Object.isExtensible(skin))return;
+ let last:T.DataTexture|undefined,source:T.DataTexture['source']|undefined,image:T.DataTexture['image']|undefined;
+ let words:Uint32Array|undefined,previous:Uint32Array|undefined,version=-1,sourceVersion=-1;
+ function update(this:T.Skeleton){
+  const texture=this.boneTexture,matrices=this.boneMatrices;
+  if(this!==skin||!texture||texture.constructor!==T.DataTexture||texture.onUpdate||
+     texture.updateRanges.length||!texture.source.dataReady||!(matrices instanceof Float32Array)||
+     texture.image?.data!==matrices){
+   previous=undefined;
+   return native.call(this);
+  }
+  this.boneTexture=null;
+  try{native.call(this);}finally{this.boneTexture=texture;}
+  if(!words||words.buffer!==matrices.buffer||words.byteOffset!==matrices.byteOffset||words.length!==matrices.length){
+   words=new Uint32Array(matrices.buffer,matrices.byteOffset,matrices.length);
+   previous=undefined;
+  }
+  if(previous&&last===texture&&source===texture.source&&image===texture.image&&
+     version===texture.version&&sourceVersion===texture.source.version){
+   let i=0;
+   while(i<words.length&&previous[i]===words[i])i++;
+   if(i===words.length)return;
+  }
+  texture.needsUpdate=true;
+  if(previous)previous.set(words);else previous=words.slice();
+  last=texture;source=texture.source;image=texture.image;
+  version=texture.version;sourceVersion=texture.source.version;
+ }
+ Object.defineProperty(skin,'update',{value:update,writable:true,configurable:true});
+ return ()=>{if(skin.update===update)Reflect.deleteProperty(skin,'update');};
+}
+
+export function createActor(source:T.Object3D,kind:number,desktopPalettes=false){
  const root=cloneRig(source),cycle=walkCycles[kind];
  const skeletons=new Set<T.Skeleton>();
  root.traverse(object=>{
@@ -60,7 +101,20 @@ export function createActor(source:T.Object3D,kind:number){
   const k=Math.floor(2*frame),lift=cycle.lift;
   return T.MathUtils.lerp(cycle.restY,T.MathUtils.lerp(lift[k],lift[k+1],2*frame-k),weight);
  }
- return {root,kind,pose,dispose(){root.removeFromParent();for(const s of skeletons)s.dispose();}};
+ // The first visible pose differs from the covered launch pose. Reuse the
+ // patrol's exact per-bone products on this private clone for both queries.
+ const restoreBounds=installPatrolBounds(root,walkerSphere);
+ // The suit and its two gloves share a skin. SkeletonUtils creates one
+ // palette per primitive. Keep each walker independent and restore the
+ // original owners before disposing the rig.
+ const restorePalettes=desktopPalettes&&kind===0?sharePatrolPalettes(root):undefined;
+ let held:ReturnType<typeof holdWalkerPalette>[]|undefined;
+ function hold(still:boolean){
+  if(!desktopPalettes)return;
+  if(still)held??=Array.from(skeletons,holdWalkerPalette);
+  else if(held){for(const restore of held)restore?.();held=undefined;}
+ }
+ return {root,kind,pose,hold,dispose(){hold(false);restoreBounds();restorePalettes?.();root.removeFromParent();for(const s of skeletons)s.dispose();}};
 }
 type Actor=ReturnType<typeof createActor>;
 
@@ -79,11 +133,13 @@ function routeInfo(r:Route,index:number,terrain:ParkTerrain){
   offset:(.15+(index*.61803398875%1)*.7)*duration,actor:undefined as Actor|undefined};
 }
 
-export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:()=>Promise<Sources>=sources){
+export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:()=>Promise<Sources>=sources,reuseHeldPalette=false){
  const root=new T.Group();root.name='East Jefferson · sidewalk, Riverwalk and bridge pedestrians';
  scene.add(root);
  const routes=walkerRoutes.map((r,index)=>routeInfo(r,index,terrain));
  const pool:Actor[][]=[[],[]],actors:Actor[]=[];
+ const desktopPalettes=scene.userData.batchOpaqueLandmarks===true&&
+  typeof matchMedia==='function'&&!matchMedia('(pointer:coarse)').matches;
  let models:Sources|undefined,loading:Promise<void>|undefined,disposed=false,clock=0,retryAt=0;
  const frustum=new T.Frustum(),projection=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),1.6);
  const stats={routes:routes.length,active:0,loaded:false,errors:0};
@@ -105,7 +161,7 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
  function acquire(kind:number){
   let actor=pool[kind].pop();
   if(!actor){
-   actor=createActor(models![kind]!,kind);
+   actor=createActor(models![kind]!,kind,desktopPalettes);
    actors.push(actor);
   }
   return actor;
@@ -115,7 +171,12 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
  // actor that is already assigned to a path.
  function stageLaunch(x:number,y:number,z:number,heading:number){
   const staged:Actor[]=[],meshes:T.Mesh[]=[];
+  // A temporary first draw can populate a skinned mesh's pose-dependent
+  // bounding sphere. Do not carry a launch pose into the live pool.
+  const bounds=new Map<T.SkinnedMesh,T.SkinnedMesh['boundingSphere']>();
   function restore(){
+   for(const [mesh,sphere] of bounds)mesh.boundingSphere=sphere;
+   bounds.clear();
    for(const actor of staged){
     actor.root.removeFromParent();
     if(!disposed)pool[actor.kind].push(actor);
@@ -132,13 +193,17 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
     actor.root.rotation.y=heading;
     actor.root.scale.setScalar(1);
     root.add(actor.root);
-    actor.root.traverseVisible(child=>{if(child instanceof T.Mesh)meshes.push(child);});
+    actor.root.traverseVisible(child=>{
+     if(child instanceof T.SkinnedMesh)bounds.set(child,child.boundingSphere);
+     if(child instanceof T.Mesh)meshes.push(child);
+    });
    }
    return {meshes,restore};
   }catch(error){restore();throw error;}
  }
  function release(route:ReturnType<typeof routeInfo>){
   if(!route.actor)return;
+  route.actor.hold(false);
   route.actor.root.removeFromParent();
   pool[route.actor.kind].push(route.actor);
   route.actor=undefined;
@@ -182,6 +247,7 @@ export function installJeffersonWalkers(scene:T.Scene,terrain:ParkTerrain,load:(
     root.add(actor.root);route.actor=actor;
    }
    const actor=route.actor;
+   if(reuseHeldPalette)actor.hold(reduced);
    const phase=forward*route.strides;
    const lift=actor.pose(phase-Math.floor(phase),reduced?0:ease(Math.min(1,ramp/.64)));
    const yaw=route.yaw+(reverse?Math.PI:0)+Math.PI*ease(Math.max(0,(elapsed-duration)/turn));

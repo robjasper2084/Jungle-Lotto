@@ -66,7 +66,32 @@ export function projectFewTurnTest(source){
 }
 
 export function projectRecoveryRunner(source){
+ // Each iPad regression must appear exactly once, in a contiguous suffix.
+ // Only that suffix is stripped when validating the original test runner.
+ const bridgeTests=[
+  'src/belle/riderQueries.test.ts',
+  'src/belle/earlyBrowserFrame.test.mjs',
+  'src/belle/darkRoadLights.test.mjs',
+  'src/belle/darkHeadlamp.test.mjs',
+  'src/belle/nativeMapPaint.test.mjs',
+  'src/belle/riderWorldTransforms.test.mjs',
+  'src/belle/treeCardWeights.test.ts',
+  'src/belle/parkFence.test.mjs',
+  'src/belle/patrolPilotBatches.test.ts',
+  'src/belle/pilotBounds.test.ts',
+  'src/belle/tabletShadowChunk.test.ts',
+  'src/belle/stagePatrol.test.ts',
+  'src/belle/metalStaticDraws.test.ts',
+  'src/belle/patrolDisplayUpload.test.mjs',
+  'src/belle/bridgeTrafficDraws.test.mjs',
+  'src/belle/bridgeIpadProjection.test.mjs',
+  'src/belle/terrainBoundsSourceProjection.test.mjs',
+ ];
+ const suffix="'src/belle/terrainPolygonQuery.test.ts'";
+ const added=bridgeTests.map(path=>",'"+path+"'").join('');
+ for(const path of bridgeTests)assert.equal(source.split("'"+path+"'").length,2,'Expected one registration of '+path);
  return project(source,[
+  [suffix+added+']',suffix+']'],
   // The LAN-preview UUID regression adds one build entry and its compiled
   // test. Remove only these exact registrations for the historical hash;
   // every original test, deadline and collision assertion stays protected.

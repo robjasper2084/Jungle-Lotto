@@ -1,3 +1,4 @@
+import {limitStaticDrawToBounds} from './groundDrawRange.ts';
 import * as T from 'three';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {getShoreSurfaces} from './shoreStone.ts';
@@ -41,7 +42,7 @@ export async function addBeach(scene:T.Scene,data:ParkMap,terrain:ParkTerrain){
    roughnessFactor=clamp(mix(.28,max(.78,roughnessFactor),1.-damp),.25,1.);
   `);
  };sand.customProgramCacheKey=()=>skins?'belle-curved-wet-sand-hf-v1':'belle-curved-wet-sand-v4';
- const mesh=new T.Mesh(g,sand);mesh.name='Mapped beach · sloping dry sand and wet shore';mesh.receiveShadow=true;scene.add(mesh);
+ const mesh=new T.Mesh(g,sand);mesh.name='Mapped beach · sloping dry sand and wet shore';mesh.receiveShadow=true;limitStaticDrawToBounds(mesh);scene.add(mesh);
  // Keep the actual public swim strand open. Pebbles collect near the water,
  // sparse grass and driftwood on the landward margin, not across riding paths.
  const occupied=roadIndex(data.roads);

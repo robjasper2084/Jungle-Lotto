@@ -11,17 +11,17 @@ export async function waitForFleet(page){
 }
 
 export function assertIslandFleet(fleet){
- assert.equal(fleet?.total,4,'Expected four ambient road vehicles');
+ assert.equal(fleet?.total,3,'Expected three ambient road vehicles');
  assert.equal(fleet.cadillacs,1);
  assert.equal(fleet.chryslers,1);
- assert.equal(fleet.patrols,2);
- assert.equal(fleet.islandOnly,true,'All four road vehicles must stay on Belle Isle');
- assert.equal(fleet.cars.length,4);
- assert.equal(new Set(fleet.cars.map(c=>c.id)).size,4,'Traffic IDs must be distinct');
+ assert.equal(fleet.patrols,1);
+ assert.equal(fleet.islandOnly,true,'All three road vehicles must stay on Belle Isle');
+ assert.equal(fleet.cars.length,3);
+ assert.equal(new Set(fleet.cars.map(c=>c.id)).size,3,'Traffic IDs must be distinct');
  assert.deepEqual(fleet.cars.map(c=>c.kind).sort(),
-  ['cadillac','chrysler-black','dpd-mach-e','dpd-utility']);
+  ['cadillac','chrysler-black','dpd-mach-e']);
  assert.deepEqual(fleet.cars.filter(c=>c.patrol).map(c=>c.kind).sort(),
-  ['dpd-mach-e','dpd-utility']);
+  ['dpd-mach-e']);
 }
 
 // The sole Chrysler changes roads as simulation time advances. Software and

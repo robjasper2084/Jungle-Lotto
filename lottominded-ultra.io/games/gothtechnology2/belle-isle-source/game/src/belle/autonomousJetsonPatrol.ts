@@ -7,6 +7,10 @@ import type {HoverPose} from './hoverController.ts';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 
 const patrols=new WeakMap<T.Scene,AutonomousJetsonPatrol>();
+const seatViews=new WeakMap<T.Scene,T.WebGLRenderer>();
+export function enablePatrolSeatBatches(scene:T.Scene,renderer:T.WebGLRenderer){
+ if(T.REVISION==='185'&&renderer instanceof T.WebGLRenderer&&renderer.capabilities.isWebGL2)seatViews.set(scene,renderer);
+}
 export function preloadBridgePatrol(scene:T.Scene,time:number){
  return patrols.get(scene)?.preloadForShaders(time);
 }
@@ -16,8 +20,8 @@ export class AutonomousJetsonPatrol{
  private readonly course;
  private aircraft?:VehicleModel;
  private pilot?:ReturnType<typeof patrolPilotBatches>;
- beginPilotView(camera:T.Camera){
-  if(this.aircraft?.root.visible&&this.aircraft.root.parent===this.scene)this.pilot?.begin(camera);
+ beginPilotView(camera:T.Camera,displaySeats=false){
+  if(this.aircraft?.root.visible&&this.aircraft.root.parent===this.scene)this.pilot?.begin(camera,displaySeats);
  }
  endPilotView(){this.pilot?.end();}
  private loading?:Promise<void>;
@@ -48,7 +52,7 @@ export class AutonomousJetsonPatrol{
    const [r,,view,target]=args;
    if(!target&&!r.xr.isPresenting&&r.sortObjects&&!scene.overrideMaterial&&
      view instanceof T.PerspectiveCamera&&!(view instanceof T.ArrayCamera)&&!view.reversedDepth)
-    jetsonPatrol.beginPilotView(view);
+    jetsonPatrol.beginPilotView(view,seatViews.get(scene)===r&&args[1]===scene&&r.getRenderTarget()===null);
   };
   scene.onAfterRender=function(...args){
    jetsonPatrol.endPilotView();
@@ -78,7 +82,8 @@ export class AutonomousJetsonPatrol{
    if(this.destroyed){model.dispose();return;}
    this.aircraft=model;model.root.name='Autonomous Jetson ONE · Belle Isle coastline patrol';
    model.firstPerson(false);model.root.visible=false;
-   this.pilot=patrolPilotBatches(model.rider,model.root);
+   const seats=seatViews.has(this.scene)&&model.choice.vehicle==='jetson'&&model.choice.pilot==='professional'&&model.choice.livery==='industrial';
+   this.pilot=patrolPilotBatches(model.rider,model.root,seats);
    this.scene.add(model.root);
    cacheIdleVehicleMatrices(model.root,this.scene);
   }catch(error){

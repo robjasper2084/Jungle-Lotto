@@ -1,3 +1,4 @@
+import {prepareMacArthurSunIndex} from './macArthurSunIndex.ts';
 import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
@@ -27,10 +28,38 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
   mesh.onBeforeShadow===T.Object3D.prototype.onBeforeShadow&&mesh.onAfterShadow===T.Object3D.prototype.onAfterShadow;
 }
 
+// These two static exports repeat vertices within adjacent rail sections.
+// Their approved materials read position, normal and a constant zero UV.
+// Rewrite only the private span index, once. A hash collision may lose reuse
+// but never joins distinct inputs, even at hard edges or signed zero.
+function reuseRailVertices(name:string,source:T.BufferGeometry,ordered:T.TypedArray){
+ if((name!=='MacArthur_MacArthur_galvanized_crash_barrier'&&name!=='MacArthur_Painted_steel_glazing_bars')||
+    !(ordered instanceof Uint16Array)||source.index?.array===ordered||Object.keys(source.attributes).length!==2)return;
+ const {position,normal}=source.attributes;
+ if(!(position instanceof T.BufferAttribute)||!(normal instanceof T.BufferAttribute)||position.count!==normal.count||
+    position.count>=65535||![position,normal].every(a=>a.itemSize===3&&a.array instanceof Float32Array&&
+      !a.normalized&&a.usage===T.StaticDrawUsage))return;
+ const p=new Uint32Array(position.array.buffer,position.array.byteOffset,position.array.length);
+ const n=new Uint32Array(normal.array.buffer,normal.array.byteOffset,normal.array.length);
+ const recent=new Uint16Array(1024);
+ for(let i=0;i<ordered.length;i++){
+  const vertex=ordered[i],a=3*vertex;
+  const hash=Math.imul(p[a],31)^p[a+1]^p[a+2]^n[a]^n[a+1]^n[a+2];
+  const slot=(hash^(hash>>>16))&(recent.length-1),other=recent[slot]-1,b=3*other;
+  if(other>=0&&p[a]===p[b]&&p[a+1]===p[b+1]&&p[a+2]===p[b+2]&&
+     n[a]===n[b]&&n[a+1]===n[b+1]&&n[a+2]===n[b+2])ordered[i]=other;
+  else recent[slot]=vertex+1;
+ }
+}
+
 /** Each bridge finish spans the whole crossing in one mesh. Keep that single
  * draw but order its opaque triangles by span, so a camera halfway across can
  * skip spans behind it. A span's bounds include all three triangle vertices. */
 export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){
+ // The static landmark batches are enabled for desktop Metal and some
+ // tablet views. Keep touch input on the current layout.
+ const reuseRails=root.parent instanceof T.Scene&&root.parent.userData.batchOpaqueLandmarks===true&&
+  typeof matchMedia==='function'&&!matchMedia('(pointer:coarse)').matches;
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
   const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;
@@ -102,8 +131,11 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   // These four opaque source shaders do not consume UVs. Give their display
   // geometry the mapped shadow program's existing layout without changing the
   // original raycast geometry, authored attributes or any material/shadow hook.
-  if(canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh)))
+  const approved=canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh));
+  if(approved){
+   if(reuseRails)reuseRailVertices(mesh.name,source,ordered);
    display.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.count*2),2));
+  }
   display.setIndex(new T.BufferAttribute(ordered,1));
   display.boundingSphere=source.boundingSphere;display.boundingBox=source.boundingBox;
   mesh.geometry=display;
@@ -147,5 +179,6 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
     selectSpans(shadowCamera);
   };
   mesh.onAfterShadow=function(...args){display.setDrawRange(0,Infinity);afterShadow.apply(this,args);};
+  if(reuseRails&&approved)prepareMacArthurSunIndex(mesh);
  });
 }

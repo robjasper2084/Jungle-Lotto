@@ -3,10 +3,10 @@ import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
-import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
+import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,reuseNearbyInstanceSelection,type NatureInstanceSelection,type NearbyInstanceSelection} from './natureViewSelection.ts';
 import {TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {installMapleShadowReuse} from './mapleShadowReuse.ts';
-import {NatureSpatialIndex} from './natureSpatialIndex.ts';
+import {NatureSpatialIndex,selectedPlantPools} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
@@ -14,7 +14,7 @@ import type {ParkTerrain} from './terrain.ts';
 import {seasonalMaterial} from './seasonalMaterial.ts';
 import {prepareCanopyCoverage} from './canopyCoverage.ts';
 import {treeBlend,seasonLook} from './seasonModel.ts';
-import {treeCardRange,treeCardWeight} from './treeCardRange.ts';
+import {treeCardRange,treeCardWeight,refreshCardWeights} from './treeCardRange.ts';
 import {REFERENCE_STYLE,SUNSET_REFERENCE,inSunsetGarden} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {uploadInstancePrefix} from './instanceUpload.ts';
@@ -27,7 +27,7 @@ import {natureBudget,type Plant,type NaturePlan} from './naturePlan.ts';
 import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts';
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
-type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
+type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;nearSelection?:NearbyInstanceSelection;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
 const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
 /** An optional preview registers its visual replacements before world startup.
  * Capture the identities per scene; the original source/collision plan remains. */
@@ -214,13 +214,36 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    ground:Math.min(baseBudget.ground,240),groundRadius:Math.min(baseBudget.groundRadius,44),
   }:baseBudget;
   const d=(p:Plant)=>(p.x-x)**2+(p.z-z)**2;
-  const nearTrees=treeIndex.within(x,z,budget.treeRadius).sort((a,b)=>d(a)-d(b)).slice(0,budget.trees);
-  const nearGround=groundIndex.within(x,z,budget.groundRadius*1.65).filter(p=>d(p)<(p.id.startsWith('rock')?budget.groundRadius*1.65:budget.groundRadius)**2).sort((a,b)=>d(a)-d(b)).slice(0,budget.ground);
+  // within() returns source order. Keep it for the draw slots; distance
+  // order still determines which plants fit the original near budgets.
+  const treeCandidates=treeIndex.within(x,z,budget.treeRadius);
+  const groundCandidates=groundIndex.within(x,z,budget.groundRadius*1.65).filter(p=>d(p)<(p.id.startsWith('rock')?budget.groundRadius*1.65:budget.groundRadius)**2);
+  const nearTrees=treeCandidates.slice().sort((a,b)=>d(a)-d(b)).slice(0,budget.trees);
+  const nearGround=groundCandidates.slice().sort((a,b)=>d(a)-d(b)).slice(0,budget.ground);
   const selected=new Set([...nearTrees,...nearGround]);const cutoff=nearTrees.length>=budget.trees?Math.min(budget.treeRadius,Math.sqrt(d(nearTrees[nearTrees.length-1]))):budget.treeRadius;stats.visibleTrees=nearTrees.length;stats.visibleGround=nearGround.length;
+  const treePools=selectedPlantPools(treeCandidates,selected),groundPools=selectedPlantPools(groundCandidates,selected);
   for(const pool of pools){
-   const near=pool.plants.filter(p=>selected.has(p));
-   for(const mesh of pool.meshes){mesh.count=near.length;near.forEach((p,i)=>{if(mesh.userData.seasonalLeaf)mesh.setMatrixAt(i,matrix(p,false,true));else mesh.setMatrixAt(i,matrix(p));mesh.setColorAt(i,plantTint(p));});uploadInstancePrefix(mesh.instanceMatrix,mesh.count);const weights=mesh.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute|undefined;if(weights){near.forEach((p,i)=>weights.setX(i,treeBlend(Math.sqrt(d(p)),cutoff)));uploadInstancePrefix(weights,mesh.count);}const canopy=mesh.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;if(canopy){near.forEach((p,i)=>canopy.setX(i,growth(p).density));uploadInstancePrefix(canopy,mesh.count);}uploadInstancePrefix(mesh.instanceColor,mesh.count);}
-   pool.nearVisibility?.capture();
+   const near=(pool.far?treePools:groundPools).get(pool.id)??[];
+   // Keep the complete source capture when the same placements and float
+   // fades occupy the same slots. Each camera still compacts and tests shadows.
+   const nearby=reuseNearbyInstanceSelection(pool.nearSelection,near,p=>pool.far?treeBlend(Math.sqrt(d(p)),cutoff):1);
+   if(nearby!==pool.nearSelection){
+    for(const mesh of pool.meshes){
+     mesh.count=near.length;
+     near.forEach((p,i)=>{
+      if(mesh.userData.seasonalLeaf)mesh.setMatrixAt(i,matrix(p,false,true));else mesh.setMatrixAt(i,matrix(p));
+      mesh.setColorAt(i,plantTint(p));
+     });
+     uploadInstancePrefix(mesh.instanceMatrix,mesh.count);
+     const weights=mesh.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute|undefined;
+     if(weights){weights.array.set(nearby.weights);uploadInstancePrefix(weights,mesh.count);}
+     const canopy=mesh.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;
+     if(canopy){near.forEach((p,i)=>canopy.setX(i,growth(p).density));uploadInstancePrefix(canopy,mesh.count);}
+     uploadInstancePrefix(mesh.instanceColor,mesh.count);
+    }
+    pool.nearVisibility?.capture();
+    pool.nearSelection=nearby;
+   }
    // Select once per pool so trunks, crowns and stable source IDs share one list.
    if(pool.far){
     const radius=diagnostic?PERF_PROBE_REDUCTIONS.farRange:cards?.end??horizon;
@@ -263,8 +286,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
     pool.card.visible=!!cards;
     if(cards){
      const weights=pool.card.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;
-     pool.plants.forEach((p,i)=>weights.setX(i,treeCardWeight(Math.sqrt(d(p)),cards,cardHorizon)));
-     weights.needsUpdate=true;
+     if(refreshCardWeights(weights.array as Float32Array,pool.plants,x,z,cards,cardHorizon))weights.needsUpdate=true;
     }
    }
   }

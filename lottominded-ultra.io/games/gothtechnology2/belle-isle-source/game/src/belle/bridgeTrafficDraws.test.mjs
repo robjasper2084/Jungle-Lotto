@@ -37,11 +37,12 @@ test('only the measured actor drawables compile in their live lighting scene',as
  const upholstery=new Mesh(undefined,material('06 | Ivory seat upholstery'));
  const canopy=new Mesh(),dash=new Mesh();canopy.name='JetsonCanopyGlass';dash.name='Dash_Dynamic_Surface';
  const blur=new InstancedMesh(undefined,undefined,8);blur.name='Jetson_Rotor_Blur';blur.visible=false;
+ const haze=new InstancedMesh(undefined,undefined,8);haze.name='Jetson_Motor_Haze';haze.visible=false;
  const coachwork=new Mesh(undefined,material('Fleetwood silver'));
- jetson.add(seat,body,upholstery,canopy,dash,blur,new Mesh());cadillac.add(tire,coachwork,new Mesh());rider.add(hoodie,new Mesh(undefined,generic));
+ jetson.add(seat,body,upholstery,canopy,dash,blur,haze,new Mesh());cadillac.add(tire,coachwork,new Mesh());rider.add(hoodie,new Mesh(undefined,generic));
  jetson.visible=false;rider.visible=false;
  const draws=bridgeTrafficDraws(jetson,cadillac,rider);
- assert.deepEqual(draws,[seat,body,upholstery,canopy,dash,blur,tire,coachwork,hoodie]);
+ assert.deepEqual(draws,[seat,body,upholstery,canopy,dash,blur,haze,tire,coachwork,hoodie]);
  const captured=[];
  const renderer={getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),info:{programs:[]},
   compile(batch,view,lighting){assert.equal(view,camera);assert.equal(lighting,scene);batch.traverse(mesh=>captured.push(mesh));}};
@@ -79,7 +80,7 @@ test('bridge preparation selects only existing Chrysler exteriors in the enabled
  scene.userData.roadFleetVehicles=[{model:{exterior}}, {actor:{ride:{model:new Group()}}}, {}];
  assert.deepEqual(bridgeChryslerExteriors(scene),[exterior]);
  const patrol=new Mesh(),root=new Group();root.add(patrol);root.visible=false;
- scene.userData.roadFleetVehicles.push({kind:'dpd-utility',patrol:true,model:{root,exterior:patrol}});
+ scene.userData.roadFleetVehicles.push({kind:'dpd-mach-e',patrol:true,model:{root,exterior:patrol}});
  assert.deepEqual(bridgeChryslerExteriors(scene),[exterior,patrol]);
  assert.equal(root.visible,false);assert.equal(patrol.parent,root);
  scene.userData.roadFleetEnabled=false;
@@ -104,16 +105,16 @@ test('approach prelink retains the transparent shoals independently of car traff
  assert.deepEqual(bridgeRoadDraws(scene),[exterior,shoals]);
 });
 
-test('prepare the live patrol even when off camera without changing the four-car scene',()=>{
+test('prepare the live patrol even when off camera without changing the three-car scene',()=>{
  const scene=new Scene(),root=new Group(),exterior=new Mesh(),lamp=new Mesh(),second=new Mesh(),contact=new Mesh();
  for(const part of [lamp,second]){part.material.vertexColors=true;part.material.toneMapped=false;part.visible=false;}
  contact.name='Road contact';contact.visible=false;
  root.add(exterior,new Mesh(),lamp,second,contact);root.visible=false;
- const others=[{model:{root,exterior:new Mesh()}},{},{patrol:true}];
+ const others=[{model:{root,exterior:new Mesh()}},{}];
  scene.userData.roadFleetVehicles=[...others,{patrol:true,model:{root,exterior}}];
  assert.deepEqual(bridgePatrolPrograms(scene),[]);
  scene.userData.roadFleetEnabled=true;
  assert.deepEqual(bridgePatrolPrograms(scene),[exterior,lamp,contact]);
  assert.equal(root.visible,false);assert.equal(lamp.visible,false);assert.equal(contact.visible,false);
- assert.equal(exterior.parent,root);assert.equal(scene.userData.roadFleetVehicles.length,4);
+ assert.equal(exterior.parent,root);assert.equal(scene.userData.roadFleetVehicles.length,3);
 });

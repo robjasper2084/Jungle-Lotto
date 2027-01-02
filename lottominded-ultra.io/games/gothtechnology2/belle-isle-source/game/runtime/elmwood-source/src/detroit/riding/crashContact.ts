@@ -12,7 +12,7 @@ export class CrashContact {
   private point=new T.Vector3();
   private contactVertices=new ContactVertices();
   // Numeric cell keys avoid allocating a coordinate string for every probe.
-  private groundCache=new Map<number,Map<number,ReturnType<typeof createGroundSample>>>();
+  private groundCache=new Map<number|string,ReturnType<typeof createGroundSample>>();
   constructor(root:T.Object3D){
     root.traverse(object=>{
       const mesh=object as T.Mesh;if(!mesh.isMesh||mesh.userData.presentationOnly)return;
@@ -43,11 +43,15 @@ export class CrashContact {
         this.contactVertices.point(index,this.point);
         let height=floor;
         if(terrain){
-          const x=Math.round(this.point.x/.35)*.35,z=Math.round(this.point.z/.35)*.35;
-          let sample=groundCache.get(x)?.get(z);
+          const iCell=Math.round(this.point.x/.35),jCell=Math.round(this.point.z/.35),x=iCell*.35,z=jCell*.35;
+          // Inside the park both signed cell indices fit 16 bits. Outliers
+          // retain the original, untruncated world coordinate key.
+          const key=iCell>=-32768&&iCell<=32767&&jCell>=-32768&&jCell<=32767
+           ?(iCell<<16)|(jCell&65535):x+','+z;
+          let sample=groundCache.get(key);
           if(!sample){
             sample=terrain.sampleGround(x,z,createGroundSample(),floor);
-            let column=groundCache.get(x);if(!column)groundCache.set(x,column=new Map());column.set(z,sample);
+            groundCache.set(key,sample);
           }
           height=sample.height;
           if(sample.normal.y>.2)height-=(sample.normal.x*(this.point.x-x)+sample.normal.z*(this.point.z-z))/sample.normal.y;

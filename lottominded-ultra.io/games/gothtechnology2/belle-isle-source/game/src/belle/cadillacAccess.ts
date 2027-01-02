@@ -47,15 +47,19 @@ export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:num
   // Outside these envelopes both original building point tests reject. The
   // original ray tests also reject by origin distance for max <= 2 * radius.
   const map=terrain.map;
-  const far=(center:number[])=>{
-    const reach=52+3*radius+16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(center[0]),Math.abs(center[1]),radius);
+  const far=(center:number[],bound=52)=>{
+    const reach=bound+3*radius+16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(center[0]),Math.abs(center[1]),radius);
     return Number.isFinite(reach)&&(Math.abs(center[0]-x)>reach||Math.abs(center[1]-z)>reach);
   };
   const nativeLand=terrain.land===ParkTerrain.prototype.land;
   const dossin=nativeLand&&map.dossin&&far(map.dossin.center)?undefined:map.dossin;
   const aquarium=nativeLand&&map.aquarium&&far(map.aquarium.center)?undefined:map.aquarium;
-  const localBuildings=dossin!==map.dossin||aquarium!==map.aquarium;
-  if(localBuildings)Object.defineProperty(view,'map',{value:{...map,dossin,aquarium}});
+  // All local greenhouse point gates, including the sign and gazebo,
+  // fit inside 65 m plus twice the margin. greenhouseRay rejects at
+  // 65 + max. Both tests are outside reach beyond 65 + 3 * radius.
+  const conservatory=nativeLand&&map.conservatory&&far(map.conservatory.center,65)?undefined:map.conservatory;
+  const localBuildings=dossin!==map.dossin||aquarium!==map.aquarium||conservatory!==map.conservatory;
+  if(localBuildings)Object.defineProperty(view,'map',{value:{...map,dossin,aquarium,conservatory}});
   if(!localBuildings&&view.lagoonRails===terrain.lagoonRails&&monuments.length===terrain.monuments.length)return {obstructed,raycast};
   const localBlocked=panelObstacles(view,x,z,radius),localRay=view.footprintClearance(x,z,radius).raycast;
   const within=(sx:number,sz:number,ex:number,ez:number,half:number)=>{
@@ -236,17 +240,30 @@ export class CadillacAccess{
     // Scope one synchronous sweep to the car. The terrain falls back to
     // its complete lists for every point or ray outside the footprint.
     const center=this.body.matrixWorld.elements;
-    const {obstructed:blocked,raycast:cast}=panelSweepQueries(terrain,center[12],center[14],6);
+    const x=center[12],z=center[14];
+    const empty=radius>=0&&radius<1&&terrain instanceof ParkTerrain&&
+      terrain.emptyPanelFootprint===ParkTerrain.prototype.emptyPanelFootprint&&terrain.emptyPanelFootprint(x,z);
+    const inBounds=(p:T.Vector3)=>Math.abs(x-p.x)+radius<=4&&Math.abs(z-p.z)+radius<=4;
+    // Construct the ordinary scoped queries on demand if any point or
+    // segment reaches beyond the proof. Never reuse a previous toggle.
+    let queries:ReturnType<typeof panelSweepQueries>|undefined;
+    const full=()=>queries??=panelSweepQueries(terrain,x,z,6);
     for(let step=0;step<=steps;step++){
       const angle=T.MathUtils.lerp(from,to,step/steps);
       if(fit.axis==='x')rotation.makeRotationX(angle);else rotation.makeRotationY(angle);
       transform.makeTranslation(panel.group.position).multiply(rotation).premultiply(this.body.matrixWorld);
       for(let i=0;i<panel.samples.length;i++){
         point.copy(panel.samples[i]).applyMatrix4(transform);
-        if(blocked(point.x,point.z,radius)||point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
+        const clear=empty&&inBounds(point);
+        if(!clear&&full().obstructed(point.x,point.z,radius))return false;
+        if(point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
         if(step){
           direction.copy(point).sub(previous[i]);const distance=direction.length();
-          if(distance>1e-7){direction.multiplyScalar(1/distance);const hit=cast(previous[i],direction,distance,radius);if(hit!==null&&hit<=distance)return false;}
+          if(distance>1e-7&&!(clear&&distance<.2&&inBounds(previous[i]))){
+            direction.multiplyScalar(1/distance);
+            const hit=full().raycast(previous[i],direction,distance,radius);
+            if(hit!==null&&hit<=distance)return false;
+          }
         }
         previous[i].copy(point);
       }

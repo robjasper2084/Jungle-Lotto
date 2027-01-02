@@ -5,7 +5,14 @@ export {layout as activityLayout};
 export const floralClock=layout.clock;
 export function clockLocal(x:number,z:number){const c=floralClock,dx=x-c.center[0],dz=z-c.center[1],co=Math.cos(c.heading),si=Math.sin(c.heading);return[dx*co-dz*si,dx*si+dz*co] as Point;}
 export function clockWorld(x:number,z:number):Point{const c=floralClock,co=Math.cos(c.heading),si=Math.sin(c.heading);return[c.center[0]+x*co+z*si,c.center[1]-x*si+z*co];}
-export function clockHillHeight(x:number,z:number){const [u,v]=clockLocal(x,z),c=floralClock,r=(u/c.hillWidth)**2+((v-c.hillOffset)/c.hillDepth)**2;return r<1?2+c.hillRise*(1-r)**2:2;}
+// The longer ellipse radius plus its offset encloses the hill at any heading.
+const hillReach=Math.abs(floralClock.hillOffset)+Math.max(floralClock.hillWidth,floralClock.hillDepth)+1;
+export function clockHillHeight(x:number,z:number){
+ const c=floralClock;
+ if(Math.abs(x-c.center[0])>hillReach||Math.abs(z-c.center[1])>hillReach)return 2;
+ const [u,v]=clockLocal(x,z),r=(u/c.hillWidth)**2+((v-c.hillOffset)/c.hillDepth)**2;
+ return r<1?2+c.hillRise*(1-r)**2:2;
+}
 export function clockAngles(hour:number){return{hour:-(hour%12)*Math.PI/6,minute:-(hour%1)*Math.PI*2};}
 export function courtFrame(points:number[][]){const p=points.slice(0,-1),edges=p.map((a,i)=>{const b=p[(i+1)%p.length];return{a,b,length:Math.hypot(b[0]-a[0],b[1]-a[1])};}).sort((a,b)=>b.length-a.length),e=edges[0];return{center:p.reduce((c,a)=>[c[0]+a[0]/p.length,c[1]+a[1]/p.length],[0,0]) as Point,length:(edges[0].length+edges[1].length)/2,width:(edges[2].length+edges[3].length)/2,heading:Math.atan2(e.b[0]-e.a[0],e.b[1]-e.a[1])};}
 export function fieldFrame(points:number[][]){const p=points.slice(0,-1),center=p.reduce((c,a)=>[c[0]+a[0]/p.length,c[1]+a[1]/p.length],[0,0]);let best=Infinity,home=p[0];for(let i=0;i<p.length;i++){const v=p[i],a=p[(i+p.length-1)%p.length],b=p[(i+1)%p.length],ax=a[0]-v[0],az=a[1]-v[1],bx=b[0]-v[0],bz=b[1]-v[1],angle=Math.acos(Math.max(-1,Math.min(1,(ax*bx+az*bz)/(Math.hypot(ax,az)*Math.hypot(bx,bz)))));if(angle<best){best=angle;home=v;}}const d=Math.hypot(center[0]-home[0],center[1]-home[1]);const forward:[number,number]=[(center[0]-home[0])/d,(center[1]-home[1])/d];return{home:[home[0]+forward[0]*9,home[1]+forward[1]*9] as Point,heading:Math.atan2(forward[0],forward[1]),base:18.3};}

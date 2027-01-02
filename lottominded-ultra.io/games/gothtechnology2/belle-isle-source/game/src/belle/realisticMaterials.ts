@@ -1,3 +1,4 @@
+import {nativeAppleMetalRenderer} from './gpuFramePacing.ts';
 import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
@@ -6,7 +7,7 @@ import {startupPool,startupResource,warmTextureList} from './startupWork.ts';
 import {retrySurfaceTexture} from './surfaceRetry.ts';
 import {surfaceKind,type Surface} from './realisticMaterialRules.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
-import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
+import {inheritAsphaltFinish,inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 type Maps={color:T.Texture;detail:T.Texture;deferredPigment:boolean};
 const maps=new Map<Surface,Maps>();
 let waterNormal:T.Texture|undefined;
@@ -26,9 +27,30 @@ const waterUrl='./belle/skins/water-normal.webp';
 
 export const surfaceImageUrls=()=>[...Object.keys(profiles).flatMap(surfacePair),waterUrl];
 
+// Query once per initial load. Missing or blocked renderer information keeps
+// the original full upload set. This check never runs in a material or draw hook.
+function desktopMetal(renderer:T.WebGLRenderer){
+ try{
+  if(typeof matchMedia!=='function'||matchMedia('(pointer:coarse)').matches!==false)return false;
+  const gl=renderer.getContext?.(),debug=gl?.getExtension?.('WEBGL_debug_renderer_info');
+  return !!gl&&nativeAppleMetalRenderer(gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER));
+ }catch{return false;}
+}
 let ready:Promise<void>|undefined;
 export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=false){
  if(ready)return ready;
+ const metal=!tabletUltra&&desktopMetal(renderer);
+ const skipUnusedPigment=tabletUltra||metal;
+ const packVectors=metal&&T.REVISION==='185'&&renderer.capabilities.isWebGL2&&
+  !(typeof navigator!=='undefined'&&navigator.maxTouchPoints>1);
+ function prepareVector(texture:T.Texture){
+  // Only authored two-component, linear maps are eligible. Keep the original
+  // decoded image, mip chain, orientation and sampling configuration.
+  if(packVectors&&texture.constructor===T.Texture&&texture.type===T.UnsignedByteType&&
+     texture.format===T.RGBAFormat&&texture.internalFormat===null&&texture.colorSpace===T.NoColorSpace&&
+     typeof HTMLImageElement!=='undefined'&&texture.image instanceof HTMLImageElement&&
+     texture.image.naturalWidth===512&&texture.image.naturalHeight===512)texture.format=T.RGFormat;
+ }
  const task=(async()=>{
   const loader=new T.TextureLoader(),controller=new AbortController(),owned=new Set<T.Texture>(),staged=new Map<Surface,Maps>();
   const deadline=setTimeout(()=>controller.abort(new Error('Island surface preparation timed out. Reload to retry.')),60000);
@@ -42,16 +64,15 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer,tabletUltra=fals
     try{
      const [color,detail]=await Promise.all(surfacePair(name).map(load));
      for(const texture of [color,detail]){texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=surfaceAnisotropy(renderer);}
-     color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;
-     // The shader samples pigment only for positive blends. Avoid allocating
-     // unused mip chains on the tablet. Retain the authored image for any
-     // material override that opts back into pigment (e.g. the ballfield).
-     const deferredPigment=tabletUltra&&profiles[name][1]===0;
+     color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;prepareVector(detail);
+     // Both quality tiers sample pigment only for positive blends. Keep the
+     // decoded image for overrides, but skip unreferenced GPU mip chains.
+     const deferredPigment=skipUnusedPigment&&profiles[name][1]===0;
      await warmTextureList(renderer,deferredPigment?[detail]:[color,detail],controller.signal);
      staged.set(name,{color,detail,deferredPigment});
     }catch(error){controller.abort(error);throw error;}
    },controller.signal);
-   const water=await load(waterUrl);water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;
+   const water=await load(waterUrl);water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;prepareVector(water);
    await warmTextureList(renderer,[water],controller.signal);
    for(const [name,textures] of staged)maps.set(name,textures);waterNormal=water;
   }catch(error){controller.abort(error);for(const texture of owned)texture.dispose();throw error;}
@@ -155,6 +176,7 @@ normal=normalize(abs(skinDet)*normal-skinGrad);
    };
    registerSharedGeometryShader(m,oldCompile);
    inheritAtmosphereProgram(m,oldCompile);
+   inheritAsphaltFinish(m,oldCompile);
    m.customProgramCacheKey=()=>oldKey+'-higgsfield-surface-v5';
    };
    compose(oldCompile,oldKey);

@@ -64,15 +64,32 @@ export class SmallBridgeCollision{
  readonly plan:SmallBridgePlan;private grid=new Map<string,BridgePart[]>();private readonly cell=32;
  constructor(plan:SmallBridgePlan){this.plan=plan;for(const p of plan.parts){const pad=p.width/2+.1;for(let x=Math.floor((Math.min(p.a[0],p.b[0])-pad)/32);x<=Math.floor((Math.max(p.a[0],p.b[0])+pad)/32);x++)for(let z=Math.floor((Math.min(p.a[1],p.b[1])-pad)/32);z<=Math.floor((Math.max(p.a[1],p.b[1])+pad)/32);z++){const key=x+','+z;if(!this.grid.has(key))this.grid.set(key,[]);this.grid.get(key)!.push(p);}}}
  private nearby(x:number,z:number,x2:number,z2:number,pad:number){const cells=(Math.ceil((Math.abs(x2-x)+pad*2)/this.cell)+2)*(Math.ceil((Math.abs(z2-z)+pad*2)/this.cell)+2);if(cells>4096)return new Set(this.plan.parts);const found=new Set<BridgePart>();for(let gx=Math.floor((Math.min(x,x2)-pad)/this.cell);gx<=Math.floor((Math.max(x,x2)+pad)/this.cell);gx++)for(let gz=Math.floor((Math.min(z,z2)-pad)/this.cell);gz<=Math.floor((Math.max(z,z2)+pad)/this.cell);gz++)for(const p of this.grid.get(gx+','+gz)??[])found.add(p);return found;}
+ /** Prove that none of the padded footprint cells contains a solid. */
+ emptyFootprint(x:number,z:number,r:number){
+  if(!(Math.abs(x)<100000&&Math.abs(z)<100000&&r>=0&&r<=32))return false;
+  for(let i=Math.floor((x-r)/this.cell);i<=Math.floor((x+r)/this.cell);i++)
+   for(let j=Math.floor((z-r)/this.cell);j<=Math.floor((z+r)/this.cell);j++)
+    if(this.grid.has(i+','+j))return false;
+  return true;
+ }
+ // Reuse the key of an empty cell for nearby samples. Only skip the Set
+ // and part tests if the whole padded query still lies in that empty cell.
+ private lastEmpty={col:NaN,row:NaN,key:''};
+ private stillEmpty(minX:number,minZ:number,maxX:number,maxZ:number){
+  const cell=this.lastEmpty;
+  return Math.floor(minX/this.cell)===cell.col&&Math.floor(minZ/this.cell)===cell.row&&
+   Math.floor(maxX/this.cell)===cell.col&&Math.floor(maxZ/this.cell)===cell.row&&!this.grid.has(cell.key);
+ }
  blocked(x:number,z:number,margin=0){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(margin)||margin<0)return false;
+  if(this.stillEmpty(x-margin,z-margin,x+margin,z+margin))return false;
   const cells=Math.ceil(margin*2/this.cell)+2;
   if(cells*cells>4096)return this.plan.parts.some(part=>part.kind==='rail'&&distance(x,z,part.a,part.b)<part.width/2+margin);
   const lastColumn=Math.floor((x+margin)/this.cell),lastRow=Math.floor((z+margin)/this.cell);
   for(let col=Math.floor((x-margin)/this.cell);col<=lastColumn;col++){
    for(let row=Math.floor((z-margin)/this.cell);row<=lastRow;row++){
-    const parts=this.grid.get(col+','+row);
-    if(!parts)continue;
+    const key=col+','+row,parts=this.grid.get(key);
+    if(!parts){this.lastEmpty.col=col;this.lastEmpty.row=row;this.lastEmpty.key=key;continue;}
     for(const part of parts)if(part.kind==='rail'&&distance(x,z,part.a,part.b)<part.width/2+margin)return true;
    }
   }
@@ -80,6 +97,8 @@ export class SmallBridgeCollision{
  }
  ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4){
   if(![o.x,o.y,o.z,d.x,d.y,d.z,max,half].every(Number.isFinite)||max<0||half<0)return null;
-  let hit=max+1;for(const p of this.nearby(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){const t=hitBox(p,o,d,max,half);if(t!==null&&t<hit)hit=t;}return hit<=max?hit:null;
+  const x=o.x+d.x*max,z=o.z+d.z*max;
+  if(this.stillEmpty(Math.min(o.x,x)-half,Math.min(o.z,z)-half,Math.max(o.x,x)+half,Math.max(o.z,z)+half))return null;
+  let hit=max+1;for(const p of this.nearby(o.x,o.z,x,z,half)){const t=hitBox(p,o,d,max,half);if(t!==null&&t<hit)hit=t;}return hit<=max?hit:null;
  }
 }

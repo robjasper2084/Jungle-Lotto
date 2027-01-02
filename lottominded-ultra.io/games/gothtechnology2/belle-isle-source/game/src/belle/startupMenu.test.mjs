@@ -69,7 +69,7 @@ const startupScript=new Script(startupBuild.outputFiles[0].text,{filename:'start
 const filmBuild=await build({
  entryPoints:[fileURLToPath(new URL('./loadingFilm.ts',import.meta.url))],
  bundle:true,platform:'node',format:'cjs',write:false,logLevel:'error',loader:{'.css':'empty'},
- define:{'import.meta.env.VITE_REEL_BASE':'"./reel/"','import.meta.url':'"https://example.test/src/belle/loadingFilm.ts"'},
+ define:{'import.meta.env.PROD':'true','import.meta.env.VITE_REEL_BASE':'"./reel/"','import.meta.url':'"https://example.test/src/belle/loadingFilm.ts"'},
 });
 const filmScript=new Script(filmBuild.outputFiles[0].text,{filename:'loading-film.factory.cjs'});
 
@@ -152,7 +152,9 @@ function startupFixture({reducedMotion=true,previewError}={}){
  const choice={vehicle:'onewheel',camera:'tpp',water:''};
  const setup={choice,name:'One wheel',disable(value){disabled.push(value);},setCamera(value){choice.camera=value;}};
  const film={skips:0,finishes:[],motions:[],skip(){film.skips++;events.push('skip');},finish(value){film.finishes.push(value);events.push('finish-film');},motion(value){film.motions.push(value);},prepareGraphics:()=>Promise.resolve()};
- const entry={removals:0,remove(){entry.removals++;},draw(){}};
+ const transitions={exports:{}};
+ filmScript.runInNewContext({module:transitions,exports:transitions.exports,document,window,URL,setTimeout:dom.setTimeout},{timeout:1000});
+ const entry=transitions.exports.entryDissolve();
  const media=target({matches:reducedMotion});window.matchMedia=()=>media;
  let reloads=0;
  const module={exports:{}};
@@ -257,12 +259,50 @@ for(const reducedMotion of [true,false])test('leaving disposes previews and retu
  f.flushToggles();assert.equal(first.disposals,1);assert.equal(first.active,false);
  if(!reducedMotion){assert.equal(entered,0);f.runDelay(260);}
  assert.equal(entered,1);assert.equal(f.screen.hidden,true);assert.equal(f.picker.open,false);
+ assert.equal(f.document.body.classList.contains('entering-ride'),!reducedMotion);
  f.startup.leave(()=>entered++);assert.equal(first.disposals,1);assert.equal(entered,1);
  f.startup.show();f.flushToggles();
+ assert.equal(f.document.body.classList.contains('entering-ride'),false);
+ assert.equal([...f.tasks.values()].some(task=>task.delay===1000),false);
  assert.equal(f.screen.hidden,false);assert.equal(f.start.disabled,false);assert.equal(f.previews.length,1);
  assert.equal(f.document.activeElement,f.start);
  f.toggle(true);assert.equal(f.previews.length,2);assert.equal(f.previews[1].active,true);
  assert.equal(first.disposals,1,'the returned menu never reuses its disposed renderer');
+});
+
+function transitionFixture(context){
+ const f=startupFixture({reducedMotion:false});
+ const create=f.document.createElement;
+ f.document.createElement=tag=>tag==='canvas'?Object.assign(create(tag),{getContext:()=>context}):create(tag);
+ f.startup.ready(40);f.startup.preparing(true);
+ return f;
+}
+
+test('a title snapshot dissolves once without starting a second gameplay fade on removal',()=>{
+ const copies=[],f=transitionFixture({drawImage(...args){copies.push(args);}});
+ const game={width:2388,height:1480},body=f.document.body;
+ f.startup.leave(()=>{});
+ f.startup.presented(game);f.startup.presented(game);
+ assert.deepEqual(copies,[[game,0,0,1536,952]]);
+ const frame=body.querySelector('.entry-frame');
+ assert.ok(frame);assert.equal(body.classList.contains('entry-dissolve'),true);
+ f.runDelay(260);f.startup.presented(game);
+ assert.equal(f.screen.hidden,true);assert.equal(frame.classList.contains('entry-out'),true);
+ f.runDelay(520);
+ assert.equal(body.querySelector('.entry-frame'),null);
+ assert.equal(body.classList.contains('entry-dissolve'),false);
+ assert.equal(body.classList.contains('entering-ride'),false,'the fallback would fade the live canvas from transparent');
+});
+
+for(const reason of ['no context','copy failed','interrupted'])test('gameplay keeps the fallback fade when a snapshot is unavailable ('+reason+')',()=>{
+ const f=transitionFixture(reason==='no context'?null:{drawImage(){if(reason==='copy failed')throw Error('No source frame');}});
+ const game={width:800,height:600},body=f.document.body;
+ f.startup.leave(()=>{});f.startup.presented(game);
+ if(reason==='interrupted')f.entry.remove();
+ f.runDelay(260);f.startup.presented(game);
+ assert.equal(body.querySelector('.entry-frame'),null);assert.equal(body.classList.contains('entry-dissolve'),false);
+ assert.equal(body.classList.contains('entering-ride'),true);
+ f.runDelay(1000);assert.equal(body.classList.contains('entering-ride'),false);
 });
 
 test('startup errors suspend optional previews and offer a real reload',()=>{
@@ -711,7 +751,7 @@ test('Race Day releases the decoder before a pending segment drains, without can
   if(stop==='assembled')assert.equal(v.disableRemotePlayback,true);
   v.currentTime=0;source.dispatchEvent(new Event('sourceopen'));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(requests.length,1);assert.match(String(requests[0].url),/\/0\.mp4$/);
+  assert.equal(requests.length,1);assert.equal(String(requests[0].url),'https://example.test/game/assets/reel/race-day/0.mp4');
   if(stop==='skip')f.screen.querySelector('#skip-scenes').click();
   else{
    f.film.islandAssembled();v.currentTime=31.1;v.ontimeupdate();
@@ -750,6 +790,8 @@ test('Race Day sound-on stream stays segmented through late skip and natural com
   }
   const f=filmFixture('',undefined,{URL:StreamUrl,fetch:async(url,options)=>{
    const name=new URL(url).pathname.split('/').pop();
+   if(name==='0.mp4')assert.equal(String(url),'https://example.test/game/assets/reel/race-day/0.mp4');
+   else assert.ok(String(url).startsWith('https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/e7017d5d72be1f082175e127730e49e61ad61af4/media/Race-Day/'));
    requests.push(name);
    if(skip&&name==='188.m4s')return {ok:true,arrayBuffer:async()=>{
     await new Promise(resolve=>{finishResponse=resolve;});

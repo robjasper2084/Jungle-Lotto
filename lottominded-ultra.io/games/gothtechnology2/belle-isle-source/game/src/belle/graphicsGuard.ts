@@ -1,3 +1,26 @@
+import {REVISION,ShaderChunk} from 'three';
+
+// Some iPad Metal translations turn sampleIndex into a thread int reference.
+// The ten PCF calls in r185 pass integer literals, which cannot bind to it.
+// Specialize only those two integer inputs, keeping the original floating
+// point expressions, per-pixel rotation, tap order and hardware filtering.
+export function tabletShadowChunk(source:string){
+ const fn=/vec2 vogelDiskSample\( int sampleIndex, int samplesCount, float phi \) \{([^{}]+)\}/;
+ const match=fn.exec(source);
+ if(!match||!match[1].includes('float( sampleIndex )')||!match[1].includes('float( samplesCount )'))return source;
+ let out=source,helpers='';
+ for(let i=0;i<5;i++){
+  const call='vogelDiskSample( '+i+', 5, phi )';
+  if(out.split(call).length!==3)return source;
+  const name='belleVogelSample'+i;
+  const body=match[1].replace(/\bsampleIndex\b/g,String(i)).replace(/\bsamplesCount\b/g,'5');
+  helpers+='vec2 '+name+'( float phi ) {'+body+'}\n';
+  out=out.replaceAll(call,name+'( phi )');
+ }
+ out=out.replace(fn,helpers);
+ return out.includes('vogelDiskSample')?source:out;
+}
+
 // Only the main game canvas owns the recovery flow. Stale render targets
 // cannot be reconstructed just by re-uploading Three's mesh buffers.
 export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>void){
@@ -45,7 +68,10 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    if(failed||retired||gl.isContextLost())break;
    const vertex=gl.getShaderPrecisionFormat(gl.VERTEX_SHADER,gl.HIGH_FLOAT);
    const fragment=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT);
-   if(vertex&&fragment&&vertex.precision>0&&fragment.precision>0&&!gl.isContextLost())return;
+   if(vertex&&fragment&&vertex.precision>0&&fragment.precision>0&&!gl.isContextLost()){
+    if(REVISION==='185')ShaderChunk.shadowmap_pars_fragment=tabletShadowChunk(ShaderChunk.shadowmap_pars_fragment);
+    return;
+   }
    if(attempt<4)await new Promise(resolve=>setTimeout(resolve,100));
   }
   lost();

@@ -301,14 +301,14 @@ function islandFleet(){
  const routed=buildRoadRoutes(islandMap,[],street,[],()=>2);
  return traffic(routed,mapGround,islandMap,patrolCircuit(islandMap,street,()=>2));
 }
-test('actual island traffic keeps two civilians and two distinct DPD units',()=>{
+test('actual island traffic keeps both civilians and only the electric DPD Mustang',()=>{
  const sim=islandFleet();
- assert.equal(sim.vehicles.length,4);
+ assert.equal(sim.vehicles.length,3);
  assert.equal(sim.vehicles.length,ISLAND_TRAFFIC_TOTAL);
  assert.equal(sim.diagnostics().islandOnly,true);
  assert.equal(sim.diagnostics().chryslers,1);
- assert.equal(sim.diagnostics().patrols,2);
- assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-mach-e','dpd-utility']);
+ assert.equal(sim.diagnostics().patrols,1);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-mach-e']);
  const featured=sim.vehicles.filter(v=>v.featured);
  assert.deepEqual(featured.map(v=>v.kind),['cadillac']);
  assert.ok(featured[0].parkBay,'the silver Cadillac retains a valid parking bay');
@@ -344,9 +344,9 @@ test('the 300 yields to a driver on Fountain Drive and resumes when they move',(
  assert.ok(car.speed>3&&car.spin>15);
 });
 
-test('both DPD units finish a full lap without parking, teleporting or leaving Belle Isle',()=>{
+test('the Mach-E finishes a full lap without parking, teleporting or leaving Belle Isle',()=>{
  const sim=islandFleet(),units=sim.vehicles.filter(v=>v.patrol);
- assert.equal(units.length,2);
+ assert.equal(units.length,1);
  const visited=units.map(()=>new Set());
  const observers=[units[0].path.p[0]];
  for(let n=0;n<33000;n++){
@@ -366,9 +366,9 @@ test('both DPD units finish a full lap without parking, teleporting or leaving B
  }
 });
 
-test('police yield to a player in their lane and resume when it clears',()=>{
+test('the Mustang yields to a player in its lane and resumes when it clears',()=>{
  const sim=islandFleet(),units=sim.vehicles.filter(v=>v.patrol);
- assert.equal(units.length,2);
+ assert.equal(units.length,1);
  const players=units.map(v=>sample(v.path,v.s+18));
  for(let n=0;n<240;n++)sim.step(1/30,n/30,players);
  for(const [i,v] of units.entries()){

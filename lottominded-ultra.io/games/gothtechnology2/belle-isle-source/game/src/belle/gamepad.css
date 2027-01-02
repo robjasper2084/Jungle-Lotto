@@ -1,0 +1,16 @@
+/* The ride picker hides native radios behind visible rider and vehicle cards. */
+[data-gamepad-focus],
+.ride-setup input[data-gamepad-focus] + span,
+.ride-setup input[data-gamepad-focus] + b {
+  outline: 3px solid #fce279 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #10232e !important;
+  scroll-margin: 12px;
+}
+#ride-menu .gamepad-hint {
+  margin: .5rem 0 .75rem;
+  font-size: .88rem;
+  line-height: 1.45;
+  color: #b2f5e8;
+}
+#ride-menu .gamepad-hint[hidden] { display: none; }

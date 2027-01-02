@@ -26,18 +26,38 @@ export class FacilityCollision {
  private cells=new Map<string,Set<FacilitySolid>>();readonly solids:FacilitySolid[];
  constructor(map:ParkMap){this.solids=facilityPlan(map).solids;for(const s of this.solids)for(let x=Math.floor((Math.min(s.a[0],s.b[0])-s.radius)/32);x<=Math.floor((Math.max(s.a[0],s.b[0])+s.radius)/32);x++)for(let z=Math.floor((Math.min(s.a[1],s.b[1])-s.radius)/32);z<=Math.floor((Math.max(s.a[1],s.b[1])+s.radius)/32);z++){const k=x+','+z;if(!this.cells.has(k))this.cells.set(k,new Set());this.cells.get(k)!.add(s);}}
  private query(x0:number,z0:number,x1:number,z1:number,r:number){const out=new Set<FacilitySolid>();for(let x=Math.floor((Math.min(x0,x1)-r)/32);x<=Math.floor((Math.max(x0,x1)+r)/32);x++)for(let z=Math.floor((Math.min(z0,z1)-r)/32);z<=Math.floor((Math.max(z0,z1)+r)/32);z++)for(const s of this.cells.get(x+','+z)||[])out.add(s);return out;}
+ /** Prove that none of the padded footprint cells contains a solid. */
+ emptyFootprint(x:number,z:number,r:number){
+  if(!(Math.abs(x)<100000&&Math.abs(z)<100000&&r>=0&&r<=32))return false;
+  for(let i=Math.floor((x-r)/32);i<=Math.floor((x+r)/32);i++)
+   for(let j=Math.floor((z-r)/32);j<=Math.floor((z+r)/32);j++)
+    if(this.cells.has(i+','+j))return false;
+  return true;
+ }
+ // Consecutive samples of a swept panel often fit one empty cell. Cache
+ // only its key, checking the live grid again even for a repeated query.
+ private lastEmpty={col:NaN,row:NaN,key:''};
+ private stillEmpty(minX:number,minZ:number,maxX:number,maxZ:number){
+  const cell=this.lastEmpty;
+  return Math.floor(minX/32)===cell.col&&Math.floor(minZ/32)===cell.row&&
+   Math.floor(maxX/32)===cell.col&&Math.floor(maxZ/32)===cell.row&&!this.cells.has(cell.key);
+ }
  blocked(x:number,z:number,margin=0){
+  if(this.stillEmpty(x-margin,z-margin,x+margin,z+margin))return false;
   const point:Point=[x,z];
   for(let col=Math.floor((x-margin)/32);col<=Math.floor((x+margin)/32);col++){
    for(let row=Math.floor((z-margin)/32);row<=Math.floor((z+margin)/32);row++){
-    const solids=this.cells.get(col+','+row);
-    if(!solids)continue;
+    const key=col+','+row,solids=this.cells.get(key);
+    if(!solids){this.lastEmpty.col=col;this.lastEmpty.row=row;this.lastEmpty.key=key;continue;}
     for(const solid of solids)if(distance(point,solid.a,solid.b)<solid.radius+margin)return true;
    }
   }
   return false;
  }
- ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){let hit=max+1;for(const s of this.query(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){
+ ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){
+  const x=o.x+d.x*max,z=o.z+d.z*max;
+  if(this.stillEmpty(Math.min(o.x,x)-half,Math.min(o.z,z)-half,Math.max(o.x,x)+half,Math.max(o.z,z)+half))return null;
+  let hit=max+1;for(const s of this.query(o.x,o.z,x,z,half)){
   const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],len=Math.hypot(dx,dz),c=len?dx/len:1,n=len?dz/len:0,px=o.x-(s.a[0]+s.b[0])/2,pz=o.z-(s.a[1]+s.b[1])/2,r=s.radius+half;let lo=0,hi=max;
   for(const [p,v,a,b]of [[px*c+pz*n,d.x*c+d.z*n,-len/2-r,len/2+r],[-px*n+pz*c,-d.x*n+d.z*c,-r,r],[o.y,d.y,1.9,2+s.height]]){if(Math.abs(v)<1e-8){if(p<a||p>b){lo=max+1;break;}}else{const q=(a-p)/v,t=(b-p)/v;lo=Math.max(lo,Math.min(q,t));hi=Math.min(hi,Math.max(q,t));}}
   if(lo<=hi&&lo<hit)hit=lo;

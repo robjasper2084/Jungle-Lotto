@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "inputs": {
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "f6e51dce95146ae608be266c3de5be232d076b1d",
+      "previousBlob": "8411e5a3e2eec8d1ee9b61a80359355b03f93e5b",
+      "edits": [
+        {
+          "offset": 2605,
+          "length": 843,
+          "currentText": "// Three walks the entire visible target scene for lights on every compile.\n// During the joined tablet pass, reuse that scan across up to four adjacent\n// groups while the material cache stays hot. Stop as soon as one group\n// submits new programs, so the existing link queue retains its bounds.\nclass TabletWarmupSlice extends Group {\n private roots:Object3D[];\n private first:number;\n private canContinue:()=>boolean;\n end:number;\n constructor(roots:Object3D[],first:number,canContinue:()=>boolean){\n  super();this.roots=roots;this.first=first;this.end=first+1;this.canContinue=canContinue;\n }\n override traverse(callback:(object:Object3D)=>void){\n  this.roots[this.first].traverse(callback);\n  const limit=Math.min(this.roots.length,this.first+4);\n  while(this.end<limit&&this.canContinue())this.roots[this.end++].traverse(callback);\n }\n}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 17792,
+          "length": 32,
+          "currentText": "  for(let i=0;i<roots.length;){\n",
+          "previousText": "  for(const [i,root] of roots.entries()){\n"
+        },
+        {
+          "offset": 18125,
+          "length": 286,
+          "currentText": "   const sliceEnd=performance.now()+8;\n   const slice=joinedIsland&&extension?new TabletWarmupSlice(roots,i,()=>\n    !signal.aborted&&!epoch.aborted&&renderer.info?.programs?.length===start&&performance.now()<sliceEnd):undefined;\n   try{renderer.compile(slice??roots[i],camera,scene);}\n",
+          "previousText": "   try{renderer.compile(root,camera,scene);}\n"
+        },
+        {
+          "offset": 18456,
+          "length": 22,
+          "currentText": "   i=slice?.end??i+1;\n",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}

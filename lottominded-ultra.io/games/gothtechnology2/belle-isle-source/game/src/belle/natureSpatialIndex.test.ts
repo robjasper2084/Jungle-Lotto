@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {NatureSpatialIndex} from './natureSpatialIndex.ts';
+import {NatureSpatialIndex,selectedPlantPools} from './natureSpatialIndex.ts';
 const square=(p:{x:number;z:number},x:number,z:number)=>(p.x-x)**2+(p.z-z)**2;
 function fixtures(){
  let state=208416;const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
@@ -39,4 +39,30 @@ test('zero radius, invalid coordinates, boundary exclusion and duplicate positio
  assert.deepEqual(i.within(0,0,0),[]);
  assert.throws(()=>new NatureSpatialIndex(points,0),/Invalid nature cell/);
  assert.throws(()=>new NatureSpatialIndex([{x:NaN,z:0}]),/Invalid nature placement/);
+});
+
+test('near draw slots preserve plan order after distance selection, ties and clipping',()=>{
+ const all=fixtures();
+ const tied=Array.from({length:70},(_,i)=>({i:all.length+i,id:i%3?'maple':'rock_1',x:4,z:3}));
+ all.push(...tied);
+ const index=new NatureSpatialIndex(all);
+ for(const [x,z,r,cap] of [[0,0,140,48],[-202,376,105,36],[42,63,75,20],[0,0,5,20],[0,0,5.1,23],[23,34,290,560],[1e4,1e4,10,12]]){
+  const candidates=index.within(x,z,r);
+  const selected=new Set(candidates.slice().sort((a,b)=>square(a,x,z)-square(b,x,z)).slice(0,cap));
+  const groups=selectedPlantPools(candidates,selected);
+  for(const id of ['maple','rock_1','unused']){
+   const actual=groups.get(id)??[],expected=all.filter(p=>p.id===id&&selected.has(p));
+   assert.equal(actual.length,expected.length);
+   for(let i=0;i<actual.length;i++)assert.strictEqual(actual[i],expected[i]);
+  }
+ }
+});
+
+test('separate tree and ground plans cannot alias slots with equal IDs and positions',()=>{
+ const tree={id:'same',x:4,z:1},ground={...tree};
+ const both=new Set([ground,tree]);
+ assert.strictEqual(selectedPlantPools([tree],both).get(tree.id)?.[0],tree);
+ assert.strictEqual(selectedPlantPools([ground],both).get(ground.id)?.[0],ground);
+ assert.equal(selectedPlantPools([tree],new Set([ground])).size,0);
+ assert.equal(selectedPlantPools([],both).size,0);
 });

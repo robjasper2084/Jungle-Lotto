@@ -5,6 +5,31 @@ export type LimbChain={upper:Object3D;knee:Object3D;foot:Object3D};
  * anatomical hinge normal; local Y follows that segment's imported length axis. */
 export type AnatomicalLimb={upperBasisInverse:Quaternion;kneeBasisInverse:Quaternion;parentNormal:Vector3;bendSign:number};
 const epsilon=1e-6;
+const positionScratch=new Vector3(),scaleScratch=new Vector3();
+
+/** Same decomposition as Object3D.getWorldQuaternion. Only read immediately
+ * after a world query has already updated this bone's entire parent path. */
+export function readUpdatedWorldQuaternion(bone:Object3D){
+  if(bone.getWorldQuaternion!==Object3D.prototype.getWorldQuaternion)return bone.getWorldQuaternion(new Quaternion());
+  const result=new Quaternion();
+  bone.matrixWorld.decompose(positionScratch,result,scaleScratch);
+  return result;
+}
+
+function standardPosition(bone:Object3D){
+  return bone.getWorldPosition===Object3D.prototype.getWorldPosition&&bone.updateWorldMatrix===Object3D.prototype.updateWorldMatrix;
+}
+
+export function jointPositions({upper,knee,foot}:LimbChain,refreshUpper=false){
+  // On contiguous rigs the foot query has already refreshed both ancestors.
+  // Retain the independent queries for adapters and non-standard chains.
+  if(foot.parent===knee&&knee.parent===upper&&standardPosition(upper)&&standardPosition(knee)&&standardPosition(foot)){
+    const c=foot.getWorldPosition(new Vector3());
+    return {a:new Vector3().setFromMatrixPosition(upper.matrixWorld),b:new Vector3().setFromMatrixPosition(knee.matrixWorld),c};
+  }
+  if(refreshUpper)upper.updateWorldMatrix(true,false);
+  return {a:upper.getWorldPosition(new Vector3()),b:knee.getWorldPosition(new Vector3()),c:foot.getWorldPosition(new Vector3())};
+}
 
 function frame(normal:Vector3,direction:Vector3){
   const y=direction.clone().normalize(),x=normal.clone().addScaledVector(y,-normal.dot(y)).normalize();
@@ -16,7 +41,7 @@ function frame(normal:Vector3,direction:Vector3){
  * bendNormal is a world-space anatomical knee hinge (usually the rig's right). */
 export function calibrateLimb(l:LimbChain,bendNormal:Vector3):AnatomicalLimb{
   l.upper.updateWorldMatrix(true,true);
-  const a=l.upper.getWorldPosition(new Vector3()),b=l.knee.getWorldPosition(new Vector3()),c=l.foot.getWorldPosition(new Vector3());
+  const {a,b,c}=jointPositions(l);
   const authoredNormal=b.clone().sub(a).normalize().cross(c.clone().sub(b).normalize());
   const bent=authoredNormal.lengthSq()>1e-8;
   const normal=(bent?authoredNormal:bendNormal).clone().normalize();
@@ -37,7 +62,7 @@ export function calibrateLimb(l:LimbChain,bendNormal:Vector3):AnatomicalLimb{
  * Existing general-purpose solveLimb callers retain their behavior. */
 export function solveAnatomicalLimb(l:LimbChain,target:Vector3,hint:Vector3,anatomy:AnatomicalLimb,rotation?:Quaternion,reachFraction=.975,maxFlexRadians=Math.PI){
   l.upper.updateWorldMatrix(true,true);
-  const a=l.upper.getWorldPosition(new Vector3()),b=l.knee.getWorldPosition(new Vector3()),c=l.foot.getWorldPosition(new Vector3());
+  const {a,b,c}=jointPositions(l);
   const l1=a.distanceTo(b),l2=b.distanceTo(c);
   if(l1<epsilon||l2<epsilon||!target.toArray().every(Number.isFinite))return;
   const direction=target.clone().sub(a);
@@ -72,11 +97,15 @@ export function solveAnatomicalLimb(l:LimbChain,target:Vector3,hint:Vector3,anat
   l.upper.updateWorldMatrix(false,true);
 }
 function point(bone:Object3D,child:Object3D,target:Vector3){
-  const origin=bone.getWorldPosition(new Vector3());
-  const from=child.getWorldPosition(new Vector3()).sub(origin),to=target.clone().sub(origin);
+  const direct=child.parent===bone&&standardPosition(child)&&standardPosition(bone)&&bone.getWorldQuaternion===Object3D.prototype.getWorldQuaternion;
+  const origin=direct?new Vector3():bone.getWorldPosition(new Vector3());
+  const from=child.getWorldPosition(new Vector3());
+  if(direct)origin.setFromMatrixPosition(bone.matrixWorld);
+  from.sub(origin);
+  const to=target.clone().sub(origin);
   if(from.lengthSq()<epsilon*epsilon||to.lengthSq()<epsilon*epsilon)return;
-  const world=bone.getWorldQuaternion(new Quaternion()).premultiply(new Quaternion().setFromUnitVectors(from.normalize(),to.normalize()));
-  if(bone.parent)world.premultiply(bone.parent.getWorldQuaternion(new Quaternion()).invert());
+  const world=(direct?readUpdatedWorldQuaternion(bone):bone.getWorldQuaternion(new Quaternion())).premultiply(new Quaternion().setFromUnitVectors(from.normalize(),to.normalize()));
+  if(bone.parent)world.premultiply((direct?readUpdatedWorldQuaternion(bone.parent):bone.parent.getWorldQuaternion(new Quaternion())).invert());
   bone.quaternion.copy(world);bone.updateWorldMatrix(false,false);
 }
 
@@ -86,8 +115,7 @@ function point(bone:Object3D,child:Object3D,target:Vector3){
 export function solveLimb(l:LimbChain,target:Vector3,hint:Vector3,rotation?:Quaternion,reachFraction=1){
   // World queries below refresh the ancestor path they need. Defer unrelated
   // descendants (including every finger/toe) until the completed solve.
-  l.upper.updateWorldMatrix(true,false);
-  const a=l.upper.getWorldPosition(new Vector3()),b=l.knee.getWorldPosition(new Vector3()),c=l.foot.getWorldPosition(new Vector3());
+  const {a,b,c}=jointPositions(l,true);
   const l1=a.distanceTo(b),l2=b.distanceTo(c);
   if(l1<epsilon||l2<epsilon||!target.toArray().every(Number.isFinite)){l.upper.updateWorldMatrix(false,true);return;}
   const direction=target.clone().sub(a);

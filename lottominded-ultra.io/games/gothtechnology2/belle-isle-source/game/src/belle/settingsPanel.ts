@@ -7,6 +7,10 @@ const sections=[
   ['Textures and edges','Try 16× for roads seen at an angle. Anti-aliasing smooths outlines. Apply reloads the ride when needed.'],
   ['Comfort','Turn on Reduced camera motion for steadier movement. Use Pause in the header to stop the background lights.']]},
  {name:'Controls',title:'Touch & camera',icon:'M7 6h10c2 0 3 2 4 7l1 5-2 1-4-4H8l-4 4-2-1 1-5c1-5 2-7 4-7ZM6 11h4m-2-2v4m7-1h.5m2-2h.5',notes:[
+  ['Controller','Connect a standard gamepad by Bluetooth or USB. Press and release a button with the game in focus. Move through menus with the D-pad. Choose with A / Cross and go back with B / Circle.'],
+  ['Solo play','Move or steer with the left stick. Look with the right stick and press it to center. Use RT / R2 to accelerate and LT / L2 to brake or reverse. Press the left stick to run or boost.'],
+  ['Ride actions','A / Cross jumps, brakes, or toggles flight. B / Circle mounts or exits. X / Square recovers. Y / Triangle changes view. Use the right and left bumpers to rise and descend.'],
+  ['Shortcuts','Menu / Options pauses or resumes. View / Create opens tools. D-pad up opens the guide. D-pad down cycles camera views.'],
   ['Two thumbs','Move with your left thumb. Drag open space on the right to look around. Keep buttons clear of both areas.'],
   ['Aim your view','Lower Look sensitivity for finer turns. Use the gyroscope to look by tilting your device. It leaves steering under your thumb.'],
   ['Camera','Tap View or press V to switch between first and third person. Shift + V cycles through more views on supported rides.']]},

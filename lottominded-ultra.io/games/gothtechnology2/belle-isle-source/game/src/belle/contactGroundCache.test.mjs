@@ -11,36 +11,41 @@ const work=path.join(game,'.test');
 // Keep the previous string-key cache as an independent oracle. The actual
 // probe selection, native skinning, ground sampler and contact arithmetic stay
 // unchanged in both bundles. Trace only records the completed vertex reads.
-async function implementation(stringKeys,trace=false){
- const outfile=path.join(work,`contact-ground-${stringKeys?'strings':'numbers'}${trace?'-trace':''}.mjs`);
+async function implementation(stringKeys,trace=false,eagerSupport=false){
+ const outfile=path.join(work,`contact-ground-${stringKeys?'strings':'numbers'}${trace?'-trace':''}${eagerSupport?'-eager':''}.mjs`);
  await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE,MASCOT_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {FallenSupport} from './runtime/ride-core/src/fallenSupport.ts';export {ContactVertices} from './runtime/ride-core/src/contactVertices.ts';export {CrashContact} from './runtime/elmwood-source/src/detroit/riding/crashContact.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'contact-parity',setup(b){
   b.onResolve({filter:/\.(?:css|webp)(?:\?.*)?$/},args=>({path:args.path,namespace:'test-browser-assets'}));
   b.onLoad({filter:/.*/,namespace:'test-browser-assets'},()=>({contents:'export default "";',loader:'js'}));
   b.onLoad({filter:/(?:fallenSupport|crashContact)\.ts$/},async args=>{
    let source=await fs.readFile(args.path,'utf8');
    const fallen=args.path.endsWith('fallenSupport.ts');
+   if(fallen&&eagerSupport){
+    // Preserve the pre-optimization loop, including the unconditional second
+    // full-rider pass. Both sides use the same numeric terrain cache.
+    const start=source.indexOf('  for(const [isLeg,limbs]'),end=source.indexOf('\n }',start);
+    assert(start>=0&&end>start);
+    source=source.slice(0,start)+`  for(const [isLeg,limbs] of [[true,rig.legs],[false,rig.arms]] as const)for(const limb of limbs){
+   const current=limb.foot.getWorldPosition(new Vector3()),target=current.clone();
+   target.y=terrain?terrain.sampleGround(target.x,target.z,createGroundSample(),floor).height:floor;
+   target.y+=(isLeg?.085:.075)*scale+.025;
+   target.lerpVectors(current,target,weight);
+   if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);
+   rig.rider.updateMatrixWorld(true);
+   // Fit the actual boot/glove thickness, not just its ankle/wrist joint.
+   const correction=this.lift((isLeg?this.shins:this.limbs).get(limb.foot)??[],floor,terrain,.03);
+   if(correction>0){target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*weight;if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);}
+   rig.rider.updateMatrixWorld(true);
+  }`+source.slice(end);
+   }
    if(stringKeys){
-    assert(source.includes('new Map<number,Map<number,ReturnType<typeof createGroundSample>>>()'));
-    source=source.replace('new Map<number,Map<number,ReturnType<typeof createGroundSample>>>()','new Map<string,ReturnType<typeof createGroundSample>>()');
-    if(fallen){
-     source=source.replace('z=Math.round(p.z/.35)*.35;','z=Math.round(p.z/.35)*.35,key=x+\',\'+z;');
-     const from=`let ground=this.groundCache.get(x)?.get(z);
-     if(!ground){
-      ground=terrain.sampleGround(x,z,createGroundSample(),floor);
-      // A sampler may reenter support and clear the cache; read its column again.
-      let column=this.groundCache.get(x);if(!column)this.groundCache.set(x,column=new Map());column.set(z,ground);
-     }`;
-     assert(source.includes(from));source=source.replace(from,'let ground=this.groundCache.get(key);if(!ground){ground=terrain.sampleGround(x,z,createGroundSample(),floor);this.groundCache.set(key,ground);}');
-    }else{
-     source=source.replace('z=Math.round(this.point.z/.35)*.35;','z=Math.round(this.point.z/.35)*.35,key=x+\',\'+z;');
-     const from=`let sample=groundCache.get(x)?.get(z);
-          if(!sample){
-            sample=terrain.sampleGround(x,z,createGroundSample(),floor);
-            let column=groundCache.get(x);if(!column)groundCache.set(x,column=new Map());column.set(z,sample);
-          }`;
-     assert(source.includes(from));source=source.replace(from,`let sample=groundCache.get(key);
-          if(!sample){sample=terrain.sampleGround(x,z,createGroundSample(),floor);groundCache.set(key,sample);}`);
-    }
+    // Reconstruct the original world-coordinate key independently of the
+    // packing bounds and cell-index arithmetic used by the production code.
+    const start=source.indexOf('const iCell=Math.round(');
+    const end=source.indexOf(fallen?'let ground=this.groundCache.get(key);':'let sample=groundCache.get(key);',start);
+    assert(start>=0&&end>start);
+    const point=fallen?'p':'this.point';
+    source=source.slice(0,start)+`const x=Math.round(${point}.x/.35)*.35,z=Math.round(${point}.z/.35)*.35,key=x+','+z;
+`+source.slice(end);
    }
    if(trace){
     const needle=fallen?'this.contactVertices.point(i,p);':'this.contactVertices.point(index,this.point);';
@@ -99,6 +104,35 @@ function measure(action,iterations){const start=process.hrtime.bigint();for(let 
 const median=values=>values.slice().sort((a,b)=>a-b)[Math.floor(values.length/2)];
 function record(action){const vertices=[];globalThis.__contactGroundTrace=(mesh,index,p)=>vertices.push([mesh.name,index,...p]);try{return{value:action(),vertices};}finally{delete globalThis.__contactGroundTrace;}}
 function loggedTerrain(queries,mutate=()=>{}){return{...terrain,sampleGround(x,z,out,floor){queries.push([x,z,floor]);mutate(queries.length);return terrain.sampleGround(x,z,out,floor);}};}
+test('settled limb updates match eager full-rider propagation at every contact',async()=>{
+ const eager=await implementation(false,true,true),browser=browserFixture();
+ const rows=cases(current).filter(([,p])=>p.crashKind&&p.crashSettle>0&&p.crashRecovery<.2);
+ let a,b,poses=0,vertices=0,samples=0,saved=0;
+ const capture=(actor,p)=>{
+  let walks=0;
+  const update=actor.rider.updateMatrixWorld;
+  actor.rider.updateMatrixWorld=function(force){walks++;return update.call(this,force);};
+  try{return{...record(()=>actor.apply({...p})),walks};}
+  finally{actor.rider.updateMatrixWorld=update;}
+ };
+ try{
+  for(let rig=0;rig<riders.length;rig++){
+   const left=[],right=[];
+   a=actor(eager,loggedTerrain(left),rig);b=actor(current,loggedTerrain(right),rig);
+   for(const [label,p]of rows){
+    browser.step();left.length=right.length=0;
+    const x=capture(a,p),y=capture(b,p),name=ids[rig]+' '+label;
+    assert.deepEqual(y.vertices,x.vertices,name+' contact vertices');
+    assert.deepEqual(right,left,name+' terrain order');compareActors(a,b,name);
+    assert.equal(x.walks-y.walks,2*(b.legs.length+b.arms.length),name+' full-rider walks saved');
+    poses++;vertices+=x.vertices.length;samples+=left.length;saved+=x.walks-y.walks;
+   }
+   a.dispose();b.dispose();a=b=undefined;
+  }
+  assert(poses>0&&vertices>0&&samples>0&&saved>0);
+  console.log(JSON.stringify({measurement:'settled limb parity',rigs:riders.length,poses,vertices,terrainSamples:samples,fullRiderWalksSaved:saved}));
+ }finally{a?.dispose();b?.dispose();browser.restore();}
+});
 test('numeric ground cache preserves every contact vertex, sample and pose on all five authored rigs',()=>{
  const browser=browserFixture();let a,b,vertices=0,samples=0,poses=0;
  try{
@@ -220,13 +254,25 @@ test('native skinning and custom methods stay live across contact vertex reads',
 });
 function pointProbe(points){const mesh=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points.flat(),3)));mesh.name='numeric-grid';mesh.getVertexPosition=function(index,target){return target.set(...points[index]);};return{mesh,indices:points.map((_,i)=>i)};}
 function bareSupport(api){const value=Object.create(api.FallenSupport.prototype);value.groundCache=new Map();value.contactVertices=new api.ContactVertices();value.point=new T.Vector3();return value;}
+test('park cell keys distinguish both signed axes and never wrap outside the packed range',()=>{
+ const points=[];
+ for(const i of [-98304,-32769,-32768,-1,0,1,32767,32768,65535,65536,98303]){
+  for(const j of [-65537,-32769,-32768,-1,0,1,32767,32768,65535,65536,98304]){
+   for(const jitter of [0,.03])points.push([i*.35+jitter,1+jitter,j*.35-jitter]);
+  }
+ }
+ const pairs=[bareSupport(previous),bareSupport(current)],rows=[[],[]];
+ const run=(support,n)=>record(()=>support.lift([pointProbe(points)],2,loggedTerrain(rows[n]),.025));
+ assert.deepEqual(run(pairs[0],0),run(pairs[1],1));
+ assert.deepEqual(rows[0],rows[1]);
+ assert.equal(rows[1].length,points.length/2);
+});
 test('numeric cell keys preserve signed zero, nonfinite coordinates, repeated cells and reentrant clearing',()=>{
  const points=[[0,0,0],[-0,.1,-0],[.12,.2,.11],[-.12,.3,-.11],[.35,.4,-.35],[.35,.5,-.35],[1e25,.6,1e-25],[1e25,.7,1e-25],[NaN,.8,NaN],[NaN,.9,NaN],[Infinity,1,-Infinity],[Infinity,1.1,-Infinity]],a=bareSupport(previous),b=bareSupport(current),left=[],right=[];
  const run=(support,queries)=>record(()=>support.lift([pointProbe(points)],2,loggedTerrain(queries),.025));
  assert.deepEqual(run(b,right),run(a,left));assert.deepEqual(right,left,'numeric key equivalence');
  assert.equal(left.length,4,'same numeric cells are sampled once, including nonfinite world points');
- // The second missing z clears an already-existing x column. Inserting into a
- // retained column after that callback would silently lose its returned sample.
+ // Reentrant clearing must retain the sample returned by the callback.
  const repeated=[[0,0,0],[0,.1,1],[0,.2,1],[0,.3,2],[0,.4,1]];
  for(const support of [a,b])support.groundCache.clear();left.length=right.length=0;
  const reentrant=(support,queries)=>record(()=>support.lift([pointProbe(repeated)],2,loggedTerrain(queries,step=>{if(step===2)support.groundCache.clear();}),.025));

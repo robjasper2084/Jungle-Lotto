@@ -8,8 +8,8 @@ import {build} from 'esbuild';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const game=fileURLToPath(new URL('../../',import.meta.url)),outfile=path.join(game,'.test/cadillac-access-runtime.mjs');
-await build({absWorkingDir:game,stdin:{contents:"export * from './src/belle/cadillacAccess.ts'; export {CadillacCabin} from './src/belle/cadillacCabin.ts';",resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
-const {CadillacAccess,CADILLAC_ACCESS_FIT,CadillacCabin}=await import(pathToFileURL(outfile).href);
+await build({absWorkingDir:game,stdin:{contents:"export * from './src/belle/cadillacAccess.ts'; export {ParkTerrain} from './src/belle/terrain.ts'; export {CadillacCabin} from './src/belle/cadillacCabin.ts';",resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
+const {CadillacAccess,CADILLAC_ACCESS_FIT,CadillacCabin,ParkTerrain}=await import(pathToFileURL(outfile).href);
 async function asset(relative){
  const raw=readFileSync(path.join(game,relative)),length=raw.readUInt32LE(12),data=JSON.parse(raw.subarray(20,20+length));
  data.materials=(data.materials??[]).map(m=>({name:m.name}));
@@ -186,4 +186,64 @@ test('covered trunk sweep never changes the car and the first toggle rechecks li
   assert.equal(access.toggle('trunk',{...ground,obstructed:()=>true},0).accepted,false);
   assert.deepEqual(access.toggle('trunk',ground,0),{accepted:true,opening:true});
  }finally{access.dispose();}
+});
+
+test('a clear parking bay uses the same swept contact result and sees later scenery',()=>{
+ const x=651.7772331837556,z=1236.5030406449387;
+ const terrain=new ParkTerrain(JSON.parse(readFileSync(path.join(game,'public/belle/map.json'),'utf8')),true);
+ const exact=Object.create(terrain);
+ exact.height=terrain.height.bind(terrain);
+ const a=fixture(),b=fixture();
+ try{
+  terrain.flightSolids.add({x:655.0488351654496,z:1241.8534176427743,bottom:2,top:9.8,radius:.15,kind:'lamp'});
+  assert.equal(terrain.emptyPanelFootprint(x,z),true);
+  assert.equal(exact.emptyPanelFootprint(x,z),false);
+  for(const yaw of [0,.73,Math.PI/2,Math.PI]){
+   for(const f of [a,b]){f.model.position.set(x,terrain.height(x,z),z);f.model.rotation.y=yaw;}
+   for(const panel of names)for(const open of [true,false]){
+    const expected=b.access.toggle(panel,exact,2);
+    assert.equal(expected.accepted,true);
+    assert.equal(expected.opening,open);
+    assert.deepEqual(a.access.toggle(panel,terrain,2),expected);
+    for(const f of [a,b])f.access.update(0,true);
+   }
+  }
+  // New overhead geometry must block the very next opening. The point
+  // query alone cannot see flight solids, so a live ray is required.
+  for(const f of [a,b])f.model.rotation.y=0;
+  terrain.flightSolids.add({x,z:z-2.2,bottom:2,top:5,radius:1,kind:'sign'});
+  assert.equal(terrain.emptyPanelFootprint(x,z),false);
+  const expected=b.access.toggle('trunk',exact,2);
+  assert.equal(expected.reason,'blocked');
+  assert.deepEqual(a.access.toggle('trunk',terrain,2),expected);
+ }finally{a.access.dispose();b.access.dispose();}
+});
+
+test('a short-ray proof never suppresses larger motion, terrain changes or overrides',()=>{
+ const terrain=new ParkTerrain(JSON.parse(readFileSync(path.join(game,'public/belle/map.json'),'utf8')),true);
+ const x=651.777,z=1236.503;
+ const f=fixture();
+ try{
+  f.model.position.set(x,2,z);
+  assert.equal(terrain.emptyPanelFootprint(x,z),true);
+  // Scaled panels move outside the proven square. Test a remote wall.
+  f.model.scale.setScalar(3);
+  terrain.boxes.push({minX:x-4,maxX:x+4,minZ:z-10,maxZ:z-5,height:12});
+  assert.equal(terrain.emptyPanelFootprint(x,z),true);
+  assert.equal(f.access.toggle('trunk',terrain,2).reason,'blocked');
+  f.model.scale.setScalar(1);
+  terrain.boxes.pop();
+  terrain.height=()=>100;
+  assert.equal(terrain.emptyPanelFootprint(x,z),false);
+  assert.equal(f.access.toggle('trunk',terrain,2).reason,'blocked');
+  delete terrain.height;
+  terrain.facilities.ray=()=>0;
+  assert.equal(terrain.emptyPanelFootprint(x,z),false);
+  assert.equal(f.access.toggle('trunk',terrain,2).reason,'blocked');
+  delete terrain.facilities.ray;
+  assert.equal(terrain.emptyPanelFootprint(x,z),true);
+  terrain.registerBoulders([{x,z:z-2,radius:1,bottom:2,top:5}]);
+  assert.equal(terrain.emptyPanelFootprint(x,z),false);
+  assert.equal(f.access.toggle('trunk',terrain,2).reason,'blocked');
+ }finally{f.access.dispose();}
 });

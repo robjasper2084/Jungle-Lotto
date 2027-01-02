@@ -1,5 +1,5 @@
 import {compileBerth} from './berthLampView.ts';
-import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
+import {REVISION,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
@@ -13,6 +13,18 @@ export type LandmarkProgram = {
  program: WebGLProgram;
  getUniforms(): unknown;
 };
+export type StationPrograms=Map<WebGLProgram,{entry:LandmarkProgram;reflect:LandmarkProgram['getUniforms']}>;
+export function reflectLinkedWarmProgram(renderer:Partial<Pick<WebGLRenderer,'debug'>>,entry:LandmarkProgram,reflect:LandmarkProgram['getUniforms'],eligible:boolean){
+  // r185 first use repeats the link query and reads three diagnostic
+  // strings. Only the immediately verified tablet wrapper is eligible.
+  // Preserve the debug hook for custom reporters and restore it before
+  // any task yield, even if reflection throws or the context is lost.
+  const debug=eligible&&REVISION==='185'?renderer.debug:undefined;
+  if(debug?.checkShaderErrors===true&&debug.onShaderError==null){
+   debug.checkShaderErrors=false;
+   try{reflect.call(entry);}finally{debug.checkShaderErrors=true;}
+  }else reflect.call(entry);
+}
 // Cache only successfully linked/reflected Three program wrappers with the
 // exact GL handle in the current GPU lifetime. New variants still compile.
 type ProgramReceipt={handle:WebGLProgram;reflect:LandmarkProgram['getUniforms']};
@@ -66,7 +78,7 @@ export async function warmLandmarkPrograms(renderer: WebGLRenderer, root: Object
 
 /** Validate the actual handles encountered by real warmup draws, including
  * depth/transparent variants not collected by the color-only compile path. */
-export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer),metrics?:WarmProgramDiagnostics){
+export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer),metrics?:WarmProgramDiagnostics,station?:StationPrograms){
  // Three exposes internal wrappers at runtime, although its declaration types
  // this inventory as raw WebGLProgram handles. Validate the runtime shape
  // before narrowing; do not silently skip an unexpected or missing wrapper.
@@ -76,9 +88,9 @@ export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=prepar
   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in shader inventory');
   entries.push(entry as LandmarkProgram);
  }
- await verifyPrograms(renderer,entries,epoch,metrics);
+ await verifyPrograms(renderer,entries,epoch,metrics,station);
 }
-async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal,metrics?:WarmProgramDiagnostics){
+async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal,metrics?:WarmProgramDiagnostics,station?:StationPrograms){
  assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile');
  const inventory=new Map<LandmarkProgram,ProgramReceipt>();
@@ -109,7 +121,10 @@ async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkPr
    if(!linked)throw Error('Landmark shader failed to link');
    // Check the exact handle and reflection method before and after each
    // synchronous driver call. A timer cannot interrupt native blocking.
-   timed(metrics,'reflectionCpuMs',()=>reflect.call(entry));checkEntry(entry,receipt);
+   // Keep diagnostics for unrelated programs, even on the same device.
+   const submitted=station?.get(handle);
+   const eligible=!!parallel&&submitted?.entry===entry&&submitted.reflect===reflect;
+   timed(metrics,'reflectionCpuMs',()=>reflectLinkedWarmProgram(renderer,entry,reflect,eligible));checkEntry(entry,receipt);
    if(metrics)metrics.reflected++;
    rememberVerifiedWarmProgram(epoch,entry,handle,reflect);programs.delete(entry);
    if(performance.now()-sliceStart>=8){

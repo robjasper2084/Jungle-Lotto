@@ -81,7 +81,7 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
  async function loadLogo(file:string){
   logoLoading=true;
   try{
-   const response=await fetch(new URL(import.meta.env.VITE_REEL_BASE+file,document.baseURI),{priority:'low'});
+   const response=await fetch(new URL((import.meta.env?.PROD?'./assets/reel/':import.meta.env.VITE_REEL_BASE)+file,document.baseURI),{priority:'low'});
    if(!response.ok)throw Error('Title movie unavailable');
    const clip=await response.blob();
    if(!clip.size)throw Error('Empty title movie');

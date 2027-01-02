@@ -1,4 +1,6 @@
+import {patrolSeatGroups} from './patrolSeatGroups.ts';
 import * as T from 'three';
+import {installPatrolBounds} from './pilotBounds.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Part=T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
@@ -40,12 +42,12 @@ function makeGroup(parts:Part[]){
  const index=geometry.index,original=index.array.slice();
  index.setUsage(T.DynamicDrawUsage);
  let start=0,active=false;
- const rows=parts.map((part,id)=>{
+ const rows=parts.map(part=>{
   const end=start+part.geometry.index!.count,indices=original.subarray(start,end);start=end;
-  return {part,id,source:part.geometry,indices,z:0};
+  return {part,offset:end-indices.length,source:part.geometry,indices,z:0};
  });
  const visible=rows.slice();
- const previous=rows.map(r=>r.id);
+ const previous=rows.slice();
  const point=new T.Vector4();
  const end=()=>{
   if(!active)return;
@@ -76,15 +78,26 @@ function makeGroup(parts:Part[]){
    // Match r185's opaque sort down to the object id tie-breaker. Change only
    // the index order, never the vertex attributes or skin weights.
    visible.sort((a,b)=>a.z-b.z||a.part.id-b.part.id);
-   let offset=0,changed=false;
+   let offset=0,first=index.count,limit=0;
    for(let i=0;i<count;i++){
-    const r=visible[i];
-    // A changed part can also change the offset of every later range.
-    if(previous[i]!==r.id)changed=true;
-    if(changed){index.array.set(r.indices,offset);previous[i]=r.id;}
-    offset+=r.indices.length;
+    const r=visible[i],end=offset+r.indices.length;
+    // After a swap, later rows often return to their original offset.
+    // A matching row number alone is insufficient for unequal part sizes.
+    if(previous[i]!==r||r.offset!==offset){
+     index.array.set(r.indices,offset);previous[i]=r;r.offset=offset;
+     first=Math.min(first,offset);limit=end;
+    }
+    offset=end;
    }
-   if(changed){previous.length=count;index.needsUpdate=true;}
+   if(limit){
+    previous.length=count;
+    // Multiple views can rewrite indices before Three next uploads them.
+    // Keep a single contiguous span covering all outstanding changes.
+    for(const range of index.updateRanges){
+     first=Math.min(first,range.start);limit=Math.max(limit,range.start+range.count);
+    }
+    index.clearUpdateRanges();index.addUpdateRange(first,limit-first);index.needsUpdate=true;
+   }
    geometry.setDrawRange(0,count===rows.length?Infinity:offset);
    for(const p of parts)p.visible=false;
    active=true;batch.visible=true;
@@ -119,8 +132,9 @@ export function sharePatrolPalettes(root:T.Object3D){
  };
 }
 
-export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root){
+export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root,ownedSeats=false){
  const restorePalettes=sharePatrolPalettes(aircraft);
+ const restoreBounds=installPatrolBounds(aircraft);
  const byMaterial=new Map<T.MeshStandardMaterial,Part[]>();
  root.traverse(node=>{
   if(!(node instanceof T.SkinnedMesh)||!(node.material instanceof T.MeshStandardMaterial)||
@@ -128,12 +142,27 @@ export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root){
   const list=byMaterial.get(node.material)??[];list.push(node as Part);byMaterial.set(node.material,list);
  });
  const groups=Array.from(byMaterial.values(),makeGroup).filter(g=>g!==undefined);
+ const cohort=ownedSeats?patrolSeatGroups(root,aircraft):undefined;
+ const seats:typeof groups=[];
+ if(cohort){
+  for(const parts of cohort.groups){
+   const packet=makeGroup(parts);
+   if(!packet){for(const g of seats)g.dispose();seats.length=0;break;}
+   packet.batch.name='Patrol seat · '+parts[0].material.name;seats.push(packet);
+  }
+ }
+ let disposed=false;
  const projection=new T.Matrix4(),frustum=new T.Frustum();
- function end(){for(const g of groups)g.end();}
- return {groups,end,dispose(){try{for(const g of groups)g.dispose();}finally{restorePalettes();}},
-  begin(camera:T.Camera){
+ function end(){for(const g of groups)g.end();for(const g of seats)g.end();}
+ return {groups,seats,end,dispose(){if(disposed)return;disposed=true;end();try{for(const g of seats)g.dispose();for(const g of groups)g.dispose();}finally{restoreBounds();restorePalettes();}},
+  begin(camera:T.Camera,displaySeats=false){
+   if(disposed)return;
+   for(const g of seats)g.end();
    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    frustum.setFromProjectionMatrix(projection,T.WebGLCoordinateSystem,camera.reversedDepth);
-   try{for(const g of groups)g.begin(camera,frustum,projection);}catch(error){end();throw error;}
+   try{
+    for(const g of groups)g.begin(camera,frustum,projection);
+    if(displaySeats&&seats.length&&cohort?.valid())for(const g of seats)g.begin(camera,frustum,projection);
+   }catch(error){end();throw error;}
   }};
 }

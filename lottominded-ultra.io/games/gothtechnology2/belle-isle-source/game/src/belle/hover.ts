@@ -1,3 +1,4 @@
+import type {RidePad} from './islandController.ts';
 import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {HoverIdleMotion,idleHoverInputActive} from './hoverIdleMotion.ts';
@@ -482,22 +483,29 @@ installHoverPresentation(this.hud);
   if(this.vehicle==='corleo')this.hud.querySelector('.hover-help')!.textContent='W/S move · A/D steer · Shift run · C crawl · J jump · Space brake · V camera · F dismount';
   if(performance.now()>this.messageUntil)this.notice.textContent=this.vehicle==='corleo'?(this.sim.collision?'Contact · brake and steer clear.':'CORLEO · Explore on foot or ride the island.'):this.sim.collision?'Contact — brake and steer clear.':this.sim.hazard?'Caution · obstacle ahead':this.sim.landed?'Ready for takeoff.':'Michigan 2084 · Explore the island';
  }
- update(dt:number,running:boolean,clock:number){
+ padAction(action:'recover'|'mount'|'primary'){
+  if(!this.riding||this.hooks.blocked())return;
+  if(action==='recover')this.recover();
+  else if(action==='mount')this.exit();
+  else if(this.sim instanceof CorleoController)this.sim.launch();
+  else this.toggleFlight();
+ }
+ update(dt:number,running:boolean,clock:number,pad?:RidePad){
   if(!this.riding||!this.visualModel)return;
   const has=(a:string,b?:string)=>this.pressed.has(a)||!!b&&this.pressed.has(b);
-  const horizontal=Number(has('KeyD'))-Number(has('KeyA'))+this.stick.x;
+  const horizontal=Number(has('KeyD'))-Number(has('KeyA'))+this.stick.x+(pad?.steer??0);
   const steer=T.MathUtils.clamp(Number(has('ArrowRight'))-Number(has('ArrowLeft'))+horizontal,-1,1);
-  const lift=Number(has('KeyE'))-Number(has('KeyQ'));
+  const lift=Number(has('KeyE'))-Number(has('KeyQ'))+(pad?.lift??0);
   const reducedMotion=this.motionPreference.matches||this.motionCheckbox?.checked===true;
   this.patrol?.update(dt,true,!running,reducedMotion);
   this.sim.setVerticalExploration(this.verticalPreview&&this.hooks.verticalAllowed?.()===true&&!this.hooks.vehicleLocked?.());
   const mode=this.sim.activeThrustProfile;
-  const throttle=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y;
+  const throttle=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y+(pad?.throttle??0);
   const jetson=this.authored?.jetson;
   if(running&&!this.jetsonExiting&&(!jetson||jetson.closure===1)){
    const p=this.sim.pose;
    const wind=mode==='legacy'||this.hooks.vehicleLocked?.()?this.circuitWind:previewWeatherWind(mode,getWorldWeather(this.scene)?.getSnapshot(),p.x,p.y,p.z);
-   this.sim.advance(dt,{throttle,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight'),wingmanBoost:this.circuitBoost,wind,reducedMotion});
+   this.sim.advance(dt,{throttle,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight')||!!pad?.boost,wingmanBoost:this.circuitBoost,wind,reducedMotion});
   }
   if(this.sim instanceof CorleoController&&this.sim.dismountReady){const point=this.sim.exitPoint();if(point){this.leaveForTravel();this.hooks.exited(point);return;}}
   const p=this.sim.pose;

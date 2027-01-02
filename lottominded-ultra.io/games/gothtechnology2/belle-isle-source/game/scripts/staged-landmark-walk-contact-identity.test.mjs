@@ -226,11 +226,18 @@ test('only the declared evidence reader and verifier selection change in the act
   ",'src/belle/hoverThrustProfile.test.ts'",
   ",'src/belle/serengetiBlock.test.ts'",
   ",'src/belle/serengetiExterior.test.ts'",
-  ",'src/belle/bridgeTrafficDraws.test.mjs'",
+  ",'src/belle/gardenPackets.test.ts'",
  ];
- let originalRunner=projectRecoveryRunner(runner);
- for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
- assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
+ const projectRunner=(input)=>{
+  let originalRunner=projectRecoveryRunner(input);
+  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
+  return originalRunner;
+ };
+ assert.equal(hash(projectRunner(runner)),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
+ const garden=additions.at(-1);
+ for(const changed of [runner.replace(garden,''),runner.replace(garden,garden+garden),runner.replace(garden,garden.replace('gardenPackets','differentGardenPackets'))]){
+  assert.throws(()=>projectRunner(changed));
+ }
 });
 
 test('Cadillac build and test registrations must each appear once in the historical runner comparison',async()=>{

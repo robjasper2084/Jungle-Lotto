@@ -3,7 +3,7 @@ import {stat} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {extname,resolve,sep} from 'node:path';
 
-const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.wav':'audio/wav'};
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.glb':'model/gltf-binary','.mp4':'video/mp4','.mp3':'audio/mpeg','.wav':'audio/wav'};
 
 /** Serve only the checked-out public build. Revalidate every asset request.
  * Chromium can report ERR_ABORTED after successful Fetch stream EOF with

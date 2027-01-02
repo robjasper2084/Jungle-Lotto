@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WATERFOWL,NATIVE_DIVING_DUCKS,canalWaterfowl,waterfowlPose} from './waterfowlPlan.ts';
 import {addWaterfowl,waterfowlWarmupBody} from './waterfowl.ts';
-import {Scene} from 'three';
+import {LineSegments,Scene} from 'three';
 import {inside,segment,type ParkMap} from './terrain.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
 test('lagoon has exactly four swans and two distinct ducks',()=>{assert.equal(WATERFOWL.length,6);assert.equal(WATERFOWL.filter(b=>b.species==='swan').length,4);assert.deepEqual(WATERFOWL.filter(b=>b.species==='duck').map(b=>b.plumage),['drake','hen']);});
@@ -58,4 +58,32 @@ test('a diving flock leaves the scene and returns with its original meshes and s
  assert.equal(diving.parent,group);
  assert.equal(diving.children[0],mesh);
  assert.equal(group.children.filter(bird=>bird.visible).length,flock.stats.visible);
+});
+
+test('waterfowl keep individual wake draws but share the two immutable point streams within one scene',t=>{
+ const before=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const paint=new Proxy({},{get:()=>()=>{}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>paint})}});
+ t.after(()=>{if(before)Object.defineProperty(globalThis,'document',before);else Reflect.deleteProperty(globalThis,'document');});
+ const collect=()=>{
+  const scene=new Scene(),flock=addWaterfowl(scene);
+  const group=scene.getObjectByName('Lagoon and canal swans and ducks')!;
+  const wakes=group.children.map(holder=>{
+   const wake=holder.children[1];
+   assert(wake instanceof LineSegments);
+   assert.equal(wake.parent,holder);
+   const isSwan=holder.children[0].name.startsWith('swan ');
+   const pos=wake.geometry.getAttribute('position');
+   assert.equal(pos.count,32);
+   assert.equal(pos.getX(0),Math.fround(isSwan?-.15:-.075));
+   assert.equal(pos.getZ(31),Math.fround(isSwan?-2.22:-1.11));
+   return wake;
+  });
+  assert.equal(new Set(wakes).size,flock.stats.ducks+flock.stats.swans);
+  const geometries=new Set(wakes.map(wake=>wake.geometry));
+  assert.equal(geometries.size,2);
+  return geometries;
+ };
+ const first=collect();
+ for(const geometry of collect())assert(!first.has(geometry));
 });

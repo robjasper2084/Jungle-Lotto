@@ -164,7 +164,7 @@ try{
  assert.ok(first.jetson?.routeLength>800,'Patrol route must traverse the coastline.');
  assert.ok(first.rendering?.width>0&&first.rendering?.height>0&&first.rendering?.hasWebGL);
  assert.equal(first.rendering?.contextLost,false);
- record('Actual game uses exactly 1 Cadillac, 1 black Chrysler and 2 Detroit patrol vehicles, valid island routes and parking pads',
+ record('Actual game uses exactly 1 Cadillac, 1 black Chrysler and only the Detroit Police Mustang Mach-E GT, valid island routes and parking pads',
   {total:first.fleet.total,cadillacs:first.fleet.cadillacs,chryslers:first.fleet.chryslers,
    islandOnly:first.fleet.islandOnly,parkingBays:first.fleet.parkingBays,
    parkingDraws:first.fleet.parkingDraws});
@@ -195,7 +195,7 @@ try{
  if(!report.motionObserved)
   report.warnings.push('No individually identified ambient car advanced >0.5m in sampled wall time; software-renderer motion proof remains open.');
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' uncaught browser/asset errors.');
- record('36-second desktop observation retained all four cars without WebGL context loss',
+ record('36-second desktop observation retained all three cars without WebGL context loss',
   {sampleCount:report.samples.length,motionObserved:report.motionObserved,vehicleMotion:report.vehicleMotion});
 
  // The bridge-start camera is >1 km from the island fleet: initialization

@@ -46,6 +46,46 @@ export function selectJeffersonFlora(plants:readonly EcologyPlant[],quality:stri
  return result;
 }
 
+/** Index only the small display canopies. Each bark patch has shared corners,
+ * while the two halves of a blade have distinct face normals and colours.
+ * Keep the model builder, measured bounds and triangle order intact. */
+function indexTreeCanopy(g:T.BufferGeometry){
+ const position=g.getAttribute('position'),count=position.count;
+ if(g.index||count>=65535)return;
+ const streams=Object.entries(g.attributes);
+ if(streams.some(([,a])=>!(a instanceof T.Float32BufferAttribute)||a.normalized||a.count!==count))return;
+ const data=streams.map(([name,a])=>({name,size:a.itemSize,bits:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length)}));
+ const xyz=new Uint32Array(position.array.buffer,position.array.byteOffset,position.array.length);
+ const firstLeaf=g.getAttribute('ecologyPart').array.findIndex(part=>part!==0);
+ if(firstLeaf<=0)return;
+ const indices=new Uint16Array(count),heads=new Int32Array(2**Math.ceil(Math.log2(firstLeaf))).fill(-1),next=new Int32Array(firstLeaf);
+ const source=new Uint16Array(firstLeaf);
+ let used=0;
+ for(let i=0;i<firstLeaf;i++){
+  const hash=Math.imul(xyz[i*3],31)^xyz[i*3+2],bucket=(hash^(hash>>>16))&(heads.length-1);
+  let match=heads[bucket];
+  // Position only selects candidates. Retain every bit, including signed zero.
+  search:for(;match!==-1;match=next[match]){
+   for(const {size,bits} of data)for(let j=0;j<size;j++)if(bits[i*size+j]!==bits[match*size+j])continue search;
+   break;
+  }
+  if(match===-1){
+   next[i]=heads[bucket];heads[bucket]=i;
+   source[used]=i;indices[i]=used++;
+  }else indices[i]=indices[match];
+ }
+ const saved=firstLeaf-used;
+ if(!saved)return;
+ for(let i=firstLeaf;i<count;i++)indices[i]=i-saved;
+ for(const {name,size,bits} of data){
+  const packed=new Uint32Array((count-saved)*size);
+  for(let i=0;i<used;i++)for(let j=0;j<size;j++)packed[i*size+j]=bits[source[i]*size+j];
+  packed.set(bits.subarray(firstLeaf*size),used*size);
+  g.setAttribute(name,new T.BufferAttribute(new Float32Array(packed.buffer),size));
+ }
+ g.setIndex(new T.BufferAttribute(indices,1));
+}
+
 function installPlantShader(material:T.Material,near:boolean,uniforms:{density:T.IUniform<number>;autumn:T.IUniform<number>;bloom:T.IUniform<number>},depth=false){
  const old=material.onBeforeCompile,key=material.customProgramCacheKey();
  material.onBeforeCompile=(s,r)=>{
@@ -83,6 +123,7 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   if(compact&&kind!=='tree')continue;
   if(options.yieldStartup!==false)await yieldStartupTask();
   const model=createJeffersonFloraModel(species,near?'near':'far',compact),count=plants.filter(p=>p.species===species).length;
+  if(!near&&kind==='tree')indexTreeCanopy(model.geometry);
   const capacity=near?Math.min(count,JEFFERSON_FLORA_LIMITS.high[kind].near):count;
   const mesh=new T.InstancedMesh(model.geometry,model.material,Math.max(1,capacity));
   mesh.name='Jefferson '+species+' '+(near?'detail':compact?'flight canopy':'canopy');mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=true;
@@ -127,8 +168,14 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   }
  }
  const view=new NatureViewSelection(select),eye=new T.Vector3(),shadows=new TreeShadowVisibility(),previous=scene.onBeforeRender;
+ const previousAfter=scene.onAfterRender,empty:T.InstancedMesh[]=[];
+ function restoreEmpty(){
+  for(const mesh of empty)mesh.visible=true;
+  empty.length=0;
+ }
+ const after:typeof scene.onAfterRender=function(...args){restoreEmpty();previousAfter.apply(scene,args);};
  const render:typeof scene.onBeforeRender=function(...args){
-  previous.apply(scene,args);if(disposed)return;
+  restoreEmpty();previous.apply(scene,args);if(disposed)return;
   const flight=args[2].userData.tabletFlightView===true;
   if(flight!==tabletFlight){tabletFlight=flight;lastX=Infinity;}
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
@@ -136,16 +183,28 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   // shadow-camera scene walk only if no enabled pool has a source caster.
   const casts=pools.some(p=>p.mesh.castShadow&&p.visibility.sourceCount>0&&p.enabled(tabletFlight));
   const shadowView=casts&&shadows.forRender(scene,args[0],args[2]);stats.visibleInstances=stats.draws=stats.triangles=0;
+  const [renderer,,camera]=args;
+  const display=renderer.getRenderTarget?.()===null&&!renderer.xr?.isPresenting&&!scene.overrideMaterial&&
+   camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)&&camera.layers.mask===1;
   for(const p of pools){
    if(!p.enabled(tabletFlight))continue;
    p.visibility.render(args[2],p.mesh.castShadow?shadowView:false);
+   // Three uploads instance attributes before its zero-count draw check.
+   // Leave warmup, active shadow casters and other views on their usual path.
+   const mesh=p.mesh;
+   if(display&&mesh.visible&&mesh.count===0&&mesh.children.length===0&&(!mesh.castShadow||!shadowView)&&
+      !Array.isArray(mesh.material)&&mesh.layers.test(camera.layers)){
+    const state=renderer.properties?.get(mesh.material) as {currentProgram?:unknown;__version?:number}|undefined;
+    if(state?.currentProgram&&state.__version===mesh.material.version){empty.push(mesh);mesh.visible=false;}
+   }
    if(p.mesh.visible&&p.mesh.count){stats.draws++;stats.visibleInstances+=p.mesh.count;stats.triangles+=p.mesh.count*p.triangles;}
   }
  };
- scene.onBeforeRender=render;
+ scene.onBeforeRender=render;scene.onAfterRender=after;
  return {stats,update(x:number,z:number){view.prepare(x,z);},setMonth,
   setQuality(value:string){quality=qualityName(value);lastX=Infinity;},
-  dispose(){if(disposed)return;disposed=true;selectInput?.removeEventListener('change',seasonChange);if(scene.onBeforeRender===render)scene.onBeforeRender=previous;
+  dispose(){if(disposed)return;disposed=true;restoreEmpty();selectInput?.removeEventListener('change',seasonChange);if(scene.onBeforeRender===render)scene.onBeforeRender=previous;
+   if(scene.onAfterRender===after)scene.onAfterRender=previousAfter;
    for(const p of pools){p.mesh.removeFromParent();p.mesh.geometry.dispose();(p.mesh.material as T.Material).dispose();p.mesh.customDepthMaterial?.dispose();p.mesh.customDistanceMaterial?.dispose();}
   },
  };

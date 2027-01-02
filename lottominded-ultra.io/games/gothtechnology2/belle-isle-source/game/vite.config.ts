@@ -32,7 +32,18 @@ for(const asset of ['district.bin','Jefferson_Sky.hdr','rest.bin','textures.bin'
  assets.push('belle/approach/'+asset);
 }
 // Serve the Cadillac's shared drivers in development without exposing the sibling project.
-export default defineConfig(({command})=>({base:'./',define:{'import.meta.env.VITE_REEL_BASE':JSON.stringify(reelBase||(command==='serve'?'./src/belle/loadingShots/':'./assets/reel/')),'import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW':JSON.stringify(jeffersonPhotoMode)},publicDir:command==='serve'?'public':false,plugins:[...(process.env.BELLE_PAGES_DISTRICT_ASSETS==='1'?[pagesDistrictModels()]:[]),previewMediaPlugin(),{name:'belle-runtime-assets',configureServer:ultraTextureDevMiddleware,transformIndexHtml:startupHead,async closeBundle(){if(command==='build'&&!reelBase)await fs.cp('src/belle/loadingShots','dist/assets/reel',{recursive:true});const seen=new Set<string>();async function copyAsset(item:string){if(seen.has(item))return;seen.add(item);const dest=path.resolve('dist',item),source=path.resolve('public',item);if(!source.startsWith(path.resolve('public')+path.sep))throw Error('Asset path outside public: '+item);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.copyFile(source,dest);if(item.endsWith('.glb')){const buffer=await fs.readFile(source),json=JSON.parse(buffer.subarray(20,20+buffer.readUInt32LE(12)).toString());for(const ref of [...(json.images||[]),...(json.buffers||[])])if(ref.uri&&!ref.uri.startsWith('data:'))await copyAsset(path.posix.normalize(path.posix.join(path.posix.dirname(item),decodeURI(ref.uri))));}}// Preview-only assets must pass the same explicit copier and manifest as normal assets.
+export default defineConfig(({command})=>({base:'./',define:{'import.meta.env.VITE_REEL_BASE':JSON.stringify(reelBase||(command==='serve'?'./src/belle/loadingShots/':'./assets/reel/')),'import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW':JSON.stringify(jeffersonPhotoMode)},publicDir:command==='serve'?'public':false,plugins:[...(process.env.BELLE_PAGES_DISTRICT_ASSETS==='1'?[pagesDistrictModels()]:[]),previewMediaPlugin(),{name:'belle-runtime-assets',configureServer:ultraTextureDevMiddleware,transformIndexHtml:startupHead,async closeBundle(){
+ if(command==='build'){
+  if(!reelBase)await fs.cp('src/belle/loadingShots','dist/assets/reel',{recursive:true});
+  else{
+   // Only the two startup clips are needed before remote streaming.
+   await fs.mkdir('dist/assets/reel/race-day',{recursive:true});
+   for(const file of ['race-day/0.mp4','explorer-chrome.mp4']){
+    await fs.copyFile('src/belle/loadingShots/'+file,'dist/assets/reel/'+file);
+   }
+  }
+ }
+ const seen=new Set<string>();async function copyAsset(item:string){if(seen.has(item))return;seen.add(item);const dest=path.resolve('dist',item),source=path.resolve('public',item);if(!source.startsWith(path.resolve('public')+path.sep))throw Error('Asset path outside public: '+item);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.copyFile(source,dest);if(item.endsWith('.glb')){const buffer=await fs.readFile(source),json=JSON.parse(buffer.subarray(20,20+buffer.readUInt32LE(12)).toString());for(const ref of [...(json.images||[]),...(json.buffers||[])])if(ref.uri&&!ref.uri.startsWith('data:'))await copyAsset(path.posix.normalize(path.posix.join(path.posix.dirname(item),decodeURI(ref.uri))));}}// Preview-only assets must pass the same explicit copier and manifest as normal assets.
 const previewAssets=process.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?[...REVIEW_ROCK_FILES,'PROVENANCE.json'].map(file=>'belle/polyhaven-review/'+file):[];for(const item of assets)await copyAsset(item);for(const item of previewAssets)await copyAsset(item);
  {
   const mode=jeffersonPhotoMode;

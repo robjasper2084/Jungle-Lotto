@@ -17,11 +17,20 @@ const eagerRotation=`function rotateWorld(bone:T.Object3D|undefined,axis:T.Vecto
 const eagerCamera="  if(this.carried.visible){hero.updateWorldMatrix(true,true);const hand=hero.getObjectByName('RightHand')??hero.getObjectByName('Hand_R');if(hand){this.carried.position.copy(hand.getWorldPosition(new T.Vector3()));this.carried.quaternion.copy(hero.getWorldQuaternion(new T.Quaternion()));this.carried.position.y-=.08;}else this.carried.visible=false;}";
 async function implementation(eager){
  const outfile=path.join(game,'.test',`rider-matrix-${eager?'eager':'current'}.mjs`);
- await build({absWorkingDir:game,stdin:{contents:`export {installRiderPresentation} from './runtime/elmwood-source/src/detroit/riding/riderPresentation.ts';export {articulateEuc} from './src/belle/presentationPolicy.ts';export {UnicycleLook,unicycleLookWeight} from './src/belle/unicycleLook.ts';export {wheelPickupTiming,WHEEL_PICKUP_TOTAL} from './runtime/ride-core/src/wheelPickupTiming.ts';export {RideCore} from './runtime/ride-core/src/ridecore.ts';export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareLoadingRider,prepareOnFootRider,shoeMeasurements} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
+ await build({absWorkingDir:game,stdin:{contents:`export {installRiderPresentation} from './runtime/elmwood-source/src/detroit/riding/riderPresentation.ts';export {articulateEuc} from './src/belle/presentationPolicy.ts';export {UnicycleLook,unicycleLookWeight} from './src/belle/unicycleLook.ts';export {wheelPickupTiming,WHEEL_PICKUP_TOTAL} from './runtime/ride-core/src/wheelPickupTiming.ts';export {RideCore} from './runtime/ride-core/src/ridecore.ts';${eager?'':"export {observeParentReads} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';"}export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareLoadingRider,prepareOnFootRider,shoeMeasurements} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
   // Browser-only cosmetic images/CSS are not needed for transform verification.
   b.onResolve({filter:/\.(?:css|webp)(?:\?.*)?$/},args=>({path:args.path,namespace:'test-browser-assets'}));
   b.onLoad({filter:/.*/,namespace:'test-browser-assets'},()=>({contents:'export default "";',loader:'js'}));
   const measurements="\nexport function shoeMeasurements(h){const {bottom,legs}=rigs.get(h);return [bottom,...legs.map(l=>[l.strideX,l.sole])];}";
+  // Capture the actual parent quaternion at its point of use, before invert()
+  // mutates it. Keep the eager getter as the independent reference and check
+  // query count, order, values and hierarchy work with the same tolerances.
+  if(!eager)b.onLoad({filter:/threeRiderView\.ts$/},async args=>{
+   const source=await fs.readFile(args.path,'utf8'),read='readUpdatedWorldQuaternion(bone.parent!)';
+   assert.equal(source.split(read).length,2);
+   const observer='let logParent; export function observeParentReads(fn){logParent=fn;} function recordParent(bone,value){logParent?.(bone,value);return value;}';
+   return {contents:source.replace(read,'recordParent(bone.parent!,'+read+')')+'\n'+observer,loader:'ts'};
+  });
   if(!eager)b.onLoad({filter:/onFootRider\.ts$/},async args=>({contents:await fs.readFile(args.path,'utf8')+measurements,loader:'ts'}));
   if(eager)b.onLoad({filter:/(?:threeRiderView|photography|onFootRider)\.ts$/},async args=>{
    let source=await fs.readFile(args.path,'utf8');
@@ -115,7 +124,8 @@ function audit(action){
  const original=T.Object3D.prototype.updateMatrix,methods=['getWorldPosition','getWorldQuaternion','getWorldScale','localToWorld'],saved=new Map(),queries=[];let visits=0;
  T.Object3D.prototype.updateMatrix=function(){visits++;return original.call(this);};
  for(const key of methods){const fn=T.Object3D.prototype[key];saved.set(key,fn);T.Object3D.prototype[key]=function(...args){const result=fn.apply(this,args);queries.push([key,this.name,result.toArray()]);return result;};}
- try{action();return{visits,queries};}finally{T.Object3D.prototype.updateMatrix=original;for(const [key,fn]of saved)T.Object3D.prototype[key]=fn;}
+ current.observeParentReads((bone,value)=>queries.push(['getWorldQuaternion',bone.name,value.toArray()]));
+ try{action();return{visits,queries};}finally{current.observeParentReads(undefined);T.Object3D.prototype.updateMatrix=original;for(const [key,fn]of saved)T.Object3D.prototype[key]=fn;}
 }
 function compareQueries(a,b,label){assert.equal(a.length,b.length,label+' getter count');for(let i=0;i<a.length;i++){assert.deepEqual(a[i].slice(0,2),b[i].slice(0,2),label+' getter order');near(a[i][2],b[i][2],label+' getter '+i+' '+a[i][0]+' '+a[i][1]);}}
 test('deferred rider propagation preserves shipped rig poses, skinning and intermediate world queries',()=>{

@@ -284,3 +284,40 @@ test('water readiness coalesces launches, retries failure and invalidates on con
  await warm(second.signal,6);
  assert.deepEqual(calls,[1,2,6]);
 });
+
+for(const parallel of [true,false])test('tablet linear capture preserves every link and overlaps only parallel world batches, KHR '+parallel,async t=>{
+ mockAnimationFrame(t);
+ const scene=new T.Scene(),post=new T.Scene(),camera=new T.PerspectiveCamera();
+ const objects=Array.from({length:145},()=>new T.Mesh());
+ scene.add(...objects);post.add(...Array.from({length:65},()=>new T.Mesh()));
+ const programs:{program:{id:number};getUniforms():void}[]=[];
+ const linked=new Set<number>(),reflected=new Set<number>(),submitted:T.Object3D[]=[];
+ let links=0,bound=false,worldBatches=0,postBatches=0,beforeSecond=-1;
+ const gl={LINK_STATUS:2,getExtension:()=>parallel?{COMPLETION_STATUS_KHR:1}:null,isContextLost:()=>false,flush(){},
+  getProgramParameter({id}:{id:number},key:number){
+   if(key===2){links++;linked.add(id);}
+   else assert.equal(parallel,true);
+   return true;
+  }};
+ const renderer={info:{programs},getContext:()=>gl,compile(batch:T.Group,_view:T.Camera,world:T.Scene){
+  if(world===scene){
+   assert.equal(bound,true);
+   if(++worldBatches===2)beforeSecond=reflected.size;
+   batch.traverse(o=>submitted.push(o));
+  }else{
+   assert.strictEqual(world,post);
+   assert.equal(bound,false);
+   if(++postBatches===2)assert.equal(reflected.size,42+11);
+  }
+  for(let i=0;i<14;i++){
+   const id=programs.length;
+   programs.push({program:{id},getUniforms(){assert(linked.has(id));assert(!reflected.has(id));reflected.add(id);}});
+  }
+ }} as unknown as T.WebGLRenderer;
+ const optics={preparationRoot:post,preparationCamera:camera,prepareCapture(){
+  bound=true;return ()=>{bound=false;assert.equal(reflected.size,42);};
+ }};
+ await prepareDetroitRiverPost(renderer,optics,scene,camera,()=>{},performance.now(),{});
+ assert.equal(worldBatches,3);assert.equal(postBatches,2);assert.equal(beforeSecond,parallel?0:11);
+ assert.deepEqual(submitted,objects);assert.equal(linked.size,70);assert.equal(links,70);assert.equal(reflected.size,70);
+});

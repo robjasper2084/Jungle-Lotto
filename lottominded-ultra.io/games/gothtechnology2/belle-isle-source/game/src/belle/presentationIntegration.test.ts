@@ -103,3 +103,56 @@ test('instanced near foliage sways only in high quality, with matching depth and
  assert.equal(s.uniforms.belleWindAmount.value,0);
  a.dispose();assert.equal(mesh.material,material);assert.equal(mesh.customDepthMaterial,undefined);
 });
+
+test('sun shading guards only physical PCF work with no lighting contribution',()=>{
+ const scene=new T.Scene(),material=new T.MeshPhysicalMaterial();
+ scene.add(new T.Mesh(new T.BoxGeometry(),material));
+ const air=new WorldAtmosphere(scene,new T.Texture());air.flush();
+ try{
+  const shader=materialShader();material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  const f=shader.fragmentShader;
+  assert.equal((f.match(/textureLod\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample/g)||[]).length,5);
+  for(let i=0;i<5;i++)assert.ok(f.includes('vogelDiskSample( '+i+', 5, phi ) * radius, shadowCoord.z ), 0.0 )'));
+  assert.ok(T.ShaderChunk.shadowmap_pars_fragment.includes('texture( shadowMap, vec3( shadowCoord.xy'));
+  assert.ok(!physicalLighting(T.ShaderLib.physical.fragmentShader.replace('#include <shadowmap_pars_fragment>','// custom')).includes('#define BELLE_FIXED_PCF_LEVEL'));
+  assert.match(f,/if \(directLight\.color == vec3\(0\.0\)\) return;/);
+  assert.match(f,/directLight\.color\*=belleCloudShade\(\);[\s\S]*?#if defined\( SHADOWMAP_TYPE_PCF \) && !defined\( USE_CLEARCOAT \)\s+if \(directionalLightShadow\.shadowIntensity != 0\.0 && saturate\( dot\( geometryNormal, directLight\.direction \) \) != 0\.0\)/);
+  assert.equal((f.match(/getShadow\( directionalShadowMap/g)||[]).length,1);
+  assert.match(f,/directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap/);
+  assert.ok(f.includes('RE_Direct( directLight, geometryPosition'));
+ }finally{air.dispose();}
+});
+
+test('physical materials reuse the cube face without moving taps or changing the mip blend',()=>{
+ const source=T.ShaderChunk.cube_uv_reflection_fragment;
+ for(const material of [T.ShaderLib.standard,T.ShaderLib.physical]){
+  const fragment=physicalLighting(material.fragmentShader);
+  assert.equal(physicalLighting(fragment),fragment);
+  assert.equal(fragment.split('vec3 tile = belleCubeAddress( sampleDir );').length,2);
+  assert.match(fragment,/color0 = belleCubeMip\( envMap, tile, mipInt \);/);
+  assert.match(fragment,/color1 = belleCubeMip\( envMap, tile, mipInt \+ 1.0 \);/);
+  // The original per-mip atlas offsets, sampling gradients and blend are
+  // evaluated in the same order. Only the shared face and UV move earlier.
+  for(const [start,end] of [
+   ['float filterInt = max(', 'highp vec2 uv ='],
+   ['* ( faceSize - 2.0 )', '#define cubeUV_r0'],
+   ['#define cubeUV_r0', 'vec4 textureCubeUV('],
+   ['float mip = clamp(', 'vec3 color0 ='],
+   ['if ( mipF == 0.0 )', 'vec3 color1 ='],
+   ['return vec4( mix( color0, color1, mipF )', '#endif'],
+  ]){
+   const a=source.indexOf(start),b=source.indexOf(end,a);
+   assert.ok(a>=0&&b>a);
+   assert.ok(fragment.includes(source.slice(a,b)),start);
+  }
+ }
+ assert.equal(T.ShaderChunk.cube_uv_reflection_fragment,source);
+});
+
+test('custom cubemap lookups, basic and depth programs remain independent',()=>{
+ const changed=T.ShaderLib.physical.fragmentShader.replace('#include <cube_uv_reflection_fragment>','// external cubemap lookup');
+ const out=physicalLighting(changed);
+ assert.match(out,/external cubemap lookup/);
+ assert.doesNotMatch(out,/belleCubeAddress/);
+ for(const lib of [T.ShaderLib.basic,T.ShaderLib.depth])assert.equal(physicalLighting(lib.fragmentShader),lib.fragmentShader);
+});

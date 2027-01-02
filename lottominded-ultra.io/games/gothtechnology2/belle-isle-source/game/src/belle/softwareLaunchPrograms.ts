@@ -1,5 +1,5 @@
 import {takePatrolDraw} from './stagePatrol.ts';
-import {Vector4,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {Mesh,Vector4,type Camera,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
@@ -13,6 +13,24 @@ export function takeCoveredLaunch(view:Camera,epoch:AbortSignal){
 }
 
 export const needsBridgePreflight=(fraction:number)=>fraction===.34||fraction===.94;
+
+// Only for an obscured, one-pixel color binding probe. Instancing selects
+// the same program and VAO for one instance as for the entire population.
+// The full view, auxiliary passes and shadow maps keep their real counts.
+export function drawCoveredBinding(renderer:WebGLRenderer,draw:WebGLRenderer['renderBufferDirect'],...args:Parameters<WebGLRenderer['renderBufferDirect']>){
+ const mesh=args[4] as InstancedMesh;
+ if(mesh?.isInstancedMesh===true&&!('isBatchedMesh' in mesh)){
+  const count=mesh.count;
+  if(Number.isSafeInteger(count)&&count>1&&count<=mesh.instanceMatrix.count){
+   mesh.count=1;
+   try{draw.call(renderer,...args);}
+   finally{mesh.count=count;}
+   return count-1;
+  }
+ }
+ draw.call(renderer,...args);
+ return 0;
+}
 
 /** A linked shader may still have a cold native draw pipeline.
  * Use small batches in the covered launch view. Never replace the actual
@@ -32,10 +50,11 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
  // Keep steady-state slices at four, and keep the 3 s fence per slice.
  // The tablet has already prelinked the station. Group its covered draws
  // to avoid traversing the island for every eight objects on native Metal.
- let end=Infinity;
+ let end=Infinity,batches=0,bindings=0,avoidedInstances=0;
  for(let offset=0;offset<end;){
   const size=tablet?32:Math.min(4,offset+1);
   check();
+  batches++;
   const draw=renderer.renderBufferDirect,previous=renderer.getRenderTarget();
   const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
   const scissor=renderer.getScissor(new Vector4()),clipped=renderer.getScissorTest();
@@ -48,15 +67,30 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     if(camera===view&&world===scene&&renderer.getRenderTarget()===null){
      const slot=index++;
      if(slot<offset||slot>=offset+size)return;
-     // A single primitive uses the same native program, index buffer, vertex
-     // bindings and instance count on this one-pixel tablet preflight. Keep
-     // every actual launch draw, nested target, batched and wire pass intact.
-     if(tablet&&geometry?.isBufferGeometry&&object?.isObject3D&&material?.isMaterial&&!('isBatchedMesh' in object)&&!('wireframe' in material&&material.wireframe)){
+     bindings++;
+     // A 1x1 scissor still runs the entire vertex range. On software GL
+     // prime only the first triangle of an ordinary mesh. The subsequent
+     // launch pass still submits every original vertex and instance.
+     const ordinary=!tablet&&object instanceof Mesh&&Object.getPrototypeOf(object)===Mesh.prototype&&
+      geometry===object.geometry&&geometry.isBufferGeometry&&!('isInstancedBufferGeometry' in geometry)&&
+      !object.morphTargetInfluences;
+     if((tablet||ordinary)&&geometry&&object&&'isMesh' in object&&!('isBatchedMesh' in object)&&
+        !('wireframe' in material&&material.wireframe)){
       const {start,count}=geometry.drawRange;
       const first=Math.max(start,group?.start??start);
       const end=Math.min(start+count,group?group.start+group.count:Infinity);
-      const sample='isPoints' in object?1:'isLine' in object?2:3;
-      geometry.setDrawRange(first,Math.max(0,Math.min(sample,end-first)));
+      if(end-first>=3){
+       if(end-first>3)geometry.setDrawRange(first,3);
+       try{avoidedInstances+=drawCoveredBinding(this,draw,camera,world,geometry,material,object,group);}
+       finally{if(end-first>3)geometry.setDrawRange(start,count);}
+       return;
+      }
+     }else if(tablet&&geometry?.isBufferGeometry&&object?.isObject3D&&material?.isMaterial&&
+        ('isPoints' in object||'isLine' in object)&&!('isBatchedMesh' in object)&&!('wireframe' in material&&material.wireframe)){
+      const {start,count}=geometry.drawRange;
+      const first=Math.max(start,group?.start??start);
+      const end=Math.min(start+count,group?group.start+group.count:Infinity);
+      geometry.setDrawRange(first,Math.max(0,Math.min('isPoints' in object?1:2,end-first)));
       try{return draw.call(this,camera,world,geometry,material,object,group);}
       finally{geometry.setDrawRange(start,count);}
      }
@@ -97,4 +131,5 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   offset+=size;
  }
  if(!tablet)covered.set(view,epoch);
+ return {batches,bindings,avoidedInstances};
 }

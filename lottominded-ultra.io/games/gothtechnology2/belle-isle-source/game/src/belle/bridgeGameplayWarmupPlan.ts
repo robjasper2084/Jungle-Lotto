@@ -21,17 +21,32 @@ export function bridgeGameplayWarmupPlan(a:readonly number[],b:readonly number[]
 
 /** The first Sunset Point tiles become visible before the late-span views. */
 export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
- return bridgeLane(a,b,launch,width).at(.66);
+ return bridgeLane(a,b,launch,width).at(.653);
+}
+
+/** The native tablet exposes the riverbank birds just before the deck.
+ * The first Sunset Point draw uses a different mask from the later landing.
+ * Separate island views keep the near canal lilies in the forward frustum
+ * and bind both distant fish schools and the kingfisher before riding. */
+export function tabletBridgeWarmupPlan(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+ const lane=bridgeLane(a,b,launch,width);
+ return [lane.at(-51/lane.length),lane.at(.646),lane.at(1+120/lane.length),lane.at(1+234/lane.length)];
 }
 
 /** The early full-ride stall was on the actual launch lane, roughly
  * X221 Z399. The diagnostic route also stalled near X141 Z255. These
  * are covered ANGLE Metal views. Touch emulation first hit X223 Z403.
  * Keep the original late views and Safari's separate Apple GPU path. */
-export function bridgeMetalPrelude(a:readonly number[],b:readonly number[],launch:readonly number[],width:number,touch=false){
+export function bridgeMetalPrelude(a:readonly number[],b:readonly number[],launch:readonly number[],width:number,
+ touch=false,ecology=import.meta.env?.VITE_JEFFERSON_ECOLOGY_PREVIEW==='1'){
  const lane=bridgeLane(a,b,launch,width);
  if(touch)return [lane.at(.391)];
- return [lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
+ const spans=[lane.at(.15),lane.at(.385),bridgeGardenEntry(a,b,launch,width)];
+ // The closest covered span and spawn both miss the 120 m riverbank bird
+ // pool. Select the actual approach grass and bird buffers while the launch
+ // screen still covers the full desktop Metal draw. Keep the touch path above.
+ if(ecology)spans.unshift(lane.at(-48/lane.length));
+ return spans;
 }
 
 /** The camera alone can leave the real rider hundreds of metres behind it.

@@ -1,7 +1,8 @@
-import {prepareCoveredLaunchPrograms,takeCoveredLaunch} from './softwareLaunchPrograms.ts';
+import {drawCoveredBinding,prepareCoveredLaunchPrograms,takeCoveredLaunch} from './softwareLaunchPrograms.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
+import {stageSpareMeadowBuffers} from './meadow.ts';
 import {renderCoveredScreenWarmup} from './berthLampView.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
@@ -12,9 +13,13 @@ import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts'
 import {verifyWarmDrawPrograms,newWarmProgramDiagnostics} from './landmarkPrograms.ts';
 
 type WarmupPass={stage:'depth'|'screen';nested:boolean;target:string;wallMs:number;calls:number|null;triangles:number|null};
-type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string};
+type WarmupReceipt={
+ startMs:number;totalWallMs:number;prelinkWallMs:number;prelinkObjects:number;coveredWallMs:number;
+ covered?:Awaited<ReturnType<typeof prepareCoveredLaunchPrograms>>;
+ softwareTimeout?:SoftwareBatch&{elapsedMs:number;polls:number};
+ x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string};
 const warmupReceipts=new WeakMap<WebGLRenderer,WarmupReceipt[]>();
-export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},passes:receipt.passes.map(pass=>({...pass}))}));}
+export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,covered:receipt.covered&&{...receipt.covered},softwareTimeout:receipt.softwareTimeout&&{...receipt.softwareTimeout},view:receipt.view?.slice()??null,programs:{...receipt.programs},passes:receipt.passes.map(pass=>({...pass}))}));}
 function retainWarmupReceipt(renderer:WebGLRenderer,receipt:WarmupReceipt){const rows=warmupReceipts.get(renderer)??[];rows.push(receipt);if(rows.length>32)rows.shift();warmupReceipts.set(renderer,rows);}
 // CPU wall times include synchronous driver work, not GPU execution times.
 // The original fence remains the sole readiness proof.
@@ -27,7 +32,11 @@ function sampleDraw(renderer:WebGLRenderer,draw:WebGLRenderer['renderBufferDirec
   const first=Math.max(start,group?.start??start);
   const end=Math.min(start+count,group?group.start+group.count:Infinity);
   geometry.setDrawRange(first,Math.max(0,Math.min(sampleSize,end-first)));
-  try{draw.call(renderer,...args);}
+  try{
+   // A null scene is a depth draw. Preserve the entire instance population there.
+   if(args[1]===null)draw.call(renderer,...args);
+   else drawCoveredBinding(renderer,draw,...args);
+  }
   finally{geometry.setDrawRange(start,count);}
  };
 }
@@ -80,7 +89,8 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
  if(!light&&!launchView)return;
- const receipt:WarmupReceipt={x,z,view:launchView?.position.toArray()??null,fullLaunchDraw,forceAuthoredRoot,depthWallMs:0,screenWallMs:0,programWallMs:0,programs:newWarmProgramDiagnostics(),programsBefore:renderer.info?.programs?.length??0,programsAfter:0,fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0,passCount:0,passes:[],status:'preparing'};
+ const startWall=performance.now();
+ const receipt:WarmupReceipt={startMs:startWall,totalWallMs:0,prelinkWallMs:0,prelinkObjects:0,coveredWallMs:0,x,z,view:launchView?.position.toArray()??null,fullLaunchDraw,forceAuthoredRoot,depthWallMs:0,screenWallMs:0,programWallMs:0,programs:newWarmProgramDiagnostics(),programsBefore:renderer.info?.programs?.length??0,programsAfter:0,fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0,passCount:0,passes:[],status:'preparing'};
  try{
  const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const queued=launchView&&prelinkViews.get(launchView);
@@ -133,7 +143,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    let depthComplete=false;
    if(softwareStartup&&launchView&&!fullLaunchDraw&&!prelink){
     const submit=renderer.renderBufferDirect,depthCamera=launchView;
-    const size=8;
+    // A live shadow target can survive the welcome screen even when the
+    // selected ride introduces a cold shader. Separate the queued work
+    // and the first binding, preserving all remaining groups and final pass.
+    const existingMap=light?.shadow.map!=null;
     let end=Infinity;
     try{
      // On the first software launch, allocate the shadow target and upload
@@ -147,8 +160,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
        renderer.render(scene,depthCamera);
       }finally{renderer.renderBufferDirect=submit;}
       await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-depth'});
+     }else if(existingMap){
+      await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-depth'});
      }
-     for(let first=0;first<end;first+=size){
+     for(let first=0;first<end;){
+      const size=existingMap&&first<8?(first===0?1:7):8;
       let index=0;
       renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
        if(world!==null)return;
@@ -165,6 +181,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       if(first===0&&index<=size){depthComplete=true;break;}
       end=Math.min(end,index);
       await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'depth',first,draws:Math.max(0,Math.min(size,end-first)),total:end});
+      first+=size;
      }
     }finally{
      renderer.renderBufferDirect=submit;
@@ -191,11 +208,17 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(!target)rider.traverseVisible(o=>{if('material' in o&&launchView.layers.test(o.layers))prelink.add(o);});
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
-    await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);
+    receipt.prelinkObjects=prelink.size;
+    const linking=performance.now();
+    try{await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);}
+    finally{receipt.prelinkWallMs=performance.now()-linking;}
     // On cold bridge and berth views Metal can defer pipeline creation until the
     // full draw's fence. Prime native bindings in covered batches only here.
     if(queued?.coldView){
-     await prepareCoveredLaunchPrograms(renderer,scene,rider,launchView,true,queued.extra);
+     // Includes its screen passes and the batch fences.
+     const covering=performance.now();
+     try{receipt.covered=await prepareCoveredLaunchPrograms(renderer,scene,rider,launchView,true,queued.extra);}
+     finally{receipt.coveredWallMs=performance.now()-covering;}
     }
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
@@ -226,8 +249,13 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       if(view===launchView&&world===scene&&++submitted%16===0)gl.flush();
      };
     }
-    if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
-    else renderCoveredScreenWarmup(renderer,scene,launchView);
+    // Stage only the spare buffers around the same covered colour pass.
+    const restoreMeadow=desktopMetal&&fullLaunchDraw&&launchView.userData?.prepareMeadowPool===true
+     ?stageSpareMeadowBuffers(scene):undefined;
+    try{
+     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+     else renderCoveredScreenWarmup(renderer,scene,launchView);
+    }finally{restoreMeadow?.();}
    }finally{restore?.();}
   }
  }finally{
@@ -247,6 +275,8 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  receipt.status='complete';
  }catch(error){
   receipt.status='failed';receipt.error=error instanceof Error?error.message:String(error);
+  receipt.totalWallMs=performance.now()-startWall;
+  if(error instanceof Error&&'softwareTimeout' in error)receipt.softwareTimeout=error.softwareTimeout as WarmupReceipt['softwareTimeout'];
   // Retain the exact failed view even if the caller attempts restoration.
   // No additional GPU query, retry, draw, or change to the deadline.
   if(receipt.error==='Graphics warmup GPU completion timed out'){
@@ -254,7 +284,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    console.error('BELLE_WARMUP_TIMEOUT '+JSON.stringify({...receipt,failedFence}));
   }
   throw error;
- }finally{retainWarmupReceipt(renderer,receipt);}
+ }finally{receipt.totalWallMs=performance.now()-startWall;retainWarmupReceipt(renderer,receipt);}
 }
 
 // SwiftShader queues a large amount of CPU work even for a one-pixel scissor.
@@ -335,6 +365,7 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
   assertPreparationEpoch(renderer,epoch);
   const error=Error('Graphics warmup GPU completion timed out');
   // Preserve the player-facing message and expose the failed view in native CI.
+  if(software)Object.assign(error,{softwareTimeout:{...software,polls,elapsedMs:performance.now()-startedAt}});
   const warmupFence={x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software};
   Object.assign(error,{warmupFence});
   error.stack+='\nGPU warmup '+JSON.stringify(warmupFence);

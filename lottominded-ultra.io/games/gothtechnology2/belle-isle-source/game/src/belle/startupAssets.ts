@@ -52,7 +52,7 @@ export function stageStartupModel(path: string, enabled: boolean) {
 }
 
 export async function loadStartupModel(loader: GLTFLoader, path: string) {
-  const packed = packedStartupUrl(path);
+  const packed = path.endsWith('.glb.gz') ? path : packedStartupUrl(path);
   if (!packed) return loader.loadAsync(path);
   const bytes = await loadBytes(packed, true);
   return loader.parseAsync(bytes, LoaderUtils.extractUrlBase(path));

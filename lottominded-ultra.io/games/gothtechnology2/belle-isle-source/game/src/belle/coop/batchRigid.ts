@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {cacheStaticLocalTransform} from '../staticLocalTransform.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 /** Combine sibling rigid pieces only. Animated parents, skinning, sockets and materials survive. */
 export function batchRigidChildren(root:T.Object3D,animatedNames:ReadonlySet<string>=new Set(),preserveMesh?:(mesh:T.Mesh)=>boolean){
@@ -10,7 +11,10 @@ export function batchRigidChildren(root:T.Object3D,animatedNames:ReadonlySet<str
    const key=[m.material.uuid,m.castShadow,m.receiveShadow,m.renderOrder,m.layers.mask,!!m.geometry.index,Object.keys(m.geometry.attributes).sort().join(',')].join('|');groups.set(key,[...(groups.get(key)??[]),m]);
   }
   for(const pieces of groups.values()){if(pieces.length<2)continue;const geos=pieces.map(m=>{m.updateMatrix();return m.geometry.clone().applyMatrix4(m.matrix);});const geo=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());if(!geo)continue;
-   geo.computeBoundingSphere();const first=pieces[0],batch=new T.Mesh(geo,first.material);batch.name='Rigid batch · '+parent.name;batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;batch.renderOrder=first.renderOrder;batch.layers.mask=first.layers.mask;parent.add(batch);for(const m of pieces)m.removeFromParent();owned.push(geo);before+=pieces.length;after++;
+   geo.computeBoundingSphere();const first=pieces[0],batch=new T.Mesh(geo,first.material);batch.name='Rigid batch · '+parent.name;batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;batch.renderOrder=first.renderOrder;batch.layers.mask=first.layers.mask;
+   // The pieces' local transforms are baked into geometry. Keep following
+   // the parent (including rotating parts) without recomposing identity.
+   parent.add(cacheStaticLocalTransform(batch));for(const m of pieces)m.removeFromParent();owned.push(geo);before+=pieces.length;after++;
   }
  }
  return {before,after,dispose(){owned.forEach(g=>g.dispose());}};

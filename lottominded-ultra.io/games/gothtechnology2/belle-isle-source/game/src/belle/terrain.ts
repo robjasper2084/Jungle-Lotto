@@ -5,8 +5,8 @@ import {livingstone,livingstoneWidthAt} from './livingstoneDimensions.ts';
 import {waterfrontRails,pierDeck} from './waterfrontPlan.ts';
 
 import {activityFacilities,clockHillHeight,floralClock} from './activitiesPlan.ts';
-import {playgroundBlocked,playgroundRay} from './playgrounds.ts';
-import {YACHT,yachtBlocked,yachtRay,yachtFloor,yachtDeck} from './yachtClub.ts';
+import {outsidePlaygrounds,playgroundBlocked,playgroundRay} from './playgrounds.ts';
+import {YACHT,outsideMarinas,yachtBlocked,yachtRay,yachtFloor,yachtDeck} from './yachtClub.ts';
 import {lagoonBridges,lagoonBridgeBlocked,lagoonBridgeRay,type LagoonBridge} from './lagoonBridge.ts';
 import {ENCLOSED_SHELTERS,REFERENCE_HEIGHTS} from './referenceSites.ts';
 import {FacilityCollision,type ParkFacilities} from './facilityPlan.ts';
@@ -104,6 +104,52 @@ export class ParkTerrain implements TerrainSampler{
  // The fifteen chassis samples and their substeps usually share one grid
  // neighbourhood. Cache its exact bucket order, never the collision result.
  private rockNeighbourhood?:{ix:number;iz:number;pad:number;cells:BoulderCollision[][]};
+ /** Prove an empty four-metre half-extent for a single synchronous panel
+  * motion. Each tested point and segment must still fit, padding included.
+  * The caller checks the ground separately and keeps all rays >= 0.2 m
+  * (the first land sample) on the normal path. Never persist this result. */
+ emptyPanelFootprint(x:number,z:number){
+  const native=ParkTerrain.prototype;
+  if(Object.getPrototypeOf(this)!==native||this.height!==native.height||this.bridge!==native.bridge||
+     this.footprintClearance!==native.footprintClearance||this.obstructed!==native.obstructed||
+     this.raycastObstacle!==native.raycastObstacle||this.obstacleRay!==native.obstacleRay||
+     this.boulderBlocked!==native.boulderBlocked||this.land!==native.land||
+     !(Math.abs(x)<100000&&Math.abs(z)<100000))return false;
+  // A half-metre of slack beyond the padded points covers rounding in
+  // the short ray endpoints, including the squared-distance tests.
+  const r=4.5,bridge=this.map.bridge;
+  if(!(Math.abs(bridge.b[0]-bridge.a[0])>1||Math.abs(bridge.b[1]-bridge.a[1])>1))return false;
+  if(x>=Math.min(bridge.a[0],bridge.b[0])-32&&x<=Math.max(bridge.a[0],bridge.b[0])+32&&
+     z>=Math.min(bridge.a[1],bridge.b[1])-32&&z<=Math.max(bridge.a[1],bridge.b[1])+32)return false;
+  // Building tests reject beyond 65 m plus the ray length. For points
+  // allow the rotated walls, outlying signs, and twice the swept margin.
+  for(const site of [this.map.aquarium,this.map.dossin,this.map.conservatory])
+   if(site&&!(Math.abs(site.center[0]-x)>100||Math.abs(site.center[1]-z)>100))return false;
+  if(!outsidePlaygrounds(x,z,10)||!outsideMarinas(x,z,10))return false;
+  for(const rail of this.lagoonRails){
+   const b=rail.bounds;
+   if(!b||!(b.minX>x+16||b.maxX<x-16||b.minZ>z+16||b.maxZ<z-16))return false;
+  }
+  for(const m of this.monuments)if(!(m.radius>=0&&(Math.abs(x-m.x)>r+m.radius||Math.abs(z-m.z)>r+m.radius)))return false;
+  for(const b of this.boxes)if(!(b.minX>x+r||b.maxX<x-r||b.minZ>z+r||b.maxZ<z-r))return false;
+  for(const grid of [this.facilities,this.activityCollision]){
+   const proto=FacilityCollision.prototype;
+   if(Object.getPrototypeOf(grid)!==proto||grid.blocked!==proto.blocked||grid.ray!==proto.ray||
+      grid.emptyFootprint!==proto.emptyFootprint||!grid.emptyFootprint(x,z,r))return false;
+  }
+  const small=this.smallBridges,sp=SmallBridgeCollision.prototype,flight=this.flightSolids,fp=FlightSolids.prototype;
+  if(Object.getPrototypeOf(small)!==sp||small.blocked!==sp.blocked||small.ray!==sp.ray||
+     small.emptyFootprint!==sp.emptyFootprint||!small.emptyFootprint(x,z,r)||
+     Object.getPrototypeOf(flight)!==fp||flight.ray!==fp.ray||
+     flight.emptyFootprint!==fp.emptyFootprint||!flight.emptyFootprint(x,z,r))return false;
+  // For a margin below one metre the original point query visits exactly
+  // the surrounding one-cell ring. Check all cells the box can touch.
+  for(let i=Math.floor((x-r)/32)-1;i<=Math.floor((x+r)/32)+1;i++)
+   for(let j=Math.floor((z-r)/32)-1;j<=Math.floor((z+r)/32)+1;j++)
+    for(const p of this.boulderCells.get(i+','+j)??[])
+     if(!(p.radius>=0&&(Math.abs(x-p.x)>r+p.radius||Math.abs(z-p.z)>r+p.radius)))return false;
+  return true;
+ }
  private boulderBlocked(x:number,z:number,margin=0){
   const ix=Math.floor(x/32),iz=Math.floor(z/32),pad=Math.ceil((Math.max(0,margin)+2.5)/32);
   let nearby=this.rockNeighbourhood;

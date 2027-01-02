@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PointerTrack,HeldControls,stickAxes,brakeThrottle,insideAction} from './mobileInput.ts';
+// Keep touch and controller coverage together in the existing input suite.
+import './soloGamepad.test.ts';
+import './gamepadMenu.test.mjs';
+import './islandController.test.ts';
 
 test('edge protection leaves at least 44 pixels and protects each side',()=>{
  assert.equal(insideAction(0,1,44,44),true);

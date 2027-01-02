@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {prepareDeckRocks,restoreDeckRocks} from './macArthurRiprap.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {uploadChangedPlacements,uploadInstancePrefix} from './instanceUpload.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
@@ -135,7 +136,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  function restoreRockTiles(){
   for(const tile of hiddenTiles)tile.visible=true;
   hiddenTiles.length=0;
-  for(const {mesh} of rockDraws.values())if(mesh)mesh.visible=false;
+  for(const {mesh} of rockDraws.values())if(mesh){restoreDeckRocks(mesh);mesh.visible=false;}
  }
  if(tileDetail&&viewBound){
   const before=scene.onBeforeRender,after=scene.onAfterRender;
@@ -183,6 +184,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    if(combine)for(const [rockGeometry,group] of rockDraws){
     if(group.sources.length<2)continue;
     updateRockDraw(tileRoot,rockGeometry,material,name+' High',group);
+    prepareDeckRocks(renderer,camera,group.mesh!);
     for(const {mesh} of group.sources){mesh.visible=false;hiddenTiles.push(mesh);}
    }
   };

@@ -408,6 +408,18 @@ function recessFloor(body:T.Object3D,hubs:Hub[],red:boolean){
     dispose(){if(trim.geometry===pan)trim.geometry=source;pan.dispose();}
   };
 }
+// A hidden car can move repeatedly before its next draw. Keep earlier
+// writes for each attribute until Three transfers that buffer.
+function queueSuspensionSpan(attribute:T.BufferAttribute,first:number,end:number){
+  let start=first*attribute.itemSize,limit=end*attribute.itemSize;
+  for(const range of attribute.updateRanges){
+    start=Math.min(start,range.start);
+    limit=Math.max(limit,range.start+range.count);
+  }
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(start,limit-start);
+  attribute.needsUpdate=true;
+}
 export class CadillacSuspension {
   private readonly geometry:T.BufferGeometry;
   private readonly material:T.MeshStandardMaterial;
@@ -443,8 +455,15 @@ export class CadillacSuspension {
     this.rest=shape;
     this.material=this.paint.clone();
     this.material.vertexColors=true;this.material.color.set(0xffffff);
+    // Preview and gameplay clone before fitting. One live renderer owns
+    // each fitted geometry because Three consumes ranges per attribute.
     this.geometry=shape.g.clone();
-    for(const attr of ['position','normal'])(this.geometry.attributes[attr] as T.BufferAttribute).setUsage(T.DynamicDrawUsage);
+    for(const name of ['position','normal']){
+      const attribute=this.geometry.attributes[name] as T.BufferAttribute;
+      // Initial allocation and context restoration upload the entire array.
+      // Unlike a subrange update, r185 leaves those ranges queued.
+      attribute.setUsage(T.DynamicDrawUsage).onUpload(()=>attribute.clearUpdateRanges());
+    }
     panel.geometry=this.geometry;panel.material=this.material;
     this.update();
   }
@@ -499,7 +518,7 @@ export class CadillacSuspension {
     const pos=this.geometry.attributes.position as T.BufferAttribute;
     const normal=this.geometry.attributes.normal as T.BufferAttribute;
     const base=g.attributes.position.array,n=g.attributes.normal.array;
-    let dirty=false;
+    let firstChanged=Infinity,endChanged=0;
     for(const batch of batches){
       const {first,end,joint}=batch,transform=this.joints[joint];
       if(this.last[joint].equals(transform))continue;
@@ -513,13 +532,15 @@ export class CadillacSuspension {
         normal.setXYZ(i,s*a+t*(e[0]*a+e[4]*b+e[8]*c),
           s*b+t*(e[1]*a+e[5]*b+e[9]*c),s*c+t*(e[2]*a+e[6]*b+e[10]*c));
       }
-      dirty=true;
+      firstChanged=Math.min(firstChanged,first);
+      endChanged=Math.max(endChanged,end);
     }
-    if(dirty){
+    if(endChanged){
       // A trailing arm and the axle housing can share a joint across
       // separate batches. Snapshot it only after all have been updated.
       for(let i=1;i<JOINTS;i++)this.last[i].copy(this.joints[i]);
-      pos.needsUpdate=true;normal.needsUpdate=true;
+      queueSuspensionSpan(pos,firstChanged,endChanged);
+      queueSuspensionSpan(normal,firstChanged,endChanged);
     }
   }
   dispose(){
